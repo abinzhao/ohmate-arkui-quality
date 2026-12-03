@@ -13,7 +13,8 @@ object BundleExporter {
     fun validateFiles(files: Map<String, ByteArray>) {
         require(files.keys == allowed + "manifest.json") { "PACKAGE_FILES" }
         val manifest = JsonParser.parseString(String(files.getValue("manifest.json"), Charsets.UTF_8)).asJsonObject
-        require(manifest.get("schemaVersion").asString == "1.0" && manifest.get("version").asString == "0.3.0") { "PACKAGE_VERSION" }
+        require(manifest.get("schemaVersion").asString == "1.0" &&
+            Regex("^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$").matches(manifest.get("version").asString)) { "PACKAGE_VERSION" }
         val kit = manifest.getAsJsonObject("kit")
         require(kit.get("available").asBoolean && kit.get("name").asString == "@quallens/debug-kit" &&
             kit.get("minimumApi").asInt == 20 && kit.get("byteCodeHar").asBoolean) { "PACKAGE_KIT" }
@@ -31,7 +32,8 @@ object BundleExporter {
         require(!Files.isSymbolicLink(manifestPath) && Files.size(manifestPath) < 65536) { "PACKAGE_MANIFEST" }
         val text = Files.readString(manifestPath)
         val manifest = JsonParser.parseString(text).asJsonObject
-        require(manifest.get("schemaVersion").asString == "1.0" && manifest.get("version").asString == "0.3.0") { "PACKAGE_VERSION" }
+        require(manifest.get("schemaVersion").asString == "1.0" &&
+            Regex("^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$").matches(manifest.get("version").asString)) { "PACKAGE_VERSION" }
         val entries = manifest.getAsJsonObject("files")
         require(entries.keySet() == allowed) { "PACKAGE_FILES" }
         val files = linkedMapOf("manifest.json" to text.toByteArray(Charsets.UTF_8))

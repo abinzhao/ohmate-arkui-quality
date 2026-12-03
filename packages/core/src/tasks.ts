@@ -17,6 +17,7 @@ import { designReview } from './design/design.js';
 import type { DesignReviewInput } from './design/design-types.js';
 import { assets } from './assets/assets.js';
 import type { PosterInput } from './assets/assets-types.js';
+import { preflight } from './preflight.js';
 
 /** 所有消费者共用任务路由与结果形态，缺少消费者功能时明确失败。 */
 export async function executeTask(type: string, payload: Record<string, unknown>): Promise<QualityRun> {
@@ -34,6 +35,7 @@ export async function executeTask(type: string, payload: Record<string, unknown>
   }
   if (type === 'design-review') return finalizeTask(await designReview(payload as unknown as DesignReviewInput), payload);
   if (type === 'assets') return finalizeTask(await assets(payload as unknown as PosterInput), payload);
+  if (type === 'preflight') return preflight(payload as unknown as { projectRoot: string; product?: string; appanalyzer?: string; signal?: AbortSignal });
   if (type === 'integration') {
     const plan = await integrationPlan(payload.projectRoot, {
       product: typeof payload.product === 'string' ? payload.product : undefined,

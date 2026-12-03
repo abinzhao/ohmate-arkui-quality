@@ -31,11 +31,15 @@ export interface ScanInput {
 const components = new Set(['Column', 'Row', 'Stack', 'Flex', 'Text', 'Button', 'Image', 'List', 'ListItem',
   'Grid', 'GridItem', 'Scroll', 'Swiper', 'Tabs', 'TabContent', 'Navigation', 'NavDestination',
   'TextInput', 'TextArea', 'Toggle', 'Checkbox', 'Progress', 'LoadingProgress', 'Blank', 'Divider', 'Select', 'Slider']);
+/** HarmonyOS 7 / API 26 新增容器；旧编译目标没有对应声明。 */
+const api26Containers = new Set(['LazyColumnLayout', 'LazyVWaterFlowLayout']);
+/** API 26 新增生命周期装饰器。 */
+const api26Decorators = new Set(['ComponentActive', 'ComponentInactive']);
 const reactive = new Set(['State', 'Local', 'Param', 'Prop', 'Link', 'ObjectLink', 'Provide', 'Consume']);
 /** Attributes whose literal argument can be repeated without changing the effective value. */
 const duplicateLiteralAttributes = new Set(['width', 'height', 'opacity', 'padding', 'margin', 'borderRadius',
   'fontSize', 'fontColor', 'backgroundColor', 'visibility', 'align', 'layoutWeight', 'aspectRatio', 'zIndex']);
-export const RULE_VERSION = '0.9.1';
+export const RULE_VERSION = '0.11.0';
 
 const englishRules: Record<string, [string, string]> = {
   'ARKUI-NESTING-DEPTH': ['Component nesting exceeds the configured review depth.',
@@ -46,6 +50,12 @@ const englishRules: Record<string, [string, string]> = {
     'Upgrade the compile SDK or use a supported API. A runtime guard cannot supply missing compile declarations. Source: SDK common.d.ts / select.d.ts @since 26.0.0.'],
   'ARKUI-MATERIAL-TABCONTENT': ['TabContent does not support directly applying immersive material.',
     'Apply material to a supported bottom tab bar; review barOverlap, orientation and BarPosition.End. Source: immersive material component adaptation guide.'],
+  'ARKUI-API26-CONTAINER': ['This lazy container requires compile SDK API 26.0.0 or later.',
+    'Raise the compile/target SDK to API 26 or use List/WaterFlow with lazy data sources. Source: SDK ets/component/common.d.ts and ArkUI API 26 container declarations.'],
+  'ARKUI-API26-DECORATOR': ['@ComponentActive/@ComponentInactive require compile SDK API 26.0.0 or later.',
+    'Raise the compile SDK to API 26 or remove the lifecycle decorator; a runtime version check cannot supply missing declarations. Source: ArkUI API 26 lifecycle decorator declarations.'],
+  'ARKUI-SYSTEM-MATERIAL-CONFLICT': ['systemMaterial already drives background color, border and shadow; the same component also sets one of those attributes.',
+    'Keep one source of truth: use systemMaterial alone, or remove the duplicated backgroundColor/borderColor/borderWidth/shadow. Source: SDK common.d.ts systemMaterial note and immersive material best practice.'],
   'ARKUI-DUPLICATE-ATTRIBUTE': ['The same literal attribute is set twice consecutively.',
     'Remove the second redundant literal assignment while preserving the effective value.'],
   'ARKUI-STATE-SELF-ASSIGN': ['Reactive state is assigned to itself; the update may be redundant.',
@@ -292,9 +302,41 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
         run.findings.push(f);
         return f;
       }
+      // systemMaterial 已接管背景色、边框与阴影；同节点再设置这些属性属于 API 26 行为变更下的重复来源。
+      const materialConflict = (root: AstNode) => {
+        let upper = root;
+        const attributes = new Map<string, AstNode>();
+        while (upper.parent?.kind === k.PropertyAccessExpression && upper.parent.expression === upper &&
+          upper.parent.parent?.kind === k.CallExpression) {
+          upper = upper.parent.parent;
+          const name = text(upper.expression?.name);
+          if (name) attributes.set(name, upper.expression?.name ?? upper);
+        }
+        const material = attributes.get('systemMaterial');
+        if (!material) return;
+        const conflicts = ['backgroundColor', 'borderColor', 'borderWidth', 'shadow'].filter(name => attributes.has(name));
+        if (conflicts.length)
+          finding('ARKUI-SYSTEM-MATERIAL-CONFLICT', 'attribute', material,
+            `systemMaterial 已接管背景、边框与阴影，同一组件仍设置 ${conflicts.join('、')}`,
+            '保留单一来源：只使用 systemMaterial，或移除重复的 backgroundColor/borderColor/borderWidth/shadow。来源：SDK common.d.ts systemMaterial 说明与沉浸光感最佳实践。');
+      };
       const visit = (n: AstNode, depth: number): number => {
         const component = n.kind === k.EtsComponentExpression && renderScope(n);
         const nextDepth = component ? depth + 1 : depth;
+        if (component && api26Containers.has(text(n.expression)) && input.targetApi !== null && (input.targetApi ?? 20) < 26)
+          finding('ARKUI-API26-CONTAINER', 'structure', n.expression,
+            `${text(n.expression)} 需要编译目标 API 26.0.0+，当前 API ${input.targetApi ?? 20}`,
+            '升级编译/目标 SDK 到 API 26，或改用 List/WaterFlow 配合懒加载数据源；运行时版本判断不能提供旧编译 SDK 缺少的声明。来源：SDK ets/component API 26 容器声明。');
+        if (n.kind === k.StructDeclaration && input.targetApi !== null && (input.targetApi ?? 20) < 26)
+          for (const modifier of (n.modifiers ?? n.decorators ?? []) as AstNode[]) {
+            if (modifier.kind !== k.Decorator) continue;
+            const name = text(modifier.expression).split('(')[0];
+            if (api26Decorators.has(name))
+              finding('ARKUI-API26-DECORATOR', 'structure', modifier,
+                `@${name} 需要编译目标 API 26.0.0+，当前 API ${input.targetApi ?? 20}`,
+                '升级编译 SDK 到 API 26，或移除该生命周期装饰器；运行时版本判断不能提供旧编译 SDK 缺少的声明。来源：ArkUI API 26 生命周期装饰器声明。');
+          }
+        if (component || n.kind === k.CallExpression && rootCall(n) === n && uiRoot(n)) materialConflict(n);
         if (n.kind === k.CallExpression && n.expression?.kind === k.PropertyAccessExpression && uiRoot(n)) {
           const property = text(n.expression.name);
           const componentName = text(rootCall(n).expression);

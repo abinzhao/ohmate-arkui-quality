@@ -170,6 +170,71 @@ struct CallbackCase {
     ${mark('ARKUI-EMPTY-HIGH-FREQUENCY-CALLBACK', '.onTouch(() => {})')}
   }
 }`
+  },
+  {
+    id: 'arkui-api26-container', api: 20, file: 'entry/src/main/ets/acceptance/Api26ContainerCase.ets',
+    source: `@ComponentV2
+struct Api26ContainerCase {
+  build() {
+    Column() {
+      ${mark('ARKUI-API26-CONTAINER', `LazyColumnLayout() {
+        Text('row')
+      }`)}
+    }
+  }
+}`
+  },
+  {
+    id: 'arkui-api26-decorator', api: 20, file: 'entry/src/main/ets/acceptance/Api26DecoratorCase.ets',
+    source: `@ComponentV2
+${mark('ARKUI-API26-DECORATOR', '@ComponentActive')}
+struct Api26DecoratorCase {
+  build() {
+    Text('active')
+  }
+}`
+  },
+  {
+    id: 'arkui-material-conflict', file: 'entry/src/main/ets/acceptance/MaterialConflictCase.ets',
+    source: `import { uiMaterial } from '@kit.ArkUI';
+
+@ComponentV2
+struct MaterialConflictCase {
+  build() {
+    ${mark('ARKUI-SYSTEM-MATERIAL-CONFLICT', `Column()
+      .systemMaterial(new uiMaterial.ImmersiveMaterial())
+      .backgroundColor(Color.Transparent)`)}
+  }
+}`
+  },
+  {
+    id: 'arkui-startup-sync', file: 'entry/src/main/ets/acceptance/StartupSyncCase.ets',
+    source: `@Entry
+@ComponentV2
+struct StartupSyncCase {
+  aboutToAppear(): void {
+    ${mark('ARKUI-STARTUP-SYNC-WORK', "JSON.parse('{\\\"items\\\":[1,2,3]}');")}
+  }
+
+  build() {
+    Text('startup')
+  }
+}`
+  },
+  {
+    id: 'arkui-startup-heavy-web', file: 'entry/src/main/ets/acceptance/StartupHeavyWebCase.ets',
+    source: `${mark('ARKUI-STARTUP-HEAVY-IMPORT', "import { webview } from '@kit.ArkWeb';")}
+
+@Entry
+@ComponentV2
+struct StartupHeavyWebCase {
+  private controller: webview.WebviewController = new webview.WebviewController();
+
+  build() {
+    ${mark('ARKUI-STARTUP-WEB-PRELOAD', `Web({ src: 'https://example.com', controller: this.controller })
+      .width('100%').height(240)`)}
+  }
+}`
   }
 ];
 

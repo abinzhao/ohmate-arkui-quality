@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import JSON5 from 'json5';
 import { contentHash, stableHash, type TextSnapshot } from '@quallens/contracts';
+import { parseApiLevel } from './api-version.js';
 
 export interface ProjectContext {
   root: string; projectId: string; inputHash: string; status: 'ready' | 'not-project' | 'incomplete';
@@ -42,13 +43,7 @@ async function readConfig(root: string, relative: string, overrides: Record<stri
   return JSON5.parse(await fs.readFile(file, 'utf8'));
 }
 function api(value: unknown): number | undefined {
-  if (typeof value === 'number' && Number.isInteger(value)) return value;
-  if (typeof value !== 'string') return undefined;
-  const parenthesis = /\((\d+)\)$/.exec(value);
-  if (parenthesis) return Number(parenthesis[1]);
-  if (value === '6.0.0') return 20;
-  const major = Number(value.split('.')[0]);
-  return Number.isInteger(major) && major >= 10 ? major : undefined;
+  return parseApiLevel(value);
 }
 /** 只返回构建身份，不传播 signingConfigs、权限凭据等无关原始配置。 */
 export async function projectContext(root: string, overrides: Record<string, string> = {}, snapshotsOnly = false): Promise<ProjectContext> {

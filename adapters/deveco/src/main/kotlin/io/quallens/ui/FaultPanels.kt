@@ -318,6 +318,7 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
         val body = WorkbenchKit.vertical().apply {
             add(head)
             add(locationCard(frames, location, sourceContext, symbols))
+            restorationCard(data)?.let { add(WorkbenchKit.gap(8)); add(it) }
             data?.getAsJsonObject("evidenceSupplement")?.let { receipt ->
                 val native = receipt.get("kind")?.asString == "native-fault-thread"
                 val status = receipt.get("status")?.asString
@@ -482,6 +483,37 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
                 add(WorkbenchKit.description(it))
             }
         }, WorkbenchStyles.accent, "quallens.fault-repair")
+    }
+
+    private fun restorationCard(data: JsonObject?): JComponent? {
+        val restoration = data?.getAsJsonObject("restoration") ?: return null
+        val status = restoration.get("status")?.asString ?: return null
+        if (status == "not-requested") return null
+        val body = WorkbenchKit.vertical()
+        val label = when (status) {
+            "restored" -> WorkbenchKit.text("已还原", "Restored")
+            "partial" -> WorkbenchKit.text("部分还原", "Partially restored")
+            else -> WorkbenchKit.text("无法还原", "Not restored")
+        }
+        body.add(WorkbenchKit.label(WorkbenchKit.text("发布态还原", "Release restoration") + " · " + label,
+            9f, true, if (status == "restored") WorkbenchStyles.success else WorkbenchStyles.warning))
+        body.add(WorkbenchKit.gap(4))
+        body.add(WorkbenchKit.label(
+            WorkbenchKit.text("还原位置 ${restoration.get("restoredFrames")?.asInt ?: 0} 帧 · " +
+                "原始栈 ${restoration.get("rawFrames")?.asInt ?: 0} 帧 · " +
+                "无法还原 ${restoration.get("unavailableFrames")?.asInt ?: 0} 帧",
+                "Restored ${restoration.get("restoredFrames")?.asInt ?: 0} · " +
+                    "raw ${restoration.get("rawFrames")?.asInt ?: 0} · unresolved ${restoration.get("unavailableFrames")?.asInt ?: 0}"),
+            9f, false, WorkbenchStyles.text))
+        restoration.get("summary")?.asString?.takeIf { it.isNotBlank() }?.let {
+            body.add(WorkbenchKit.gap(3))
+            body.add(WorkbenchKit.label(it, 9f, false, WorkbenchStyles.muted))
+        }
+        restoration.getAsJsonArray("missing")?.takeIf { it.size() > 0 }?.let { missing ->
+            body.add(WorkbenchKit.gap(3))
+            body.add(WorkbenchKit.label(missing.map { it.asString }.joinToString("；"), 9f, false, WorkbenchStyles.warning))
+        }
+        return WorkbenchKit.noteView("target", body, WorkbenchStyles.accent, "quallens.fault-restoration")
     }
 
     private fun locationCard(frames: List<JsonObject>, location: JsonObject?, contexts: List<JsonObject>, symbols: JsonObject?): JComponent {

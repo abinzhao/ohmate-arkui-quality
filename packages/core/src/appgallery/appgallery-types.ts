@@ -50,12 +50,38 @@ export interface AppGalleryAnalysisInput {
   icons?: { app?: AppGalleryIcon; submission?: AppGalleryIcon; recent: AppGalleryIcon[] };
   permissionDefinitions?: unknown; permissionHash?: string; referenceDate?: string;
   modelPolicy?: 'none' | 'optional' | 'required'; modelTransport?: AppGalleryModelTransport;
+  officialAnalyzer?: AppAnalyzerImport;
   userContext?: { memory?: string; rules?: string };
   scanScope?: AppGalleryScanScope; artifact?: AppGalleryArtifact;
   limits?: { maxFiles?: number; maxBytes?: number; maxFindings?: number; maxScreenshots?: number };
   signal?: AbortSignal;
 }
 export interface AppGalleryIcon { file: string; contentHash: string; format: string }
+export interface AppAnalyzerImportedCheck {
+  checkId: string;
+  sourceCheckId?: string;
+  title: string;
+  category: 'quality' | 'privacy' | 'ecosystem';
+  status: 'pass' | 'fail' | 'warn' | 'unknown';
+  severity: 'high' | 'medium' | 'low';
+  message?: string;
+  suggestion?: string;
+  evidenceRefs: string[];
+  localRuleIds: string[];
+  mapped: boolean;
+  /** 已由本地规则覆盖时不重复生成结果，仅保留 provenance。 */
+  dedupedWith: string[];
+}
+export interface AppAnalyzerImport {
+  schemaVersion: 'quallens.appanalyzer-import/1.0';
+  status: 'completed' | 'incomplete' | 'unsupported';
+  report: { path: string; contentHash: string; bytes: number; schema: string; generatedAt?: string };
+  checks: AppAnalyzerImportedCheck[];
+  findings: Finding[];
+  summary: { total: number; pass: number; fail: number; warn: number; unknown: number; mapped: number; deduped: number };
+  missing: string[];
+  evidenceBoundary: string;
+}
 export interface AppGalleryScanScope {
   product?: string; modules: string[]; files: number; bytes: number;
   excludedModules: { path: string; reason: string }[]; artifact?: string; truncated: boolean;
@@ -68,6 +94,8 @@ export interface AppGalleryCheckInput extends Omit<AppGalleryAnalysisInput, 'fil
   projectRoot: string; metadata?: string; portfolio?: string; screenshots?: string[];
   configurationFiles?: Record<string, string>;
   artifact?: string; includeDevelopmentModules?: boolean;
+  /** 工程内 AppAnalyzer 报告相对路径；只读导入，不重新运行官方检查。 */
+  appanalyzer?: string;
 }
 export interface AppGalleryFeatureInventory {
   pages: number; pageFiles: string[]; rootComponents: string[]; dependencies: string[]; importedKits: string[]; sensitiveApis: string[];
@@ -95,6 +123,7 @@ export interface AppGalleryData {
     };
   };
   scanScope?: AppGalleryScanScope;
+  officialAnalyzer?: AppAnalyzerImport;
   capabilities?: { ruleId: string; title: string; dimension: AppGalleryDimension; status: string; checks: string[] }[];
   analysisBasis: 'project-evidence';
   ai: { status: 'disabled' | 'unavailable' | 'completed' | 'partial' | 'invalid' | 'failed' | 'timeout' | 'cancelled';
@@ -102,7 +131,8 @@ export interface AppGalleryData {
     vision?: { status: 'skipped' | 'completed' | 'partial' | 'failed' | 'unavailable'; reviewed: number; findings: number } };
   summary: { high: number; medium: number; low: number; manual: number; blockers: number; gaps: number;
     compliant: number; nonCompliant: number; missing: number; triggeredRules: number;
-    confirmed?: number; candidates?: number; materialGaps?: number; passed?: number; scanGaps?: number };
+    confirmed?: number; candidates?: number; materialGaps?: number; passed?: number; scanGaps?: number;
+    officialImported?: number; officialDeduped?: number };
   parserVersion?: string;
   qualityInputs?: { files: QualityInputFile[] };
   inputs?: { path: string; contentHash: string; bytes: number; origin?: string; kind?: string }[];

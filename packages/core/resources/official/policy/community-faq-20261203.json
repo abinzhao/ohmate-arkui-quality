@@ -1,0 +1,8 @@
+{
+ "title": "鸿蒙社区高频问题（0.5.0 核对）",
+ "url": "https://developer.huawei.com/consumer/cn/forum/",
+ "versionScope": "HarmonyOS 6.0.0+ / API20+；社区经验与排查提示，不替代官方文档或设备验证。",
+ "text": "# 鸿蒙社区高频问题（0.5.0 核对）\n\n来源：https://developer.huawei.com/consumer/cn/forum/\n\n## API 升级后 URI 授权失效\n\n检查 `fileUri` 授权是否绑定当前用户/进程与临时授权窗口，升级后不要复用旧授权字符串；用系统文件选择器重新获取 URI，并核对权限与生命周期。静态扫描只能提示调用位置。\n\n## 自动签名网络域名错误\n\n自动签名依赖与 AGC 的在线校验；离线、代理或域名受限时先恢复网络与代理配置，或改用已配置的手动签名。QualLens 不读取或输出签名口令。\n\n## PC 应用窗口透明或桌宠异常\n\n先确认窗口模式、`windowStage` 层级与透明区域声明，再用 PC/2in1 模拟器或真机读取窗口布局；静态规则只提示断点与窗口属性，不能替代窗口形态切换与键鼠/悬停验证。\n\n## 可变字体单文件打包\n\n可变字体用一个文件承载多个字重/字宽轴；拆分文件会破坏轴映射。核对 `fontFamily` 注册与资源打包，设备渲染需真机确认。\n\n## Text 字号与自适应冲突\n\n`fontSize` 固定值、`maxFontScale` 与 `textOverflow` 组合可能导致截断或布局跳动；优先使用系统排版资源并设置合理最大缩放，再用大字体与长文案验证。\n",
+ "textHash": "9a1012e09671544a56bb1c8dc45a80949176ff99f6669adb4ec15d195bee196b",
+ "acquiredAt": "2026-12-03T00:00:00.000Z"
+}

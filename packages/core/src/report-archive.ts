@@ -82,9 +82,13 @@ export async function listArchivedReports(root: string, limit = 100) {
   return { items, missing };
 }
 
-export async function archiveScan(root: string, run: QualityRun): Promise<void> {
-  if (!ID.test(run.runId) || run.taskType !== 'scan' || !TERMINAL.has(run.status) || run.projectId !== contentHash(path.resolve(root)))
-    throw Error('REPORT_ARCHIVE_INVALID: 扫描身份无效');
+const ARCHIVABLE = new Set(['scan', 'design-review', 'appgallery', 'preflight', 'governance', 'crash']);
+
+/** 归档终态质量报告；只有已登记的任务类型可写入，工具归档仍走独立 archiveKind。 */
+export async function archiveReport(root: string, run: QualityRun): Promise<void> {
+  if (!ID.test(run.runId) || !ARCHIVABLE.has(run.taskType) || !TERMINAL.has(run.status) ||
+    run.projectId !== contentHash(path.resolve(root)))
+    throw Error('REPORT_ARCHIVE_INVALID: 报告身份无效');
   const serialized = gsonJson(run);
   if (Buffer.byteLength(serialized) > MAX) throw Error('REPORT_ARCHIVE_LIMIT: 归档超出 8 MiB');
   const directory = (await archiveDirectory(root, true))!;
@@ -115,6 +119,11 @@ export async function archiveScan(root: string, run: QualityRun): Promise<void> 
       });
     }
   }
+}
+
+export async function archiveScan(root: string, run: QualityRun): Promise<void> {
+  if (run.taskType !== 'scan') throw Error('REPORT_ARCHIVE_INVALID: 扫描身份无效');
+  return archiveReport(root, run);
 }
 
 export function scanComparisonKey(run: QualityRun): string | undefined {
@@ -171,4 +180,49 @@ export async function compareArchivedScan(root: string, run: QualityRun, mode: '
   }
   return { available: true, ids, fresh: ids.length, open: run.findings.length - ids.length,
     absent: [...remaining.values()].reduce((a, b) => a + b, 0), previous: previous.runId };
+}
+
+/** 同身份报告的可比键：只比较同一任务、范围、规则与配置身份。 */
+export function reportComparisonKey(run: QualityRun): string | undefined {
+  if (run.taskType === 'scan') return scanComparisonKey(run);
+  if (!['design-review', 'appgallery', 'preflight'].includes(run.taskType) || run.status !== 'completed' ||
+    run.missing.length || run.errors.length || !run.scope.length) return;
+  const env = run.environment;
+  return stableHash({ project: run.projectId, task: run.taskType, producer: run.producer,
+    scope: [...run.scope].sort(), rules: env.rulesVersion ?? null, core: env.coreVersion ?? null,
+    sdk: env.sdkDeclarationsHash ?? env.sdkHash ?? null, api: env.targetApi ?? null,
+    product: env.product ?? null, config: env.contextHash ?? null });
+}
+
+/** 设计审阅、上架与发布前体检使用规则/位置/消息指纹比较；不推断修复原因。 */
+export async function compareArchivedReport(root: string, run: QualityRun) {
+  const unavailable = (reason: string) => ({ available: false, reason });
+  if (run.projectId !== contentHash(path.resolve(root)) || !['design-review', 'appgallery', 'preflight'].includes(run.taskType))
+    return unavailable('报告类型不属于当前可比较范围');
+  const key = reportComparisonKey(run);
+  if (!key) return unavailable('本次报告不完整或缺少可比身份');
+  let previous: QualityRun | undefined, newest = Number.NEGATIVE_INFINITY;
+  const finishedAt = Date.parse(run.finishedAt);
+  for (const { id } of await archiveEntries(root)) {
+    if (id === run.runId) continue;
+    const row = await readArchivedReport(root, id).catch(() => undefined);
+    if (row?.taskType !== run.taskType) continue;
+    const old = row as QualityRun, time = Date.parse(old.finishedAt);
+    if (time < finishedAt && time > newest && reportComparisonKey(old) === key) { previous = old; newest = time; }
+  }
+  if (!previous) return unavailable('没有相同任务、范围、规则与配置的完整历史报告');
+  const fingerprint = (finding: QualityRun['findings'][number]) =>
+    run.taskType === 'scan' ? baselineKey(finding) : stableHash([finding.ruleId, finding.file, finding.range.start, finding.range.end, finding.message]);
+  const remaining = new Map<string, number>(), ids: string[] = [];
+  for (const finding of previous.findings) {
+    const fp = fingerprint(finding);
+    remaining.set(fp, (remaining.get(fp) ?? 0) + 1);
+  }
+  for (const finding of run.findings) {
+    const fp = fingerprint(finding), count = remaining.get(fp) ?? 0;
+    if (count === 0) ids.push(finding.id);
+    else remaining.set(fp, count - 1);
+  }
+  return { available: true, ids, fresh: ids.length, open: run.findings.length - ids.length,
+    absent: [...remaining.values()].reduce((a, b) => a + b, 0), previous: previous.runId, taskType: run.taskType };
 }

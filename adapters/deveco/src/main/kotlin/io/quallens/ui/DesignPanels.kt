@@ -69,10 +69,13 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
         val audit = data?.getAsJsonObject("audit")
         val theme = data?.getAsJsonObject("theme")
         summary.text = data?.get("summary")?.asString ?: WorkbenchKit.text("尚未生成设计审阅", "No design review yet")
+        val breakpoints = audit?.getAsJsonArray("breakpointCoverage")
+        val breakpointCovered = breakpoints?.count { it.asJsonObject.get("status")?.asString == "covered" } ?: 0
         meta.text = listOfNotNull(
             profile?.get("product")?.asString,
             profile?.getAsJsonArray("devices")?.joinToString(" · ") { it.asString },
             WorkbenchKit.text("${profile?.getAsJsonArray("pages")?.size() ?: 0} 个页面", "${profile?.getAsJsonArray("pages")?.size() ?: 0} pages"),
+            if (breakpoints != null) WorkbenchKit.text("断点覆盖 $breakpointCovered/8", "breakpoints $breakpointCovered/8") else null,
             WorkbenchKit.text("${audit?.getAsJsonArray("groups")?.size() ?: audit?.getAsJsonArray("findings")?.size() ?: 0} 问题组", "${audit?.getAsJsonArray("groups")?.size() ?: audit?.getAsJsonArray("findings")?.size() ?: 0} issue groups")
         ).joinToString(" · ")
         previewButton.isEnabled = currentRun != null

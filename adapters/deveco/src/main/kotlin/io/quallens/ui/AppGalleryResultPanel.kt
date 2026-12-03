@@ -321,6 +321,18 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
             append(scope?.get("product")?.asString ?: WorkbenchKit.text("产品未确定", "Product unresolved")).append(" · ")
             append(scope?.getAsJsonArray("modules")?.joinToString("、") { it.asString } ?: WorkbenchKit.text("模块未记录", "Modules not recorded")).append("\n")
             append(scope?.get("artifact")?.asString?.let { "${WorkbenchKit.text("构建产物", "Artifact")} $it" } ?: WorkbenchKit.text("未发现构建产物", "No build artifact found")).append("\n\n")
+            data.getAsJsonObject("officialAnalyzer")?.let { official ->
+                val imported = official.getAsJsonObject("summary")
+                append(WorkbenchKit.text("官方体检", "Official AppAnalyzer")).append("\n")
+                append(WorkbenchKit.text("导入报告", "Imported report")).append(": ")
+                append(official.getAsJsonObject("report")?.get("path")?.asString ?: WorkbenchKit.text("未记录", "not recorded")).append("\n")
+                append("${WorkbenchKit.text("检查项", "Checks")} ${imported?.get("total")?.asInt ?: 0} · ")
+                append("${WorkbenchKit.text("通过", "Pass")} ${imported?.get("pass")?.asInt ?: 0} · ")
+                append("${WorkbenchKit.text("未通过", "Fail")} ${imported?.get("fail")?.asInt ?: 0} · ")
+                append("${WorkbenchKit.text("警告", "Warn")} ${imported?.get("warn")?.asInt ?: 0} · ")
+                append("${WorkbenchKit.text("与本地去重", "Deduplicated")} ${imported?.get("deduped")?.asInt ?: 0}\n")
+                append(official.get("evidenceBoundary")?.asString ?: "").append("\n\n")
+            }
             append(WorkbenchKit.text("自动检查完成不代表可以直接提审；人工、设备和商店材料仍需分别确认。", "A completed scan does not mean store approval; manual, device and store evidence remain separate."))
         }
     }

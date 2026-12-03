@@ -37,6 +37,13 @@ const workbenchOnly = process.argv.includes('--workbench');
 const dockedOutputOnly = process.argv.includes('--docked-output');
 const quickFixOnly = process.argv.includes('--quickfix');
 const freezeOnly = process.argv.includes('--freeze-supplement');
+const preflightOnly = process.argv.includes('--preflight');
+const appAnalyzerErrorOnly = process.argv.includes('--appanalyzer-error');
+if (preflightOnly && appAnalyzerErrorOnly)
+  throw Error('--preflight and --appanalyzer-error are separate standalone workflows');
+if ((preflightOnly || appAnalyzerErrorOnly) && (issue || workbenchOnly || reopenScan || dockedOutputOnly ||
+    quickFixOnly || freezeOnly || process.argv.some(value => ['--appgallery', '--presentation', '--live-model'].includes(value))))
+  throw Error('--preflight/--appanalyzer-error are standalone offline workflows');
 if (dockedOutputOnly && (issue || workbenchOnly || quickFixOnly || reopenScan ||
     process.argv.some(value => ['--appgallery', '--presentation', '--live-model'].includes(value))))
   throw Error('--docked-output is a standalone offline workflow');
@@ -112,7 +119,7 @@ const fixtureLock = path.join(project, 'entry/oh-package-lock.json5');
 let fixtureLockBefore;
 hostRun: try {
   // Opening the host can update the lock even in a workflow that does not edit dependencies.
-  if (dockedOutputOnly || quickFixOnly || freezeOnly) fixtureLockBefore = await fs.readFile(fixtureLock);
+  if (dockedOutputOnly || quickFixOnly || freezeOnly || preflightOnly || appAnalyzerErrorOnly) fixtureLockBefore = await fs.readFile(fixtureLock);
   if (freezeProofInputs.every(Boolean)) {
     for (const [index, name, maxBytes] of [[0, 'captured-freeze.log', 2 * 1024 * 1024], [1, 'captured-proof.json', 8192]]) {
       const input = freezeProofInputs[index], stat = await fs.lstat(input);
@@ -171,7 +178,9 @@ hostRun: try {
   const agent = spawn(java, ['-cp', `${jar}${path.delimiter}${path.join(studio, 'lib/*')}`,
     issue ? 'HostUiCheck' : 'HostToolsCheck', String(host.pid), paths.output, paths.config, project,
     ...(issue ? [`--issue=${issue}`] : []),
-    ...(freezeOnly ? ['freeze-supplement'] : quickFixOnly ? ['quickfix'] : dockedOutputOnly ? ['docked-output'] :
+    ...(freezeOnly ? ['freeze-supplement'] : quickFixOnly ? ['quickfix'] :
+      preflightOnly ? ['preflight'] : appAnalyzerErrorOnly ? ['appanalyzer-error'] :
+      dockedOutputOnly ? ['docked-output'] :
       workbenchOnly ? ['workbench'] : reopenScan ? [`reopen-scan=${reopenScan}`] : []),
     ...(process.argv.includes('--appgallery') ? [process.argv.includes('--ui-refinement') ? 'appgallery-ui' : 'appgallery'] : []),
     ...(process.argv.includes('--live-model') ? ['live-model'] : [])], { stdio: 'inherit' });
@@ -183,6 +192,14 @@ hostRun: try {
   }
   if (quickFixOnly) {
     console.log(`Quick Fix host checks passed; scoped evidence ${paths.output}`);
+    break hostRun;
+  }
+  if (preflightOnly) {
+    console.log(`Preflight host check passed; scoped evidence ${paths.output}`);
+    break hostRun;
+  }
+  if (appAnalyzerErrorOnly) {
+    console.log(`AppAnalyzer failure-path host check passed; scoped evidence ${paths.output}`);
     break hostRun;
   }
   if (freezeOnly) {

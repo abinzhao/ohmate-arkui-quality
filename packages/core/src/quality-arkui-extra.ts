@@ -168,10 +168,11 @@ export function analyzeArkuiExtraAst(analysis: QualityAnalysis, parser: ArkParse
     }
     if (node.kind === k.MethodDeclaration) {
       const name = text(node.name);
-      if (name === 'aboutToReuse' || name === 'aboutToAppear') {
+      // Startup sync work is reported once by analyzePerformanceAst; this path only owns reuse.
+      if (name === 'aboutToReuse') {
         const heavy = heavyCall(node.body);
-        if (heavy) report('page-performance', heavy, name === 'aboutToReuse' ? 'ARKUI-REUSE-HEAVY-WORK' : 'ARKUI-STARTUP-SYNC-WORK',
-          `${name} 中执行同步 JSON/I/O 工作`, `${name} performs synchronous JSON/I/O work`,
+        if (heavy) report('page-performance', heavy, 'ARKUI-REUSE-HEAVY-WORK',
+          'aboutToReuse 中执行同步 JSON/I/O 工作', 'aboutToReuse performs synchronous JSON/I/O work',
           '把重工作移到数据边界或异步流程，生命周期只做轻量绑定。', 'Move heavy work to a data boundary or async flow; keep the lifecycle lightweight.', 0.85);
       }
       if (decorators(node).includes('Monitor')) {

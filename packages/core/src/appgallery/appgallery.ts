@@ -8,6 +8,7 @@ import { checkAppGalleryDetectors } from './appgallery-detectors.js';
 import { checkAppGalleryDataFlow } from './appgallery-dataflow.js';
 import { reviewAppGalleryAi } from './appgallery-ai.js';
 import { readAppGallery } from './appgallery-reader.js';
+import { importAppAnalyzerReport, mergeAppAnalyzer } from './appgallery-appanalyzer.js';
 import { APPGALLERY_RULES, APPGALLERY_RULE_VERSION } from './appgallery-rules.js';
 import type { AppGalleryAnalysisInput, AppGalleryCheckInput, AppGalleryData } from './appgallery-types.js';
 
@@ -17,6 +18,7 @@ export async function analyzeAppGallery(input: AppGalleryAnalysisInput): Promise
     input.signal?.throwIfAborted();
     await a.parse(); inventoryAppGallery(a);
     checkAppGalleryStatic(a); checkAppGalleryDetectors(a); checkAppGalleryDataFlow(a); checkAppGalleryHeuristics(a);
+    if (input.officialAnalyzer) mergeAppAnalyzer(a.data, input.officialAnalyzer);
     await reviewAppGalleryAi(a);
   } catch (error) {
     if (input.signal?.aborted) a.data.status = 'cancelled';
@@ -43,11 +45,20 @@ export async function appGallery(input: AppGalleryCheckInput): Promise<QualityRu
   const referenceDate = input.referenceDate ?? startedAt.slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(referenceDate) || !Number.isFinite(Date.parse(referenceDate))) throw Error('APPGALLERY_REFERENCE_DATE');
   const read = await readAppGallery(input);
+  const imported = input.appanalyzer ? await importAppAnalyzerReport({ projectRoot: input.projectRoot,
+    reportPath: input.appanalyzer, localFindings: [] }) : undefined;
   const data = await analyzeAppGallery({ ...input, files: read.reader.files, metadata: read.metadata, portfolio: read.portfolio,
     privacyPolicy: read.effective.privacyPolicy, screenshots: read.screenshots, icons: read.icons, targetApi: read.product?.targetApi,
     compatibleApi: read.product?.compatibleApi, product: read.product?.name, referenceDate,
     permissionDefinitions: read.permissionDefinitions, permissionHash: read.permissionHash,
-    scanScope: read.scanScope, artifact: read.artifact });
+    scanScope: read.scanScope, artifact: read.artifact, officialAnalyzer: imported?.data });
+  if (imported) {
+    data.evidence.push(...imported.evidence);
+    data.summary.officialImported = imported.data.summary.total;
+    data.summary.officialDeduped = imported.data.summary.deduped;
+    data.missing.push(...imported.data.missing);
+    if (imported.data.status !== 'completed') data.status = 'incomplete';
+  }
   data.inputs = read.reader.identities.map(f => ({ path: f.file, contentHash: f.contentHash, bytes: f.bytes, origin: f.origin, kind: f.kind }));
   // IDE 复用已有导航守卫，必须保留原始 revision/kind/origin，不能只用审核目录的路径摘要。
   data.qualityInputs = { files: read.reader.identities.map(f => ({ ...f })) };
@@ -75,7 +86,8 @@ export async function appGallery(input: AppGalleryCheckInput): Promise<QualityRu
     environment: { coreVersion: CORE_VERSION, rulesVersion: APPGALLERY_RULE_VERSION, targetApi: read.product?.targetApi ?? null,
       compatibleApi: read.product?.compatibleApi ?? null, product: read.product?.name ?? null, parserVersion: data.parserVersion,
       configurationHash: read.context.inputHash, modelPolicy: policy, referenceDate, permissionHash: read.permissionHash },
-    status: input.signal?.aborted || data.status === 'cancelled' ? 'cancelled' : data.scanGaps.length ? 'incomplete' : 'completed',
+    status: input.signal?.aborted || data.status === 'cancelled' ? 'cancelled' :
+      data.status === 'incomplete' || data.scanGaps.length ? 'incomplete' : 'completed',
     startedAt, finishedAt: new Date().toISOString(), findings: data.findings, evidence: data.evidence,
     missing: data.missing, errors: [], data };
 }

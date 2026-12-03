@@ -62,7 +62,7 @@ function buildScanCase(c) {
   const file = fileOf(c);
   const expected = markers(c.source);
   return { id: c.id, task: 'scan', input: `inputs/${c.id}.ets`, inputHash: contentHash(c.source),
-    file, sourceFile: file, expectedFindings: [], annotation: { markers: expected } };
+    file, sourceFile: file, api: c.api, expectedFindings: [], annotation: { markers: expected } };
 }
 
 function buildHarmonyCase(c) {
@@ -136,10 +136,11 @@ if (selfReview || selfReviewAudit) {
   const reviewerId = process.argv.find(value => value.startsWith('--reviewer='))?.slice('--reviewer='.length) ||
     'quallens-developer-reviewer';
   const now = Date.now();
-  const reviewedAt = new Date(now - 3000).toISOString();
-  const datasetFrozenAt = new Date(now - 2000).toISOString();
-  const suiteReviewedAt = new Date(now - 1000).toISOString();
-  const suiteFrozenAt = new Date(now).toISOString();
+  // Review must follow every case's acquiredAt and precede the dataset/suite freeze.
+  const reviewedAt = new Date(now + 1000).toISOString();
+  const datasetFrozenAt = new Date(now + 2000).toISOString();
+  const suiteReviewedAt = new Date(now + 3000).toISOString();
+  const suiteFrozenAt = new Date(now + 4000).toISOString();
   let suite;
   if (selfReview) {
     suite = JSON.parse(await fs.readFile(path.join(base, 'suite.json'), 'utf8'));
@@ -181,10 +182,10 @@ if (selfReview || selfReviewAudit) {
   let exposure = null;
   try { exposure = await readDevelopmentExposure(path.resolve(process.cwd(), 'packages/QualLensDebugKit')); } catch {}
   const acceptance = evaluateAcceptance(suite, outcomes, {
-    evaluatedAt: new Date(now + 3000).toISOString(), knowledgeHashes: knowledge.hashes, knowledgeUrls: knowledge.urls,
+    evaluatedAt: new Date(now + 5000).toISOString(), knowledgeHashes: knowledge.hashes, knowledgeUrls: knowledge.urls,
     developmentHashes: exposure?.hashes ?? [], authorIds: ['quallens-rule-author', reviewerId]
   });
-  const report = { evaluatedAt: new Date(now + 3000).toISOString(), audit: acceptance.audit,
+  const report = { evaluatedAt: new Date(now + 5000).toISOString(), audit: acceptance.audit,
     metrics: acceptance.metrics, gates: acceptance.gates, status: acceptance.status };
   await fs.writeFile(path.join(base, selfReviewAudit ? 'self-review-audit.json' : 'self-review-report.json'),
     JSON.stringify(report, null, 2) + '\n');

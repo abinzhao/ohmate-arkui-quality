@@ -5,6 +5,7 @@ import type { AppGalleryData } from './appgallery/appgallery-types.js';
 import type { DesignReviewData } from './design/design-types.js';
 import type { AssetsData } from './assets/assets-types.js';
 import type { FreezeSupplement } from './freeze-supplement.js';
+import type { PreflightData } from './preflight.js';
 import { buildReportTimeline } from './report-timeline.js';
 
 interface ScanData {
@@ -136,6 +137,16 @@ function assetsCoverage(run: QualityRun, data: AssetsData): TaskCoverage[] {
       totalFiles: artifacts.length, missing: artifacts.length ? [] : ['没有写入受管素材产物'] }
   ];
 }
+function preflightCoverage(data: PreflightData): TaskCoverage[] {
+  const labels: Record<string, string> = { code: '代码检查', design: '设计审阅', appgallery: '上架审核', crash: '故障证据' };
+  return Object.entries(data.sections ?? {}).map(([id, section]) => ({
+    id, label: labels[id] ?? id,
+    status: section.status === 'completed' ? 'checked' : section.status === 'failed' ? 'failed' :
+      section.status === 'cancelled' ? 'skipped' : 'partial',
+    missing: section.gaps,
+    metrics: { findings: section.findings, detail: section.detail, status: section.status }
+  }));
+}
 function generalCoverage(run: QualityRun, data: Record<string, unknown> | undefined): TaskCoverage[] {
   const status = run.status === 'completed' ? 'checked' : run.status === 'cancelled' ? 'skipped' : 'partial';
   return [{ id: 'input', label: run.taskType, status, checkedFiles: run.scope.length,
@@ -209,6 +220,7 @@ export function projectTaskReport(run: QualityRun): TaskReport {
       id: d.id, label: d.title, status: d.status, findingIds: d.findingIds, missing: d.missing, metrics: d.metrics })) :
     run.taskType === 'design-review' ? designCoverage(run, data as unknown as DesignReviewData) :
     run.taskType === 'assets' ? assetsCoverage(run, data as unknown as AssetsData) :
+    run.taskType === 'preflight' ? preflightCoverage(data as unknown as PreflightData) :
     generalCoverage(run, data);
   return {
     schemaVersion: 'quallens.task-report/1.0',

@@ -236,6 +236,15 @@ export interface DesignAuditSummary {
   failedChecks?: number;
 }
 
+export interface DesignBreakpointCoverageItem {
+  id: string;
+  label: string;
+  usage: string;
+  status: 'covered' | 'partial' | 'unchecked';
+  page: string;
+  evidence: string[];
+}
+
 export interface DesignAudit {
   sourceHash: string;
   contractHash?: string;
@@ -249,6 +258,8 @@ export interface DesignAudit {
   recommendations: DesignRecommendation[];
   coverage: DesignCoverageItem[];
   relationshipCoverage: DesignRelationshipCoverageItem[];
+  /** 5 个宽度档 + 3 个高度档的静态覆盖；不代表已逐档运行验证。 */
+  breakpointCoverage: DesignBreakpointCoverageItem[];
   verification: DesignVerificationCheck[];
   summary: DesignAuditSummary;
   evidence?: DesignEvidenceFile;

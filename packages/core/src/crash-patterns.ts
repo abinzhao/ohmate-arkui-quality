@@ -6,6 +6,8 @@ export interface CrashFacts {
   signal?: string; signalCode?: string; at?: string; sessionId?: string; frames: CrashFrame[];
   fatalMessage?: string; detector?: string; detectorMessage?: string;
   faultAddress?: string; nativeHint?: string;
+  /** JS Crash 日志中最早 20 条 Native 模块加载失败；不是崩溃调用栈。 */
+  nativeModuleErrors?: { module?: string; code?: string; message: string }[];
   timeline: { at: string; event: string }[];
 }
 export interface FaultPattern {
@@ -13,7 +15,9 @@ export interface FaultPattern {
   classification: 'mechanism' | 'signal' | 'fault-classification';
   acceptedErrorNames?: string[];
   trigger: { errorName?: string; message?: string; signal?: string; signalCode?: string;
-    fatalMessage?: string; detector?: string; detectorMessage?: string; frame?: string; nativeHint?: string };
+    fatalMessage?: string; detector?: string; detectorMessage?: string; frame?: string; nativeHint?: string;
+    /** 'true' 表示存在 NativeModuleErrorInfo 条目。 */
+    nativeModuleError?: string };
   required: string[]; exclusions: string[]; cause: string; fix: string; verify: string;
   source: { name: string; version: string; contentHash: string; section: string };
   positive: CrashFacts; negative: CrashFacts;
@@ -249,9 +253,26 @@ export const PATTERNS: FaultPattern[] = [
     negative: { family: 'native', signal: 'SIGSEGV', frames: [{ raw: '#00 pc 0001 libc.so(abort+20)' }], timeline: [] }
   },
   {
+    id: 'JS-NATIVE-MODULE-LOAD', mechanism: 'js/native-module-load-failure', family: 'js', classification: 'mechanism',
+    name: 'Native 模块加载失败', version: 'HarmonyOS 7 / API 26 JS Crash NativeModuleErrorInfo',
+    trigger: { nativeModuleError: 'true' },
+    required: ['nativeModuleErrors', 'frames'],
+    exclusions: ['模块加载失败不是崩溃调用栈', '不能把最早 20 条 SO 加载失败全部归因为根因', '同包名跨版本/架构核对未完成'],
+    cause: '方舟运行时记录了 Native 模块（.so）加载失败；失败可能发生在启动或首次调用，需与 JS 异常调用链、设备 ABI 和打包内容分别核对',
+    fix: '核对 NativeModuleErrorInfo 的模块名、错误码、ABI 与 HAP/HSP 打包内容；修复缺失/架构不匹配后再复跑同一入口',
+    verify: '在同一构建与设备上复跑触发路径，确认 NativeModuleErrorInfo 不再出现，并保留原始模块加载错误作为证据',
+    source: { name: 'https://developer.huawei.com/consumer/cn/doc/doccenter-capabilities/jscrash-guidelines',
+      version: 'HarmonyOS 7 / API 26 capability snapshot', section: 'NativeModuleErrorInfo / 最早 20 条 so 加载失败',
+      contentHash: 'd0ec0b9ded88d026d76e9d8f216a8e9f3e1c4fea53362810f2356c46980e9ce7' },
+    positive: { family: 'js', errorName: 'TypeError', message: 'Cannot read property', frames: [{ raw: 'at entry (Index.ets:1:1)' }],
+      nativeModuleErrors: [{ module: 'libdemo.so', code: '1', message: 'dlopen failed' }], timeline: [] },
+    negative: { family: 'js', errorName: 'TypeError', message: 'Cannot read property',
+      frames: [{ raw: 'at entry (Index.ets:1:1)' }], timeline: [] }
+  },
+  {
     id: 'FREEZE-THREAD-BLOCK', mechanism: 'freeze/main-thread-block', family: 'freeze', classification: 'fault-classification',
     name: '主线程阻塞或繁忙', version: 'HarmonyOS AppFreeze; 需要 3s/6s 栈与同时间采样',
-    trigger: { message: '^(?:THREAD_BLOCK_6S|APP_INPUT_BLOCK|INPUT_BLOCK|LIFECYCLE_TIMEOUT)$' },
+    trigger: { message: '^(?:THREAD_BLOCK_6S|APP_INPUT_BLOCK|INPUT_BLOCK)$' },
     required: ['message', 'frames'],
     exclusions: ['只有单次栈不能区分阻塞与繁忙', '缺少目标线程 TID 或故障时间', '整机低内存/高负载/热限频未排除'],
     cause: '主线程在故障窗口内未完成事件处理；需要比较 3s/6s 栈、采样占比、等锁/IO/Binder/FFRT/libuv 等待点和整机资源',
@@ -273,6 +294,21 @@ export const PATTERNS: FaultPattern[] = [
     source: { ...FREEZE_SOURCE, section: '业务线程阻塞' },
     positive: { family: 'freeze', message: 'BUSSINESS_THREAD_BLOCK_6S', frames: [{ raw: '#00 pc 0001 libsample.so' }], timeline: [] },
     negative: { family: 'freeze', message: 'THREAD_BLOCK_6S', frames: [{ raw: '#00 pc 0001 libsample.so' }], timeline: [] }
+  },
+  {
+    id: 'FREEZE-LIFECYCLE-TIMEOUT', mechanism: 'freeze/lifecycle-timeout', family: 'freeze', classification: 'mechanism',
+    name: '生命周期回调超时（LIFECYCLE_TIMEOUT）', version: 'HarmonyOS 7 / API 26 AppFreeze 生命周期事件',
+    trigger: { message: '^LIFECYCLE_TIMEOUT$' },
+    required: ['message', 'frames'],
+    exclusions: ['缺少生命周期阶段或 Ability 身份', '单次主线程栈不能区分阻塞、耗时回调或同步等待', '整机负载/内存/热状态未排除'],
+    cause: '应用在生命周期回调窗口内未按时完成；需结合具体阶段、Ability 与目标线程栈定位同步等待或长任务',
+    fix: '把耗时 IO、同步等待和重初始化移出生命周期回调；对首帧前工作做异步拆分，并保留阶段与栈证据',
+    verify: '同一入口复跑并采集生命周期 Trace，确认不再产生 LIFECYCLE_TIMEOUT；保留修复前后的生命周期阶段证据',
+    source: { name: 'https://developer.huawei.com/consumer/cn/doc/doccenter-capabilities/appfreeze-guidelines',
+      version: 'HarmonyOS 7 / API 26 capability snapshot', section: 'LIFECYCLE_TIMEOUT / 生命周期回调超时',
+      contentHash: '82a873796d4e5e8902c328bd334493ab7464b0b3f2322702504b34d68e9f5c9f' },
+    positive: { family: 'freeze', message: 'LIFECYCLE_TIMEOUT', frames: [{ raw: '#00 pc 0001 libace_compatible.z.so' }], timeline: [] },
+    negative: { family: 'freeze', message: 'THREAD_BLOCK_6S', frames: [{ raw: '#00 pc 0001 libace_compatible.z.so' }], timeline: [] }
   }
 ];
 function specificity(pattern: FaultPattern): number {
@@ -292,6 +328,7 @@ export function matchPatterns(facts: CrashFacts) {
   return PATTERNS.filter(pattern => pattern.family === facts.family && facts.frames.length > 0 &&
     Object.entries(pattern.trigger).every(([key, value]) => {
       if (key === 'frame') return facts.frames.some(frame => new RegExp(value, 'i').test(frame.raw));
+      if (key === 'nativeModuleError') return String(!!facts.nativeModuleErrors?.length) === value;
       const actual = facts[key as keyof CrashFacts];
       if (key === 'errorName' && pattern.acceptedErrorNames && typeof actual === 'string')
         return pattern.acceptedErrorNames.includes(actual);

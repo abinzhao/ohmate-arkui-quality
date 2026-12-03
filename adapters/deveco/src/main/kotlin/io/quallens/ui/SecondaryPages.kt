@@ -18,6 +18,16 @@ class HistoryPanel(private val openTask: (QualityTask) -> Unit, refresh: () -> U
         emptyText.text = WorkbenchKit.text("搜索报告、任务或状态", "Search reports, tasks or status")
         accessibleContext.accessibleName = emptyText.text
     }
+    private val typeValues = listOf("", "scan", "design-review", "appgallery", "preflight", "crash", "governance", "runtime")
+    private val typeChoice = JComboBox(arrayOf(
+        WorkbenchKit.text("全部类型", "All types"), WorkbenchKit.text("检查", "Check"),
+        WorkbenchKit.text("设计审阅", "Design review"), WorkbenchKit.text("上架审核", "AppGallery"),
+        WorkbenchKit.text("发布前体检", "Preflight"), WorkbenchKit.text("故障分析", "Crash"),
+        WorkbenchKit.text("质量治理", "Governance"), WorkbenchKit.text("工具结果", "Tool result"))).apply {
+        name = "quallens.history-type"
+        font = WorkbenchStyles.font(12f)
+        accessibleContext.accessibleName = WorkbenchKit.text("按任务类型筛选", "Filter by task type")
+    }
     private val list = JBList(DefaultListModel<QualityTask>()).apply {
         name = "quallens.history"; selectionMode = ListSelectionModel.SINGLE_SELECTION
         isOpaque = false; background = WorkbenchStyles.canvas
@@ -67,6 +77,7 @@ class HistoryPanel(private val openTask: (QualityTask) -> Unit, refresh: () -> U
             override fun changedUpdate(e: DocumentEvent) = filter()
         })
         val searchField = WorkbenchStyles.searchField(search)
+        typeChoice.addActionListener { if (!changing) filter() }
         list.cellRenderer = ListCellRenderer { _, task, _, selected, _ -> historyRow(task, selected) }
         list.addListSelectionListener { if (!it.valueIsAdjusting && !changing) list.selectedValue?.let(openTask) }
         list.inputMap.put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ENTER, 0), "quallens.history-open")
@@ -81,7 +92,11 @@ class HistoryPanel(private val openTask: (QualityTask) -> Unit, refresh: () -> U
         })
         val scroll = listScroll
         val body = WorkbenchKit.vertical().apply {
-            add(searchField)
+            add(JPanel(BorderLayout(WorkbenchMetrics.px(8), 0)).apply {
+                isOpaque = false
+                add(searchField, BorderLayout.CENTER)
+                add(typeChoice, BorderLayout.EAST)
+            })
             add(WorkbenchKit.gap(8))
             add(warning)
             add(empty)
@@ -149,11 +164,13 @@ class HistoryPanel(private val openTask: (QualityTask) -> Unit, refresh: () -> U
 
     private fun filter() {
         val query = search.text.trim()
-        val tasks = if (query.isEmpty()) all else all.filter {
-            "${WorkbenchText.localize(it.label)} ${WorkbenchText.localize(it.status)} ${it.message}".contains(query, true)
+        val type = typeValues.getOrNull(typeChoice.selectedIndex)?.takeIf { it.isNotEmpty() }
+        val tasks = all.filter { task ->
+            (type == null || task.type == type) &&
+                (query.isEmpty() || "${WorkbenchText.localize(task.label)} ${WorkbenchText.localize(task.status)} ${task.message}".contains(query, true))
         }
         empty.isVisible = tasks.isEmpty()
-        empty.text = if (query.isEmpty()) WorkbenchKit.text("还没有报告。运行一次任务后会保存在此处。", "No reports yet. Run a task to keep it here.")
+        empty.text = if (query.isEmpty() && type == null) WorkbenchKit.text("还没有报告。运行一次任务后会保存在此处。", "No reports yet. Run a task to keep it here.")
             else WorkbenchKit.text("没有匹配的报告。", "No matching reports.")
         list.isVisible = tasks.isNotEmpty()
         listScroll.isVisible = tasks.isNotEmpty()

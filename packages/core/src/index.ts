@@ -6,6 +6,7 @@ export { qualityRuleSource, qualityRuleSources, type QualityRuleSource } from '.
 export { qualityRuleSeverity, type QualityRuleSeverity } from './quality-rule-severity.js';
 export { mergeOfficialFindings, type OfficialMergeResult, type OfficialMergeSummary } from './quality-merge.js';
 export { projectContext, discoverFiles, withinRoot, type ProjectContext } from './context.js';
+export { parseApiVersion, parseApiLevel, formatApiLevel, compareApiLevels, meetsApi, type ApiVersionInfo } from './api-version.js';
 export { resolveQualityScope, selectModulePaths, type ModuleScope, type ModuleScopeModule, type ModuleScopeMode,
   type ModuleScopeOptions, type ExcludedModule, type UnresolvedDependency, type ModuleDependencyEdge } from './module-scope.js';
 export { sarif, markdownReport, escapeHtml } from './reports.js';
@@ -15,13 +16,16 @@ export { SymbolCache, normalizeSymbolResult, resolveSymbolFile, symbolKindName,
 export { docs, renderDocsHtml, renderDocsMarkdown, renderDocsJson, renderDocsSite, renderDocsOutputs, exampleStruct, DOCS_MANIFEST_SCHEMA,
   type DocsData, type DocsInput, type PublicSymbol, type ArkExample } from './docs.js';
 export { executeTask } from './tasks.js';
+export { preflight, type PreflightInput, type PreflightData, type PreflightSection } from './preflight.js';
 export { appGallery, analyzeAppGallery, appGalleryBlockers, verifyAppGalleryInputs } from './appgallery/appgallery.js';
+export { APPANALYZER_CHECK_CATALOG, importAppAnalyzerReport, mergeAppAnalyzer, appAnalyzerDimension } from './appgallery/appgallery-appanalyzer.js';
 export { appGalleryMarkdown, appGalleryChecklist } from './appgallery/appgallery-reports.js';
 export { appGalleryNotes } from './appgallery/appgallery-notes.js';
 export { appGalleryConfiguration } from './appgallery/appgallery-config.js';
 export { APPGALLERY_RULES, APPGALLERY_RULE_VERSION, appGalleryRule, queryAppGalleryRules } from './appgallery/appgallery-rules.js';
 export { appGalleryPath, appGalleryImageHeader } from './appgallery/appgallery-reader.js';
-export type { AppGalleryCheckInput, AppGalleryAnalysisInput, AppGalleryData, AppGalleryModelTransport } from './appgallery/appgallery-types.js';
+export type { AppGalleryCheckInput, AppGalleryAnalysisInput, AppGalleryData, AppGalleryModelTransport,
+  AppAnalyzerImport, AppAnalyzerImportedCheck } from './appgallery/appgallery-types.js';
 export { designReview, DESIGN_GEOMETRY_EXCEPTIONS, DESIGN_RULES, DESIGN_RULE_VERSION, DESIGN_STYLE_BASELINE, DESIGN_VERIFICATION_MATRIX } from './design/design.js';
 export { previewNativeComponent, stageNativeComponent, type NativeComponentInput, type NativeComponentTemplate } from './design/native-component.js';
 export { analyzeLayoutDump, parseLayoutJson, isTrustedDeviceCapture, mergeDesignEvidence, mergeScreenEvidence,
@@ -50,9 +54,11 @@ export { writeManagedArtifacts, readManagedArtifact, copyManagedArtifact,
   type ManagedArtifact, type ManagedArtifactInput, type ManagedArtifactRole, type ManagedArtifactSet } from './artifacts.js';
 export { projectTaskReport, attachTaskReport, attachTaskSpec, finalizeTask, projectCoverageReport, createTaskSpec, taskSpecHash,
   type CoverageReportInput, type TaskSpecInput } from './task-spec.js';
+export { parseHstackOutput, hstackSymbols, type HstackRestoration } from './crash-release.js';
 export { buildReportTimeline } from './report-timeline.js';
 export { govern, analyzeGovernance, governanceOperations, governanceTitles,
   type GovernInput, type GovernanceAnalysisInput, type GovernanceResult, type GovernanceOperation } from './governance/index.js';
+export { analyzeSkillReview, type SkillReviewResult } from './skill-review.js';
 export { deep, deepOperations, analyzeSourceMap, analyzeFreeze, analyzeFd, analyzeHeap, analyzeTrace, analyzeNativeMem,
   type DeepInput, type DeepData, type DeepOperation, type AnalysisSection } from './deep/index.js';
 export type { NativeMemAnalysis, NativeMemEntry, NativeMemCategory, NativeMemComparison } from './deep/native-mem.js';
@@ -93,6 +99,7 @@ export { trendReport, TREND_LIMIT_MAX, TREND_BOUNDARY, type TrendReport, type Tr
 export { BASELINE_SCHEMA, BASELINE_RELATIVE_PATH, BASELINE_MAX_BYTES, BASELINE_MAX_ENTRIES, baselineKey, baselineFile,
   readBaseline, applyBaseline, buildBaseline, writeBaseline,
   type BaselineApplication, type BuildBaselineOptions, type ReadBaselineResult } from './baseline.js';
-export { archiveScan, listArchivedReports, readArchivedReport, compareArchivedScan } from './report-archive.js';
+export { archiveScan, archiveReport, listArchivedReports, readArchivedReport, compareArchivedScan,
+  compareArchivedReport, reportComparisonKey } from './report-archive.js';
 
 export { testSourceBindings } from './test-source-bindings.js';

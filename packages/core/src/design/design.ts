@@ -13,10 +13,12 @@ import { resolveQualityScope } from '../module-scope.js';
 import { escapeHtml } from '../reports.js';
 import { applyBaseline, baselineKey, readBaseline } from '../baseline.js';
 import { DESIGN_GEOMETRY_EXCEPTIONS, DESIGN_RULES, DESIGN_RULE_VERSION, DESIGN_STYLE_BASELINE, DESIGN_VERIFICATION_MATRIX, designRule } from './design-rules.js';
+import { HARMONY_DESIGN_SYSTEM } from '../design-system/index.js';
 import { DESIGN_EVIDENCE_RELATIVE_PATH } from './device.js';
 import type { DesignAudit, DesignColorToken, DesignCoverageItem, DesignDevice, DesignFloatToken, DesignIssueGroup,
   DesignContract, DesignContractComparison, DesignEvidenceConclusion, DesignEvidenceFile, DesignEvidenceLevel,
-  DesignPage, DesignProfile, DesignRecommendation, DesignRelationshipCoverageItem, DesignReviewData, DesignReviewInput,
+  DesignPage, DesignProfile, DesignRecommendation, DesignRelationshipCoverageItem, DesignBreakpointCoverageItem,
+  DesignReviewData, DesignReviewInput,
   DesignThemeAnalysis, DesignThemeRole, DesignTokenSet } from './design-types.js';
 
 const DEVICES: DesignDevice[] = ['phone', 'foldable', 'tablet', 'pc', 'wearable', 'tv', 'cockpit'];
@@ -36,6 +38,12 @@ const SOURCE_COMPONENTS = new Set(['Button', 'Image', 'TextInput', 'TextArea', '
   'SymbolGlyph', 'Text', 'Row', 'Column', 'Stack']);
 const CUSTOM_INTERACTIVE = new Set(['Text', 'Row', 'Column', 'Stack', 'Image', 'SymbolGlyph']);
 const MATERIAL_ARKUI_COMPONENTS = new Set(['Slider', 'Toggle', 'Select', 'Navigation']);
+/** API 26 系统材质属性；background* 只声明在 advanced 组件上。 */
+const SYSTEM_MATERIAL_PROPS = new Set(['systemMaterial', 'backgroundSystemMaterial', 'activatedBackgroundSystemMaterial']);
+const SYSTEM_MATERIAL_ADVANCED = new Set(['Chip', 'ChipV2', 'ChipGroup', 'ChipGroupV2', 'SegmentButton',
+  'SegmentButtonV2', 'SelectionMenu', 'Tabs', 'HdsNavigation', 'HdsTabs']);
+const HDS_MATERIAL_HOSTS = new Set(['HdsNavigation', 'HdsTabs']);
+const GRADED_MATERIAL_LEVELS = new Set(['EXQUISITE', 'GENTLE', 'SMOOTH', '0', '1', '2']);
 const APPEARANCE_TOKEN = /(?:^|_)(red|blue|green|gray|grey|black|white|orange|purple|pink|yellow)(?:_|$)/i;
 
 interface ModuleConfig { module: string; deviceTypes: DesignDevice[]; pages: string[] }
@@ -767,6 +775,42 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
           `${name} 同时声明边框与阴影，层级信号重复`, '高层表面二选一：border 0 + elevation，或细边框 + 无阴影。', 0.55);
       }
       const material = attrs.has('uiMaterial') ? 'uiMaterial' : attrs.has('hdsMaterial') ? 'hdsMaterial' : undefined;
+      const systemProps = [...SYSTEM_MATERIAL_PROPS].filter(key => attrs.has(key));
+      if (systemProps.length) {
+        applicable('DESIGN-SYSTEM-MATERIAL-SCOPE', snapshot.file);
+        const anchor = attrs.get(systemProps[0])!;
+        if (profile.targetApi !== undefined && profile.targetApi < 26)
+          add('DESIGN-SYSTEM-MATERIAL-SCOPE', snapshot, anchor.getStart(ast), anchor.getEnd(),
+            `目标 SDK API ${profile.targetApi} 低于系统材质要求的 API 26`, '提升 targetSDKVersion 到 26，或改用不依赖系统材质的表达并保留普通背景。', 0.9);
+        else if (systemProps.some(property => property !== 'systemMaterial') && !SYSTEM_MATERIAL_ADVANCED.has(name))
+          add('DESIGN-SYSTEM-MATERIAL-SCOPE', snapshot, anchor.getStart(ast), anchor.getEnd(),
+            `${name} 使用 ${systemProps.find(property => property !== 'systemMaterial')}，该属性未在组件声明中提供`,
+            '只在 Chip/ChipGroup、SegmentButton、SelectionMenu 等声明该属性的组件上使用，并核对 SDK 组件范围。', 0.75);
+        if (/\bImmersiveMaterial\b|\.systemMaterial\s*\(/.test(source) &&
+          !/(?:isImmersiveMaterialSupported|getGlobalMaterialLevel|materialSupported|supportsMaterial)/i.test(source)) {
+          applicable('DESIGN-SYSTEM-MATERIAL-CAPABILITY', snapshot.file);
+          add('DESIGN-SYSTEM-MATERIAL-CAPABILITY', snapshot, anchor.getStart(ast), anchor.getEnd(),
+            '使用 ImmersiveMaterial/systemMaterial 但未发现设备能力探测', '先查询 uiMaterial.isImmersiveMaterialSupported() 或 getGlobalMaterialLevel()，不支持时回退稳定语义背景。', 0.55);
+        }
+      }
+      if (attrs.has('materialLevel')) {
+        applicable('DESIGN-MATERIAL-LEVEL', snapshot.file);
+        const anchor = attrs.get('materialLevel')!;
+        const level = /MaterialLevel\.([A-Z_]+)/.exec(astText(anchor.arguments?.[0], ast))?.[1] ??
+          astText(anchor.arguments?.[0], ast);
+        if (!name.startsWith('Hds'))
+          add('DESIGN-MATERIAL-LEVEL', snapshot, anchor.getStart(ast), anchor.getEnd(),
+            `${name} 使用 materialLevel，但该参数只属于 HDS SystemMaterialParams`, '只在 Hds 组件的 systemMaterialEffect 中设置 materialLevel。', 0.85);
+        else if (level && !GRADED_MATERIAL_LEVELS.has(level))
+          add('DESIGN-MATERIAL-LEVEL', snapshot, anchor.getStart(ast), anchor.getEnd(),
+            `${name} 的 materialLevel 取值「${level.slice(0, 32)}」不在 EXQUISITE/GENTLE/SMOOTH 内`, '使用 hdsMaterial.MaterialLevel 的注册枚举值。', 0.75);
+      }
+      if (attrs.has('systemMaterialEffect') && !HDS_MATERIAL_HOSTS.has(name)) {
+        applicable('DESIGN-HDS-MATERIAL-EFFECT', snapshot.file);
+        const anchor = attrs.get('systemMaterialEffect')!;
+        add('DESIGN-HDS-MATERIAL-EFFECT', snapshot, anchor.getStart(ast), anchor.getEnd(),
+          `${name} 使用 systemMaterialEffect，但该配置只声明在 HdsNavigation/HdsTabs`, 'HDS 场景使用 HdsNavigation/HdsTabs；普通 ArkUI 组件改用 systemMaterial。', 0.8);
+      }
       if (material) {
         applicable(material === 'uiMaterial' ? 'DESIGN-MATERIAL-SCOPE' : 'DESIGN-MATERIAL-HDS-PATH', snapshot.file);
         applicable('DESIGN-MATERIAL-NESTED-EFFECT', snapshot.file);
@@ -1082,6 +1126,24 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
       status: !applicable ? 'not-checked' : heuristic ? 'partial' : 'checked', evidence: device ? 'device' : 'static',
       findingCount });
   }
+  // 8 档断点矩阵：5 个宽度档 + 3 个高度档。静态线索只证明存在断点/响应式入口，
+  // 逐档布局、溢出与交互仍需多设备预览或真机验证。
+  const breakpointCoverage: DesignBreakpointCoverageItem[] = [];
+  for (const page of pages) {
+    const text = sourceText(files, page.file);
+    const widthSignal = /\bWidthBreakpoint\b|getWindowWidthBreakpoint|ContainerReader/.test(text);
+    const heightSignal = /\bHeightBreakpoint\b|getWindowHeightBreakpoint|ContainerReader/.test(text);
+    const generic = /\bGridRow\b|\bGridCol\b|mediaquery|matchMediaSync|breakpoint/i.test(text);
+    const snapshot = files.find(file => file.file === page.file);
+    for (const state of HARMONY_DESIGN_SYSTEM.breakpointMatrix.states) {
+      const width = state.id.startsWith('WIDTH_');
+      const status: DesignBreakpointCoverageItem['status'] = (width ? widthSignal : heightSignal) ? 'covered' :
+        generic ? 'partial' : 'unchecked';
+      breakpointCoverage.push({ id: state.id, label: state.label, usage: state.usage, status,
+        page: page.route || page.file,
+        evidence: snapshot && status !== 'unchecked' ? [`source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`] : [] });
+    }
+  }
   const verification = DESIGN_VERIFICATION_MATRIX.map(item => {
     const matched = findEvidence(item.id);
     return { ...item, status: (matched.evidence?.conclusion ?? 'unverified') as DesignEvidenceConclusion, ...matched };
@@ -1092,7 +1154,7 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
   return { sourceHash, ...(contractHash ? { contractHash } : {}), rules: DESIGN_RULES.map(rule => rule.id),
     checkedFiles: checked.size, findings: run.findings,
     missing: run.missing, dimensions: [...dimensions.values()], groups, recommendations,
-    coverage, relationshipCoverage, verification, summary,
+    coverage, relationshipCoverage, breakpointCoverage, verification, summary,
     ...(options.evidence ? { evidence: options.evidence } : {}),
     ...(contract ? { contract } : {}),
     ...(baselineSummary ? { baseline: baselineSummary } : {}) };
@@ -1175,6 +1237,10 @@ function renderReviewMarkdownReport(profile: DesignProfile, audit: DesignAudit, 
     '| 关系 | 页面 | 状态 | 证据 | 发现 |', '| --- | --- | --- | --- | --- |',
     ...audit.relationshipCoverage.map(item => `| ${item.title} | ${item.page} | ${item.status} | ${item.evidence} | ${item.findingCount} |`),
     '', '未检查页不进入通过计数；设备证据与静态结论分栏。', '',
+    '## 8 档断点覆盖矩阵', '',
+    '| 断点 | 页面 | 状态 | 说明 |', '| --- | --- | --- | --- |',
+    ...(audit.breakpointCoverage ?? []).map(item => `| ${item.label} (${item.id}) | ${item.page} | ${item.status} | ${item.usage} |`),
+    '', '宽度 5 档与高度 3 档来自 WidthBreakpoint/HeightBreakpoint；静态覆盖不等于逐档运行验证。', '',
     '## 优先整改', ''];
   if (audit.recommendations.length) for (const item of audit.recommendations) lines.push(
     `- **${item.priority} · ${item.title}** ${item.detail}`,

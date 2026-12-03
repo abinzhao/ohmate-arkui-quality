@@ -226,7 +226,7 @@ public class NativeComponentsCheck {
             check("QualLensDebugKit".equals(((JTextArea) named(home, "quallens.home-project")).getText()), "home shows the project name");
             check(named(home, "quallens.home-report-recent-scan-1") instanceof AbstractButton, "home shows recent report rows");
             // 设计审阅与 UI 设计是两个独立入口。
-            for (String name : new String[]{"quallens.home-check", "quallens.home-fault", "quallens.home-docs", "quallens.home-design-review", "quallens.home-ui-design", "quallens.home-runtime", "quallens.home-appgallery"})
+            for (String name : new String[]{"quallens.home-check", "quallens.home-fault", "quallens.home-docs", "quallens.home-design-review", "quallens.home-ui-design", "quallens.home-runtime", "quallens.home-appgallery", "quallens.home-preflight"})
                 check(named(home, name) instanceof AbstractButton, "home task entry missing: " + name);
             check(named(home, "quallens.home-scroll") instanceof JScrollPane, "home keeps one scrollable content column");
             check(named(home, "quallens.home-host-hint") != null, "home explains host-owned header and task lifetime");

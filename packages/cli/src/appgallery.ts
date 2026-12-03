@@ -44,7 +44,8 @@ export async function appgalleryCommand(command: Command, host: CliHost, io: Cli
     return outcome(result, result.status, result.error?.code ?? (result.status === 'completed' ? 'OK' : 'INCOMPLETE'), result.missing);
   }
   const o = command.options, args: Record<string, unknown> = {};
-  for (const [flag, key] of [['metadata', 'metadata'], ['privacy-policy', 'privacyPolicy'], ['portfolio', 'portfolio'], ['artifact', 'artifact']])
+  for (const [flag, key] of [['metadata', 'metadata'], ['privacy-policy', 'privacyPolicy'], ['portfolio', 'portfolio'],
+    ['artifact', 'artifact'], ['appanalyzer', 'appanalyzer']])
     if (o[flag] !== undefined) { appGalleryPath(String(o[flag])); args[key] = o[flag]; }
   const captureFlag = o.capture === true;
   if (captureFlag && o.screenshots !== undefined)

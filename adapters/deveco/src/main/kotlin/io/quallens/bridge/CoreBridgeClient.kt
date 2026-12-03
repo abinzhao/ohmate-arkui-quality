@@ -44,6 +44,8 @@ class CoreBridgeClient(
             writer.execute {
                 try { start(expected); result.complete(Unit) }
                 catch (failure: Exception) {
+                    com.intellij.openapi.diagnostic.Logger.getInstance("io.quallens.bridge")
+                        .warn("Core 连接失败：${failure.message ?: failure.javaClass.simpleName}", failure)
                     synchronized(lock) { if (!closed && generation == expected) state = "failed" }
                     result.completeExceptionally(failure)
                 }
@@ -90,7 +92,7 @@ class CoreBridgeClient(
                         }
                     }
                     fail(created, "Bridge 已退出")
-                } catch (e: Exception) { fail(created, "Bridge 协议异常：${e.javaClass.simpleName}") }
+                } catch (e: Exception) { fail(created, "Bridge 协议异常：${e.message ?: e.javaClass.simpleName}") }
             }
             readers.submit { runCatching { created.process.errorStream.use { stream ->
                 val bytes = ByteArray(4096)
@@ -271,6 +273,7 @@ class CoreBridgeClient(
         if (session !== owned || closed) return@synchronized
         val tail = stderrTail.takeLast(1200).trim()
         val detail = if (tail.isEmpty()) message else "$message：$tail"
+        com.intellij.openapi.diagnostic.Logger.getInstance("io.quallens.bridge").warn(detail)
         state = "failed"; owned.hello.completeExceptionally(IllegalStateException(detail))
         pending.values.forEach { it.result.completeExceptionally(IllegalStateException(detail)) }
         pending.clear(); progress.clear(); events.clear(); session = null; pid = null; terminate(owned)

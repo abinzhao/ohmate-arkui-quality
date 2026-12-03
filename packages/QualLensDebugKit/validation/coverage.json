@@ -17,7 +17,17 @@
     "validationHostPresentation": "Opt-in displayed floating DevEco: 260/460/920 widths, installed light/dark and available high-contrast themes, 100/125/150% font settings; home, settings tabs, three tool groups, knowledge, evolution, component/method docs, real result/details and history; stable displayed layout, action containment and screenshots; settings restored afterward"
   },
   "requirements": {
-    "APPGALLERY": ["appgallery.mjs", "cli.mjs", "native", "bridge.mjs", "distribution"],
+    "APPGALLERY": ["appgallery.mjs", "appanalyzer.mjs", "cli.mjs", "native", "bridge.mjs", "distribution"],
+    "API26": ["api26.mjs", "design-material.mjs", "native", "device"],
+    "APPANALYZER": ["appanalyzer.mjs", "appgallery.mjs", "cli.mjs"],
+    "RELEASE-CRASH": ["release-crash.mjs", "rules.mjs", "api20.mjs"],
+    "PREFLIGHT": ["preflight.mjs", "gates.mjs", "cli.mjs", "native"],
+    "STARTUP": ["startup.mjs", "device"],
+    "SKILL-REVIEW": ["skill-review.mjs", "cli.mjs"],
+    "REPORT-COMPARE": ["report-compare.mjs", "cli.mjs", "trend.mjs"],
+    "KNOWLEDGE-COMMUNITY": ["knowledge-community.mjs", "knowledge.mjs", "knowledge-search.mjs", "docs.mjs"],
+    "OFFLINE-PRIVACY": ["offline-privacy.mjs", "preflight.mjs", "appanalyzer.mjs", "boundaries.mjs"],
+    "CPP-REAL-PROJECT": ["cplusplus.mjs", "api26.mjs"],
     "DESIGN": ["design.mjs", "ui-design.mjs", "cli.mjs", "native", "device", "host-tools"],
     "ASSETS": ["assets.mjs", "visual-golden.mjs", "cli.mjs", "native", "device", "distribution", "host-tools"],
     "CAP-01": ["governance.mjs"], "CAP-02": ["governance.mjs"], "CAP-03": ["governance.mjs", "device"],

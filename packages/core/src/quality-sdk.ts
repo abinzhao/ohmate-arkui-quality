@@ -4,6 +4,7 @@ import { stableHash, type TextSnapshot } from '@quallens/contracts';
 import { type ArkParser, type AstNode } from './parser.js';
 import { QualityReader, qualityLimits, checkCancelled } from './quality-inputs.js';
 import { firstStudioRoot } from './studio.js';
+import { parseApiLevel } from './api-version.js';
 
 interface AttributeDeclaration {
   name: string; file: string; since?: string; methods: Set<string>; methodSince: Map<string, string>; bases: string[];
@@ -20,7 +21,7 @@ export function since(node: AstNode): string | undefined {
     if (tag.tagName?.text === 'since' && typeof tag.comment === 'string' && /^\d+(?:\.\d+)*$/.test(tag.comment.trim()))
       versions.push(tag.comment.trim());
   }
-  return versions.sort((a, b) => Number(a.split('.')[0]) - Number(b.split('.')[0]))[0];
+  return versions.sort((a, b) => (parseApiLevel(a) ?? Number.MAX_SAFE_INTEGER) - (parseApiLevel(b) ?? Number.MAX_SAFE_INTEGER))[0];
 }
 export function rootUiCall(node: AstNode, parser: ArkParser): AstNode {
   const k = parser.SyntaxKind;
@@ -109,7 +110,9 @@ export async function qualitySdk(parser: ArkParser, names: Set<string>, explicit
         const methodSince = new Map<string, string>();
         for (const member of node.members ?? []) if (member.kind === parser.SyntaxKind.MethodDeclaration && member.name) {
           const version = since(member), name = member.name.getText(source);
-          if (version && (!methodSince.has(name) || Number(version.split('.')[0]) < Number(methodSince.get(name)!.split('.')[0])))
+          if (version && (!methodSince.has(name) ||
+            (parseApiLevel(version) ?? Number.MAX_SAFE_INTEGER) <
+            (parseApiLevel(methodSince.get(name)!) ?? Number.MAX_SAFE_INTEGER)))
             methodSince.set(name, version);
         }
         declarations.set(node.name.text, { name: node.name.text, file: snapshot.file, since: since(node), methodSince,

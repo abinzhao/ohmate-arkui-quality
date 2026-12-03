@@ -1,463 +1,651 @@
 {
   "schemaVersion": "quallens.acceptance/1.0",
   "id": "quallens-self-acceptance",
-  "frozenAt": "2026-11-04T13:56:47.797Z",
-  "reviewerId": "deepseek-reviewer",
-  "reviewedAt": "2026-11-04T13:56:46.797Z",
+  "frozenAt": null,
+  "reviewerId": "self-built-pending-review",
+  "reviewedAt": "2026-12-03T09:15:29.901Z",
   "datasets": {
     "arkui": {
       "schemaVersion": "1.0",
       "id": "quallens-self-arkui",
-      "frozenAt": "2026-11-04T13:56:45.797Z",
+      "frozenAt": null,
       "cases": [
         {
           "id": "arkui-state",
           "task": "scan",
           "input": "inputs/arkui-state.ets",
-          "inputHash": "db479aead17a41b70306f3d025ae8ad967cee3457320d0bbee69ebb4f06d0829",
+          "inputHash": "c2fde2e93b5be18d923404903a78cb089d9b0d0e4e17d935545d546020b7ea56",
           "file": "entry/src/main/ets/acceptance/StateCase.ets",
           "sourceFile": "entry/src/main/ets/acceptance/StateCase.ets",
           "expectedFindings": [
             {
               "ruleId": "ARKUI-STATE-SELF-ASSIGN",
               "file": "entry/src/main/ets/acceptance/StateCase.ets",
-              "start": 166,
-              "end": 189
+              "start": 168,
+              "end": 191
             },
             {
               "ruleId": "ARKUI-STATE-COPY-ONLY",
               "file": "entry/src/main/ets/acceptance/StateCase.ets",
-              "start": 243,
-              "end": 271
+              "start": 249,
+              "end": 277
             },
             {
               "ruleId": "ARKUI-STATE-RENDER-WRITE",
               "file": "entry/src/main/ets/acceptance/StateCase.ets",
-              "start": 483,
-              "end": 510
+              "start": 493,
+              "end": 520
             },
             {
               "ruleId": "ARKUI-RENDER-JSON-PARSE",
               "file": "entry/src/main/ets/acceptance/StateCase.ets",
-              "start": 568,
-              "end": 591
+              "start": 582,
+              "end": 605
             },
             {
               "ruleId": "ARKUI-RENDER-SERIALIZATION",
               "file": "entry/src/main/ets/acceptance/StateCase.ets",
-              "start": 652,
-              "end": 678
+              "start": 670,
+              "end": 696
             }
           ],
           "annotation": {
             "markers": [
               {
                 "rule": "ARKUI-STATE-SELF-ASSIGN",
-                "start": 166,
-                "end": 190
+                "start": 168,
+                "end": 192
               },
               {
                 "rule": "ARKUI-STATE-COPY-ONLY",
-                "start": 243,
-                "end": 272
+                "start": 249,
+                "end": 278
               },
               {
                 "rule": "ARKUI-STATE-RENDER-WRITE",
-                "start": 483,
-                "end": 511
+                "start": 493,
+                "end": 521
               },
               {
                 "rule": "ARKUI-RENDER-JSON-PARSE",
-                "start": 568,
-                "end": 592
+                "start": 582,
+                "end": 606
               },
               {
                 "rule": "ARKUI-RENDER-SERIALIZATION",
-                "start": 652,
-                "end": 679
+                "start": 670,
+                "end": 697
               }
             ]
           },
           "provenance": {
             "url": "https://quallens.local/self-built/arkui-state",
-            "sourceHash": "db479aead17a41b70306f3d025ae8ad967cee3457320d0bbee69ebb4f06d0829",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "sourceHash": "c2fde2e93b5be18d923404903a78cb089d9b0d0e4e17d935545d546020b7ea56",
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:15.731Z",
-            "truthHash": "8efafc2057ef5f504dda879095caf8956dbd32b31143b5fcb044f8e5b5d0839f"
+            "reviewerId": "",
+            "reviewedAt": "",
+            "truthHash": "7ca7692b041846d71238bbe5078cb2e2374b4380e3a14de28d72818c7dde34b7"
           }
         },
         {
           "id": "arkui-nesting",
           "task": "scan",
           "input": "inputs/arkui-nesting.ets",
-          "inputHash": "d777a43f76d86ab9de875cb4374e251ba2b6bf338f2df539b06f4cf5a7478a8f",
+          "inputHash": "91a5fb318760155aaadc4db77d215c501df32498855d948a93c56ca0c451dbca",
           "file": "entry/src/main/ets/acceptance/NestingCase.ets",
           "sourceFile": "entry/src/main/ets/acceptance/NestingCase.ets",
           "expectedFindings": [
             {
               "ruleId": "ARKUI-NESTING-DEPTH",
               "file": "entry/src/main/ets/acceptance/NestingCase.ets",
-              "start": 215,
-              "end": 221
+              "start": 217,
+              "end": 223
             },
             {
               "ruleId": "ARKUI-REDUNDANT-CONTAINER",
               "file": "entry/src/main/ets/acceptance/NestingCase.ets",
-              "start": 377,
-              "end": 380
+              "start": 383,
+              "end": 386
             },
             {
               "ruleId": "ARKUI-TEXT-OVERLAY-CONTAINER",
               "file": "entry/src/main/ets/acceptance/NestingCase.ets",
-              "start": 483,
-              "end": 488
+              "start": 493,
+              "end": 498
             },
             {
               "ruleId": "ARKUI-COLOR-LAYER-NODES",
               "file": "entry/src/main/ets/acceptance/NestingCase.ets",
-              "start": 608,
-              "end": 613
+              "start": 622,
+              "end": 627
             }
           ],
           "annotation": {
             "markers": [
               {
                 "rule": "ARKUI-NESTING-DEPTH",
-                "start": 110,
-                "end": 320
+                "start": 112,
+                "end": 322
               },
               {
                 "rule": "ARKUI-REDUNDANT-CONTAINER",
-                "start": 377,
-                "end": 423
+                "start": 383,
+                "end": 429
               },
               {
                 "rule": "ARKUI-TEXT-OVERLAY-CONTAINER",
-                "start": 483,
-                "end": 553
+                "start": 493,
+                "end": 563
               },
               {
                 "rule": "ARKUI-COLOR-LAYER-NODES",
-                "start": 608,
-                "end": 750
+                "start": 622,
+                "end": 764
               }
             ]
           },
           "provenance": {
             "url": "https://quallens.local/self-built/arkui-nesting",
-            "sourceHash": "d777a43f76d86ab9de875cb4374e251ba2b6bf338f2df539b06f4cf5a7478a8f",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "sourceHash": "91a5fb318760155aaadc4db77d215c501df32498855d948a93c56ca0c451dbca",
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:16.953Z",
-            "truthHash": "4d61bcb949ec0306520070d94c3f4b1c4603a503cc6977c8b1885e5e27120c93"
+            "reviewerId": "",
+            "reviewedAt": "",
+            "truthHash": "576f7500e7eb07d1b75ded033da68b6f8e20ed676edc0bcc283e94eddfddb42e"
           }
         },
         {
           "id": "arkui-list",
           "task": "scan",
           "input": "inputs/arkui-list.ets",
-          "inputHash": "286753da003fc011a7384bd0b5d2b08e6d6c6eeda77384076a1a58317d15419e",
+          "inputHash": "bbf9cac2b8786118b46eeae8a41e7802ffee65425ba340553c143ec5a2526a27",
           "file": "entry/src/main/ets/acceptance/ListCase.ets",
           "sourceFile": "entry/src/main/ets/acceptance/ListCase.ets",
           "expectedFindings": [
             {
               "ruleId": "ARKUI-EAGER-DYNAMIC-LIST",
               "file": "entry/src/main/ets/acceptance/ListCase.ets",
-              "start": 593,
-              "end": 600
+              "start": 595,
+              "end": 602
             },
             {
               "ruleId": "ARKUI-KEY-SERIALIZATION",
               "file": "entry/src/main/ets/acceptance/ListCase.ets",
-              "start": 838,
-              "end": 858
+              "start": 844,
+              "end": 864
             },
             {
               "ruleId": "ARKUI-ITERATION-CONSTANT-KEY",
               "file": "entry/src/main/ets/acceptance/ListCase.ets",
-              "start": 1015,
-              "end": 1022
+              "start": 1025,
+              "end": 1032
             },
             {
               "ruleId": "ARKUI-ITERATION-INDEX-KEY",
               "file": "entry/src/main/ets/acceptance/ListCase.ets",
-              "start": 1218,
-              "end": 1234
+              "start": 1232,
+              "end": 1248
             },
             {
               "ruleId": "ARKUI-GRIDITEM-UNBOUNDED",
               "file": "entry/src/main/ets/acceptance/ListCase.ets",
-              "start": 1365,
-              "end": 1373
+              "start": 1383,
+              "end": 1391
             },
             {
               "ruleId": "ARKUI-WATERFLOW-LATE-LOAD",
               "file": "entry/src/main/ets/acceptance/ListCase.ets",
-              "start": 1485,
-              "end": 1628
+              "start": 1507,
+              "end": 1650
             }
           ],
           "annotation": {
             "markers": [
               {
                 "rule": "ARKUI-EAGER-DYNAMIC-LIST",
-                "start": 578,
-                "end": 681
+                "start": 580,
+                "end": 683
               },
               {
                 "rule": "ARKUI-KEY-SERIALIZATION",
-                "start": 736,
-                "end": 865
+                "start": 742,
+                "end": 871
               },
               {
                 "rule": "ARKUI-ITERATION-CONSTANT-KEY",
-                "start": 925,
-                "end": 1029
+                "start": 935,
+                "end": 1039
               },
               {
                 "rule": "ARKUI-ITERATION-INDEX-KEY",
-                "start": 1086,
-                "end": 1241
+                "start": 1100,
+                "end": 1255
               },
               {
                 "rule": "ARKUI-GRIDITEM-UNBOUNDED",
-                "start": 1297,
-                "end": 1428
+                "start": 1315,
+                "end": 1446
               },
               {
                 "rule": "ARKUI-WATERFLOW-LATE-LOAD",
-                "start": 1485,
-                "end": 1628
+                "start": 1507,
+                "end": 1650
               }
             ]
           },
           "provenance": {
             "url": "https://quallens.local/self-built/arkui-list",
-            "sourceHash": "286753da003fc011a7384bd0b5d2b08e6d6c6eeda77384076a1a58317d15419e",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "sourceHash": "bbf9cac2b8786118b46eeae8a41e7802ffee65425ba340553c143ec5a2526a27",
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:18.422Z",
-            "truthHash": "427536c71c7158babc8c8da4c8a6daea1aa755e3ba093e5ed07307084e4959f1"
+            "reviewerId": "",
+            "reviewedAt": "",
+            "truthHash": "9c19097e53c74e4210b24bc5f9ac1ac6c23481f405e99bd7f17a8853d0e506f8"
           }
         },
         {
           "id": "arkui-lifecycle",
           "task": "scan",
           "input": "inputs/arkui-lifecycle.ets",
-          "inputHash": "15c325db267cffd32dec5c7b488bc5a069e0d9665ee3e308dfcbe8f3b7a2d6d7",
+          "inputHash": "693ef65e6054968c13126625244fc861b755688ef5741699000dc5449f1da19f",
           "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
           "sourceFile": "entry/src/main/ets/acceptance/LifecycleCase.ets",
           "expectedFindings": [
             {
               "ruleId": "ARKUI-LIFECYCLE-ANIMATION",
               "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
-              "start": 212,
-              "end": 265
+              "start": 214,
+              "end": 267
             },
             {
               "ruleId": "ARKUI-INTERVAL-NOT-CLEARED",
               "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
-              "start": 337,
-              "end": 379
+              "start": 343,
+              "end": 385
             },
             {
               "ruleId": "ARKUI-EMITTER-NOT-RELEASED",
               "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
-              "start": 438,
-              "end": 487
+              "start": 448,
+              "end": 497
             },
             {
               "ruleId": "ARKUI-DISAPPEAR-STATE-WRITE",
               "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
-              "start": 581,
-              "end": 595
+              "start": 595,
+              "end": 609
             },
             {
               "ruleId": "ARKUI-DISAPPEAR-ASYNC",
               "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
-              "start": 658,
-              "end": 674
+              "start": 676,
+              "end": 692
             }
           ],
           "annotation": {
             "markers": [
               {
                 "rule": "ARKUI-LIFECYCLE-ANIMATION",
-                "start": 212,
-                "end": 266
+                "start": 214,
+                "end": 268
               },
               {
                 "rule": "ARKUI-INTERVAL-NOT-CLEARED",
-                "start": 324,
-                "end": 380
+                "start": 330,
+                "end": 386
               },
               {
                 "rule": "ARKUI-EMITTER-NOT-RELEASED",
-                "start": 438,
-                "end": 488
+                "start": 448,
+                "end": 498
               },
               {
                 "rule": "ARKUI-DISAPPEAR-STATE-WRITE",
-                "start": 581,
-                "end": 596
+                "start": 595,
+                "end": 610
               },
               {
                 "rule": "ARKUI-DISAPPEAR-ASYNC",
-                "start": 652,
-                "end": 720
+                "start": 670,
+                "end": 738
               }
             ]
           },
           "provenance": {
             "url": "https://quallens.local/self-built/arkui-lifecycle",
-            "sourceHash": "15c325db267cffd32dec5c7b488bc5a069e0d9665ee3e308dfcbe8f3b7a2d6d7",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "sourceHash": "693ef65e6054968c13126625244fc861b755688ef5741699000dc5449f1da19f",
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:19.725Z",
-            "truthHash": "03943ba5c3395658dbac7564673cf91e9cdb926d3ff914d4d7a9050650f537f2"
+            "reviewerId": "",
+            "reviewedAt": "",
+            "truthHash": "b69043e8a1face4c4829ec55be0829991a45cd987241e5496287845eaee2c022"
           }
         },
         {
           "id": "arkui-resource",
           "task": "scan",
           "input": "inputs/arkui-resource.ets",
-          "inputHash": "9d7735aa388a5cb64564c74c54c12ca82afaf0e6bac5b2ecea605a48b490c30b",
+          "inputHash": "23e612d116e70ede73d4d5e677d34a79c66125a235e59745e0b2e06cd4a09a6f",
           "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
           "sourceFile": "entry/src/main/ets/acceptance/ResourceCase.ets",
           "expectedFindings": [
             {
               "ruleId": "ARKUI-GESTURE-DISTANCE",
               "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
-              "start": 210,
-              "end": 238
+              "start": 212,
+              "end": 240
             },
             {
               "ruleId": "ARKUI-IMAGE-DECODE-SIZE",
               "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
-              "start": 328,
-              "end": 361
+              "start": 334,
+              "end": 367
             },
             {
               "ruleId": "ARKUI-HARDCODED-COLOR",
               "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
-              "start": 440,
-              "end": 449
+              "start": 450,
+              "end": 459
             },
             {
               "ruleId": "ARKUI-LONG-TRANSITION",
               "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
-              "start": 505,
-              "end": 648
+              "start": 519,
+              "end": 662
             },
             {
               "ruleId": "ARKUI-ANIMATION-LAYOUT",
               "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
-              "start": 790,
-              "end": 806
+              "start": 808,
+              "end": 824
             }
           ],
           "annotation": {
             "markers": [
               {
                 "rule": "ARKUI-GESTURE-DISTANCE",
-                "start": 210,
-                "end": 239
+                "start": 212,
+                "end": 241
               },
               {
                 "rule": "ARKUI-IMAGE-DECODE-SIZE",
-                "start": 328,
-                "end": 361
+                "start": 334,
+                "end": 367
               },
               {
                 "rule": "ARKUI-HARDCODED-COLOR",
-                "start": 416,
-                "end": 450
+                "start": 426,
+                "end": 460
               },
               {
                 "rule": "ARKUI-LONG-TRANSITION",
-                "start": 505,
-                "end": 648
+                "start": 519,
+                "end": 662
               },
               {
                 "rule": "ARKUI-ANIMATION-LAYOUT",
-                "start": 753,
-                "end": 811
+                "start": 771,
+                "end": 829
               }
             ]
           },
           "provenance": {
             "url": "https://quallens.local/self-built/arkui-resource",
-            "sourceHash": "9d7735aa388a5cb64564c74c54c12ca82afaf0e6bac5b2ecea605a48b490c30b",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "sourceHash": "23e612d116e70ede73d4d5e677d34a79c66125a235e59745e0b2e06cd4a09a6f",
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:20.864Z",
-            "truthHash": "b49f7362c327eeb0343f5cc6192a341596231445704b3da0c2efae528b58c7aa"
+            "reviewerId": "",
+            "reviewedAt": "",
+            "truthHash": "70aeff58a716b38809d078874fa53c2704108526ee8b14ba20119861e80e62b4"
           }
         },
         {
           "id": "arkui-callbacks",
           "task": "scan",
           "input": "inputs/arkui-callbacks.ets",
-          "inputHash": "3226116ce04ae9b95922ce15d15bb51581e4827f16a90ac0fc2a7524fd2622ee",
+          "inputHash": "78f75f4f87d91313019d70719c6cd2a0e9f6161d1338789fb29ebe9013b6a05b",
           "file": "entry/src/main/ets/acceptance/CallbackCase.ets",
           "sourceFile": "entry/src/main/ets/acceptance/CallbackCase.ets",
           "expectedFindings": [
             {
               "ruleId": "ARKUI-HIGH-FREQUENCY-SYNC-WORK",
               "file": "entry/src/main/ets/acceptance/CallbackCase.ets",
-              "start": 254,
-              "end": 277
+              "start": 256,
+              "end": 279
             },
             {
               "ruleId": "ARKUI-EMPTY-HIGH-FREQUENCY-CALLBACK",
               "file": "entry/src/main/ets/acceptance/CallbackCase.ets",
-              "start": 357,
-              "end": 365
+              "start": 363,
+              "end": 371
             }
           ],
           "annotation": {
             "markers": [
               {
                 "rule": "ARKUI-HIGH-FREQUENCY-SYNC-WORK",
-                "start": 236,
-                "end": 281
+                "start": 238,
+                "end": 283
               },
               {
                 "rule": "ARKUI-EMPTY-HIGH-FREQUENCY-CALLBACK",
-                "start": 348,
-                "end": 366
+                "start": 354,
+                "end": 372
               }
             ]
           },
           "provenance": {
             "url": "https://quallens.local/self-built/arkui-callbacks",
-            "sourceHash": "3226116ce04ae9b95922ce15d15bb51581e4827f16a90ac0fc2a7524fd2622ee",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "sourceHash": "78f75f4f87d91313019d70719c6cd2a0e9f6161d1338789fb29ebe9013b6a05b",
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:21.753Z",
-            "truthHash": "5daebf49c6102e685b172a6a6efeaeed84b11f58088304e5c8ec7cf1f49ccf64"
+            "reviewerId": "",
+            "reviewedAt": "",
+            "truthHash": "2cec7e9d5d0b2087ee4e2b1371bb3260712b253833933b6912927799258f5527"
+          }
+        },
+        {
+          "id": "arkui-api26-container",
+          "task": "scan",
+          "input": "inputs/arkui-api26-container.ets",
+          "inputHash": "36b37d86db76589b27edde5900405fc817af92010ff700ffe44aabe39c94eada",
+          "file": "entry/src/main/ets/acceptance/Api26ContainerCase.ets",
+          "sourceFile": "entry/src/main/ets/acceptance/Api26ContainerCase.ets",
+          "api": 20,
+          "expectedFindings": [
+            {
+              "ruleId": "ARKUI-API26-CONTAINER",
+              "file": "entry/src/main/ets/acceptance/Api26ContainerCase.ets",
+              "start": 109,
+              "end": 125
+            }
+          ],
+          "annotation": {
+            "markers": [
+              {
+                "rule": "ARKUI-API26-CONTAINER",
+                "start": 109,
+                "end": 157
+              }
+            ]
+          },
+          "provenance": {
+            "url": "https://quallens.local/self-built/arkui-api26-container",
+            "sourceHash": "36b37d86db76589b27edde5900405fc817af92010ff700ffe44aabe39c94eada",
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
+            "contamination": [],
+            "reviewerId": "",
+            "reviewedAt": "",
+            "truthHash": "ee9f305b37febdea0069fa04dda01cd74f5fa00f8a1533bc972833e66fda0da5"
+          }
+        },
+        {
+          "id": "arkui-api26-decorator",
+          "task": "scan",
+          "input": "inputs/arkui-api26-decorator.ets",
+          "inputHash": "7476a36b841180e5c9a23f868e2cab614787542471fec436b830ae710d8df87a",
+          "file": "entry/src/main/ets/acceptance/Api26DecoratorCase.ets",
+          "sourceFile": "entry/src/main/ets/acceptance/Api26DecoratorCase.ets",
+          "api": 20,
+          "expectedFindings": [
+            {
+              "ruleId": "ARKUI-API26-DECORATOR",
+              "file": "entry/src/main/ets/acceptance/Api26DecoratorCase.ets",
+              "start": 48,
+              "end": 64
+            }
+          ],
+          "annotation": {
+            "markers": [
+              {
+                "rule": "ARKUI-API26-DECORATOR",
+                "start": 48,
+                "end": 64
+              }
+            ]
+          },
+          "provenance": {
+            "url": "https://quallens.local/self-built/arkui-api26-decorator",
+            "sourceHash": "7476a36b841180e5c9a23f868e2cab614787542471fec436b830ae710d8df87a",
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
+            "contamination": [],
+            "reviewerId": "",
+            "reviewedAt": "",
+            "truthHash": "2795d61751cac21f6027a3c8171e0adc8b7165e69978199e21395c79cf2eceeb"
+          }
+        },
+        {
+          "id": "arkui-material-conflict",
+          "task": "scan",
+          "input": "inputs/arkui-material-conflict.ets",
+          "inputHash": "f6804333009556d85616229f89c9e2fb00f39fb52d4d1c4efa7c6a2ea5234636",
+          "file": "entry/src/main/ets/acceptance/MaterialConflictCase.ets",
+          "sourceFile": "entry/src/main/ets/acceptance/MaterialConflictCase.ets",
+          "expectedFindings": [
+            {
+              "ruleId": "ARKUI-SYSTEM-MATERIAL-CONFLICT",
+              "file": "entry/src/main/ets/acceptance/MaterialConflictCase.ets",
+              "start": 161,
+              "end": 175
+            }
+          ],
+          "annotation": {
+            "markers": [
+              {
+                "rule": "ARKUI-SYSTEM-MATERIAL-CONFLICT",
+                "start": 145,
+                "end": 253
+              }
+            ]
+          },
+          "provenance": {
+            "url": "https://quallens.local/self-built/arkui-material-conflict",
+            "sourceHash": "f6804333009556d85616229f89c9e2fb00f39fb52d4d1c4efa7c6a2ea5234636",
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
+            "contamination": [],
+            "reviewerId": "",
+            "reviewedAt": "",
+            "truthHash": "cb7685d745735a583764559f66cebd01e1693106bce8a3cc155a7e4839d386d7"
+          }
+        },
+        {
+          "id": "arkui-startup-sync",
+          "task": "scan",
+          "input": "inputs/arkui-startup-sync.ets",
+          "inputHash": "8e3005d7d40c652475171e5bc99a1a4c3610f7b2f58140a6e13ad6a7eb4dcf2a",
+          "file": "entry/src/main/ets/acceptance/StartupSyncCase.ets",
+          "sourceFile": "entry/src/main/ets/acceptance/StartupSyncCase.ets",
+          "expectedFindings": [
+            {
+              "ruleId": "ARKUI-STARTUP-SYNC-WORK",
+              "file": "entry/src/main/ets/acceptance/StartupSyncCase.ets",
+              "start": 112,
+              "end": 145
+            }
+          ],
+          "annotation": {
+            "markers": [
+              {
+                "rule": "ARKUI-STARTUP-SYNC-WORK",
+                "start": 112,
+                "end": 146
+              }
+            ]
+          },
+          "provenance": {
+            "url": "https://quallens.local/self-built/arkui-startup-sync",
+            "sourceHash": "8e3005d7d40c652475171e5bc99a1a4c3610f7b2f58140a6e13ad6a7eb4dcf2a",
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
+            "contamination": [],
+            "reviewerId": "",
+            "reviewedAt": "",
+            "truthHash": "fc4f49506278ca2c714757ed0daadc7a44b971de93224dab302daab39b8698de"
+          }
+        },
+        {
+          "id": "arkui-startup-heavy-web",
+          "task": "scan",
+          "input": "inputs/arkui-startup-heavy-web.ets",
+          "inputHash": "26acb1c2bcad0385e4db2f339a82c4ee43020bc32437005536c12536c3557640",
+          "file": "entry/src/main/ets/acceptance/StartupHeavyWebCase.ets",
+          "sourceFile": "entry/src/main/ets/acceptance/StartupHeavyWebCase.ets",
+          "expectedFindings": [
+            {
+              "ruleId": "ARKUI-STARTUP-HEAVY-IMPORT",
+              "file": "entry/src/main/ets/acceptance/StartupHeavyWebCase.ets",
+              "start": 64,
+              "end": 77
+            },
+            {
+              "ruleId": "ARKUI-STARTUP-WEB-PRELOAD",
+              "file": "entry/src/main/ets/acceptance/StartupHeavyWebCase.ets",
+              "start": 285,
+              "end": 349
+            }
+          ],
+          "annotation": {
+            "markers": [
+              {
+                "rule": "ARKUI-STARTUP-HEAVY-IMPORT",
+                "start": 40,
+                "end": 78
+              },
+              {
+                "rule": "ARKUI-STARTUP-WEB-PRELOAD",
+                "start": 285,
+                "end": 382
+              }
+            ]
+          },
+          "provenance": {
+            "url": "https://quallens.local/self-built/arkui-startup-heavy-web",
+            "sourceHash": "26acb1c2bcad0385e4db2f339a82c4ee43020bc32437005536c12536c3557640",
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
+            "contamination": [],
+            "reviewerId": "",
+            "reviewedAt": "",
+            "truthHash": "a22f2ee5e286fc2b25113380b41576d8d7014ffc929f9fc62af7d324fc9b6a85"
           }
         }
       ],
-      "denominatorHash": "52e571f853e7490e6d921a296b3461d19ce80bb8c6fc70505c48757d642cb45f"
+      "denominatorHash": "211a8f49ca984316527642c5601f3e829ebe78f380d5c07a91732dfce0f539a2"
     },
     "crash": {
       "schemaVersion": "1.0",
       "id": "quallens-self-crash",
-      "frozenAt": "2026-11-04T13:56:45.797Z",
+      "frozenAt": null,
       "cases": [
         {
           "id": "crash-js-undefined-read",
@@ -471,11 +659,11 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-js-undefined-read",
             "sourceHash": "f258aba06e9e7484f225cc8110b5d932349e318502e77de19c43b47f8e1d53fd",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:29.967Z",
+            "reviewerId": "",
+            "reviewedAt": "",
             "truthHash": "c989e64b9c9f92eb1795cae45fed10758d967e0f44fcce8e7f5db22898e20619"
           }
         },
@@ -491,11 +679,11 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-js-not-callable",
             "sourceHash": "94e2e8ee36a503c59b3723ac033c7ac3fc0b4915609acecdc01549acc242dd18",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:31.325Z",
+            "reviewerId": "",
+            "reviewedAt": "",
             "truthHash": "ad2b46d787f366f34010724eac5239a8b12e3de175f5bf23fd780268992e9d14"
           }
         },
@@ -511,11 +699,11 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-js-circular-json",
             "sourceHash": "03643f1609ce663fa1973620ee9842fbc0b0fdcba031405d131394cf681a0f48",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:32.906Z",
+            "reviewerId": "",
+            "reviewedAt": "",
             "truthHash": "825904364602890ea6d728471f75782fc6006e5db864c41d130cb96479020f89"
           }
         },
@@ -531,11 +719,11 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-js-json",
             "sourceHash": "104a5e7bcf056f27e9d1d421a4a08cc137ae4f2bd3773d2af4afcd80b6d2bee8",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:34.031Z",
+            "reviewerId": "",
+            "reviewedAt": "",
             "truthHash": "673d893ec71cff8ad2e130cd2c23c2d666637ed3e6c48817c24db509842ceeaf"
           }
         },
@@ -551,11 +739,11 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-js-import-export",
             "sourceHash": "c2203d6fbe347122b6db776b55646d9a75ce6957e0bb3c7e81537658035528ff",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:34.943Z",
+            "reviewerId": "",
+            "reviewedAt": "",
             "truthHash": "9268d5d911453a71df9ea4c940ed7e2107cb45be3dad226150852129aa909d02"
           }
         },
@@ -571,11 +759,11 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-js-stack-overflow",
             "sourceHash": "8e0a798b1e69aee545fcf5a5dfc5831f1c51482114501a2f874f3c7d90c07faf",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:35.912Z",
+            "reviewerId": "",
+            "reviewedAt": "",
             "truthHash": "f2951c0c2e908f108aed5ee0256c1826771f0d2ff628f287eb2b5a6e77c6247f"
           }
         },
@@ -591,11 +779,11 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-js-not-defined",
             "sourceHash": "425a5481651ca17de7d7fe19add92af466ca7f441fe258bb48eeca2194425230",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:37.130Z",
+            "reviewerId": "",
+            "reviewedAt": "",
             "truthHash": "e8d779e672d415d12000a406c6e9e7576fae6f78e3a5f3fff603528459a120ab"
           }
         },
@@ -611,11 +799,11 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-js-oom",
             "sourceHash": "9c91b6d59f5259ae96dc84d452b982bb92904459227ab65e1e5b3b550679287b",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:37.990Z",
+            "reviewerId": "",
+            "reviewedAt": "",
             "truthHash": "18970a0c311f26e5b3c3233acb6f23c41c8ed820c908ac280dde5e8470cf9bda"
           }
         },
@@ -631,11 +819,11 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-native-null-address",
             "sourceHash": "5af9355c16e212f149b6b4a4864e9ae0df6d13ef2814af9aed59548dfbe44a5a",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:39.598Z",
+            "reviewerId": "",
+            "reviewedAt": "",
             "truthHash": "39423c65cbf2d63e5cc21cb27be6409a877628c3b9a8df7ecdef3622abee345d"
           }
         },
@@ -651,11 +839,11 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-native-heap-uaf",
             "sourceHash": "42de34dbe41af8ef81373bac01b2f3283ddf9a8611471fc3b81a381d8038abc8",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:40.696Z",
+            "reviewerId": "",
+            "reviewedAt": "",
             "truthHash": "dbd746d578f2074869481de39edb79d0a222a144b40412b603b5627c6249f889"
           }
         },
@@ -671,11 +859,11 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-native-double-free",
             "sourceHash": "f38317912d9ba6adf3bfccf044aef69875e90255a5bc23c5e4f8f50cff9d7384",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:42.093Z",
+            "reviewerId": "",
+            "reviewedAt": "",
             "truthHash": "e891ac2acf7c385c817a557e6d4a029f3962ac7232650fef60163514ce4c09c6"
           }
         },
@@ -691,11 +879,11 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-native-vm-thread",
             "sourceHash": "b627c1a41940c5e689394529becf456be0ffe31c5fcdda2615050ce2ccfe26ea",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:42.938Z",
+            "reviewerId": "",
+            "reviewedAt": "",
             "truthHash": "107fee4e714ab85a4ed72dc9040709479341dc6ac38cfcd42a7aebff34bd133e"
           }
         },
@@ -711,11 +899,11 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-native-ill_illopc",
             "sourceHash": "b4954e491cfa6a78992520e1ffe19124dc43758b7ba367ce7f25f580a5a7af0c",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:43.962Z",
+            "reviewerId": "",
+            "reviewedAt": "",
             "truthHash": "ff4abcc04af4b74497d0f1bd254c881e9ffd4b3e51f5fc04cd535a0071bccdb3"
           }
         },
@@ -731,27 +919,27 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-native-segv_maperr",
             "sourceHash": "70b7db8a2fd84456b9f3cde4d4b9ad732b47f5f3bdb4e62fe46f0dcc576f5323",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:45.797Z",
+            "reviewerId": "",
+            "reviewedAt": "",
             "truthHash": "5be8e70ef7eb91d8890b3fc4d40ae8c3a23585a83f4a4bd54fd1153d0b4f430b"
           }
         }
       ],
-      "denominatorHash": "ff1544d7a089ebda40d92e1db50312dc10421f2976e0ada7ea527b09147cafee"
+      "denominatorHash": "8633a9008799e5d25d3836732218528ac17223413c0056daa0e6a2b7975861fc"
     },
     "harmony": {
       "schemaVersion": "1.0",
       "id": "quallens-self-harmony",
-      "frozenAt": "2026-11-04T13:56:45.797Z",
+      "frozenAt": null,
       "cases": [
         {
           "id": "harmony-layout-1",
           "task": "harmony",
           "input": "inputs/harmony-layout-1.ets",
-          "inputHash": "857267b9033ca553c64b1a3cc53fa18e13d2a6c32679ec984a535e2cb51697d4",
+          "inputHash": "9f026edc268ed005ad6f72aaa91bfa9ae44b9ffc6193aa0c0bfff067d428195c",
           "file": "entry/src/main/ets/acceptance/harmony_layout_1.ets",
           "sourceFile": "entry/src/main/ets/acceptance/harmony_layout_1.ets",
           "system": {
@@ -764,8 +952,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_layout_1.ets",
-                "start": 220,
-                "end": 226
+                "start": 222,
+                "end": 228
               }
             },
             {
@@ -773,8 +961,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_layout_1.ets",
-                "start": 352,
-                "end": 355
+                "start": 358,
+                "end": 361
               }
             }
           ],
@@ -782,32 +970,32 @@
             "markers": [
               {
                 "rule": "ARKUI-NESTING-DEPTH",
-                "start": 115,
-                "end": 295
+                "start": 117,
+                "end": 297
               },
               {
                 "rule": "ARKUI-REDUNDANT-CONTAINER",
-                "start": 352,
-                "end": 388
+                "start": 358,
+                "end": 394
               }
             ]
           },
           "provenance": {
             "url": "https://quallens.local/self-built/harmony-layout-1",
-            "sourceHash": "857267b9033ca553c64b1a3cc53fa18e13d2a6c32679ec984a535e2cb51697d4",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "sourceHash": "9f026edc268ed005ad6f72aaa91bfa9ae44b9ffc6193aa0c0bfff067d428195c",
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:22.880Z",
-            "truthHash": "982f23786ac1c518a995ae15d39a75fcbe4c013bd79cd3e1485fbb7f1e1c18e1"
+            "reviewerId": "",
+            "reviewedAt": "",
+            "truthHash": "874e2e5ae350583d23640f9d6baf44023ed9404f9d5ff4ec93907c2b85273438"
           }
         },
         {
           "id": "harmony-layout-2",
           "task": "harmony",
           "input": "inputs/harmony-layout-2.ets",
-          "inputHash": "6a97f096880af0d6b54502d690ff78903e895d459efbfadb6895686e7ee3acfe",
+          "inputHash": "e3f18a95852c0adbd47137dbacf35d811330f102f4a9a3587d568b16d97315bf",
           "file": "entry/src/main/ets/acceptance/harmony_layout_2.ets",
           "sourceFile": "entry/src/main/ets/acceptance/harmony_layout_2.ets",
           "system": {
@@ -820,8 +1008,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_layout_2.ets",
-                "start": 220,
-                "end": 226
+                "start": 222,
+                "end": 228
               }
             },
             {
@@ -829,8 +1017,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_layout_2.ets",
-                "start": 355,
-                "end": 360
+                "start": 361,
+                "end": 366
               }
             }
           ],
@@ -838,32 +1026,32 @@
             "markers": [
               {
                 "rule": "ARKUI-NESTING-DEPTH",
-                "start": 115,
-                "end": 295
+                "start": 117,
+                "end": 297
               },
               {
                 "rule": "ARKUI-TEXT-OVERLAY-CONTAINER",
-                "start": 355,
-                "end": 425
+                "start": 361,
+                "end": 431
               }
             ]
           },
           "provenance": {
             "url": "https://quallens.local/self-built/harmony-layout-2",
-            "sourceHash": "6a97f096880af0d6b54502d690ff78903e895d459efbfadb6895686e7ee3acfe",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "sourceHash": "e3f18a95852c0adbd47137dbacf35d811330f102f4a9a3587d568b16d97315bf",
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:24.187Z",
-            "truthHash": "fdeaf4ff572b697813bb8099591ec48273290b972d87459868631813af8c85db"
+            "reviewerId": "",
+            "reviewedAt": "",
+            "truthHash": "426e3f858174d7fa91b69d8d487ed8294d3319797f435f3e58635f41b0ae8c71"
           }
         },
         {
           "id": "harmony-state-1",
           "task": "harmony",
           "input": "inputs/harmony-state-1.ets",
-          "inputHash": "4e9229cb78be776fce55e96bcb3995c7da5a0924a6cf9a6a62805b8102714415",
+          "inputHash": "b6778f33cb66d42f6641046f7817c29e98d4406e570cdd41fa7bd3e6fc49e29c",
           "file": "entry/src/main/ets/acceptance/harmony_state_1.ets",
           "sourceFile": "entry/src/main/ets/acceptance/harmony_state_1.ets",
           "system": {
@@ -876,8 +1064,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_state_1.ets",
-                "start": 167,
-                "end": 190
+                "start": 169,
+                "end": 192
               }
             },
             {
@@ -885,8 +1073,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_state_1.ets",
-                "start": 244,
-                "end": 272
+                "start": 250,
+                "end": 278
               }
             },
             {
@@ -894,8 +1082,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_state_1.ets",
-                "start": 484,
-                "end": 511
+                "start": 494,
+                "end": 521
               }
             }
           ],
@@ -903,37 +1091,37 @@
             "markers": [
               {
                 "rule": "ARKUI-STATE-SELF-ASSIGN",
-                "start": 167,
-                "end": 191
+                "start": 169,
+                "end": 193
               },
               {
                 "rule": "ARKUI-STATE-COPY-ONLY",
-                "start": 244,
-                "end": 273
+                "start": 250,
+                "end": 279
               },
               {
                 "rule": "ARKUI-STATE-RENDER-WRITE",
-                "start": 484,
-                "end": 512
+                "start": 494,
+                "end": 522
               }
             ]
           },
           "provenance": {
             "url": "https://quallens.local/self-built/harmony-state-1",
-            "sourceHash": "4e9229cb78be776fce55e96bcb3995c7da5a0924a6cf9a6a62805b8102714415",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "sourceHash": "b6778f33cb66d42f6641046f7817c29e98d4406e570cdd41fa7bd3e6fc49e29c",
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:25.494Z",
-            "truthHash": "9b4b74d40535b37f5f70e493eacfbb3a98c1b702eb395c4ca271f082a4fbcabe"
+            "reviewerId": "",
+            "reviewedAt": "",
+            "truthHash": "724c78ca0545ded4d822ae2da7d527f023700c4b907e0eaadd39f51b7deeffd3"
           }
         },
         {
           "id": "harmony-state-2",
           "task": "harmony",
           "input": "inputs/harmony-state-2.ets",
-          "inputHash": "0790c016dcebb9ff2fbcf6d78d02134181c2d7f03d3a3f029e034c1c23252127",
+          "inputHash": "88731ea6847943a206d62f208e8de59a56cc7b02fd4af4f4b3b19b46ae708e63",
           "file": "entry/src/main/ets/acceptance/harmony_state_2.ets",
           "sourceFile": "entry/src/main/ets/acceptance/harmony_state_2.ets",
           "system": {
@@ -946,8 +1134,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_state_2.ets",
-                "start": 153,
-                "end": 176
+                "start": 155,
+                "end": 178
               }
             },
             {
@@ -955,8 +1143,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_state_2.ets",
-                "start": 246,
-                "end": 272
+                "start": 252,
+                "end": 278
               }
             }
           ],
@@ -964,32 +1152,32 @@
             "markers": [
               {
                 "rule": "ARKUI-RENDER-JSON-PARSE",
-                "start": 141,
-                "end": 181
+                "start": 143,
+                "end": 183
               },
               {
                 "rule": "ARKUI-RENDER-SERIALIZATION",
-                "start": 241,
-                "end": 274
+                "start": 247,
+                "end": 280
               }
             ]
           },
           "provenance": {
             "url": "https://quallens.local/self-built/harmony-state-2",
-            "sourceHash": "0790c016dcebb9ff2fbcf6d78d02134181c2d7f03d3a3f029e034c1c23252127",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "sourceHash": "88731ea6847943a206d62f208e8de59a56cc7b02fd4af4f4b3b19b46ae708e63",
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:26.488Z",
-            "truthHash": "7add223982b667eed7ea4890d4d817252ac86579820b3fff6bb34b028fbc790e"
+            "reviewerId": "",
+            "reviewedAt": "",
+            "truthHash": "e6fa5489c1e44845dd74ad839b8189f018ef25ac644365309fef5ea15e605a78"
           }
         },
         {
           "id": "harmony-resource-1",
           "task": "harmony",
           "input": "inputs/harmony-resource-1.ets",
-          "inputHash": "765ab006a3a6bcdbb5d165d24695d1f381fd9e3e7b01bfd7c26d07b20ee4a844",
+          "inputHash": "3005289ce0d034a83955a34fe971717f8829e78380c859c4361d0960d3b25488",
           "file": "entry/src/main/ets/acceptance/harmony_resource_1.ets",
           "sourceFile": "entry/src/main/ets/acceptance/harmony_resource_1.ets",
           "system": {
@@ -1002,8 +1190,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_resource_1.ets",
-                "start": 140,
-                "end": 173
+                "start": 142,
+                "end": 175
               }
             },
             {
@@ -1011,8 +1199,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_resource_1.ets",
-                "start": 252,
-                "end": 261
+                "start": 258,
+                "end": 267
               }
             }
           ],
@@ -1020,32 +1208,32 @@
             "markers": [
               {
                 "rule": "ARKUI-IMAGE-DECODE-SIZE",
-                "start": 140,
-                "end": 173
+                "start": 142,
+                "end": 175
               },
               {
                 "rule": "ARKUI-HARDCODED-COLOR",
-                "start": 228,
-                "end": 262
+                "start": 234,
+                "end": 268
               }
             ]
           },
           "provenance": {
             "url": "https://quallens.local/self-built/harmony-resource-1",
-            "sourceHash": "765ab006a3a6bcdbb5d165d24695d1f381fd9e3e7b01bfd7c26d07b20ee4a844",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "sourceHash": "3005289ce0d034a83955a34fe971717f8829e78380c859c4361d0960d3b25488",
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:27.557Z",
-            "truthHash": "906f9244adb19eaf86c130cdfb2cdab2ddd87e51f5c29965b726e86a1dd2a0ab"
+            "reviewerId": "",
+            "reviewedAt": "",
+            "truthHash": "8e7f65b889a12b719c6e23b839f3042e6b328e73ba3c498bbf76c0666d543010"
           }
         },
         {
           "id": "harmony-resource-2",
           "task": "harmony",
           "input": "inputs/harmony-resource-2.ets",
-          "inputHash": "7e7670fee22e556b8af0be9d7cb6d1d75590ebbec894c710704e6ee4b85b2f59",
+          "inputHash": "284b43737409d15499b7b38b280d8d1730fbec5c52785cefe6a763a77104035c",
           "file": "entry/src/main/ets/acceptance/harmony_resource_2.ets",
           "sourceFile": "entry/src/main/ets/acceptance/harmony_resource_2.ets",
           "system": {
@@ -1058,8 +1246,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_resource_2.ets",
-                "start": 181,
-                "end": 223
+                "start": 183,
+                "end": 225
               }
             },
             {
@@ -1067,8 +1255,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_resource_2.ets",
-                "start": 281,
-                "end": 334
+                "start": 287,
+                "end": 340
               }
             }
           ],
@@ -1076,29 +1264,29 @@
             "markers": [
               {
                 "rule": "ARKUI-INTERVAL-NOT-CLEARED",
-                "start": 168,
-                "end": 224
+                "start": 170,
+                "end": 226
               },
               {
                 "rule": "ARKUI-LIFECYCLE-ANIMATION",
-                "start": 281,
-                "end": 335
+                "start": 287,
+                "end": 341
               }
             ]
           },
           "provenance": {
             "url": "https://quallens.local/self-built/harmony-resource-2",
-            "sourceHash": "7e7670fee22e556b8af0be9d7cb6d1d75590ebbec894c710704e6ee4b85b2f59",
-            "acquiredAt": "2026-11-04T13:56:13.798Z",
-            "independent": true,
+            "sourceHash": "284b43737409d15499b7b38b280d8d1730fbec5c52785cefe6a763a77104035c",
+            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "independent": false,
             "contamination": [],
-            "reviewerId": "deepseek-reviewer",
-            "reviewedAt": "2026-11-04T13:56:28.817Z",
-            "truthHash": "60ae5b5a7e5f598b91cc1ebddd97bd839a78751db9414643f9d23b987817a447"
+            "reviewerId": "",
+            "reviewedAt": "",
+            "truthHash": "3ab6f7e177d82f703ff8fcf0f9c4272c253b4a229105de8de88237107775e234"
           }
         }
       ],
-      "denominatorHash": "86db912ad0979d71442eff5b7e17a54389041d02e6dc25b5f662b721199999e3"
+      "denominatorHash": "c1847c4ca9c61056120923f5e3ee5e1e0be9520b1c7b89c7d1e42d53afa57bc2"
     }
   },
   "strata": [
@@ -1118,5 +1306,5 @@
       "minCases": 2
     }
   ],
-  "protocolHash": "4e947e4b58795ba1fa14daedb04e1ed8a2214100dd8a6525ff831d2a47dee293"
+  "protocolHash": "5e5b8880b60dd5ae14db1892ff3c10592604e864a4a0eea9ab19ad1c52e86b0c"
 }

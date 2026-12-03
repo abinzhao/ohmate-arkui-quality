@@ -1,6 +1,7 @@
 import path from 'node:path';
 import type { TextSnapshot } from '@quallens/contracts';
 import type { ArkParser, AstNode } from './parser.js';
+import { parseApiLevel } from './api-version.js';
 import type { QualityAnalysis } from './quality-analysis.js';
 import { QualityReader, qualityLimits } from './quality-inputs.js';
 import { firstStudioRoot } from './studio.js';
@@ -174,8 +175,8 @@ export function analyzeDeprecatedApi(analysis: QualityAnalysis, parser: ArkParse
   // 目标 API 低于声明废弃版本时，接口在编译目标上仍然有效；单独成规则，避免把“未来废弃”写成现行问题。
   const target = targetApi ?? 20;
   const report = (node: AstNode, symbol: DeprecatedSymbol, label: string) => {
-    const since = Number(symbol.since.split('.')[0]);
-    const ahead = Number.isFinite(since) && since > target;
+    const since = parseApiLevel(symbol.since);
+    const ahead = since !== undefined && since > target;
     const ruleId = ahead ? 'ARKTS-DEPRECATED-API-AHEAD' : 'ARKTS-DEPRECATED-API';
     const replacement = symbol.useinstead ? `到 ${symbol.useinstead}` : '到替代接口';
     const message = ahead

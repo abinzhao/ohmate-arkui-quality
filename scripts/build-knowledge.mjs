@@ -130,6 +130,32 @@ export async function buildKnowledge(root, out) {
     text: galleryText });
   documents++;
 
+  // Curated API26/AppAnalyzer/Skill/design/community summaries with explicit URLs and boundaries.
+  const policy = path.join(root, 'packages/core/resources/official/policy');
+  const policyCatalog = JSON.parse(await fs.readFile(path.join(policy, 'sources.json'), 'utf8'));
+  if (!Array.isArray(policyCatalog) || !policyCatalog.length) throw Error('KNOWLEDGE_POLICY_SOURCE');
+  for (const item of policyCatalog) {
+    if (!/^[a-z0-9-]+$/.test(item.slug) ||
+      !/^https:\/\/(developer\.huawei\.com|device\.harmonyos\.com)\//.test(item.url) ||
+      typeof item.title !== 'string' || !item.title.trim() || typeof item.versionScope !== 'string' || !item.versionScope.trim() ||
+      item.versionScope.length > 500 || !Number.isFinite(Date.parse(item.acquiredAt))) throw Error('KNOWLEDGE_POLICY_SOURCE');
+    const file = path.join(policy, `${item.slug}.json`);
+    if (!(await fs.lstat(file)).isFile()) throw Error('KNOWLEDGE_POLICY_FILE');
+    const capture = JSON.parse(await fs.readFile(file, 'utf8')), text = capture.text;
+    if (typeof text !== 'string' || text.includes('\uFFFD')) throw Error('KNOWLEDGE_POLICY_BODY');
+    const hash = digest(text), relative = `official/policy/${item.slug}.md`;
+    if (capture.url !== item.url || capture.title !== item.title || capture.textHash !== hash || item.textHash !== hash ||
+      capture.acquiredAt !== item.acquiredAt || capture.versionScope !== item.versionScope) throw Error('KNOWLEDGE_POLICY_HASH');
+    const evaluationExposure = holdout.urls.includes(item.url) || heldOut(text, hash);
+    if (evaluationExposure) exposed++;
+    bytes += Buffer.byteLength(text);
+    if (Buffer.byteLength(text) > 4 * 1024 * 1024 || bytes > 100 * 1024 * 1024) throw Error('KNOWLEDGE_SIZE');
+    sources.set(`official:${hash}`, { paths: [relative], hash, kind: 'official-reference', url: item.url,
+      acquiredAt: item.acquiredAt, versionScope: item.versionScope, evaluationExposure,
+      body: gzipSync(text, { level: 9 }).toString('base64') });
+    documents++;
+  }
+
   // OpenHarmony captures are supplements, not version-verified HarmonyOS SDK documentation.
   const openHarmony = path.join(root, 'packages/core/resources/official/openharmony');
   const supplementCatalog = JSON.parse(await fs.readFile(path.join(openHarmony, 'sources.json'), 'utf8'));

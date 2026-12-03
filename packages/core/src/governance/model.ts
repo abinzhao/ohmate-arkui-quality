@@ -6,12 +6,12 @@ import type { AnalysisSection } from '../deep/index.js';
 import { qualityRuleSource } from '../quality-rule-sources.js';
 import { qualityRuleSeverity } from '../quality-rule-severity.js';
 
-export const governanceOperations = ['impact', 'tests', 'privacy', 'size', 'dependencies', 'accessibility', 'lifecycle', 'power', 'release-config', 'multidevice', 'app-config', 'migration', 'architecture', 'web-security', 'napi'] as const;
+export const governanceOperations = ['impact', 'tests', 'privacy', 'size', 'dependencies', 'accessibility', 'lifecycle', 'power', 'release-config', 'multidevice', 'pc', 'app-config', 'migration', 'architecture', 'web-security', 'napi'] as const;
 export type GovernanceOperation = typeof governanceOperations[number];
 export const governanceTitles: Record<GovernanceOperation, string> = {
   impact: '变更影响与测试关联', tests: '测试质量', privacy: '隐私与权限', size: '构建与包体',
   dependencies: '依赖与 API', accessibility: '无障碍与本地化', lifecycle: '资源生命周期', power: '功耗与后台',
-  'release-config': '发布混淆配置', multidevice: '多设备适配', 'app-config': '应用配置', migration: '状态管理迁移', architecture: '架构分层', 'web-security': 'Web 安全',
+  'release-config': '发布混淆配置', multidevice: '多设备适配', pc: 'PC/2in1 质量画像', 'app-config': '应用配置', migration: '状态管理迁移', architecture: '架构分层', 'web-security': 'Web 安全',
   napi: 'NAPI 加载副作用'
 };
 export interface GovernanceAnalysisInput {

@@ -8,6 +8,8 @@ export interface FreezeStack {
 export interface FreezeFacts {
   event: string; pid?: number; targetTid?: number; targetKind: 'business' | 'main' | 'unspecified';
   targetBasis: 'reported-tid' | 'main-pid' | 'missing'; at?: string;
+  /** LIFECYCLE_TIMEOUT 等事件附带的生命周期阶段；仅来自日志字段。 */
+  lifecycle?: { stage?: string; ability?: string };
   stacks: FreezeStack[]; observations: (FreezeLine & { kind: 'resource' | 'binder' | 'queue' })[];
   missing: string[];
 }
@@ -35,6 +37,10 @@ export function parseFreeze(text: string): FreezeFacts | null {
   const facts: FreezeFacts = { event, pid, targetTid, targetKind,
     targetBasis: reportedTid ? 'reported-tid' : targetTid ? 'main-pid' : 'missing',
     at: pair?.at ?? field('Fault time') ?? field('Timestamp'), stacks: [], observations: [], missing: [] };
+  const stage = field('LifecycleState') ?? field('Lifecycle state') ?? field('Lifecycle');
+  const ability = field('AbilityName') ?? field('Ability name') ?? field('Ability');
+  if (stage || ability) facts.lifecycle = { ...(stage ? { stage: stage.slice(0, 120) } : {}), ...(ability ? { ability: ability.slice(0, 200) } : {}) };
+  if (event === 'LIFECYCLE_TIMEOUT' && !stage) facts.missing.push('生命周期阶段缺失；不能确定超时回调');
   let current: FreezeStack | undefined;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i], native = /^\s*Tid\s*:\s*(\d+)\s*,\s*Name\s*:\s*(.*)/i.exec(line);

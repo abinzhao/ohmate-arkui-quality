@@ -127,6 +127,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun homeTask(command: String) {
         when (command) {
             "check" -> openCheckForm()
+            "preflight" -> runPreflight()
             "fault" -> openFaultForm()
             "appgallery" -> openAppGalleryForm()
             "design-preview" -> runDesignPreview()
@@ -145,6 +146,11 @@ class WorkbenchController(private val project: Project) : Disposable {
         if (!checkScopeExplicit) checkScope = service.uiState().defaultScope
         panel.showPage("check-form")
         refresh()
+    }
+    /** 发布前体检：单入口由 Core 顺序执行代码、设计、上架与故障证据汇总。 */
+    fun runPreflight() = safe {
+        if (!leaveSettings()) return@safe
+        launch(null) { service.runTask(WorkbenchText.text("发布前体检", "Release preflight"), "preflight", JsonObject()) }
     }
     fun openFaultForm() {
         if (!leaveSettings()) return
@@ -1369,6 +1375,7 @@ class WorkbenchController(private val project: Project) : Disposable {
             "integration" -> launch { service.previewIntegration() }
             "build" -> launch { service.buildProject() }
             "crash" -> chooseFaultFile()
+            "preflight" -> runPreflight()
         }
     }
     fun retryTask() = safe {

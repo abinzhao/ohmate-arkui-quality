@@ -12,7 +12,7 @@ import fdsanCases from '../resources/official/best-practices/bpta-stability-fd-i
 export type { FaultRule } from './fault-rule-types.js';
 
 export const FAULT_RULE_SCHEMA = 'quallens.fault-rules/1.0';
-export const FAULT_RULE_VERSION = '1.4.0';
+export const FAULT_RULE_VERSION = '1.5.0';
 const libraryNotes = [
   '机制、信号分类、静态风险和人工定位分别计数；知识条目数不代表诊断准确率。',
   '样例会标注来源类型；没有可公开的真实日志时明确说明。',

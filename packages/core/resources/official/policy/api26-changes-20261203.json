@@ -1,0 +1,8 @@
+{
+ "title": "HarmonyOS 26.0.0（API 26）升级核对（2026-12-03）",
+ "url": "https://developer.huawei.com/consumer/cn/doc/harmonyos-releases/os-new-feature-2600",
+ "versionScope": "HarmonyOS 6.0.0（API20）兼容底线；API26 工具链；仅登记已核对变化。",
+ "text": "# HarmonyOS 26.0.0（API 26）升级核对（2026-12-03）\n\n来源：https://developer.huawei.com/consumer/cn/doc/harmonyos-releases/os-new-feature-2600\n工具链：https://developer.huawei.com/consumer/cn/doc/harmonyos-releases/deveco-studio-new-features-2600\n\n## 版本语义\n\n- API 版本改为语义化：`7.0.0` 与 `26.0.0` 都归一为 API Level 26；`6.0.0` 归一为 20。\n- 工程 `targetSdkVersion`、`compatibleSdkVersion` 与 DevEco 检查输出必须使用同一归一规则。\n\n## 新增能力\n\n- 容器：`LazyColumnLayout`、`LazyVWaterFlowLayout`。\n- 状态：`@ComponentActive`、`@ComponentInactive`。\n- 设计：`systemMaterial`、`materialLevel`、`ImmersiveMaterial` 与 HDS 材质效果。\n\n## 故障字段\n\n- JS Crash 新增 `NativeModuleErrorInfo`：记录最早 20 条 so 加载失败，不作为崩溃栈。\n- AppFreeze 新增 `LIFECYCLE_TIMEOUT`：按生命周期阶段与 Ability 分诊，不能直接推断业务死锁。\n\n## 证据边界\n\n低目标工程命中 API26 规则时只表示兼容风险；升级后必须分别验证 API20 运行不回退与 API26 新行为。\n",
+ "textHash": "62d063204d03f73f9e3033bc5f6028539901b6e03bcd3c9fe4147aff3d6f64c2",
+ "acquiredAt": "2026-12-03T00:00:00.000Z"
+}

@@ -1,0 +1,18 @@
+{
+"cc_type": 1, 
+"compilers_jr": 
+{
+"offset": -1, 
+"size": -1
+}, 
+"units_data": [
+{
+"name": "/Users/bytedance/Documents/my-demo/HM/ohmate-studio/quallens-arkui-quality/packages/QualLensDebugKit/entry/src/main/cpp/napi_init.cpp", 
+"dir": "/Users/bytedance/Documents/my-demo/HM/ohmate-studio/quallens-arkui-quality/packages/QualLensDebugKit/entry/src/main/cpp", 
+"unit_jr": 
+{
+"offset": 3, 
+"size": 812
+}
+}]
+}

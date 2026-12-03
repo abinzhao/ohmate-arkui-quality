@@ -58,7 +58,7 @@ export const DESIGN_GEOMETRY_EXCEPTIONS = {
 } as const;
 
 
-export const DESIGN_RULE_VERSION = '1.4.0';
+export const DESIGN_RULE_VERSION = '1.5.0';
 
 export const DESIGN_STYLE_BASELINE = {
   version: HARMONY_DESIGN_SYSTEM.version,
@@ -396,6 +396,34 @@ export const DESIGN_RULES: DesignRule[] = [
     verification: '在能力不支持、低电量与深浅色下检查材质区域的文字与图标对比。',
     source: 'design-system/material', detector: 'heuristic',
     sourceLevel: 'project-default', h7Rules: ['H7-L08'] },
+  { id: 'DESIGN-SYSTEM-MATERIAL-SCOPE', title: '系统材质使用范围或目标版本不符合要求', dimension: 'visual', severity: 'high',
+    description: 'systemMaterial / backgroundSystemMaterial / activatedBackgroundSystemMaterial 需要 API 26，并只适用于声明的组件与属性。',
+    impact: '旧目标 SDK 编译失败，或在不适用的组件上材质不生效、行为与设计预期不一致。',
+    suggestion: '将 targetSDKVersion 提升到 26；按 SDK 声明只在 Tabs、Chip/ChipGroup、SegmentButton、SelectionMenu、Hds 组件等支持范围内使用，并为不支持设备保留普通背景。',
+    verification: '在 API 26 目标上编译，并在支持/不支持材质的设备上检查材质生效范围与降级。',
+    source: 'design-system/material', detector: 'static',
+    sourceLevel: 'official-required', h7Rules: ['H7-L02'] },
+  { id: 'DESIGN-SYSTEM-MATERIAL-CAPABILITY', title: '沉浸材质缺少设备能力探测', dimension: 'performance', severity: 'medium',
+    description: '使用 ImmersiveMaterial 或 systemMaterial 时未发现 isImmersiveMaterialSupported / getGlobalMaterialLevel 等能力查询与降级线索。',
+    impact: '在不支持材质或低算力设备上可能无效、掉帧或功耗升高。',
+    suggestion: '先调用 uiMaterial.isImmersiveMaterialSupported() 或读取 getGlobalMaterialLevel()，不支持时回退稳定语义背景；避免与 blur/shadow 重复叠加。',
+    verification: '在支持与不支持 ImmersiveMaterial 的设备、低电量与深色模式下检查生效、可读性与功耗。',
+    source: 'design-system/material', detector: 'heuristic',
+    sourceLevel: 'project-default', h7Rules: ['H7-L01', 'H7-L04'] },
+  { id: 'DESIGN-MATERIAL-LEVEL', title: 'HDS 材质等级使用位置或取值不合法', dimension: 'visual', severity: 'medium',
+    description: 'materialLevel 属于 HDS SystemMaterialParams，只适用于 Hds 组件，取值为 EXQUISITE / GENTLE / SMOOTH。',
+    impact: '非 HDS 组件忽略该参数，未知枚举值在编译或运行时失败，材质效果与设计不一致。',
+    suggestion: '只在 Hds 组件的 systemMaterialEffect 中使用 materialLevel，并使用 hdsMaterial.MaterialLevel 的注册枚举值。',
+    verification: '在 HDS 组件预览与目标设备上检查材质等级差异，确认非 HDS 路径不使用该参数。',
+    source: 'design-system/material', detector: 'static',
+    sourceLevel: 'official-required', h7Rules: ['H7-L03'] },
+  { id: 'DESIGN-HDS-MATERIAL-EFFECT', title: 'HDS 系统材质效果使用在非 HDS 容器', dimension: 'visual', severity: 'medium',
+    description: 'systemMaterialEffect 只声明在 HdsNavigation 标题栏与 HdsTabs 浮动样式等 HDS 组件配置中。',
+    impact: '普通 ArkUI 组件上的系统材质配置不生效，HDS 与 ArkUI 材质路径混用。',
+    suggestion: 'HDS 场景使用 HdsNavigation / HdsTabs 的 systemMaterialEffect；ArkUI 场景改用 systemMaterial 并单独核对能力。',
+    verification: '对照 HDS 组件声明检查参数归属，并在目标设备确认材质生效与降级。',
+    source: 'design-system/material', detector: 'static',
+    sourceLevel: 'official-required', h7Rules: ['H7-L03'] },
   { id: 'DESIGN-TABS-DENSITY', title: '主页签数量与形态偏离基线', dimension: 'structure', severity: 'medium',
     description: 'Tabs 页签数量超过官方常见 3–5 项，或 HdsTabs 超过项目默认 4 项。',
     impact: '页签拥挤、文字截断，宽窗下信息密度与导航层级失衡。',

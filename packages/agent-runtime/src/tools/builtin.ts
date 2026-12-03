@@ -204,7 +204,7 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
   add('appgallery.check', '检查上架高频驳回风险与待人工清单；默认仅本地分析，completed不代表审核通过', {
     metadata: stringSchema(1024), privacyPolicy: stringSchema(1024), portfolio: stringSchema(1024),
     screenshots: { type: 'array', maxItems: 20, items: stringSchema(1024) }, artifact: stringSchema(1024),
-    includeDevelopmentModules: { type: 'boolean' }
+    appanalyzer: stringSchema(1024), includeDevelopmentModules: { type: 'boolean' }
   }, [], async (args, signal) => {
     const trusted = options.appgallery ?? { modelPolicy: 'none' as const };
     const run = await analyze('appgallery', { ...args, projectRoot: input.projectRoot, product: input.product, ...trusted }, signal);

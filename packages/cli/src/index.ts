@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CORE_VERSION, type Finding, type QualityRun, type ToolResult } from '@quallens/contracts';
 import { ConfigStore, probeModel, redactSecretsValue, registerConfigOperation, validateConfig } from '@quallens/agent-runtime';
-import { AnalysisInputs, applyBaseline, archiveScan, buildBaseline, compareArchivedScan, crash, finalizeTask, listArchivedReports, mergeOfficialFindings, projectContext, readArchivedReport,
+import { AnalysisInputs, applyBaseline, archiveReport, archiveScan, buildBaseline, compareArchivedReport, compareArchivedScan, crash, finalizeTask, listArchivedReports, mergeOfficialFindings, projectContext, readArchivedReport,
   readBaseline, testGuidance, writeBaseline, type QualityGatePolicy } from '@quallens/core';
 import { parseArguments, commands, commandGroups, commonCommands, commandOptions, commandAbout, commandUsage, required, integer, duration, type Command } from './arguments.js';
 import { CliHost, type CliResources } from './host.js';
@@ -12,6 +12,8 @@ import { agentCommand, AgentOutput } from './agent.js';
 import { ciCommand } from './ci.js';
 import { threadsCommand } from './threads.js';
 import { appgalleryCommand } from './appgallery.js';
+import { skillReviewCommand } from './skill-review.js';
+import { preflightCommand } from './preflight.js';
 import { designCommand } from './design.js';
 import { assetsCommand } from './assets.js';
 import { captureOptions, captureShots } from './capture.js';
@@ -96,7 +98,9 @@ async function deterministic(command: Command, host: CliHost, io: CliIO, termina
   if (command.name.startsWith('memory ')) return memoryCommand(command, host, io);
   if (command.name.startsWith('skills ')) return skillsCommand(command, host);
   if (command.name.startsWith('evolution ')) return evolutionCommand(command, host, io);
+  if (command.name === 'skill inspect') return skillReviewCommand(command);
   if (command.name.startsWith('appgallery ')) return appgalleryCommand(command, host, io);
+  if (command.name === 'preflight') return preflightCommand(command, host, io);
   if (command.name.startsWith('assets ')) return assetsCommand(command, host, io);
   const call = async (id: string, args: Record<string, unknown> = {}) => fromTool(await host.call(id, args, io.signal));
   if (command.name === 'verify run') return verifyCommand(command, host, io);
@@ -319,11 +323,22 @@ async function deterministic(command: Command, host: CliHost, io: CliIO, termina
     missing.length ? 'incomplete' : 'completed', missing.length ? 'REPORT_ARCHIVE_PARTIAL' : 'OK', missing);
   }
   if (command.name === 'report show') return outcome(await readArchivedReport(host.root, command.args[0]));
+  if (command.name === 'report archive') {
+    const text = await readInput(required(command, 'input'), io, 8 * 1024 * 1024);
+    let value: unknown;
+    try { value = JSON.parse(text); } catch { throw Error('REPORT_JSON: 输入不是 JSON'); }
+    const source = findRun(value);
+    if (!source) throw Error('REPORT_INPUT: 未找到 QualityRun');
+    await archiveReport(host.root, redactSecretsValue(source) as QualityRun);
+    return outcome({ runId: source.runId, taskType: source.taskType, status: source.status });
+  }
   if (command.name === 'report compare') {
     const archived = await readArchivedReport(host.root, command.args[0]);
-    if (archived.taskType !== 'scan' || archived.archiveKind !== undefined)
-      throw Error('REPORT_INPUT: 仅支持已归档的质量扫描');
-    const comparison = await compareArchivedScan(host.root, archived as QualityRun, 'previous');
+    if (archived.archiveKind !== undefined) throw Error('REPORT_INPUT: 工具归档不支持比较');
+    const source = archived as QualityRun;
+    const comparison = source.taskType === 'scan' ? await compareArchivedScan(host.root, source, 'previous') :
+      ['design-review', 'appgallery', 'preflight'].includes(source.taskType) ? await compareArchivedReport(host.root, source) :
+        { available: false as const, reason: '该报告类型没有可比较身份' };
     const data = { runId: archived.runId, ...comparison };
     return comparison.available ? outcome(data) : outcome(data, 'incomplete', 'INCOMPLETE');
   }
@@ -366,6 +381,16 @@ async function deterministic(command: Command, host: CliHost, io: CliIO, termina
     const map = typeof o['source-map'] === 'string' ? o['source-map'] : undefined;
     const identity = typeof o['symbol-identity'] === 'string' ? o['symbol-identity'] : undefined;
     const nameCache = typeof o['name-cache'] === 'string' ? o['name-cache'] : undefined;
+    const hstack = typeof o.hstack === 'string' ? o.hstack : undefined;
+    const hstackMapping = typeof o['hstack-mapping'] === 'string' ? o['hstack-mapping'] : undefined;
+    if (hstack !== undefined && (!hstack.trim() || textOnly || freezeEvidence || nativeLog))
+      throw Error('CLI_ARGUMENT: --hstack 需要有效路径，仅用于崩溃发布态还原');
+    if (hstack !== undefined && !hstackMapping?.trim())
+      throw Error('CLI_ARGUMENT: --hstack 需要同时提供 --hstack-mapping');
+    if (hstackMapping !== undefined && !hstack?.trim())
+      throw Error('CLI_ARGUMENT: --hstack-mapping 仅与 --hstack 一起使用');
+    if (hstack !== undefined && map !== undefined)
+      throw Error('CLI_ARGUMENT: --hstack 与 --source-map 不能同时使用');
     const deviceRetest = typeof o['device-retest'] === 'string' ? o['device-retest'] : undefined;
     if (deviceRetest !== undefined && (!deviceRetest.trim() || textOnly || freezeEvidence || nativeLog))
       throw Error('CLI_ARGUMENT: --device-retest 需要有效路径，仅用于 ArkTS 故障设备复测');
@@ -379,14 +404,16 @@ async function deterministic(command: Command, host: CliHost, io: CliIO, termina
     if (nativeLog !== undefined && (textOnly || freezeEvidence))
       throw Error('CLI_ARGUMENT: --native-log 仅用于 Native 故障补证');
     const archive = !textOnly && input.endsWith('.zip');
-    if (archive || nativeLog !== undefined || map !== undefined || deviceRetest !== undefined || staticRescan !== undefined) {
+    if (archive || nativeLog !== undefined || map !== undefined || hstack !== undefined || deviceRetest !== undefined || staticRescan !== undefined) {
+      const hstackOutput = hstack ? await readInput(hstack, io, 8 * 1024 * 1024) : undefined;
       const payload = { projectRoot: host.root, modelPolicy: 'none',
         ...(archive ? { importPath: path.resolve(input) } : { text: await readInput(input, io, 2 * 1024 * 1024) }),
         ...(freezeSample ? { freezeSample } : {}), ...(freezeProof ? { freezeProof } : {}),
         ...(nativeLog !== undefined ? { nativeLog } : {}),
         ...(deviceRetest !== undefined ? { deviceRetest } : {}),
         ...(staticRescan !== undefined ? { staticRescan } : {}),
-        ...(map !== undefined ? { symbols: { map, identity, nameCache } } : {}) };
+        ...(map !== undefined ? { symbols: { map, identity, nameCache } } :
+          hstack ? { symbols: { map: hstackMapping!, identity, nameCache, mode: 'hstack' as const, hstackOutput } } : {}) };
       const run = finalizeTask(await crash({ ...payload, signal: io.signal }, await host.loadKnowledge()), payload);
       return outcome(run, run.status, run.status === 'completed' ? 'OK' : 'INCOMPLETE', [...run.missing, ...run.errors]);
     }

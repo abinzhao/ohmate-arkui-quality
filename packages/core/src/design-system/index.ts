@@ -85,6 +85,22 @@ export interface HarmonyDesignCheck {
   h7Rules: string[];
 }
 
+export interface HarmonyBreakpointState {
+  id: string;
+  label: string;
+  /** 宽度阈值（vp）；高度断点使用高宽比。 */
+  min?: number;
+  max?: number;
+  /** 高度断点的高宽比下限/上限。 */
+  minRatio?: number;
+  maxRatio?: number;
+  usage: string;
+}
+export interface HarmonyBreakpointMatrix {
+  source: 'WidthBreakpoint@13+ / HeightBreakpoint@13+; DevEco Studio 26 多断点预览';
+  /** 5 个宽度档 + 3 个高度档，共 8 档。 */
+  states: HarmonyBreakpointState[];
+}
 export interface HarmonyDesignSystem {
   version: string;
   colors: { roles: HarmonyColorRole[] };
@@ -93,6 +109,7 @@ export interface HarmonyDesignSystem {
   radius: { tokens: HarmonyRadiusToken[] };
   motion: { durations: number[]; easing: string; tokens: HarmonyMotionToken[]; reducedMotion: string };
   breakpoints: { compact: number; medium: number; expanded: number };
+  breakpointMatrix: HarmonyBreakpointMatrix;
   touch: { minimum: number; recommended: number };
   fontMinimums: Record<HarmonyFontDevice, number>;
   devices: HarmonyDeviceProfile[];
@@ -170,6 +187,19 @@ export const HARMONY_DESIGN_SYSTEM: HarmonyDesignSystem = {
     ]
   },
   breakpoints: { compact: 320, medium: 600, expanded: 840 },
+  breakpointMatrix: {
+    source: 'WidthBreakpoint@13+ / HeightBreakpoint@13+; DevEco Studio 26 多断点预览',
+    states: [
+      { id: 'WIDTH_XS', label: '宽度 XS', min: 0, max: 320, usage: '窗口宽度 < 320vp；紧凑单列，避免横向溢出' },
+      { id: 'WIDTH_SM', label: '宽度 SM', min: 320, max: 600, usage: '320–600vp；手机竖屏单列' },
+      { id: 'WIDTH_MD', label: '宽度 MD', min: 600, max: 840, usage: '600–840vp；折叠展开/小平板，可增列' },
+      { id: 'WIDTH_LG', label: '宽度 LG', min: 840, max: 1440, usage: '840–1440vp；平板横屏与电脑窗口，分栏' },
+      { id: 'WIDTH_XL', label: '宽度 XL', min: 1440, usage: '≥1440vp；宽屏电脑，限宽阅读并利用侧栏' },
+      { id: 'HEIGHT_SM', label: '高度 SM', minRatio: 0, maxRatio: 0.8, usage: '高宽比 < 0.8；横屏/矮窗口，压缩纵向装饰' },
+      { id: 'HEIGHT_MD', label: '高度 MD', minRatio: 0.8, maxRatio: 1.2, usage: '高宽比 0.8–1.2；接近方形窗口' },
+      { id: 'HEIGHT_LG', label: '高度 LG', minRatio: 1.2, usage: '高宽比 ≥ 1.2；竖屏长窗口，保留滚动与底部操作' }
+    ]
+  },
   touch: { minimum: 40, recommended: 48 },
   fontMinimums: { phone: 8, foldable: 8, tablet: 8, pc: 10, wearable: 10, tv: 14, cockpit: 9 },
   devices: [

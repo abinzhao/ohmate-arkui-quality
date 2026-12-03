@@ -17,7 +17,7 @@
 | 文档 | 读者 | 内容 |
 |---|---|---|
 | [用户文档总览](user/README.md) | 最终用户 | 产物选择、安装前准备、发行文件校验 |
-| [IDE 插件](user/ide-plugin.md) | DevEco 用户 | 安装、首页七任务、检查、故障、设计、设置与限制 |
+| [IDE 插件](user/ide-plugin.md) | DevEco 用户 | 安装、首页八个任务、检查、故障、设计、设置与限制 |
 | [CLI](user/cli.md) | 终端与 CI 用户 | 环境、命令组、审批、配置、故障排查 |
 | [Debug Kit HAR](user/debug-kit-har.md) | HarmonyOS 应用开发者 | 接入、初始化、生产排除与面板能力 |
 | [DSH 插件](user/dsh-plugin.md) | DeepSeek Harness 用户 | 工具、技能、结果卡片与侧栏面板 |
@@ -36,6 +36,8 @@
 | [架构说明](architecture.md) | 目录、模块职责、依赖方向、任务数据流、扩展点与验证分层 |
 | [DevEco CLI 能力接入](deveco-cli-integration.md) | 官方命令变化、已接入能力与融合边界 |
 | [Skill 能力融合](design/skill-fusion.md) | 精选 HarmonyOS skill 到检查、采集与诊断的映射 |
+| [DevEco Code/CLI Skill 接入预研](internals/deveco-skill-integration.md) | 命令映射、MCP 只读边界、Skill 草案与未验证项 |
+| [PC/Car 与 A2A 预研](internals/multidevice-a2a-preflight.md) | PC 可扩展点、Car 阻塞与 A2A/Skill 生态边界 |
 | [chat-demo 融合建议](analysis/chat-demo-fusion.md) | 外部开源聊天应用的源码观察与可借鉴能力 |
 
 ## 验收与证据
@@ -44,6 +46,7 @@
 |---|---|
 | [当前验收出口](acceptance/README.md) | 两个 P0 出口、命令、真实工程观察与复核记录 |
 | [0.4.0 验收记录](acceptance/0.4.0.md) | 故障分诊、CodeScanner、泄漏/性能规则、Native 内存与治理扩展的验证边界 |
+| [0.5.0 验收记录](acceptance/0.5.0.md) | API26、发布态还原、AppAnalyzer 导入、8 档断点与发布前体检的已实现/已验证/未验证边界 |
 | [0.3.0 回归记录](acceptance/0.3.0.md) | 本版发行校验与能力验证边界 |
 | [能力矩阵](acceptance/STATUS.md) | 每项能力的逻辑、宿主、设备与独立评测状态 |
 | [课题 4 标准与证据](acceptance/TOPIC-4.md) | 五条验收标准、复算命令与独立真值边界 |
@@ -69,6 +72,7 @@
 | 文档 | 内容 |
 |---|---|
 | [路线图](roadmap.md) | 方向、进行中事项与明确不做的范围 |
+| [0.5.0 迭代方案](internals/iteration-0.5.0.md) | HarmonyOS 7/API26 适配、发布态崩溃、上架合规、设计语言与 PC 质量的规划 |
 | [0.3.0 迭代清单](internals/iteration-0.3.0.md) | 五个迭代方向、四项核心和辅助能力的优先级与验收 |
 | [0.3.0 迭代方案](internals/iteration-0.3.0.md) | 官方能力融合、符号导航、设计几何与工作台体验的规划草案 |
 | [产品设计](internals/product-design.md) | 产品目标、本期边界与主路径 |

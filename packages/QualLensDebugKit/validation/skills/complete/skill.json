@@ -1,0 +1,11 @@
+{
+  "name": "harmonyos-crash-triage",
+  "description": "查询并汇总用户显式导入的鸿蒙崩溃日志，输出定位线索；只读，不修改工程。",
+  "intents": ["崩溃日志分析", "故障定位"],
+  "aigc": { "generated": false },
+  "security": {
+    "privacyPolicy": "privacy-policy.md：日志仅在本机处理，不上传、不分享。",
+    "permissionRationale": "仅读取用户显式选择的日志文件，不访问其它路径。",
+    "dataFlow": "导入日志 → 本地解析 → 生成只读报告；无网络外发。"
+  }
+}

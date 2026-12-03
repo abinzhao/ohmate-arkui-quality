@@ -1003,6 +1003,14 @@ public class HostToolsCheck {
             return null;
         });
         await("displayed workbench", () -> root().isShowing());
+        if (args.length == 4 && args[3].equals("preflight")) {
+            preflightFlow(projectPath);
+            return;
+        }
+        if (args.length == 4 && args[3].equals("appanalyzer-error")) {
+            appAnalyzerFailureFlow(projectPath);
+            return;
+        }
         if (args.length == 4 && args[3].equals("freeze-supplement")) {
             if (Files.exists(outputPath.resolve("captured-freeze.log"))) verifyCapturedFreezeProof(projectPath);
             else verifyFreezeSupplement(projectPath);
@@ -2291,6 +2299,93 @@ public class HostToolsCheck {
         if (ui(() -> previewer.getComponent().getWidth() > 0 && previewer.getComponent().getHeight() > 0))
             screenshot(previewer.getComponent(), name);
     }
+    /** 发布前体检：从首页真实按钮启动，等待 Core 汇总代码/设计/上架/故障四段结果。 */
+    private static void preflightFlow(Path projectPath) throws Exception {
+        var controller = ui(() -> field(root(), "controller"));
+        var state = ui(() -> field(controller, "state"));
+        ui(() -> { controller.getClass().getMethod("newTask").invoke(controller); return null; });
+        awaitFor("home page for preflight", 30, () -> named(root(), "quallens.home-preflight", true) != null);
+        var before = ui(() -> stateTask(state));
+        click("quallens.home-preflight");
+        awaitFor("preflight terminal and result page", 300, () -> {
+            try {
+                var task = stateTask(state);
+                if (task == null || task == before || Set.of("queued", "running").contains(status(task))) return false;
+                var result = task.getClass().getMethod("getResult").invoke(task);
+                return result != null && "result".equals(root().getClass().getMethod("getPage").invoke(root())) &&
+                    named(root(), "quallens.task-summary", true) != null;
+            } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
+        });
+        var task = stateTask(state);
+        var run = (com.google.gson.JsonObject) task.getClass().getMethod("getResult").invoke(task);
+        check(run.get("taskType").getAsString().equals("preflight"), "actual preflight task");
+        var data = run.getAsJsonObject("data");
+        var sections = data.getAsJsonObject("sections");
+        for (var key : new String[]{"code", "design", "appgallery", "crash"})
+            check(sections.has(key), "preflight section present: " + key);
+        check("no-evidence".equals(sections.getAsJsonObject("crash").get("status").getAsString()),
+            "preflight keeps crash evidence pending instead of fabricating it");
+        check(data.getAsJsonObject("report").getAsJsonArray("official").size() > 0 &&
+            data.getAsJsonObject("report").getAsJsonArray("local").size() > 0 &&
+            data.getAsJsonObject("report").getAsJsonArray("pending").size() > 0,
+            "preflight reports official/local/pending sections");
+        var summary = ((JTextArea) named(root(), "quallens.task-summary", true)).getText();
+        check(!summary.isBlank(), "preflight summary is visible");
+        Files.writeString(outputPath.resolve("preflight.json"), run.toString());
+        screenshot("preflight-result");
+        passed.add("preflight: home entry runs a real preflight task with code/design/appgallery/crash sections and a visible summary");
+    }
+
+    /** 上架审核的 AppAnalyzer 输入失败路径：非法路径必须给出可见原因且表单可恢复。 */
+    private static void appAnalyzerFailureFlow(Path projectPath) throws Exception {
+        var controller = ui(() -> field(root(), "controller"));
+        var state = ui(() -> field(controller, "state"));
+        var fieldName = "quallens.appgallery-appanalyzer";
+        ui(() -> { controller.getClass().getMethod("newTask").invoke(controller); return null; });
+        awaitFor("home page for appgallery failure", 30, () -> named(root(), "quallens.home-appgallery", true) != null);
+        click("quallens.home-appgallery");
+        awaitFor("appgallery form", 20, () -> named(root(), "quallens.appgallery-materials", true) != null);
+        click("quallens.appgallery-materials");
+        awaitFor("appgallery form with AppAnalyzer field", 20, () -> named(root(), fieldName, true) != null);
+        ui(() -> { ((JTextField) named(root(), fieldName, true)).setText(".appanalyzer/does-not-exist.json"); return null; });
+        var before = ui(() -> stateTask(state));
+        click("quallens.appgallery-start");
+        awaitFor("AppAnalyzer failure surfaces", 60, () -> {
+            var error = (JTextArea) named(root(), "quallens.command-error", true);
+            if (error != null && error.isShowing() && !error.getText().isBlank()) return true;
+            var task = stateTask(state);
+            return task != null && task != before && !Set.of("queued", "running").contains(status(task)) &&
+                Set.of("failed", "incomplete").contains(status(task));
+        });
+        var error = (JTextArea) named(root(), "quallens.command-error", true);
+        var message = error == null ? "" : error.getText();
+        if (message.isBlank()) {
+            var summary = (JTextArea) named(root(), "quallens.appgallery-summary", true);
+            if (summary == null) summary = (JTextArea) named(root(), "quallens.task-summary", true);
+            if (summary != null) message = summary.getText();
+        }
+        if (message.isBlank()) {
+            var failedTask = stateTask(state);
+            var result = failedTask == null ? null : failedTask.getClass().getMethod("getResult").invoke(failedTask);
+            if (result instanceof com.google.gson.JsonObject run)
+                message = run.getAsJsonArray("missing") + " " + run.getAsJsonArray("errors");
+        }
+        check(!message.isBlank(), "AppAnalyzer failure reason is visible");
+        check(message.contains("APPANALYZER") || message.contains("ENOENT") || message.contains("No such file") ||
+            message.contains("不存在") || message.contains("报告"), "AppAnalyzer failure names the input problem");
+        Files.writeString(outputPath.resolve("appanalyzer-failure.txt"), message);
+        screenshot("appanalyzer-failure");
+        // 失败后表单必须可恢复，而不是停留在不可操作状态。
+        ui(() -> { controller.getClass().getMethod("openAppGalleryForm").invoke(controller); return null; });
+        awaitFor("appgallery form reopens after failure", 20, () -> named(root(), "quallens.appgallery-materials", true) != null);
+        if (ui(() -> named(root(), fieldName, true) == null)) click("quallens.appgallery-materials");
+        awaitFor("AppAnalyzer field after reopening", 20, () -> named(root(), fieldName, true) != null);
+        check(ui(() -> ((JTextField) named(root(), fieldName, true)).isEnabled()),
+            "AppAnalyzer field is editable after reopening the form");
+        ui(() -> { ((JTextField) named(root(), fieldName, true)).setText(""); return null; });
+        passed.add("appanalyzer: invalid report path returns a visible, recoverable failure and keeps the form usable");
+    }
+
     /** 当前包、真实控制器和本地 HTTP 模型；不访问远端模型或个人 IDE 配置。 */
     private static void appGalleryFlow(Path projectPath) throws Exception {
         var controller = ui(() -> field(root(), "controller"));

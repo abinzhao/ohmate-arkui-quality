@@ -1,0 +1,8 @@
+{
+ "title": "AppAnalyzer 上架合规体检（2026-12-03 核对摘要）",
+ "url": "https://device.harmonyos.com/cn/docs/apiref/harmonyos-guides/ide-app-analyzer-ag-policy",
+ "versionScope": "DevEco Studio 26.0.0；AppAnalyzer 24 项检查目录；摘要用于检索与映射，提交前以官方页面为准。",
+ "text": "# AppAnalyzer 上架合规体检（2026-12-03 核对摘要）\n\n来源：https://device.harmonyos.com/cn/docs/apiref/harmonyos-guides/ide-app-analyzer-ag-policy\n适用：DevEco Studio 26.0.0；AppAnalyzer 24 项检查目录。\n\n## 覆盖范围\n\n- 质量体验：启动、性能、稳定性、兼容性与交互。\n- 隐私：权限用途、数据收集、隐私政策与敏感信息。\n- 生态：应用名称、图标、截图、AIGC 标识与元服务规范。\n\n## QualLens 映射\n\n- 官方报告通过 `appgallery check --appanalyzer` 导入，findings 标记 `official`。\n- 无映射或解析失败时保留本地结果并标记 `incomplete`。\n- `completed` 不代表审核通过；材料缺口必须人工补齐。\n\n## 证据边界\n\n本摘要用于检索与映射，不复制官方完整规则原文；阈值与检查项以官方页面和实际报告为准。\n",
+ "textHash": "d1bfde419e304ef3f686bb8c5e54018b2a2af5a92a5fead38984032ac21119c4",
+ "acquiredAt": "2026-12-03T00:00:00.000Z"
+}

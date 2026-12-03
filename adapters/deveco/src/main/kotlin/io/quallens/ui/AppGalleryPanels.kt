@@ -20,6 +20,10 @@ class AppGalleryFormPanel @JvmOverloads constructor(private val start: (JsonObje
     val portfolio = JBTextField().apply { name = "quallens.appgallery-portfolio" }
     val screenshots: JTextArea = QualityText("", 11f).apply { isEditable = true; rows = 3; name = "quallens.appgallery-screenshots" }
     val artifact = JBTextField().apply { name = "quallens.appgallery-artifact"; emptyText.text = WorkbenchKit.text("自动发现 entry/build 下的 HAP；可留空", "Auto-discover HAP under entry/build; optional") }
+    val appanalyzer = JBTextField().apply {
+        name = "quallens.appgallery-appanalyzer"
+        emptyText.text = WorkbenchKit.text("官方 AppAnalyzer JSON 报告（可选）", "Official AppAnalyzer JSON report (optional)")
+    }
     val includeDevelopmentModules = JCheckBox(WorkbenchKit.text("包含开发/测试模块", "Include development/test modules")).apply {
         isOpaque = false; name = "quallens.appgallery-include-development"; isSelected = false; font = WorkbenchStyles.font(10.5f)
     }
@@ -126,6 +130,8 @@ class AppGalleryFormPanel @JvmOverloads constructor(private val start: (JsonObje
             materials.add(WorkbenchKit.gap(4)); materials.add(WorkbenchKit.description(hint)); materials.add(WorkbenchKit.gap(12))
         }
         field(WorkbenchKit.text("构建产物", "Build artifact"), WorkbenchKit.text("HAP · 留空自动发现", "HAP · auto-discovered when empty"), artifact)
+        field(WorkbenchKit.text("AppAnalyzer 报告", "AppAnalyzer report"),
+            WorkbenchKit.text("JSON · 工程内路径，例如 .appanalyzer/report.json", "JSON · project-relative path, e.g. .appanalyzer/report.json"), appanalyzer)
         field(WorkbenchKit.text("AGC 元数据", "AGC metadata"), "JSON / JSON5 · review/metadata.json", metadata)
         field(WorkbenchKit.text("隐私政策", "Privacy policy"), "MD / HTML / TXT · review/privacy.md", policy)
         field(WorkbenchKit.text("同开发者应用清单", "Developer app portfolio"), "JSON / JSON5 · review/portfolio.json", portfolio)
@@ -161,10 +167,11 @@ class AppGalleryFormPanel @JvmOverloads constructor(private val start: (JsonObje
             if (value.isNotBlank()) addProperty(key, value.trim())
         }
         if (artifact.text.isNotBlank()) addProperty("artifact", artifact.text.trim())
+        if (appanalyzer.text.isNotBlank()) addProperty("appanalyzer", appanalyzer.text.trim())
         addProperty("includeDevelopmentModules", includeDevelopmentModules.isSelected)
         val paths = screenshots.text.lines().map { it.trim() }.filter { it.isNotEmpty() }
         require(paths.size <= 20) { "截图路径最多20项" }
-        val all = listOf(metadata.text, policy.text, portfolio.text, artifact.text).map { it.trim() }.filter { it.isNotEmpty() } + paths
+        val all = listOf(metadata.text, policy.text, portfolio.text, artifact.text, appanalyzer.text).map { it.trim() }.filter { it.isNotEmpty() } + paths
         require(all.all(TaskCommand::validReference)) { "材料必须为工程内相对路径，不接受上级路径或绝对路径" }
         if (paths.isNotEmpty()) add("screenshots", JsonArray().apply { paths.forEach { add(it) } })
         addProperty("aiReview", aiReview.isSelected && aiUsable)

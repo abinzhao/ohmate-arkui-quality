@@ -11,6 +11,7 @@ import { analyzeAccessibility } from './accessibility.js';
 import { analyzeLifecycle, analyzePower } from './lifecycle-power.js';
 import { analyzeReleaseConfig } from './release-config.js';
 import { analyzeMultidevice } from './multidevice.js';
+import { analyzePc } from './pc.js';
 import { analyzeAppConfig } from './app-config.js';
 import { analyzeMigration } from './migration.js';
 import { analyzeArchitecture } from './architecture.js';
@@ -40,6 +41,7 @@ export async function analyzeGovernance(input: GovernanceAnalysisInput) {
     case 'power': analyzePower(analysis); break;
     case 'release-config': analyzeReleaseConfig(analysis); break;
     case 'multidevice': analyzeMultidevice(analysis); break;
+    case 'pc': analyzePc(analysis); break;
     case 'app-config': analyzeAppConfig(analysis); break;
     case 'migration': analyzeMigration(analysis); break;
     case 'architecture': analyzeArchitecture(analysis); break;

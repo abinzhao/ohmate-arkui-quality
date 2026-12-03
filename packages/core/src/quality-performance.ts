@@ -235,4 +235,36 @@ export function analyzePerformanceAst(analysis: QualityAnalysis, parser: ArkPars
         '32vp 是内部审查策略，不是 SDK 上限；依据输入方式、误触容忍和缩放核对手势起始距离。',
         '32vp is a review policy, not an SDK limit; verify input devices, accidental touches and scaling.', latency);
   });
+  // Startup profile: only an @Entry page is a cold-start candidate. Static imports of
+  // heavy subsystems are opportunities to evaluate lazy import, never measured latency.
+  const entryPage = (source.statements ?? []).some((statement: AstNode) =>
+    statement.kind === k.StructDeclaration && decorators(statement).includes('Entry'));
+  const heavyKits = new Set(['@kit.NetworkKit', '@kit.MediaKit', '@kit.CameraKit', '@kit.ArkWeb', '@kit.MediaLibraryKit',
+    '@kit.MapKit', '@kit.LocationKit', '@kit.PushKit', '@ohos.web.webview', '@ohos.net.http']);
+  if (entryPage) for (const statement of source.statements ?? []) {
+    if (statement.kind !== k.ImportDeclaration) continue;
+    const module = statement.moduleSpecifier?.text;
+    if (!heavyKits.has(module)) continue;
+    report(statement.moduleSpecifier ?? statement, 'ARKUI-STARTUP-HEAVY-IMPORT', '首页静态导入重模块，可评估 lazy import 延迟加载',
+      'An entry page statically imports a heavy subsystem; evaluate lazy import',
+      `核对 ${module} 是否首页首帧必需；非必需时评估 lazy import 或交互时动态 import，并用同场景启动 Trace 验证收益。静态规则不代表实测延迟。`,
+      `Check whether ${module} is required for the first frame; if not, evaluate lazy import or dynamic import on interaction and verify with a startup trace. A static rule is not measured latency.`,
+      'bpta-application-cold-start-optimization');
+  }
+  let webNode: AstNode;
+  const web = sdk.declarations.has('WebAttribute');
+  const preloadMethod = new Set(['prepareForPageLoad', 'prefetchPage', 'prefetchResource', 'preconnect', 'initializeWebEngine']);
+  let preloadSeen = false;
+  all(source, node => {
+    if (web && !webNode && (node.kind === k.EtsComponentExpression && text(node.expression) === 'Web' ||
+      node.kind === k.CallExpression && text(node.expression) === 'Web' && uiRoot(node) === node)) webNode = node;
+    if (node.kind === k.CallExpression && node.expression?.kind === k.PropertyAccessExpression &&
+      preloadMethod.has(text(node.expression.name))) preloadSeen = true;
+  });
+  if (entryPage && webNode && !preloadSeen)
+    report(webNode, 'ARKUI-STARTUP-WEB-PRELOAD', '首页 Web 未见预连接/预加载调用',
+      'An entry page uses Web without a preconnect or preload call',
+      '高命中率页面可评估 WebviewController.prepareForPageLoad 预连接、prefetchPage 预下载或预渲染；在首帧后执行并用启动/跳转 Trace 验证，未使用 Web 的页面可忽略。',
+      'For high-hit pages, evaluate prepareForPageLoad preconnect, prefetchPage preload or prerender after the first frame, and verify with a startup/navigation trace; ignore pages that do not use Web.',
+      'bpta-preloading-resources');
 }

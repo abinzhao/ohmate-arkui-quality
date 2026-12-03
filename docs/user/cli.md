@@ -124,13 +124,17 @@ quallens scan --archive
 quallens report list
 quallens report show <runId>
 quallens report compare <runId>
+quallens report archive --input run.json
+quallens skill inspect packages/QualLensDebugKit/validation/skills/gaps
 ```
 
 `scan`、`diagnose`、`deep` 和 `heavy` 分析可用 `--output` 保存已有报告，默认 JSON；`scan` 也支持 SARIF。单文件输出必须是工程内新路径，不能覆盖已有文件。`--output -` 只向 stdout 写一份报告，不能和 `--format` 同用。`ci` 的目录模式仍写入四份报告，`-` 模式需显式选 `json`、`sarif` 或 `junit`，退出码沿用质量门禁。输出或归档失败会保留原任务状态作为诊断信息。
 
 `scan` 和 `ci` 使用 `--archive` 才把基线过滤前的扫描报告保存到 `.quallens/runs/`。`report list/show` 与 IDE 历史读取同一份归档。`diagnose` 汇总支持 JSON 导出，聚合结果不作为扫描历史。
 
-`report compare` 读取指定的本机扫描，与它之前最近一次完整且同身份的扫描比较。可比身份包含范围、产品、SDK、规则与配置；不要求源码内容一样。结果显示「新增」「仍存在」「本次未检出」；未检出不等于已复验修复。没有可比历史时退出 `2`，JSON 保留原因；归档缺失或损坏按输入错误处理。对比不会改写归档或 CI 门禁。
+`report archive` 把一份终态 QualityRun JSON 写入 `.quallens/runs/`，支持 scan、design-review、appgallery、preflight、governance 与 crash；不写入检查缓存。`report compare` 读取指定报告，与它之前最近一次完整且同身份的报告比较；scan 使用范围/产品/SDK/规则/配置身份，设计审阅、上架与发布前体检使用任务/范围/规则/配置身份。结果显示「新增」「仍存在」「本次未检出」；未检出不等于已复验修复。没有可比历史时退出 `2`，JSON 保留原因；归档缺失或损坏按输入错误处理。对比不会改写归档或 CI 门禁。
+
+`skill inspect <目录>` 只做 Skill 上架材料静态预检：核对清单、AgentCard、intents、AIGC 显式/隐式标识与安全材料缺口，并列出危险模式候选；不运行 Skill，也不判定审核通过。
 
 ### 5.1.1 问题基线与新增门禁
 

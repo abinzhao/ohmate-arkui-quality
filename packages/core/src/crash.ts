@@ -18,6 +18,7 @@ import { analyzeSourceMap, type SymbolIdentity } from './deep/sourcemap.js';
 import { analyzeFreezeEvidence } from './deep/freeze.js';
 import { supplementFreeze, type FreezeSupplement } from './freeze-supplement.js';
 import { faultRepairPlan, locateFault, type FaultLocation, type FaultRepairPlan } from './crash-guidance.js';
+import { parseHstackOutput, hstackSymbols } from './crash-release.js';
 export { importCrash, PATTERNS, matchPatterns, type CrashFacts };
 
 export const KNOWLEDGE_VERSION = '0.4.0';
@@ -38,6 +39,41 @@ export function redact(text: string): string {
   return redactSecrets(text)
     .replace(/(?:\/Users\/|\/home\/)[^/\s]+/g, '/home/[redacted-user]')
     .replace(/(?:https?:\/\/)[^\s"'<>]+/g, '[redacted-url]');
+}
+/** JS Crash 可能附带 NativeModuleErrorInfo；只取最早 20 条，且不当作崩溃栈。 */
+function parseNativeModuleErrors(lines: string[]): CrashFacts['nativeModuleErrors'] {
+  const start = lines.findIndex(line => /NativeModuleErrorInfo/i.test(line));
+  if (start < 0) return undefined;
+  const records: NonNullable<CrashFacts['nativeModuleErrors']> = [];
+  let current: { module?: string; code?: string; message?: string } | undefined;
+  const push = () => {
+    if (current && (current.module || current.code || current.message)) {
+      records.push({ ...current, message: current.message ?? 'Native 模块加载失败' });
+      current = undefined;
+    }
+  };
+  for (let i = start + 1; i < lines.length && i <= start + 80 && records.length < 20; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    if (/^[A-Z][A-Za-z ]{2,40}\s*[:：]\s*$/.test(line) &&
+      !/module|error|so|lib|path|name|code|msg|reason/i.test(line)) break;
+    const pair = /^([A-Za-z][A-Za-z0-9_ ]{0,40})\s*[:=：]\s*(.+)$/.exec(line);
+    if (pair) {
+      const key = pair[1].toLowerCase().replace(/[\s_-]/g, '');
+      const value = pair[2].trim().slice(0, 1000);
+      if (/^(module|modulename|so|soname|library|libname|path)$/.test(key)) {
+        if (current?.module) push();
+        current ??= {};
+        current.module = value;
+      } else if (/^(errorcode|code|errno)$/.test(key)) { current ??= {}; current.code = value; }
+      else if (/^(error|errormessage|message|msg|reason|detail)$/.test(key)) { current ??= {}; current.message = value; }
+    } else if (/failed|not found|dlopen|load/i.test(line)) {
+      current ??= {};
+      current.message ??= line.slice(0, 1000);
+    }
+  }
+  push();
+  return records.length ? records.slice(0, 20) : undefined;
 }
 function parse(input: CrashImport): { facts: CrashFacts; missing: string[]; associationMissing: string[] } {
   const freeze = parseFreeze(input.text);
@@ -88,8 +124,10 @@ function parse(input: CrashImport): { facts: CrashFacts; missing: string[]; asso
   }
   const at = field('Timestamp') ?? field('Fault time');
   const sessionId = input.sessionId ?? field('sessionId');
+  const nativeModuleErrors = parseNativeModuleErrors(lines);
   const faultAddress = native ? /@(?:0x)?([\da-f]{1,16})\b/i.exec(reason)?.[1] : undefined;
   const facts: CrashFacts = { family: native ? 'native' : errorName ? 'js' : 'unknown', errorName, message,
+    ...(nativeModuleErrors ? { nativeModuleErrors } : {}),
     ...(faultAddress ? { faultAddress: `0x${faultAddress}` } : {}),
     ...(native && /probably caused by NULL pointer dereference/i.test(reason) ? { nativeHint: 'probably caused by NULL pointer dereference' } : {}),
     code: field('Error code'), signal, signalCode, fatalMessage, detector, detectorMessage, frames, at, sessionId,
@@ -147,7 +185,12 @@ export interface CrashReproduction {
   preconditions?: string; steps?: string[]; confidence?: number; missing?: string[];
   captureSource?: 'inline' | 'faultlog' | 'issue-package'; evidenceRefs?: string[];
 }
-export interface CrashSymbolsInput { map: string; identity?: string; nameCache?: string }
+export interface CrashSymbolsInput { map: string; identity?: string; nameCache?: string;
+  /** sourcemap 为 JS SourceMap；hstack 为官方 hstack 6.x 还原。 */
+  mode?: 'sourcemap' | 'hstack';
+  /** 由工具链执行 hstack 后传入的文本结果；仅 mode=hstack 时使用。 */
+  hstackOutput?: string;
+}
 export interface CrashSymbolsResult {
   status: 'completed' | 'incomplete'; summary: string; missing: string[];
   identityBasis: 'caller-manifest' | 'unverified';
@@ -180,6 +223,15 @@ export interface CrashInput { projectRoot: string; text?: string; importPath?: s
   staticRescan?: string;
   symbols?: CrashSymbolsInput;
   userContext?: { memory: string; rules: string } }
+export interface CrashRestoration {
+  mode: 'sourcemap' | 'hstack';
+  status: 'restored' | 'partial' | 'unrestored' | 'not-requested';
+  restoredFrames: number;
+  rawFrames: number;
+  unavailableFrames: number;
+  missing: string[];
+  summary: string;
+}
 export interface CrashData {
   facts: CrashFacts; triage: CrashTriage; candidates: ReturnType<typeof matchPatterns>; top1?: ReturnType<typeof matchPatterns>[number];
   top1Source?: 'rule' | 'model';
@@ -194,6 +246,8 @@ export interface CrashData {
   assurance: 'unclassified' | 'classified' | 'trigger-located';
   location: FaultLocation;
   repairPlan: FaultRepairPlan;
+  /** 发布态还原状态：还原位置 / 原始栈 / 无法还原，分别计数。 */
+  restoration: CrashRestoration;
   deviceRetest?: DeviceRetest;
   staticRescan?: StaticRescan;
   problemReferences: KnowledgeIssue[]; articleReferences: KnowledgeHit[];
@@ -390,6 +444,14 @@ async function symbolizeCrash(input: CrashInput, log: string,
   const files = new AnalysisInputs(input.projectRoot, input.signal);
   try {
     const mapText = await files.text(input.symbols.map, 64 * 1024 * 1024);
+    if (input.symbols.mode === 'hstack') {
+      if (typeof input.symbols.hstackOutput !== 'string') throw Error('HSTACK_OUTPUT: 缺少 hstack 结果');
+      const identity = input.symbols.identity
+        ? JSON.parse(await files.text(input.symbols.identity, 65536)) as SymbolIdentity : undefined;
+      const parsed = parseHstackOutput(input.symbols.hstackOutput);
+      await files.verify();
+      return hstackSymbols(parsed, files.identities, { buildId: identity?.symbols?.buildId, verified: false });
+    }
     const identity = input.symbols.identity
       ? JSON.parse(await files.text(input.symbols.identity, 65536)) as SymbolIdentity : undefined;
     const nameCache = input.symbols.nameCache ? await files.text(input.symbols.nameCache, 8 * 1024 * 1024) : undefined;
@@ -420,8 +482,12 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
   if (input.symbols !== undefined && (!input.symbols || typeof input.symbols !== 'object' ||
     typeof input.symbols.map !== 'string' || !input.symbols.map.trim() ||
     input.symbols.identity !== undefined && (typeof input.symbols.identity !== 'string' || !input.symbols.identity.trim()) ||
-    input.symbols.nameCache !== undefined && (typeof input.symbols.nameCache !== 'string' || !input.symbols.nameCache.trim())))
-    throw Error('CRASH_SYMBOLS: map 必填，identity/nameCache 可选且需为工程内相对路径');
+    input.symbols.nameCache !== undefined && (typeof input.symbols.nameCache !== 'string' || !input.symbols.nameCache.trim()) ||
+    input.symbols.mode !== undefined && !['sourcemap', 'hstack'].includes(input.symbols.mode) ||
+    input.symbols.mode === 'hstack' && (typeof input.symbols.hstackOutput !== 'string' || !input.symbols.hstackOutput.trim() ||
+      Buffer.byteLength(input.symbols.hstackOutput) > 8 * 1024 * 1024) ||
+    input.symbols.mode !== 'hstack' && input.symbols.hstackOutput !== undefined))
+    throw Error('CRASH_SYMBOLS: map 必填，identity/nameCache 可选且需为工程内相对路径；hstack 模式需要不超过 8 MiB 的 hstackOutput');
   if ((input.text === undefined) === (input.importPath === undefined)) throw Error('CRASH: text/importPath 二选一');
   if (input.text !== undefined && (typeof input.text !== 'string' || Buffer.byteLength(input.text) > MAX_LOG_BYTES))
     throw Error('CRASH: 文本超过 2 MiB');
@@ -474,6 +540,17 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
     throw Error('FREEZE_PROOF: 仅接受 Freeze 日志及工程内构建凭据');
   if ((input.freezeSample || input.freezeProof || input.deviceRetest || input.staticRescan) && input.modelTransport) input = { ...input, modelTransport: undefined };
   const symbols = await symbolizeCrash(input, imported.text, redact, facts);
+  const restoration: CrashRestoration = (() => {
+    const mode: CrashRestoration['mode'] = input.symbols?.mode === 'hstack' ? 'hstack' : 'sourcemap';
+    if (!symbols) return { mode, status: 'not-requested', restoredFrames: 0, rawFrames: facts.frames.length,
+      unavailableFrames: facts.frames.length, missing: ['未提供同构建 mapping/symbol 与还原结果'],
+      summary: '未请求发布态还原；保留原始栈，不用公共分发函数或其他线程栈猜位置' };
+    const restored = symbols.frames.filter(frame => frame.original).length;
+    const unavailable = symbols.frames.length - restored;
+    return { mode, status: restored > 0 && unavailable === 0 ? 'restored' : restored > 0 ? 'partial' : 'unrestored',
+      restoredFrames: restored, rawFrames: facts.frames.length, unavailableFrames: unavailable,
+      missing: symbols.missing.slice(), summary: symbols.summary };
+  })();
   let freezeAnalysis: ReturnType<typeof analyzeFreezeEvidence> | undefined;
   if (facts.freeze) try { freezeAnalysis = analyzeFreezeEvidence(imported.text); } catch { /* Retain the original fault facts. */ }
   const freezeLink = facts.freeze ? freezeLinkage(freezeAnalysis) : undefined;
@@ -531,14 +608,14 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
     ...(input.userContext ? { userContext: input.userContext } : {}),
     ...(input.environment ? { environment: input.environment } : {}),
     ...(input.contextIdentity ? { contextIdentity: input.contextIdentity } : {}),
-    ...(symbols ? { symbols: symbols.inputs } : {}), ...(input.freezeSample || input.freezeProof ? { freezeSupplement } : {}),
+    ...(symbols ? { symbols: symbols.inputs } : {}), ...(input.symbols?.hstackOutput ? { hstackOutput: contentHash(input.symbols.hstackOutput) } : {}), ...(input.freezeSample || input.freezeProof ? { freezeSupplement } : {}),
     ...(nativeReceipt ? { nativeReceipt } : {}), ...(retest ? { retest } : {}), ...(rescan ? { rescan } : {}) });
   const data: CrashData = { facts, triage, candidates, top1: candidates[0], top1Source: candidates.length ? 'rule' : undefined,
     redactedLog, ai: { status: 'not-configured' }, markdown: '', html: '',
     reproduction: { environment: '', build: '', session: '', triggerPath: '', expected: '', actual: '', evidence: '', next: '' },
     diagnosis: undefined,
     association: { status: associationMissing.length ? 'unavailable' : 'available', missing: associationMissing },
-    diagnosisScope: 'undetermined', assurance, location, repairPlan, ...(retest ? { deviceRetest: retest } : {}),
+    diagnosisScope: 'undetermined', assurance, location, repairPlan, restoration, ...(retest ? { deviceRetest: retest } : {}),
     ...(rescan ? { staticRescan: rescan } : {}),
     problemReferences, articleReferences, sourceContext, buildIdentity,
     errorCodeChains, ...(symbols ? { symbols } : {}), ...(freezeLink ? { freezeLink } : {}),
@@ -648,6 +725,10 @@ steps: facts.timeline.slice(-5).map(e => e.event),
       (symbols.frames.length ? symbols.frames.map(f => `- ${f.raw}\n  → ${f.original ? `${f.original.file}:${f.original.line}:${f.original.column}` : f.reason ?? '未还原'}${f.verified ? ' · 清单一致' : ''}`).join('\n') : '没有可还原的栈帧') +
       (symbols.missing.length ? `\n\n缺口：\n${symbols.missing.map(m => `- ${m}`).join('\n')}` : '') :
       '未提供 SourceMap 与构建清单；源码位置未还原。') +
+    `\n\n# 发布态还原\n\n模式：${restoration.mode}\n\n状态：${restoration.status}\n\n` +
+    `还原位置：${restoration.restoredFrames} 帧 · 原始栈：${restoration.rawFrames} 帧 · 无法还原：${restoration.unavailableFrames} 帧\n\n` +
+    `${restoration.summary}\n\n` +
+    (restoration.missing.length ? `缺口：\n${restoration.missing.map(item => `- ${item}`).join('\n')}` : '无额外汇总缺口。') +
     (evidenceSupplement ? `\n\n# ${supplementTitle(evidenceSupplement)}\n\n${supplementNote(evidenceSupplement)}` +
       (evidenceSupplement.inputs.length ? `\n\n输入附件：${evidenceSupplement.inputs.map(item => item.path).join('、')}` : '') +
       (evidenceSupplement.afterSite ? `\n\n${supplementSiteLabel(evidenceSupplement)}：${formatSite(evidenceSupplement.afterSite)}` : '') : '') +
@@ -656,9 +737,13 @@ steps: facts.timeline.slice(-5).map(e => e.event),
     `类型：${facts.family}\n\n错误：${facts.errorName ?? facts.signal ?? '缺失'}\n\n消息：${facts.message ?? facts.signalCode ?? '缺失'}\n\n` +
     (facts.code ? `错误码：${facts.code}\n\n` : '') +
     facts.frames.map(f => `- ${f.raw}`).join('\n') +
+    (facts.nativeModuleErrors?.length ? `\n\n# Native 模块加载失败（NativeModuleErrorInfo）\n\n` +
+      facts.nativeModuleErrors.map(item => `- ${item.module ?? '未知模块'}${item.code ? ` · ${item.code}` : ''} · ${item.message}`).join('\n') +
+      `\n\n共 ${facts.nativeModuleErrors.length} 条（最多 20 条）；这些条目不是崩溃调用栈，不能把全部加载失败归因为根因。` : '') +
     (sourceContext.length ? '\n\n# 显式关联源码 · 故障构建对应关系未验证\n\n' + sourceContext.map(s =>
       `帧 ${s.frameIndex} → ${s.file}:${s.line} · revision ${s.revision} · hash ${s.contentHash}\n\n${s.excerpt}`).join('\n\n') : '') +
     (facts.freeze ? `\n\n# Freeze 事实\n\n事件：${facts.freeze.event}\n\n目标：${facts.freeze.targetKind} / TID ${facts.freeze.targetTid ?? '缺失'}（${facts.freeze.targetBasis}）\n\n` +
+      (facts.freeze.lifecycle ? `生命周期：${facts.freeze.lifecycle.stage ?? '阶段缺失'}${facts.freeze.lifecycle.ability ? ` · ${facts.freeze.lifecycle.ability}` : ''}\n\n` : '') +
       facts.freeze.stacks.map(s => `线程 ${s.tid} ${s.name ?? ''}${s.target ? ' · 故障目标' : ' · 上下文'}\n` +
         s.frames.map(f => `L${f.line} ${f.text}`).join('\n')).join('\n\n') + '\n\n' +
       facts.freeze.observations.map(o => `L${o.line} [${o.kind}] ${o.text}`).join('\n') : '') +

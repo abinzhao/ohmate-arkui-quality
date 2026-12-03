@@ -5,7 +5,7 @@ data class CompletionToken(val symbol: Char, val query: String, val start: Int, 
 data class TaskCommand(val action: String, val file: String? = null, val prompt: String = "") {
     companion object {
         val choices = linkedMapOf("工程扫描" to "/scan project", "当前文件" to "/scan current",
-            "组件/方法文档" to "/docs", "分析故障" to "/crash", "工程配置" to "/context",
+            "组件/方法文档" to "/docs", "分析故障" to "/crash", "发布前体检" to "/preflight", "工程配置" to "/context",
             "设计审阅" to "/design-preview", "UI 设计" to "/design", "质量接入" to "/integration", "构建检查" to "/build", "上架审核" to "/appgallery",
             "取消任务" to "/cancel", "重新执行" to "/retry")
         fun completion(text: String, caret: Int): CompletionToken? {
@@ -44,6 +44,7 @@ data class TaskCommand(val action: String, val file: String? = null, val prompt:
                 normalized == "/integration" -> "integration"
                 normalized == "/build" -> "build"
                 normalized == "/crash" -> "crash"
+                normalized == "/preflight" -> "preflight"
                 normalized == "/appgallery" -> "appgallery"
                 normalized == "/design-preview" -> "design-preview"
                 normalized == "/design" || normalized == "/ui-design" -> "design"

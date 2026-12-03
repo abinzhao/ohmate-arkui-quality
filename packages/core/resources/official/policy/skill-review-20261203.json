@@ -1,0 +1,8 @@
+{
+ "title": "Skill 信息安全与上架审核规范（2026-12-03 核对摘要）",
+ "url": "https://developer.huawei.com/consumer/cn/doc/service/skill-review-standards-0000002623371049",
+ "versionScope": "2026-12-03 核对；Skill 审核规范；摘要不替代官方原文。",
+ "text": "# Skill 信息安全与上架审核规范（2026-12-03 核对摘要）\n\n来源：https://developer.huawei.com/consumer/cn/doc/service/skill-review-standards-0000002623371049\n\n## 核对要点\n\n- 信息透明：名称与描述清晰，不得夸大、诱导或出现价格营销词。\n- 功能一致：描述必须覆盖查询、写入、外发等核心动作，禁止隐蔽逻辑。\n- 指令安全：禁止提示词注入、越权、破坏性操作与工具覆盖。\n- 权限最小化：仅申请核心功能必需权限，提前告知用途并取得同意。\n- 运行安全：禁止远程脚本执行、提权、危险动态执行、反沙箱与持久化驻留。\n- 数据边界：禁止凭证窃取、隐蔽外发、内网扫描与恶意网络通信。\n- 内容与隐私：遵守内容安全、未成年人保护、隐私与知识产权要求。\n- 材料：Skill 清单、AgentCard、intents、AIGC 标识与安全评估材料需要可核对。\n\n## QualLens 映射\n\n`quallens skill inspect <目录>` 只做静态预检：列出清单、AgentCard、AIGC 与安全材料缺口，不运行 Skill，也不判定审核通过。\n\n## 证据边界\n\n本版资料标注 Skill 审核暂不支持拟人化形态；是否变化以最新官方规范为准。\n",
+ "textHash": "ef13266b71b0fa08d276cb57b73f9c052b069ced33193048da8f3e056f9dad95",
+ "acquiredAt": "2026-12-03T00:00:00.000Z"
+}

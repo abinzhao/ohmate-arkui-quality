@@ -152,6 +152,10 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
                 WorkbenchKit.text("上架审核", "AppGallery review"),
                 WorkbenchKit.text("预检高频驳回风险，整理材料与人工复核清单", "Precheck rejection risks and prepare review evidence"),
                 "quallens.home-appgallery") { choose("appgallery") })
+            add(TaskEntryRow("target", WorkbenchTokens.amber,
+                WorkbenchKit.text("发布前体检", "Release preflight"),
+                WorkbenchKit.text("代码、设计、上架与故障证据一页汇总", "Summarize code, design, store review and fault evidence"),
+                "quallens.home-preflight") { choose("preflight") })
         }
         val context = object : JPanel(BorderLayout(WorkbenchMetrics.px(8), 0)) {
             override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)

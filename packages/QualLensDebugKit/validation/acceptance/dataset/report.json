@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-11-04T13:56:13.798Z",
+  "generatedAt": "2026-12-03T09:15:29.901Z",
   "dataset": "quallens-self-acceptance",
-  "cases": 26,
+  "cases": 31,
   "metrics": {
     "arkui": {
-      "denominatorHash": "52e571f853e7490e6d921a296b3461d19ce80bb8c6fc70505c48757d642cb45f",
+      "denominatorHash": "211a8f49ca984316527642c5601f3e829ebe78f380d5c07a91732dfce0f539a2",
       "cases": [
         {
           "id": "arkui-state",
@@ -14,40 +14,40 @@
               "ruleId": "ARKUI-STATE-RENDER-WRITE",
               "file": "entry/src/main/ets/acceptance/StateCase.ets",
               "range": {
-                "start": 483,
-                "end": 510
+                "start": 493,
+                "end": 520
               }
             },
             {
               "ruleId": "ARKUI-RENDER-JSON-PARSE",
               "file": "entry/src/main/ets/acceptance/StateCase.ets",
               "range": {
-                "start": 568,
-                "end": 591
+                "start": 582,
+                "end": 605
               }
             },
             {
               "ruleId": "ARKUI-RENDER-SERIALIZATION",
               "file": "entry/src/main/ets/acceptance/StateCase.ets",
               "range": {
-                "start": 652,
-                "end": 678
+                "start": 670,
+                "end": 696
               }
             },
             {
               "ruleId": "ARKUI-STATE-SELF-ASSIGN",
               "file": "entry/src/main/ets/acceptance/StateCase.ets",
               "range": {
-                "start": 166,
-                "end": 189
+                "start": 168,
+                "end": 191
               }
             },
             {
               "ruleId": "ARKUI-STATE-COPY-ONLY",
               "file": "entry/src/main/ets/acceptance/StateCase.ets",
               "range": {
-                "start": 243,
-                "end": 271
+                "start": 249,
+                "end": 277
               }
             }
           ],
@@ -64,32 +64,32 @@
               "ruleId": "ARKUI-REDUNDANT-CONTAINER",
               "file": "entry/src/main/ets/acceptance/NestingCase.ets",
               "range": {
-                "start": 377,
-                "end": 380
+                "start": 383,
+                "end": 386
               }
             },
             {
               "ruleId": "ARKUI-TEXT-OVERLAY-CONTAINER",
               "file": "entry/src/main/ets/acceptance/NestingCase.ets",
               "range": {
-                "start": 483,
-                "end": 488
+                "start": 493,
+                "end": 498
               }
             },
             {
               "ruleId": "ARKUI-COLOR-LAYER-NODES",
               "file": "entry/src/main/ets/acceptance/NestingCase.ets",
               "range": {
-                "start": 608,
-                "end": 613
+                "start": 622,
+                "end": 627
               }
             },
             {
               "ruleId": "ARKUI-NESTING-DEPTH",
               "file": "entry/src/main/ets/acceptance/NestingCase.ets",
               "range": {
-                "start": 215,
-                "end": 221
+                "start": 217,
+                "end": 223
               }
             }
           ],
@@ -106,79 +106,87 @@
               "ruleId": "ARKUI-EAGER-DYNAMIC-LIST",
               "file": "entry/src/main/ets/acceptance/ListCase.ets",
               "range": {
-                "start": 593,
-                "end": 600
+                "start": 595,
+                "end": 602
               }
             },
             {
               "ruleId": "ARKUI-KEY-SERIALIZATION",
               "file": "entry/src/main/ets/acceptance/ListCase.ets",
               "range": {
-                "start": 838,
-                "end": 858
+                "start": 844,
+                "end": 864
               }
             },
             {
               "ruleId": "ARKUI-EAGER-DYNAMIC-LIST",
               "file": "entry/src/main/ets/acceptance/ListCase.ets",
               "range": {
-                "start": 751,
-                "end": 758
+                "start": 757,
+                "end": 764
               }
             },
             {
               "ruleId": "ARKUI-ITERATION-CONSTANT-KEY",
               "file": "entry/src/main/ets/acceptance/ListCase.ets",
               "range": {
-                "start": 1015,
-                "end": 1022
+                "start": 1025,
+                "end": 1032
               }
             },
             {
               "ruleId": "ARKUI-EAGER-DYNAMIC-LIST",
               "file": "entry/src/main/ets/acceptance/ListCase.ets",
               "range": {
-                "start": 940,
-                "end": 947
+                "start": 950,
+                "end": 957
               }
             },
             {
               "ruleId": "ARKUI-ITERATION-INDEX-KEY",
               "file": "entry/src/main/ets/acceptance/ListCase.ets",
               "range": {
-                "start": 1218,
-                "end": 1234
+                "start": 1232,
+                "end": 1248
               }
             },
             {
               "ruleId": "ARKUI-EAGER-DYNAMIC-LIST",
               "file": "entry/src/main/ets/acceptance/ListCase.ets",
               "range": {
-                "start": 1101,
-                "end": 1108
+                "start": 1115,
+                "end": 1122
               }
             },
             {
               "ruleId": "ARKUI-GRIDITEM-UNBOUNDED",
               "file": "entry/src/main/ets/acceptance/ListCase.ets",
               "range": {
-                "start": 1365,
-                "end": 1373
+                "start": 1383,
+                "end": 1391
               }
             },
             {
               "ruleId": "ARKUI-WATERFLOW-LATE-LOAD",
               "file": "entry/src/main/ets/acceptance/ListCase.ets",
               "range": {
-                "start": 1485,
-                "end": 1628
+                "start": 1507,
+                "end": 1650
+              }
+            },
+            {
+              "ruleId": "ARKUI-FOREACH-MISSING-KEY",
+              "file": "entry/src/main/ets/acceptance/ListCase.ets",
+              "range": {
+                "start": 595,
+                "end": 602
               }
             }
           ],
           "task": "scan",
           "expected": 6,
           "detected": 6,
-          "falsePositives": 3
+          "falsePositives": 4
         },
         {
           "id": "arkui-lifecycle",
@@ -188,40 +196,40 @@
               "ruleId": "ARKUI-LIFECYCLE-ANIMATION",
               "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
               "range": {
-                "start": 212,
-                "end": 265
+                "start": 214,
+                "end": 267
               }
             },
             {
               "ruleId": "ARKUI-INTERVAL-NOT-CLEARED",
               "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
               "range": {
-                "start": 337,
-                "end": 379
+                "start": 343,
+                "end": 385
               }
             },
             {
               "ruleId": "ARKUI-EMITTER-NOT-RELEASED",
               "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
               "range": {
-                "start": 438,
-                "end": 487
+                "start": 448,
+                "end": 497
               }
             },
             {
               "ruleId": "ARKUI-DISAPPEAR-STATE-WRITE",
               "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
               "range": {
-                "start": 581,
-                "end": 595
+                "start": 595,
+                "end": 609
               }
             },
             {
               "ruleId": "ARKUI-DISAPPEAR-ASYNC",
               "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
               "range": {
-                "start": 658,
-                "end": 674
+                "start": 676,
+                "end": 692
               }
             }
           ],
@@ -238,40 +246,40 @@
               "ruleId": "ARKUI-HARDCODED-COLOR",
               "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
               "range": {
-                "start": 440,
-                "end": 449
+                "start": 450,
+                "end": 459
               }
             },
             {
               "ruleId": "ARKUI-GESTURE-DISTANCE",
               "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
               "range": {
-                "start": 210,
-                "end": 238
+                "start": 212,
+                "end": 240
               }
             },
             {
               "ruleId": "ARKUI-LONG-TRANSITION",
               "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
               "range": {
-                "start": 505,
-                "end": 648
+                "start": 519,
+                "end": 662
               }
             },
             {
               "ruleId": "ARKUI-IMAGE-DECODE-SIZE",
               "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
               "range": {
-                "start": 328,
-                "end": 361
+                "start": 334,
+                "end": 367
               }
             },
             {
               "ruleId": "ARKUI-ANIMATION-LAYOUT",
               "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
               "range": {
-                "start": 790,
-                "end": 806
+                "start": 808,
+                "end": 824
               }
             }
           ],
@@ -288,16 +296,138 @@
               "ruleId": "ARKUI-EMPTY-HIGH-FREQUENCY-CALLBACK",
               "file": "entry/src/main/ets/acceptance/CallbackCase.ets",
               "range": {
-                "start": 357,
-                "end": 365
+                "start": 363,
+                "end": 371
               }
             },
             {
               "ruleId": "ARKUI-HIGH-FREQUENCY-SYNC-WORK",
               "file": "entry/src/main/ets/acceptance/CallbackCase.ets",
               "range": {
-                "start": 254,
-                "end": 277
+                "start": 256,
+                "end": 279
+              }
+            },
+            {
+              "ruleId": "ARKUI-FOREACH-MISSING-KEY",
+              "file": "entry/src/main/ets/acceptance/CallbackCase.ets",
+              "range": {
+                "start": 122,
+                "end": 129
+              }
+            }
+          ],
+          "task": "scan",
+          "expected": 2,
+          "detected": 2,
+          "falsePositives": 1
+        },
+        {
+          "id": "arkui-api26-container",
+          "status": "completed",
+          "findings": [
+            {
+              "ruleId": "ARKUI-STATELESS-COMPONENT",
+              "file": "entry/src/main/ets/acceptance/Api26ContainerCase.ets",
+              "range": {
+                "start": 0,
+                "end": 12
+              }
+            },
+            {
+              "ruleId": "ARKUI-API26-CONTAINER",
+              "file": "entry/src/main/ets/acceptance/Api26ContainerCase.ets",
+              "range": {
+                "start": 109,
+                "end": 125
+              }
+            }
+          ],
+          "task": "scan",
+          "expected": 1,
+          "detected": 1,
+          "falsePositives": 1
+        },
+        {
+          "id": "arkui-api26-decorator",
+          "status": "completed",
+          "findings": [
+            {
+              "ruleId": "ARKUI-API26-DECORATOR",
+              "file": "entry/src/main/ets/acceptance/Api26DecoratorCase.ets",
+              "range": {
+                "start": 48,
+                "end": 64
+              }
+            }
+          ],
+          "task": "scan",
+          "expected": 1,
+          "detected": 1,
+          "falsePositives": 0
+        },
+        {
+          "id": "arkui-material-conflict",
+          "status": "completed",
+          "findings": [
+            {
+              "ruleId": "ARKUI-STATELESS-COMPONENT",
+              "file": "entry/src/main/ets/acceptance/MaterialConflictCase.ets",
+              "range": {
+                "start": 42,
+                "end": 54
+              }
+            },
+            {
+              "ruleId": "ARKUI-SYSTEM-MATERIAL-CONFLICT",
+              "file": "entry/src/main/ets/acceptance/MaterialConflictCase.ets",
+              "range": {
+                "start": 161,
+                "end": 175
+              }
+            }
+          ],
+          "task": "scan",
+          "expected": 1,
+          "detected": 1,
+          "falsePositives": 1
+        },
+        {
+          "id": "arkui-startup-sync",
+          "status": "completed",
+          "findings": [
+            {
+              "ruleId": "ARKUI-STARTUP-SYNC-WORK",
+              "file": "entry/src/main/ets/acceptance/StartupSyncCase.ets",
+              "range": {
+                "start": 112,
+                "end": 145
+              }
+            }
+          ],
+          "task": "scan",
+          "expected": 1,
+          "detected": 1,
+          "falsePositives": 0
+        },
+        {
+          "id": "arkui-startup-heavy-web",
+          "status": "completed",
+          "findings": [
+            {
+              "ruleId": "ARKUI-STARTUP-HEAVY-IMPORT",
+              "file": "entry/src/main/ets/acceptance/StartupHeavyWebCase.ets",
+              "range": {
+                "start": 64,
+                "end": 77
+              }
+            },
+            {
+              "ruleId": "ARKUI-STARTUP-WEB-PRELOAD",
+              "file": "entry/src/main/ets/acceptance/StartupHeavyWebCase.ets",
+              "range": {
+                "start": 285,
+                "end": 349
               }
             }
           ],
@@ -320,10 +450,58 @@
         "falseNegatives": 0
       },
       "byStratum": [],
+      "product": {
+        "arkui": {
+          "actionable": 0,
+          "annotated": 0,
+          "detected": 33,
+          "expected": 33,
+          "locationRate": null,
+          "discoveryAndLocationRate": null,
+          "duplicateFindings": 0
+        },
+        "harmony": {
+          "detected": 0,
+          "scoredClaims": 0,
+          "precision": null,
+          "claimsWithoutEvidence": 0
+        },
+        "harmonyByStratum": [],
+        "coverage": [
+          {
+            "task": "scan",
+            "total": 11,
+            "completed": 11,
+            "incomplete": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "queued": 0,
+            "running": 0,
+            "missing": 0,
+            "completionRate": 1
+          }
+        ]
+      },
       "byRule": [
         {
           "task": "scan",
           "ruleId": "ARKUI-ANIMATION-LAYOUT",
+          "expected": 1,
+          "matched": 1,
+          "falsePositives": 0,
+          "rate": 1
+        },
+        {
+          "task": "scan",
+          "ruleId": "ARKUI-API26-CONTAINER",
+          "expected": 1,
+          "matched": 1,
+          "falsePositives": 0,
+          "rate": 1
+        },
+        {
+          "task": "scan",
+          "ruleId": "ARKUI-API26-DECORATOR",
           "expected": 1,
           "matched": 1,
           "falsePositives": 0,
@@ -376,6 +554,14 @@
           "matched": 1,
           "falsePositives": 0,
           "rate": 1
+        },
+        {
+          "task": "scan",
+          "ruleId": "ARKUI-FOREACH-MISSING-KEY",
+          "expected": 0,
+          "matched": 0,
+          "falsePositives": 2,
+          "rate": null
         },
         {
           "task": "scan",
@@ -499,6 +685,30 @@
         },
         {
           "task": "scan",
+          "ruleId": "ARKUI-STARTUP-HEAVY-IMPORT",
+          "expected": 1,
+          "matched": 1,
+          "falsePositives": 0,
+          "rate": 1
+        },
+        {
+          "task": "scan",
+          "ruleId": "ARKUI-STARTUP-SYNC-WORK",
+          "expected": 1,
+          "matched": 1,
+          "falsePositives": 0,
+          "rate": 1
+        },
+        {
+          "task": "scan",
+          "ruleId": "ARKUI-STARTUP-WEB-PRELOAD",
+          "expected": 1,
+          "matched": 1,
+          "falsePositives": 0,
+          "rate": 1
+        },
+        {
+          "task": "scan",
           "ruleId": "ARKUI-STATE-COPY-ONLY",
           "expected": 1,
           "matched": 1,
@@ -523,6 +733,22 @@
         },
         {
           "task": "scan",
+          "ruleId": "ARKUI-STATELESS-COMPONENT",
+          "expected": 0,
+          "matched": 0,
+          "falsePositives": 2,
+          "rate": null
+        },
+        {
+          "task": "scan",
+          "ruleId": "ARKUI-SYSTEM-MATERIAL-CONFLICT",
+          "expected": 1,
+          "matched": 1,
+          "falsePositives": 0,
+          "rate": 1
+        },
+        {
+          "task": "scan",
           "ruleId": "ARKUI-TEXT-OVERLAY-CONTAINER",
           "expected": 1,
           "matched": 1,
@@ -539,13 +765,13 @@
         }
       ],
       "scan": {
-        "total": 6,
-        "expected": 27,
-        "detected": 27,
-        "falsePositives": 3,
+        "total": 11,
+        "expected": 33,
+        "detected": 33,
+        "falsePositives": 7,
         "falseNegatives": 0,
         "discoveryRate": 1,
-        "precision": 0.9
+        "precision": 0.825
       },
       "crash": {
         "total": 0,
@@ -554,11 +780,40 @@
         "refused": 0,
         "top1Rate": null,
         "answerCoverage": null,
-        "refusalRate": null
+        "refusalRate": null,
+        "business": {
+          "acquisition": {
+            "total": 0,
+            "correct": 0,
+            "wrong": 0,
+            "correctRate": null,
+            "wrongRate": null
+          },
+          "sourceLocation": {
+            "total": 0,
+            "correct": 0,
+            "rate": null
+          },
+          "rootCause": {
+            "total": 0,
+            "correct": 0,
+            "rate": null
+          },
+          "repair": {
+            "total": 0,
+            "correct": 0,
+            "rate": null
+          },
+          "insufficientEvidence": {
+            "total": 0,
+            "wrongSuggestion": 0,
+            "wrongSuggestionRate": null
+          }
+        }
       }
     },
     "crash": {
-      "denominatorHash": "ff1544d7a089ebda40d92e1db50312dc10421f2976e0ada7ea527b09147cafee",
+      "denominatorHash": "8633a9008799e5d25d3836732218528ac17223413c0056daa0e6a2b7975861fc",
       "cases": [
         {
           "id": "crash-js-undefined-read",
@@ -800,6 +1055,38 @@
         "falseNegatives": 0
       },
       "byStratum": [],
+      "product": {
+        "arkui": {
+          "actionable": 0,
+          "annotated": 0,
+          "detected": 0,
+          "expected": 0,
+          "locationRate": null,
+          "discoveryAndLocationRate": null,
+          "duplicateFindings": 0
+        },
+        "harmony": {
+          "detected": 0,
+          "scoredClaims": 0,
+          "precision": null,
+          "claimsWithoutEvidence": 0
+        },
+        "harmonyByStratum": [],
+        "coverage": [
+          {
+            "task": "crash",
+            "total": 14,
+            "completed": 14,
+            "incomplete": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "queued": 0,
+            "running": 0,
+            "missing": 0,
+            "completionRate": 1
+          }
+        ]
+      },
       "byRule": [
         {
           "task": "crash",
@@ -930,11 +1217,40 @@
         "refused": 0,
         "top1Rate": 1,
         "answerCoverage": 1,
-        "refusalRate": 0
+        "refusalRate": 0,
+        "business": {
+          "acquisition": {
+            "total": 0,
+            "correct": 0,
+            "wrong": 0,
+            "correctRate": null,
+            "wrongRate": null
+          },
+          "sourceLocation": {
+            "total": 0,
+            "correct": 0,
+            "rate": null
+          },
+          "rootCause": {
+            "total": 0,
+            "correct": 0,
+            "rate": null
+          },
+          "repair": {
+            "total": 0,
+            "correct": 0,
+            "rate": null
+          },
+          "insufficientEvidence": {
+            "total": 0,
+            "wrongSuggestion": 0,
+            "wrongSuggestionRate": null
+          }
+        }
       }
     },
     "harmony": {
-      "denominatorHash": "86db912ad0979d71442eff5b7e17a54389041d02e6dc25b5f662b721199999e3",
+      "denominatorHash": "c1847c4ca9c61056120923f5e3ee5e1e0be9520b1c7b89c7d1e42d53afa57bc2",
       "cases": [
         {
           "id": "harmony-layout-1",
@@ -946,8 +1262,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_layout_1.ets",
-                "start": 352,
-                "end": 355
+                "start": 358,
+                "end": 361
               },
               "evidenceIds": [
                 "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -959,8 +1275,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_layout_1.ets",
-                "start": 220,
-                "end": 226
+                "start": 222,
+                "end": 228
               },
               "evidenceIds": [
                 "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -987,8 +1303,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_layout_2.ets",
-                "start": 355,
-                "end": 360
+                "start": 361,
+                "end": 366
               },
               "evidenceIds": [
                 "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -1000,8 +1316,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_layout_2.ets",
-                "start": 220,
-                "end": 226
+                "start": 222,
+                "end": 228
               },
               "evidenceIds": [
                 "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -1028,8 +1344,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_state_1.ets",
-                "start": 484,
-                "end": 511
+                "start": 494,
+                "end": 521
               },
               "evidenceIds": [
                 "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -1041,8 +1357,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_state_1.ets",
-                "start": 167,
-                "end": 190
+                "start": 169,
+                "end": 192
               },
               "evidenceIds": [
                 "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -1054,8 +1370,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_state_1.ets",
-                "start": 244,
-                "end": 272
+                "start": 250,
+                "end": 278
               },
               "evidenceIds": [
                 "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -1082,8 +1398,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_state_2.ets",
-                "start": 153,
-                "end": 176
+                "start": 155,
+                "end": 178
               },
               "evidenceIds": [
                 "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -1095,8 +1411,21 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_state_2.ets",
-                "start": 246,
-                "end": 272
+                "start": 252,
+                "end": 278
+              },
+              "evidenceIds": [
+                "source:SDK/ets/component/common.d.ts:2662a40432b2"
+              ]
+            },
+            {
+              "mechanism": "ARKUI-FOREACH-MISSING-KEY",
+              "api": 26,
+              "location": {
+                "kind": "source",
+                "identity": "entry/src/main/ets/acceptance/harmony_state_2.ets",
+                "start": 304,
+                "end": 311
               },
               "evidenceIds": [
                 "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -1111,7 +1440,7 @@
           "expected": 2,
           "detected": 2,
           "localized": 2,
-          "falsePositives": 0
+          "falsePositives": 1
         },
         {
           "id": "harmony-resource-1",
@@ -1123,8 +1452,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_resource_1.ets",
-                "start": 252,
-                "end": 261
+                "start": 258,
+                "end": 267
               },
               "evidenceIds": [
                 "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -1136,8 +1465,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_resource_1.ets",
-                "start": 140,
-                "end": 173
+                "start": 142,
+                "end": 175
               },
               "evidenceIds": [
                 "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -1164,8 +1493,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_resource_2.ets",
-                "start": 181,
-                "end": 223
+                "start": 183,
+                "end": 225
               },
               "evidenceIds": [
                 "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -1177,8 +1506,8 @@
               "location": {
                 "kind": "source",
                 "identity": "entry/src/main/ets/acceptance/harmony_resource_2.ets",
-                "start": 281,
-                "end": 334
+                "start": 287,
+                "end": 340
               },
               "evidenceIds": [
                 "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -1203,7 +1532,7 @@
         "localized": 13,
         "localizationCases": 6,
         "correctCases": 6,
-        "falsePositives": 0,
+        "falsePositives": 1,
         "discoveryRate": 1,
         "localizationRate": 1,
         "falseNegatives": 0
@@ -1244,7 +1573,7 @@
           "localized": 5,
           "localizationCases": 2,
           "correctCases": 2,
-          "falsePositives": 0,
+          "falsePositives": 1,
           "api": 26,
           "scenario": "state",
           "discoveryRate": 1,
@@ -1252,7 +1581,102 @@
           "falseNegatives": 0
         }
       ],
+      "product": {
+        "arkui": {
+          "actionable": 0,
+          "annotated": 0,
+          "detected": 0,
+          "expected": 0,
+          "locationRate": null,
+          "discoveryAndLocationRate": null,
+          "duplicateFindings": 0
+        },
+        "harmony": {
+          "detected": 13,
+          "scoredClaims": 14,
+          "precision": 0.9285714285714286,
+          "claimsWithoutEvidence": 0
+        },
+        "harmonyByStratum": [
+          {
+            "api": 26,
+            "scenario": "layout",
+            "detected": 4,
+            "scoredClaims": 4,
+            "precision": 1,
+            "claimsWithoutEvidence": 0
+          },
+          {
+            "api": 26,
+            "scenario": "resource",
+            "detected": 4,
+            "scoredClaims": 4,
+            "precision": 1,
+            "claimsWithoutEvidence": 0
+          },
+          {
+            "api": 26,
+            "scenario": "state",
+            "detected": 5,
+            "scoredClaims": 6,
+            "precision": 0.8333333333333334,
+            "claimsWithoutEvidence": 0
+          }
+        ],
+        "coverage": [
+          {
+            "task": "harmony",
+            "api": 26,
+            "scenario": "layout",
+            "total": 2,
+            "completed": 2,
+            "incomplete": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "queued": 0,
+            "running": 0,
+            "missing": 0,
+            "completionRate": 1
+          },
+          {
+            "task": "harmony",
+            "api": 26,
+            "scenario": "resource",
+            "total": 2,
+            "completed": 2,
+            "incomplete": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "queued": 0,
+            "running": 0,
+            "missing": 0,
+            "completionRate": 1
+          },
+          {
+            "task": "harmony",
+            "api": 26,
+            "scenario": "state",
+            "total": 2,
+            "completed": 2,
+            "incomplete": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "queued": 0,
+            "running": 0,
+            "missing": 0,
+            "completionRate": 1
+          }
+        ]
+      },
       "byRule": [
+        {
+          "task": "harmony",
+          "ruleId": "ARKUI-FOREACH-MISSING-KEY",
+          "expected": 0,
+          "matched": 0,
+          "falsePositives": 1,
+          "rate": null
+        },
         {
           "task": "harmony",
           "ruleId": "ARKUI-HARDCODED-COLOR",
@@ -1366,7 +1790,36 @@
         "refused": 0,
         "top1Rate": null,
         "answerCoverage": null,
-        "refusalRate": null
+        "refusalRate": null,
+        "business": {
+          "acquisition": {
+            "total": 0,
+            "correct": 0,
+            "wrong": 0,
+            "correctRate": null,
+            "wrongRate": null
+          },
+          "sourceLocation": {
+            "total": 0,
+            "correct": 0,
+            "rate": null
+          },
+          "rootCause": {
+            "total": 0,
+            "correct": 0,
+            "rate": null
+          },
+          "repair": {
+            "total": 0,
+            "correct": 0,
+            "rate": null
+          },
+          "insufficientEvidence": {
+            "total": 0,
+            "wrongSuggestion": 0,
+            "wrongSuggestionRate": null
+          }
+        }
       }
     }
   },
@@ -1375,166 +1828,385 @@
     "double90": true
   },
   "audit": {
-    "eligible": true,
-    "blockers": [],
+    "eligible": false,
+    "blockers": [
+      "SUITE_NOT_FROZEN_BEFORE_RUN",
+      "DATASET_QUALIFICATION:arkui",
+      "DATASET_QUALIFICATION:crash",
+      "DATASET_QUALIFICATION:harmony"
+    ],
     "datasets": {
       "arkui": {
-        "eligible": true,
-        "blockers": [],
+        "eligible": false,
+        "blockers": [
+          "NOT_FROZEN_BEFORE_RUN",
+          "CASE_QUALIFICATION"
+        ],
         "cases": [
           {
             "id": "arkui-state",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           },
           {
             "id": "arkui-nesting",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           },
           {
             "id": "arkui-list",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           },
           {
             "id": "arkui-lifecycle",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           },
           {
             "id": "arkui-resource",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           },
           {
             "id": "arkui-callbacks",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
+          },
+          {
+            "id": "arkui-api26-container",
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
+          },
+          {
+            "id": "arkui-api26-decorator",
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
+          },
+          {
+            "id": "arkui-material-conflict",
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
+          },
+          {
+            "id": "arkui-startup-sync",
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
+          },
+          {
+            "id": "arkui-startup-heavy-web",
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           }
         ],
-        "denominatorHash": "52e571f853e7490e6d921a296b3461d19ce80bb8c6fc70505c48757d642cb45f",
+        "denominatorHash": "211a8f49ca984316527642c5601f3e829ebe78f380d5c07a91732dfce0f539a2",
+        "reviewMode": "independent",
+        "independent": true,
+        "limitations": [],
         "qualification": "Declared provenance and hashes checked; reviewer identity and source independence require external verification."
       },
       "crash": {
-        "eligible": true,
-        "blockers": [],
+        "eligible": false,
+        "blockers": [
+          "NOT_FROZEN_BEFORE_RUN",
+          "CASE_QUALIFICATION"
+        ],
         "cases": [
           {
             "id": "crash-js-undefined-read",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           },
           {
             "id": "crash-js-not-callable",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           },
           {
             "id": "crash-js-circular-json",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           },
           {
             "id": "crash-js-json",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           },
           {
             "id": "crash-js-import-export",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           },
           {
             "id": "crash-js-stack-overflow",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           },
           {
             "id": "crash-js-not-defined",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           },
           {
             "id": "crash-js-oom",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           },
           {
             "id": "crash-native-null-address",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           },
           {
             "id": "crash-native-heap-uaf",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           },
           {
             "id": "crash-native-double-free",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           },
           {
             "id": "crash-native-vm-thread",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           },
           {
             "id": "crash-native-ill_illopc",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           },
           {
             "id": "crash-native-segv_maperr",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           }
         ],
-        "denominatorHash": "ff1544d7a089ebda40d92e1db50312dc10421f2976e0ada7ea527b09147cafee",
+        "denominatorHash": "8633a9008799e5d25d3836732218528ac17223413c0056daa0e6a2b7975861fc",
+        "reviewMode": "independent",
+        "independent": true,
+        "limitations": [],
         "qualification": "Declared provenance and hashes checked; reviewer identity and source independence require external verification."
       },
       "harmony": {
-        "eligible": true,
-        "blockers": [],
+        "eligible": false,
+        "blockers": [
+          "NOT_FROZEN_BEFORE_RUN",
+          "CASE_QUALIFICATION"
+        ],
         "cases": [
           {
             "id": "harmony-layout-1",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           },
           {
             "id": "harmony-layout-2",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           },
           {
             "id": "harmony-state-1",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           },
           {
             "id": "harmony-state-2",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           },
           {
             "id": "harmony-resource-1",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           },
           {
             "id": "harmony-resource-2",
-            "eligible": true,
-            "missing": []
+            "eligible": false,
+            "missing": [
+              "NOT_INDEPENDENT",
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
+              "REVIEWER_MISSING",
+              "REVIEW_NOT_BEFORE_FREEZE"
+            ],
+            "limitations": []
           }
         ],
-        "denominatorHash": "86db912ad0979d71442eff5b7e17a54389041d02e6dc25b5f662b721199999e3",
+        "denominatorHash": "c1847c4ca9c61056120923f5e3ee5e1e0be9520b1c7b89c7d1e42d53afa57bc2",
+        "reviewMode": "independent",
+        "independent": true,
+        "limitations": [],
         "qualification": "Declared provenance and hashes checked; reviewer identity and source independence require external verification."
       }
     },
-    "overlaps": []
+    "overlaps": [],
+    "reviewMode": "independent",
+    "independent": true,
+    "officialEligible": false,
+    "limitations": []
   },
   "reviewerError": "",
-  "status": "self-built-passed-qualified"
+  "status": "self-built-passed-pending-review"
 }

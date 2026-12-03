@@ -3,7 +3,7 @@
   "reviewerId": "quallens-developer-reviewer",
   "role": "developer",
   "mode": "developer-self-review",
-  "reviewedAt": "2026-11-06T16:37:02.717Z",
+  "reviewedAt": "2026-12-03T09:16:09.350Z",
   "limitations": [
     "DEVELOPER_SELF_REVIEW_NOT_INDEPENDENT",
     "NOT_OFFICIAL_ACCEPTANCE"
@@ -17,9 +17,9 @@
     {
       "role": "arkui",
       "id": "arkui-state",
-      "inputHash": "db479aead17a41b70306f3d025ae8ad967cee3457320d0bbee69ebb4f06d0829",
-      "sourceHash": "db479aead17a41b70306f3d025ae8ad967cee3457320d0bbee69ebb4f06d0829",
-      "truthHash": "8efafc2057ef5f504dda879095caf8956dbd32b31143b5fcb044f8e5b5d0839f",
+      "inputHash": "c2fde2e93b5be18d923404903a78cb089d9b0d0e4e17d935545d546020b7ea56",
+      "sourceHash": "c2fde2e93b5be18d923404903a78cb089d9b0d0e4e17d935545d546020b7ea56",
+      "truthHash": "7ca7692b041846d71238bbe5078cb2e2374b4380e3a14de28d72818c7dde34b7",
       "decision": "confirmed",
       "basis": [
         "HarmonyOS ArkTS/ArkUI source semantics",
@@ -31,9 +31,9 @@
     {
       "role": "arkui",
       "id": "arkui-nesting",
-      "inputHash": "d777a43f76d86ab9de875cb4374e251ba2b6bf338f2df539b06f4cf5a7478a8f",
-      "sourceHash": "d777a43f76d86ab9de875cb4374e251ba2b6bf338f2df539b06f4cf5a7478a8f",
-      "truthHash": "4d61bcb949ec0306520070d94c3f4b1c4603a503cc6977c8b1885e5e27120c93",
+      "inputHash": "91a5fb318760155aaadc4db77d215c501df32498855d948a93c56ca0c451dbca",
+      "sourceHash": "91a5fb318760155aaadc4db77d215c501df32498855d948a93c56ca0c451dbca",
+      "truthHash": "576f7500e7eb07d1b75ded033da68b6f8e20ed676edc0bcc283e94eddfddb42e",
       "decision": "confirmed",
       "basis": [
         "HarmonyOS ArkTS/ArkUI source semantics",
@@ -45,9 +45,9 @@
     {
       "role": "arkui",
       "id": "arkui-list",
-      "inputHash": "286753da003fc011a7384bd0b5d2b08e6d6c6eeda77384076a1a58317d15419e",
-      "sourceHash": "286753da003fc011a7384bd0b5d2b08e6d6c6eeda77384076a1a58317d15419e",
-      "truthHash": "427536c71c7158babc8c8da4c8a6daea1aa755e3ba093e5ed07307084e4959f1",
+      "inputHash": "bbf9cac2b8786118b46eeae8a41e7802ffee65425ba340553c143ec5a2526a27",
+      "sourceHash": "bbf9cac2b8786118b46eeae8a41e7802ffee65425ba340553c143ec5a2526a27",
+      "truthHash": "9c19097e53c74e4210b24bc5f9ac1ac6c23481f405e99bd7f17a8853d0e506f8",
       "decision": "confirmed",
       "basis": [
         "HarmonyOS ArkTS/ArkUI source semantics",
@@ -59,9 +59,9 @@
     {
       "role": "arkui",
       "id": "arkui-lifecycle",
-      "inputHash": "15c325db267cffd32dec5c7b488bc5a069e0d9665ee3e308dfcbe8f3b7a2d6d7",
-      "sourceHash": "15c325db267cffd32dec5c7b488bc5a069e0d9665ee3e308dfcbe8f3b7a2d6d7",
-      "truthHash": "03943ba5c3395658dbac7564673cf91e9cdb926d3ff914d4d7a9050650f537f2",
+      "inputHash": "693ef65e6054968c13126625244fc861b755688ef5741699000dc5449f1da19f",
+      "sourceHash": "693ef65e6054968c13126625244fc861b755688ef5741699000dc5449f1da19f",
+      "truthHash": "b69043e8a1face4c4829ec55be0829991a45cd987241e5496287845eaee2c022",
       "decision": "confirmed",
       "basis": [
         "HarmonyOS ArkTS/ArkUI source semantics",
@@ -73,9 +73,9 @@
     {
       "role": "arkui",
       "id": "arkui-resource",
-      "inputHash": "9d7735aa388a5cb64564c74c54c12ca82afaf0e6bac5b2ecea605a48b490c30b",
-      "sourceHash": "9d7735aa388a5cb64564c74c54c12ca82afaf0e6bac5b2ecea605a48b490c30b",
-      "truthHash": "b49f7362c327eeb0343f5cc6192a341596231445704b3da0c2efae528b58c7aa",
+      "inputHash": "23e612d116e70ede73d4d5e677d34a79c66125a235e59745e0b2e06cd4a09a6f",
+      "sourceHash": "23e612d116e70ede73d4d5e677d34a79c66125a235e59745e0b2e06cd4a09a6f",
+      "truthHash": "70aeff58a716b38809d078874fa53c2704108526ee8b14ba20119861e80e62b4",
       "decision": "confirmed",
       "basis": [
         "HarmonyOS ArkTS/ArkUI source semantics",
@@ -87,9 +87,79 @@
     {
       "role": "arkui",
       "id": "arkui-callbacks",
-      "inputHash": "3226116ce04ae9b95922ce15d15bb51581e4827f16a90ac0fc2a7524fd2622ee",
-      "sourceHash": "3226116ce04ae9b95922ce15d15bb51581e4827f16a90ac0fc2a7524fd2622ee",
-      "truthHash": "5daebf49c6102e685b172a6a6efeaeed84b11f58088304e5c8ec7cf1f49ccf64",
+      "inputHash": "78f75f4f87d91313019d70719c6cd2a0e9f6161d1338789fb29ebe9013b6a05b",
+      "sourceHash": "78f75f4f87d91313019d70719c6cd2a0e9f6161d1338789fb29ebe9013b6a05b",
+      "truthHash": "2cec7e9d5d0b2087ee4e2b1371bb3260712b253833933b6912927799258f5527",
+      "decision": "confirmed",
+      "basis": [
+        "HarmonyOS ArkTS/ArkUI source semantics",
+        "official faultlog mechanism definitions",
+        "source markers in the frozen inputs"
+      ],
+      "note": "按 API/场景和源标记核对发现与定位真值。"
+    },
+    {
+      "role": "arkui",
+      "id": "arkui-api26-container",
+      "inputHash": "36b37d86db76589b27edde5900405fc817af92010ff700ffe44aabe39c94eada",
+      "sourceHash": "36b37d86db76589b27edde5900405fc817af92010ff700ffe44aabe39c94eada",
+      "truthHash": "ee9f305b37febdea0069fa04dda01cd74f5fa00f8a1533bc972833e66fda0da5",
+      "decision": "confirmed",
+      "basis": [
+        "HarmonyOS ArkTS/ArkUI source semantics",
+        "official faultlog mechanism definitions",
+        "source markers in the frozen inputs"
+      ],
+      "note": "按 API/场景和源标记核对发现与定位真值。"
+    },
+    {
+      "role": "arkui",
+      "id": "arkui-api26-decorator",
+      "inputHash": "7476a36b841180e5c9a23f868e2cab614787542471fec436b830ae710d8df87a",
+      "sourceHash": "7476a36b841180e5c9a23f868e2cab614787542471fec436b830ae710d8df87a",
+      "truthHash": "2795d61751cac21f6027a3c8171e0adc8b7165e69978199e21395c79cf2eceeb",
+      "decision": "confirmed",
+      "basis": [
+        "HarmonyOS ArkTS/ArkUI source semantics",
+        "official faultlog mechanism definitions",
+        "source markers in the frozen inputs"
+      ],
+      "note": "按 API/场景和源标记核对发现与定位真值。"
+    },
+    {
+      "role": "arkui",
+      "id": "arkui-material-conflict",
+      "inputHash": "f6804333009556d85616229f89c9e2fb00f39fb52d4d1c4efa7c6a2ea5234636",
+      "sourceHash": "f6804333009556d85616229f89c9e2fb00f39fb52d4d1c4efa7c6a2ea5234636",
+      "truthHash": "cb7685d745735a583764559f66cebd01e1693106bce8a3cc155a7e4839d386d7",
+      "decision": "confirmed",
+      "basis": [
+        "HarmonyOS ArkTS/ArkUI source semantics",
+        "official faultlog mechanism definitions",
+        "source markers in the frozen inputs"
+      ],
+      "note": "按 API/场景和源标记核对发现与定位真值。"
+    },
+    {
+      "role": "arkui",
+      "id": "arkui-startup-sync",
+      "inputHash": "8e3005d7d40c652475171e5bc99a1a4c3610f7b2f58140a6e13ad6a7eb4dcf2a",
+      "sourceHash": "8e3005d7d40c652475171e5bc99a1a4c3610f7b2f58140a6e13ad6a7eb4dcf2a",
+      "truthHash": "fc4f49506278ca2c714757ed0daadc7a44b971de93224dab302daab39b8698de",
+      "decision": "confirmed",
+      "basis": [
+        "HarmonyOS ArkTS/ArkUI source semantics",
+        "official faultlog mechanism definitions",
+        "source markers in the frozen inputs"
+      ],
+      "note": "按 API/场景和源标记核对发现与定位真值。"
+    },
+    {
+      "role": "arkui",
+      "id": "arkui-startup-heavy-web",
+      "inputHash": "26acb1c2bcad0385e4db2f339a82c4ee43020bc32437005536c12536c3557640",
+      "sourceHash": "26acb1c2bcad0385e4db2f339a82c4ee43020bc32437005536c12536c3557640",
+      "truthHash": "a22f2ee5e286fc2b25113380b41576d8d7014ffc929f9fc62af7d324fc9b6a85",
       "decision": "confirmed",
       "basis": [
         "HarmonyOS ArkTS/ArkUI source semantics",
@@ -297,9 +367,9 @@
     {
       "role": "harmony",
       "id": "harmony-layout-1",
-      "inputHash": "857267b9033ca553c64b1a3cc53fa18e13d2a6c32679ec984a535e2cb51697d4",
-      "sourceHash": "857267b9033ca553c64b1a3cc53fa18e13d2a6c32679ec984a535e2cb51697d4",
-      "truthHash": "982f23786ac1c518a995ae15d39a75fcbe4c013bd79cd3e1485fbb7f1e1c18e1",
+      "inputHash": "9f026edc268ed005ad6f72aaa91bfa9ae44b9ffc6193aa0c0bfff067d428195c",
+      "sourceHash": "9f026edc268ed005ad6f72aaa91bfa9ae44b9ffc6193aa0c0bfff067d428195c",
+      "truthHash": "874e2e5ae350583d23640f9d6baf44023ed9404f9d5ff4ec93907c2b85273438",
       "decision": "confirmed",
       "basis": [
         "HarmonyOS ArkTS/ArkUI source semantics",
@@ -311,9 +381,9 @@
     {
       "role": "harmony",
       "id": "harmony-layout-2",
-      "inputHash": "6a97f096880af0d6b54502d690ff78903e895d459efbfadb6895686e7ee3acfe",
-      "sourceHash": "6a97f096880af0d6b54502d690ff78903e895d459efbfadb6895686e7ee3acfe",
-      "truthHash": "fdeaf4ff572b697813bb8099591ec48273290b972d87459868631813af8c85db",
+      "inputHash": "e3f18a95852c0adbd47137dbacf35d811330f102f4a9a3587d568b16d97315bf",
+      "sourceHash": "e3f18a95852c0adbd47137dbacf35d811330f102f4a9a3587d568b16d97315bf",
+      "truthHash": "426e3f858174d7fa91b69d8d487ed8294d3319797f435f3e58635f41b0ae8c71",
       "decision": "confirmed",
       "basis": [
         "HarmonyOS ArkTS/ArkUI source semantics",
@@ -325,9 +395,9 @@
     {
       "role": "harmony",
       "id": "harmony-state-1",
-      "inputHash": "4e9229cb78be776fce55e96bcb3995c7da5a0924a6cf9a6a62805b8102714415",
-      "sourceHash": "4e9229cb78be776fce55e96bcb3995c7da5a0924a6cf9a6a62805b8102714415",
-      "truthHash": "9b4b74d40535b37f5f70e493eacfbb3a98c1b702eb395c4ca271f082a4fbcabe",
+      "inputHash": "b6778f33cb66d42f6641046f7817c29e98d4406e570cdd41fa7bd3e6fc49e29c",
+      "sourceHash": "b6778f33cb66d42f6641046f7817c29e98d4406e570cdd41fa7bd3e6fc49e29c",
+      "truthHash": "724c78ca0545ded4d822ae2da7d527f023700c4b907e0eaadd39f51b7deeffd3",
       "decision": "confirmed",
       "basis": [
         "HarmonyOS ArkTS/ArkUI source semantics",
@@ -339,9 +409,9 @@
     {
       "role": "harmony",
       "id": "harmony-state-2",
-      "inputHash": "0790c016dcebb9ff2fbcf6d78d02134181c2d7f03d3a3f029e034c1c23252127",
-      "sourceHash": "0790c016dcebb9ff2fbcf6d78d02134181c2d7f03d3a3f029e034c1c23252127",
-      "truthHash": "7add223982b667eed7ea4890d4d817252ac86579820b3fff6bb34b028fbc790e",
+      "inputHash": "88731ea6847943a206d62f208e8de59a56cc7b02fd4af4f4b3b19b46ae708e63",
+      "sourceHash": "88731ea6847943a206d62f208e8de59a56cc7b02fd4af4f4b3b19b46ae708e63",
+      "truthHash": "e6fa5489c1e44845dd74ad839b8189f018ef25ac644365309fef5ea15e605a78",
       "decision": "confirmed",
       "basis": [
         "HarmonyOS ArkTS/ArkUI source semantics",
@@ -353,9 +423,9 @@
     {
       "role": "harmony",
       "id": "harmony-resource-1",
-      "inputHash": "765ab006a3a6bcdbb5d165d24695d1f381fd9e3e7b01bfd7c26d07b20ee4a844",
-      "sourceHash": "765ab006a3a6bcdbb5d165d24695d1f381fd9e3e7b01bfd7c26d07b20ee4a844",
-      "truthHash": "906f9244adb19eaf86c130cdfb2cdab2ddd87e51f5c29965b726e86a1dd2a0ab",
+      "inputHash": "3005289ce0d034a83955a34fe971717f8829e78380c859c4361d0960d3b25488",
+      "sourceHash": "3005289ce0d034a83955a34fe971717f8829e78380c859c4361d0960d3b25488",
+      "truthHash": "8e7f65b889a12b719c6e23b839f3042e6b328e73ba3c498bbf76c0666d543010",
       "decision": "confirmed",
       "basis": [
         "HarmonyOS ArkTS/ArkUI source semantics",
@@ -367,9 +437,9 @@
     {
       "role": "harmony",
       "id": "harmony-resource-2",
-      "inputHash": "7e7670fee22e556b8af0be9d7cb6d1d75590ebbec894c710704e6ee4b85b2f59",
-      "sourceHash": "7e7670fee22e556b8af0be9d7cb6d1d75590ebbec894c710704e6ee4b85b2f59",
-      "truthHash": "60ae5b5a7e5f598b91cc1ebddd97bd839a78751db9414643f9d23b987817a447",
+      "inputHash": "284b43737409d15499b7b38b280d8d1730fbec5c52785cefe6a763a77104035c",
+      "sourceHash": "284b43737409d15499b7b38b280d8d1730fbec5c52785cefe6a763a77104035c",
+      "truthHash": "3ab6f7e177d82f703ff8fcf0f9c4272c253b4a229105de8de88237107775e234",
       "decision": "confirmed",
       "basis": [
         "HarmonyOS ArkTS/ArkUI source semantics",
@@ -379,5 +449,5 @@
       "note": "按 API/场景和源标记核对发现与定位真值。"
     }
   ],
-  "reviewHash": "65cf495b719b2a5d1412f5df2bf88d8952626f3ade3766d723abfaee5ef31836"
+  "reviewHash": "346674d8b8f2459dc3975a94edcee73c7d708345a8af814012adecfee0e68586"
 }

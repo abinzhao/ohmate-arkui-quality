@@ -48,8 +48,9 @@ function git(...command) {
   return execFileSync('git', command, { cwd: root, encoding: 'utf8' }).trim();
 }
 function remoteTarget() {
-  const owner = first(process.env.ATOMGIT_OWNER, setting('ATOMGIT_OWNER'), value('owner'));
-  const repo = first(process.env.ATOMGIT_REPO, setting('ATOMGIT_REPO'), value('repo'));
+  // 显式命令行参数高于本机 .constant 默认值；环境变量仍可覆盖两者。
+  const owner = first(process.env.ATOMGIT_OWNER, value('owner'), setting('ATOMGIT_OWNER'));
+  const repo = first(process.env.ATOMGIT_REPO, value('repo'), setting('ATOMGIT_REPO'));
   if (owner && repo) return { owner, repo };
   let url = '';
   try { url = git('remote', 'get-url', 'origin'); } catch { /* no remote */ }

@@ -8,40 +8,40 @@
           "ruleId": "ARKUI-STATE-RENDER-WRITE",
           "file": "entry/src/main/ets/acceptance/StateCase.ets",
           "range": {
-            "start": 483,
-            "end": 510
+            "start": 493,
+            "end": 520
           }
         },
         {
           "ruleId": "ARKUI-RENDER-JSON-PARSE",
           "file": "entry/src/main/ets/acceptance/StateCase.ets",
           "range": {
-            "start": 568,
-            "end": 591
+            "start": 582,
+            "end": 605
           }
         },
         {
           "ruleId": "ARKUI-RENDER-SERIALIZATION",
           "file": "entry/src/main/ets/acceptance/StateCase.ets",
           "range": {
-            "start": 652,
-            "end": 678
+            "start": 670,
+            "end": 696
           }
         },
         {
           "ruleId": "ARKUI-STATE-SELF-ASSIGN",
           "file": "entry/src/main/ets/acceptance/StateCase.ets",
           "range": {
-            "start": 166,
-            "end": 189
+            "start": 168,
+            "end": 191
           }
         },
         {
           "ruleId": "ARKUI-STATE-COPY-ONLY",
           "file": "entry/src/main/ets/acceptance/StateCase.ets",
           "range": {
-            "start": 243,
-            "end": 271
+            "start": 249,
+            "end": 277
           }
         }
       ]
@@ -54,32 +54,32 @@
           "ruleId": "ARKUI-REDUNDANT-CONTAINER",
           "file": "entry/src/main/ets/acceptance/NestingCase.ets",
           "range": {
-            "start": 377,
-            "end": 380
+            "start": 383,
+            "end": 386
           }
         },
         {
           "ruleId": "ARKUI-TEXT-OVERLAY-CONTAINER",
           "file": "entry/src/main/ets/acceptance/NestingCase.ets",
           "range": {
-            "start": 483,
-            "end": 488
+            "start": 493,
+            "end": 498
           }
         },
         {
           "ruleId": "ARKUI-COLOR-LAYER-NODES",
           "file": "entry/src/main/ets/acceptance/NestingCase.ets",
           "range": {
-            "start": 608,
-            "end": 613
+            "start": 622,
+            "end": 627
           }
         },
         {
           "ruleId": "ARKUI-NESTING-DEPTH",
           "file": "entry/src/main/ets/acceptance/NestingCase.ets",
           "range": {
-            "start": 215,
-            "end": 221
+            "start": 217,
+            "end": 223
           }
         }
       ]
@@ -92,72 +92,80 @@
           "ruleId": "ARKUI-EAGER-DYNAMIC-LIST",
           "file": "entry/src/main/ets/acceptance/ListCase.ets",
           "range": {
-            "start": 593,
-            "end": 600
+            "start": 595,
+            "end": 602
           }
         },
         {
           "ruleId": "ARKUI-KEY-SERIALIZATION",
           "file": "entry/src/main/ets/acceptance/ListCase.ets",
           "range": {
-            "start": 838,
-            "end": 858
+            "start": 844,
+            "end": 864
           }
         },
         {
           "ruleId": "ARKUI-EAGER-DYNAMIC-LIST",
           "file": "entry/src/main/ets/acceptance/ListCase.ets",
           "range": {
-            "start": 751,
-            "end": 758
+            "start": 757,
+            "end": 764
           }
         },
         {
           "ruleId": "ARKUI-ITERATION-CONSTANT-KEY",
           "file": "entry/src/main/ets/acceptance/ListCase.ets",
           "range": {
-            "start": 1015,
-            "end": 1022
+            "start": 1025,
+            "end": 1032
           }
         },
         {
           "ruleId": "ARKUI-EAGER-DYNAMIC-LIST",
           "file": "entry/src/main/ets/acceptance/ListCase.ets",
           "range": {
-            "start": 940,
-            "end": 947
+            "start": 950,
+            "end": 957
           }
         },
         {
           "ruleId": "ARKUI-ITERATION-INDEX-KEY",
           "file": "entry/src/main/ets/acceptance/ListCase.ets",
           "range": {
-            "start": 1218,
-            "end": 1234
+            "start": 1232,
+            "end": 1248
           }
         },
         {
           "ruleId": "ARKUI-EAGER-DYNAMIC-LIST",
           "file": "entry/src/main/ets/acceptance/ListCase.ets",
           "range": {
-            "start": 1101,
-            "end": 1108
+            "start": 1115,
+            "end": 1122
           }
         },
         {
           "ruleId": "ARKUI-GRIDITEM-UNBOUNDED",
           "file": "entry/src/main/ets/acceptance/ListCase.ets",
           "range": {
-            "start": 1365,
-            "end": 1373
+            "start": 1383,
+            "end": 1391
           }
         },
         {
           "ruleId": "ARKUI-WATERFLOW-LATE-LOAD",
           "file": "entry/src/main/ets/acceptance/ListCase.ets",
           "range": {
-            "start": 1485,
-            "end": 1628
+            "start": 1507,
+            "end": 1650
+          }
+        },
+        {
+          "ruleId": "ARKUI-FOREACH-MISSING-KEY",
+          "file": "entry/src/main/ets/acceptance/ListCase.ets",
+          "range": {
+            "start": 595,
+            "end": 602
           }
         }
       ]
@@ -170,40 +178,40 @@
           "ruleId": "ARKUI-LIFECYCLE-ANIMATION",
           "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
           "range": {
-            "start": 212,
-            "end": 265
+            "start": 214,
+            "end": 267
           }
         },
         {
           "ruleId": "ARKUI-INTERVAL-NOT-CLEARED",
           "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
           "range": {
-            "start": 337,
-            "end": 379
+            "start": 343,
+            "end": 385
           }
         },
         {
           "ruleId": "ARKUI-EMITTER-NOT-RELEASED",
           "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
           "range": {
-            "start": 438,
-            "end": 487
+            "start": 448,
+            "end": 497
           }
         },
         {
           "ruleId": "ARKUI-DISAPPEAR-STATE-WRITE",
           "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
           "range": {
-            "start": 581,
-            "end": 595
+            "start": 595,
+            "end": 609
           }
         },
         {
           "ruleId": "ARKUI-DISAPPEAR-ASYNC",
           "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
           "range": {
-            "start": 658,
-            "end": 674
+            "start": 676,
+            "end": 692
           }
         }
       ]
@@ -216,40 +224,40 @@
           "ruleId": "ARKUI-HARDCODED-COLOR",
           "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
           "range": {
-            "start": 440,
-            "end": 449
+            "start": 450,
+            "end": 459
           }
         },
         {
           "ruleId": "ARKUI-GESTURE-DISTANCE",
           "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
           "range": {
-            "start": 210,
-            "end": 238
+            "start": 212,
+            "end": 240
           }
         },
         {
           "ruleId": "ARKUI-LONG-TRANSITION",
           "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
           "range": {
-            "start": 505,
-            "end": 648
+            "start": 519,
+            "end": 662
           }
         },
         {
           "ruleId": "ARKUI-IMAGE-DECODE-SIZE",
           "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
           "range": {
-            "start": 328,
-            "end": 361
+            "start": 334,
+            "end": 367
           }
         },
         {
           "ruleId": "ARKUI-ANIMATION-LAYOUT",
           "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
           "range": {
-            "start": 790,
-            "end": 806
+            "start": 808,
+            "end": 824
           }
         }
       ]
@@ -262,16 +270,118 @@
           "ruleId": "ARKUI-EMPTY-HIGH-FREQUENCY-CALLBACK",
           "file": "entry/src/main/ets/acceptance/CallbackCase.ets",
           "range": {
-            "start": 357,
-            "end": 365
+            "start": 363,
+            "end": 371
           }
         },
         {
           "ruleId": "ARKUI-HIGH-FREQUENCY-SYNC-WORK",
           "file": "entry/src/main/ets/acceptance/CallbackCase.ets",
           "range": {
-            "start": 254,
-            "end": 277
+            "start": 256,
+            "end": 279
+          }
+        },
+        {
+          "ruleId": "ARKUI-FOREACH-MISSING-KEY",
+          "file": "entry/src/main/ets/acceptance/CallbackCase.ets",
+          "range": {
+            "start": 122,
+            "end": 129
+          }
+        }
+      ]
+    },
+    {
+      "id": "arkui-api26-container",
+      "status": "completed",
+      "findings": [
+        {
+          "ruleId": "ARKUI-STATELESS-COMPONENT",
+          "file": "entry/src/main/ets/acceptance/Api26ContainerCase.ets",
+          "range": {
+            "start": 0,
+            "end": 12
+          }
+        },
+        {
+          "ruleId": "ARKUI-API26-CONTAINER",
+          "file": "entry/src/main/ets/acceptance/Api26ContainerCase.ets",
+          "range": {
+            "start": 109,
+            "end": 125
+          }
+        }
+      ]
+    },
+    {
+      "id": "arkui-api26-decorator",
+      "status": "completed",
+      "findings": [
+        {
+          "ruleId": "ARKUI-API26-DECORATOR",
+          "file": "entry/src/main/ets/acceptance/Api26DecoratorCase.ets",
+          "range": {
+            "start": 48,
+            "end": 64
+          }
+        }
+      ]
+    },
+    {
+      "id": "arkui-material-conflict",
+      "status": "completed",
+      "findings": [
+        {
+          "ruleId": "ARKUI-STATELESS-COMPONENT",
+          "file": "entry/src/main/ets/acceptance/MaterialConflictCase.ets",
+          "range": {
+            "start": 42,
+            "end": 54
+          }
+        },
+        {
+          "ruleId": "ARKUI-SYSTEM-MATERIAL-CONFLICT",
+          "file": "entry/src/main/ets/acceptance/MaterialConflictCase.ets",
+          "range": {
+            "start": 161,
+            "end": 175
+          }
+        }
+      ]
+    },
+    {
+      "id": "arkui-startup-sync",
+      "status": "completed",
+      "findings": [
+        {
+          "ruleId": "ARKUI-STARTUP-SYNC-WORK",
+          "file": "entry/src/main/ets/acceptance/StartupSyncCase.ets",
+          "range": {
+            "start": 112,
+            "end": 145
+          }
+        }
+      ]
+    },
+    {
+      "id": "arkui-startup-heavy-web",
+      "status": "completed",
+      "findings": [
+        {
+          "ruleId": "ARKUI-STARTUP-HEAVY-IMPORT",
+          "file": "entry/src/main/ets/acceptance/StartupHeavyWebCase.ets",
+          "range": {
+            "start": 64,
+            "end": 77
+          }
+        },
+        {
+          "ruleId": "ARKUI-STARTUP-WEB-PRELOAD",
+          "file": "entry/src/main/ets/acceptance/StartupHeavyWebCase.ets",
+          "range": {
+            "start": 285,
+            "end": 349
           }
         }
       ]
@@ -460,8 +570,8 @@
           "location": {
             "kind": "source",
             "identity": "entry/src/main/ets/acceptance/harmony_layout_1.ets",
-            "start": 352,
-            "end": 355
+            "start": 358,
+            "end": 361
           },
           "evidenceIds": [
             "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -473,8 +583,8 @@
           "location": {
             "kind": "source",
             "identity": "entry/src/main/ets/acceptance/harmony_layout_1.ets",
-            "start": 220,
-            "end": 226
+            "start": 222,
+            "end": 228
           },
           "evidenceIds": [
             "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -492,8 +602,8 @@
           "location": {
             "kind": "source",
             "identity": "entry/src/main/ets/acceptance/harmony_layout_2.ets",
-            "start": 355,
-            "end": 360
+            "start": 361,
+            "end": 366
           },
           "evidenceIds": [
             "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -505,8 +615,8 @@
           "location": {
             "kind": "source",
             "identity": "entry/src/main/ets/acceptance/harmony_layout_2.ets",
-            "start": 220,
-            "end": 226
+            "start": 222,
+            "end": 228
           },
           "evidenceIds": [
             "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -524,8 +634,8 @@
           "location": {
             "kind": "source",
             "identity": "entry/src/main/ets/acceptance/harmony_state_1.ets",
-            "start": 484,
-            "end": 511
+            "start": 494,
+            "end": 521
           },
           "evidenceIds": [
             "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -537,8 +647,8 @@
           "location": {
             "kind": "source",
             "identity": "entry/src/main/ets/acceptance/harmony_state_1.ets",
-            "start": 167,
-            "end": 190
+            "start": 169,
+            "end": 192
           },
           "evidenceIds": [
             "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -550,8 +660,8 @@
           "location": {
             "kind": "source",
             "identity": "entry/src/main/ets/acceptance/harmony_state_1.ets",
-            "start": 244,
-            "end": 272
+            "start": 250,
+            "end": 278
           },
           "evidenceIds": [
             "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -569,8 +679,8 @@
           "location": {
             "kind": "source",
             "identity": "entry/src/main/ets/acceptance/harmony_state_2.ets",
-            "start": 153,
-            "end": 176
+            "start": 155,
+            "end": 178
           },
           "evidenceIds": [
             "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -582,8 +692,21 @@
           "location": {
             "kind": "source",
             "identity": "entry/src/main/ets/acceptance/harmony_state_2.ets",
-            "start": 246,
-            "end": 272
+            "start": 252,
+            "end": 278
+          },
+          "evidenceIds": [
+            "source:SDK/ets/component/common.d.ts:2662a40432b2"
+          ]
+        },
+        {
+          "mechanism": "ARKUI-FOREACH-MISSING-KEY",
+          "api": 26,
+          "location": {
+            "kind": "source",
+            "identity": "entry/src/main/ets/acceptance/harmony_state_2.ets",
+            "start": 304,
+            "end": 311
           },
           "evidenceIds": [
             "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -601,8 +724,8 @@
           "location": {
             "kind": "source",
             "identity": "entry/src/main/ets/acceptance/harmony_resource_1.ets",
-            "start": 252,
-            "end": 261
+            "start": 258,
+            "end": 267
           },
           "evidenceIds": [
             "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -614,8 +737,8 @@
           "location": {
             "kind": "source",
             "identity": "entry/src/main/ets/acceptance/harmony_resource_1.ets",
-            "start": 140,
-            "end": 173
+            "start": 142,
+            "end": 175
           },
           "evidenceIds": [
             "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -633,8 +756,8 @@
           "location": {
             "kind": "source",
             "identity": "entry/src/main/ets/acceptance/harmony_resource_2.ets",
-            "start": 181,
-            "end": 223
+            "start": 183,
+            "end": 225
           },
           "evidenceIds": [
             "source:SDK/ets/component/common.d.ts:2662a40432b2"
@@ -646,8 +769,8 @@
           "location": {
             "kind": "source",
             "identity": "entry/src/main/ets/acceptance/harmony_resource_2.ets",
-            "start": 281,
-            "end": 334
+            "start": 287,
+            "end": 340
           },
           "evidenceIds": [
             "source:SDK/ets/component/common.d.ts:2662a40432b2"

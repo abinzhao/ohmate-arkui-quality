@@ -32,7 +32,7 @@ const titles: Record<string, string> = {
   config: '共享配置', memory: '工程记忆', evolution: '改进候选', runtime: '受管运行时',
   environment: '诊断环境', rules: '故障规则', heavy: '重型分析', deep: '深度分析', govern: '质量治理', appgallery: '上架审核',
   'design preview': '设计审阅', 'design generate': 'UI 设计', 'design brief': 'UI 需求评估', 'design component': 'ArkUI 组件生成',
-  design: '设计审阅', assets: '发布素材'
+  design: '设计审阅', assets: '发布素材', 'skill inspect': 'Skill 审核预检'
 };
 function titleOf(command: string): string {
   // 子命令未单列时回落到父命令标题，避免终端输出退回原始命令名。

@@ -1,17 +1,24 @@
 {
-  "evaluatedAt": "2026-11-06T16:37:08.717Z",
+  "evaluatedAt": "2026-12-03T09:16:13.350Z",
   "audit": {
-    "eligible": true,
-    "blockers": [],
+    "eligible": false,
+    "blockers": [
+      "DATASET_QUALIFICATION:arkui",
+      "DATASET_QUALIFICATION:harmony"
+    ],
     "datasets": {
       "arkui": {
-        "eligible": true,
-        "blockers": [],
+        "eligible": false,
+        "blockers": [
+          "CASE_QUALIFICATION"
+        ],
         "cases": [
           {
             "id": "arkui-state",
-            "eligible": true,
-            "missing": [],
+            "eligible": false,
+            "missing": [
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP"
+            ],
             "limitations": [
               "SOURCE_NOT_INDEPENDENT",
               "DEVELOPER_SELF_REVIEW_NOT_INDEPENDENT"
@@ -19,8 +26,10 @@
           },
           {
             "id": "arkui-nesting",
-            "eligible": true,
-            "missing": [],
+            "eligible": false,
+            "missing": [
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP"
+            ],
             "limitations": [
               "SOURCE_NOT_INDEPENDENT",
               "DEVELOPER_SELF_REVIEW_NOT_INDEPENDENT"
@@ -28,8 +37,10 @@
           },
           {
             "id": "arkui-list",
-            "eligible": true,
-            "missing": [],
+            "eligible": false,
+            "missing": [
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP"
+            ],
             "limitations": [
               "SOURCE_NOT_INDEPENDENT",
               "DEVELOPER_SELF_REVIEW_NOT_INDEPENDENT"
@@ -37,8 +48,10 @@
           },
           {
             "id": "arkui-lifecycle",
-            "eligible": true,
-            "missing": [],
+            "eligible": false,
+            "missing": [
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP"
+            ],
             "limitations": [
               "SOURCE_NOT_INDEPENDENT",
               "DEVELOPER_SELF_REVIEW_NOT_INDEPENDENT"
@@ -46,6 +59,28 @@
           },
           {
             "id": "arkui-resource",
+            "eligible": false,
+            "missing": [
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP"
+            ],
+            "limitations": [
+              "SOURCE_NOT_INDEPENDENT",
+              "DEVELOPER_SELF_REVIEW_NOT_INDEPENDENT"
+            ]
+          },
+          {
+            "id": "arkui-callbacks",
+            "eligible": false,
+            "missing": [
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP"
+            ],
+            "limitations": [
+              "SOURCE_NOT_INDEPENDENT",
+              "DEVELOPER_SELF_REVIEW_NOT_INDEPENDENT"
+            ]
+          },
+          {
+            "id": "arkui-api26-container",
             "eligible": true,
             "missing": [],
             "limitations": [
@@ -54,7 +89,34 @@
             ]
           },
           {
-            "id": "arkui-callbacks",
+            "id": "arkui-api26-decorator",
+            "eligible": true,
+            "missing": [],
+            "limitations": [
+              "SOURCE_NOT_INDEPENDENT",
+              "DEVELOPER_SELF_REVIEW_NOT_INDEPENDENT"
+            ]
+          },
+          {
+            "id": "arkui-material-conflict",
+            "eligible": true,
+            "missing": [],
+            "limitations": [
+              "SOURCE_NOT_INDEPENDENT",
+              "DEVELOPER_SELF_REVIEW_NOT_INDEPENDENT"
+            ]
+          },
+          {
+            "id": "arkui-startup-sync",
+            "eligible": true,
+            "missing": [],
+            "limitations": [
+              "SOURCE_NOT_INDEPENDENT",
+              "DEVELOPER_SELF_REVIEW_NOT_INDEPENDENT"
+            ]
+          },
+          {
+            "id": "arkui-startup-heavy-web",
             "eligible": true,
             "missing": [],
             "limitations": [
@@ -63,7 +125,7 @@
             ]
           }
         ],
-        "denominatorHash": "dbdfeea615a14d42d56b8cf00344790b168962016000da98451aeadc3afa4c24",
+        "denominatorHash": "c27c1ac01e433438452b40eb57338605a72dddd9dd3d7a7fd2b4c98524dbfa9b",
         "reviewMode": "developer-self-review",
         "independent": false,
         "limitations": [
@@ -202,7 +264,7 @@
             ]
           }
         ],
-        "denominatorHash": "06d2391f8b42674bd5086b3ddc5ddba455e2d8a0bcff6398d5c55e65a38f71a0",
+        "denominatorHash": "07bdeb61cad2dcfe1ae56913a4c3fa099860980d76170a6d04bf3a9f363d52fb",
         "reviewMode": "developer-self-review",
         "independent": false,
         "limitations": [
@@ -211,13 +273,17 @@
         "qualification": "Developer self-review: truth and source hashes are checked, but the reviewer is an implementer and this is not official independent acceptance."
       },
       "harmony": {
-        "eligible": true,
-        "blockers": [],
+        "eligible": false,
+        "blockers": [
+          "CASE_QUALIFICATION"
+        ],
         "cases": [
           {
             "id": "harmony-layout-1",
-            "eligible": true,
-            "missing": [],
+            "eligible": false,
+            "missing": [
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP"
+            ],
             "limitations": [
               "SOURCE_NOT_INDEPENDENT",
               "DEVELOPER_SELF_REVIEW_NOT_INDEPENDENT"
@@ -225,8 +291,10 @@
           },
           {
             "id": "harmony-layout-2",
-            "eligible": true,
-            "missing": [],
+            "eligible": false,
+            "missing": [
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP"
+            ],
             "limitations": [
               "SOURCE_NOT_INDEPENDENT",
               "DEVELOPER_SELF_REVIEW_NOT_INDEPENDENT"
@@ -234,8 +302,10 @@
           },
           {
             "id": "harmony-state-1",
-            "eligible": true,
-            "missing": [],
+            "eligible": false,
+            "missing": [
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP"
+            ],
             "limitations": [
               "SOURCE_NOT_INDEPENDENT",
               "DEVELOPER_SELF_REVIEW_NOT_INDEPENDENT"
@@ -243,8 +313,10 @@
           },
           {
             "id": "harmony-state-2",
-            "eligible": true,
-            "missing": [],
+            "eligible": false,
+            "missing": [
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP"
+            ],
             "limitations": [
               "SOURCE_NOT_INDEPENDENT",
               "DEVELOPER_SELF_REVIEW_NOT_INDEPENDENT"
@@ -252,8 +324,10 @@
           },
           {
             "id": "harmony-resource-1",
-            "eligible": true,
-            "missing": [],
+            "eligible": false,
+            "missing": [
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP"
+            ],
             "limitations": [
               "SOURCE_NOT_INDEPENDENT",
               "DEVELOPER_SELF_REVIEW_NOT_INDEPENDENT"
@@ -261,15 +335,17 @@
           },
           {
             "id": "harmony-resource-2",
-            "eligible": true,
-            "missing": [],
+            "eligible": false,
+            "missing": [
+              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP"
+            ],
             "limitations": [
               "SOURCE_NOT_INDEPENDENT",
               "DEVELOPER_SELF_REVIEW_NOT_INDEPENDENT"
             ]
           }
         ],
-        "denominatorHash": "cc35194b733f906ded3aacb854ecbc60317a1e2e8c15ee4d7910a2e768345741",
+        "denominatorHash": "16fac8d64bc50fd47effb30ad50f40db636a346b4716bd4d3cd183ec40af39f1",
         "reviewMode": "developer-self-review",
         "independent": false,
         "limitations": [
@@ -286,1377 +362,10 @@
       "DEVELOPER_SELF_REVIEW_NOT_INDEPENDENT"
     ]
   },
-  "metrics": {
-    "arkui": {
-      "denominatorHash": "dbdfeea615a14d42d56b8cf00344790b168962016000da98451aeadc3afa4c24",
-      "cases": [
-        {
-          "id": "arkui-state",
-          "status": "completed",
-          "findings": [
-            {
-              "ruleId": "ARKUI-STATE-RENDER-WRITE",
-              "file": "entry/src/main/ets/acceptance/StateCase.ets",
-              "range": {
-                "start": 483,
-                "end": 510
-              }
-            },
-            {
-              "ruleId": "ARKUI-RENDER-JSON-PARSE",
-              "file": "entry/src/main/ets/acceptance/StateCase.ets",
-              "range": {
-                "start": 568,
-                "end": 591
-              }
-            },
-            {
-              "ruleId": "ARKUI-RENDER-SERIALIZATION",
-              "file": "entry/src/main/ets/acceptance/StateCase.ets",
-              "range": {
-                "start": 652,
-                "end": 678
-              }
-            },
-            {
-              "ruleId": "ARKUI-STATE-SELF-ASSIGN",
-              "file": "entry/src/main/ets/acceptance/StateCase.ets",
-              "range": {
-                "start": 166,
-                "end": 189
-              }
-            },
-            {
-              "ruleId": "ARKUI-STATE-COPY-ONLY",
-              "file": "entry/src/main/ets/acceptance/StateCase.ets",
-              "range": {
-                "start": 243,
-                "end": 271
-              }
-            }
-          ],
-          "task": "scan",
-          "expected": 5,
-          "detected": 5,
-          "falsePositives": 0
-        },
-        {
-          "id": "arkui-nesting",
-          "status": "completed",
-          "findings": [
-            {
-              "ruleId": "ARKUI-REDUNDANT-CONTAINER",
-              "file": "entry/src/main/ets/acceptance/NestingCase.ets",
-              "range": {
-                "start": 377,
-                "end": 380
-              }
-            },
-            {
-              "ruleId": "ARKUI-TEXT-OVERLAY-CONTAINER",
-              "file": "entry/src/main/ets/acceptance/NestingCase.ets",
-              "range": {
-                "start": 483,
-                "end": 488
-              }
-            },
-            {
-              "ruleId": "ARKUI-COLOR-LAYER-NODES",
-              "file": "entry/src/main/ets/acceptance/NestingCase.ets",
-              "range": {
-                "start": 608,
-                "end": 613
-              }
-            },
-            {
-              "ruleId": "ARKUI-NESTING-DEPTH",
-              "file": "entry/src/main/ets/acceptance/NestingCase.ets",
-              "range": {
-                "start": 215,
-                "end": 221
-              }
-            }
-          ],
-          "task": "scan",
-          "expected": 4,
-          "detected": 4,
-          "falsePositives": 0
-        },
-        {
-          "id": "arkui-list",
-          "status": "completed",
-          "findings": [
-            {
-              "ruleId": "ARKUI-EAGER-DYNAMIC-LIST",
-              "file": "entry/src/main/ets/acceptance/ListCase.ets",
-              "range": {
-                "start": 593,
-                "end": 600
-              }
-            },
-            {
-              "ruleId": "ARKUI-KEY-SERIALIZATION",
-              "file": "entry/src/main/ets/acceptance/ListCase.ets",
-              "range": {
-                "start": 838,
-                "end": 858
-              }
-            },
-            {
-              "ruleId": "ARKUI-EAGER-DYNAMIC-LIST",
-              "file": "entry/src/main/ets/acceptance/ListCase.ets",
-              "range": {
-                "start": 751,
-                "end": 758
-              }
-            },
-            {
-              "ruleId": "ARKUI-ITERATION-CONSTANT-KEY",
-              "file": "entry/src/main/ets/acceptance/ListCase.ets",
-              "range": {
-                "start": 1015,
-                "end": 1022
-              }
-            },
-            {
-              "ruleId": "ARKUI-EAGER-DYNAMIC-LIST",
-              "file": "entry/src/main/ets/acceptance/ListCase.ets",
-              "range": {
-                "start": 940,
-                "end": 947
-              }
-            },
-            {
-              "ruleId": "ARKUI-ITERATION-INDEX-KEY",
-              "file": "entry/src/main/ets/acceptance/ListCase.ets",
-              "range": {
-                "start": 1218,
-                "end": 1234
-              }
-            },
-            {
-              "ruleId": "ARKUI-EAGER-DYNAMIC-LIST",
-              "file": "entry/src/main/ets/acceptance/ListCase.ets",
-              "range": {
-                "start": 1101,
-                "end": 1108
-              }
-            },
-            {
-              "ruleId": "ARKUI-GRIDITEM-UNBOUNDED",
-              "file": "entry/src/main/ets/acceptance/ListCase.ets",
-              "range": {
-                "start": 1365,
-                "end": 1373
-              }
-            },
-            {
-              "ruleId": "ARKUI-WATERFLOW-LATE-LOAD",
-              "file": "entry/src/main/ets/acceptance/ListCase.ets",
-              "range": {
-                "start": 1485,
-                "end": 1628
-              }
-            }
-          ],
-          "task": "scan",
-          "expected": 6,
-          "detected": 6,
-          "falsePositives": 3
-        },
-        {
-          "id": "arkui-lifecycle",
-          "status": "completed",
-          "findings": [
-            {
-              "ruleId": "ARKUI-LIFECYCLE-ANIMATION",
-              "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
-              "range": {
-                "start": 212,
-                "end": 265
-              }
-            },
-            {
-              "ruleId": "ARKUI-INTERVAL-NOT-CLEARED",
-              "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
-              "range": {
-                "start": 337,
-                "end": 379
-              }
-            },
-            {
-              "ruleId": "ARKUI-EMITTER-NOT-RELEASED",
-              "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
-              "range": {
-                "start": 438,
-                "end": 487
-              }
-            },
-            {
-              "ruleId": "ARKUI-DISAPPEAR-STATE-WRITE",
-              "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
-              "range": {
-                "start": 581,
-                "end": 595
-              }
-            },
-            {
-              "ruleId": "ARKUI-DISAPPEAR-ASYNC",
-              "file": "entry/src/main/ets/acceptance/LifecycleCase.ets",
-              "range": {
-                "start": 658,
-                "end": 674
-              }
-            }
-          ],
-          "task": "scan",
-          "expected": 5,
-          "detected": 5,
-          "falsePositives": 0
-        },
-        {
-          "id": "arkui-resource",
-          "status": "completed",
-          "findings": [
-            {
-              "ruleId": "ARKUI-HARDCODED-COLOR",
-              "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
-              "range": {
-                "start": 440,
-                "end": 449
-              }
-            },
-            {
-              "ruleId": "ARKUI-GESTURE-DISTANCE",
-              "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
-              "range": {
-                "start": 210,
-                "end": 238
-              }
-            },
-            {
-              "ruleId": "ARKUI-LONG-TRANSITION",
-              "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
-              "range": {
-                "start": 505,
-                "end": 648
-              }
-            },
-            {
-              "ruleId": "ARKUI-IMAGE-DECODE-SIZE",
-              "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
-              "range": {
-                "start": 328,
-                "end": 361
-              }
-            },
-            {
-              "ruleId": "ARKUI-ANIMATION-LAYOUT",
-              "file": "entry/src/main/ets/acceptance/ResourceCase.ets",
-              "range": {
-                "start": 790,
-                "end": 806
-              }
-            }
-          ],
-          "task": "scan",
-          "expected": 5,
-          "detected": 5,
-          "falsePositives": 0
-        },
-        {
-          "id": "arkui-callbacks",
-          "status": "completed",
-          "findings": [
-            {
-              "ruleId": "ARKUI-EMPTY-HIGH-FREQUENCY-CALLBACK",
-              "file": "entry/src/main/ets/acceptance/CallbackCase.ets",
-              "range": {
-                "start": 357,
-                "end": 365
-              }
-            },
-            {
-              "ruleId": "ARKUI-HIGH-FREQUENCY-SYNC-WORK",
-              "file": "entry/src/main/ets/acceptance/CallbackCase.ets",
-              "range": {
-                "start": 254,
-                "end": 277
-              }
-            }
-          ],
-          "task": "scan",
-          "expected": 2,
-          "detected": 2,
-          "falsePositives": 0
-        }
-      ],
-      "harmony": {
-        "total": 0,
-        "expected": 0,
-        "detected": 0,
-        "localized": 0,
-        "localizationCases": 0,
-        "correctCases": 0,
-        "falsePositives": 0,
-        "discoveryRate": null,
-        "localizationRate": null,
-        "falseNegatives": 0
-      },
-      "byStratum": [],
-      "byRule": [
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-ANIMATION-LAYOUT",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-COLOR-LAYER-NODES",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-DISAPPEAR-ASYNC",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-DISAPPEAR-STATE-WRITE",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-EAGER-DYNAMIC-LIST",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 3,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-EMITTER-NOT-RELEASED",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-EMPTY-HIGH-FREQUENCY-CALLBACK",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-GESTURE-DISTANCE",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-GRIDITEM-UNBOUNDED",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-HARDCODED-COLOR",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-HIGH-FREQUENCY-SYNC-WORK",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-IMAGE-DECODE-SIZE",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-INTERVAL-NOT-CLEARED",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-ITERATION-CONSTANT-KEY",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-ITERATION-INDEX-KEY",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-KEY-SERIALIZATION",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-LIFECYCLE-ANIMATION",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-LONG-TRANSITION",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-NESTING-DEPTH",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-REDUNDANT-CONTAINER",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-RENDER-JSON-PARSE",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-RENDER-SERIALIZATION",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-STATE-COPY-ONLY",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-STATE-RENDER-WRITE",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-STATE-SELF-ASSIGN",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-TEXT-OVERLAY-CONTAINER",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "scan",
-          "ruleId": "ARKUI-WATERFLOW-LATE-LOAD",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        }
-      ],
-      "scan": {
-        "total": 6,
-        "expected": 27,
-        "detected": 27,
-        "falsePositives": 3,
-        "falseNegatives": 0,
-        "discoveryRate": 1,
-        "precision": 0.9
-      },
-      "crash": {
-        "total": 0,
-        "correct": 0,
-        "answered": 0,
-        "refused": 0,
-        "top1Rate": null,
-        "answerCoverage": null,
-        "refusalRate": null
-      }
-    },
-    "crash": {
-      "denominatorHash": "06d2391f8b42674bd5086b3ddc5ddba455e2d8a0bcff6398d5c55e65a38f71a0",
-      "cases": [
-        {
-          "id": "crash-js-undefined-read",
-          "status": "completed",
-          "pattern": "JS-UNDEFINED-READ",
-          "top1Source": "rule",
-          "modelStatus": "not-configured",
-          "evidenceIds": [
-            "fact:errorName",
-            "fact:message",
-            "fact:frame:0"
-          ],
-          "task": "crash",
-          "expectedPattern": "JS-UNDEFINED-READ",
-          "correct": true,
-          "answered": true
-        },
-        {
-          "id": "crash-js-not-callable",
-          "status": "completed",
-          "pattern": "JS-NOT-CALLABLE",
-          "top1Source": "rule",
-          "modelStatus": "not-configured",
-          "evidenceIds": [
-            "fact:errorName",
-            "fact:message",
-            "fact:frame:0"
-          ],
-          "task": "crash",
-          "expectedPattern": "JS-NOT-CALLABLE",
-          "correct": true,
-          "answered": true
-        },
-        {
-          "id": "crash-js-circular-json",
-          "status": "completed",
-          "pattern": "JS-CIRCULAR-JSON",
-          "top1Source": "rule",
-          "modelStatus": "not-configured",
-          "evidenceIds": [
-            "fact:errorName",
-            "fact:message",
-            "fact:frame:0"
-          ],
-          "task": "crash",
-          "expectedPattern": "JS-CIRCULAR-JSON",
-          "correct": true,
-          "answered": true
-        },
-        {
-          "id": "crash-js-json",
-          "status": "completed",
-          "pattern": "JS-JSON",
-          "top1Source": "rule",
-          "modelStatus": "not-configured",
-          "evidenceIds": [
-            "fact:errorName",
-            "fact:message",
-            "fact:frame:0"
-          ],
-          "task": "crash",
-          "expectedPattern": "JS-JSON",
-          "correct": true,
-          "answered": true
-        },
-        {
-          "id": "crash-js-import-export",
-          "status": "completed",
-          "pattern": "JS-IMPORT-EXPORT",
-          "top1Source": "rule",
-          "modelStatus": "not-configured",
-          "evidenceIds": [
-            "fact:errorName",
-            "fact:message",
-            "fact:frame:0"
-          ],
-          "task": "crash",
-          "expectedPattern": "JS-IMPORT-EXPORT",
-          "correct": true,
-          "answered": true
-        },
-        {
-          "id": "crash-js-stack-overflow",
-          "status": "completed",
-          "pattern": "JS-STACK-OVERFLOW",
-          "top1Source": "rule",
-          "modelStatus": "not-configured",
-          "evidenceIds": [
-            "fact:errorName",
-            "fact:message",
-            "fact:frame:0"
-          ],
-          "task": "crash",
-          "expectedPattern": "JS-STACK-OVERFLOW",
-          "correct": true,
-          "answered": true
-        },
-        {
-          "id": "crash-js-not-defined",
-          "status": "completed",
-          "pattern": "JS-NOT-DEFINED",
-          "top1Source": "rule",
-          "modelStatus": "not-configured",
-          "evidenceIds": [
-            "fact:errorName",
-            "fact:message",
-            "fact:frame:0"
-          ],
-          "task": "crash",
-          "expectedPattern": "JS-NOT-DEFINED",
-          "correct": true,
-          "answered": true
-        },
-        {
-          "id": "crash-js-oom",
-          "status": "completed",
-          "pattern": "JS-OOM",
-          "top1Source": "rule",
-          "modelStatus": "not-configured",
-          "evidenceIds": [
-            "fact:errorName",
-            "fact:message",
-            "fact:frame:0"
-          ],
-          "task": "crash",
-          "expectedPattern": "JS-OOM",
-          "correct": true,
-          "answered": true
-        },
-        {
-          "id": "crash-native-null-address",
-          "status": "completed",
-          "pattern": "NATIVE-NULL-ADDRESS",
-          "top1Source": "rule",
-          "modelStatus": "not-configured",
-          "evidenceIds": [
-            "fact:signal",
-            "fact:signalCode",
-            "fact:faultAddress",
-            "fact:nativeHint",
-            "fact:frame:0"
-          ],
-          "task": "crash",
-          "expectedPattern": "NATIVE-NULL-ADDRESS",
-          "correct": true,
-          "answered": true
-        },
-        {
-          "id": "crash-native-heap-uaf",
-          "status": "completed",
-          "pattern": "NATIVE-HEAP-UAF",
-          "top1Source": "rule",
-          "modelStatus": "not-configured",
-          "evidenceIds": [
-            "fact:detector",
-            "fact:detectorMessage",
-            "fact:frame:0"
-          ],
-          "task": "crash",
-          "expectedPattern": "NATIVE-HEAP-UAF",
-          "correct": true,
-          "answered": true
-        },
-        {
-          "id": "crash-native-double-free",
-          "status": "completed",
-          "pattern": "NATIVE-DOUBLE-FREE",
-          "top1Source": "rule",
-          "modelStatus": "not-configured",
-          "evidenceIds": [
-            "fact:detector",
-            "fact:detectorMessage",
-            "fact:frame:0"
-          ],
-          "task": "crash",
-          "expectedPattern": "NATIVE-DOUBLE-FREE",
-          "correct": true,
-          "answered": true
-        },
-        {
-          "id": "crash-native-vm-thread",
-          "status": "completed",
-          "pattern": "NATIVE-VM-THREAD",
-          "top1Source": "rule",
-          "modelStatus": "not-configured",
-          "evidenceIds": [
-            "fact:signal",
-            "fact:fatalMessage",
-            "fact:frame:0"
-          ],
-          "task": "crash",
-          "expectedPattern": "NATIVE-VM-THREAD",
-          "correct": true,
-          "answered": true
-        },
-        {
-          "id": "crash-native-ill_illopc",
-          "status": "completed",
-          "pattern": "NATIVE-ILL_ILLOPC",
-          "top1Source": "rule",
-          "modelStatus": "not-configured",
-          "evidenceIds": [
-            "fact:signal",
-            "fact:signalCode",
-            "fact:frame:0"
-          ],
-          "task": "crash",
-          "expectedPattern": "NATIVE-ILL_ILLOPC",
-          "correct": true,
-          "answered": true
-        },
-        {
-          "id": "crash-native-segv_maperr",
-          "status": "completed",
-          "pattern": "NATIVE-SEGV_MAPERR",
-          "top1Source": "rule",
-          "modelStatus": "not-configured",
-          "evidenceIds": [
-            "fact:signal",
-            "fact:signalCode",
-            "fact:frame:0"
-          ],
-          "task": "crash",
-          "expectedPattern": "NATIVE-SEGV_MAPERR",
-          "correct": true,
-          "answered": true
-        }
-      ],
-      "harmony": {
-        "total": 0,
-        "expected": 0,
-        "detected": 0,
-        "localized": 0,
-        "localizationCases": 0,
-        "correctCases": 0,
-        "falsePositives": 0,
-        "discoveryRate": null,
-        "localizationRate": null,
-        "falseNegatives": 0
-      },
-      "byStratum": [],
-      "byRule": [
-        {
-          "task": "crash",
-          "ruleId": "JS-CIRCULAR-JSON",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "crash",
-          "ruleId": "JS-IMPORT-EXPORT",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "crash",
-          "ruleId": "JS-JSON",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "crash",
-          "ruleId": "JS-NOT-CALLABLE",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "crash",
-          "ruleId": "JS-NOT-DEFINED",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "crash",
-          "ruleId": "JS-OOM",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "crash",
-          "ruleId": "JS-STACK-OVERFLOW",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "crash",
-          "ruleId": "JS-UNDEFINED-READ",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "crash",
-          "ruleId": "NATIVE-DOUBLE-FREE",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "crash",
-          "ruleId": "NATIVE-HEAP-UAF",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "crash",
-          "ruleId": "NATIVE-ILL_ILLOPC",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "crash",
-          "ruleId": "NATIVE-NULL-ADDRESS",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "crash",
-          "ruleId": "NATIVE-SEGV_MAPERR",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "crash",
-          "ruleId": "NATIVE-VM-THREAD",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        }
-      ],
-      "scan": {
-        "total": 0,
-        "expected": 0,
-        "detected": 0,
-        "falsePositives": 0,
-        "falseNegatives": 0,
-        "discoveryRate": null,
-        "precision": null
-      },
-      "crash": {
-        "total": 14,
-        "correct": 14,
-        "answered": 14,
-        "refused": 0,
-        "top1Rate": 1,
-        "answerCoverage": 1,
-        "refusalRate": 0
-      }
-    },
-    "harmony": {
-      "denominatorHash": "cc35194b733f906ded3aacb854ecbc60317a1e2e8c15ee4d7910a2e768345741",
-      "cases": [
-        {
-          "id": "harmony-layout-1",
-          "status": "completed",
-          "issues": [
-            {
-              "mechanism": "ARKUI-REDUNDANT-CONTAINER",
-              "api": 26,
-              "location": {
-                "kind": "source",
-                "identity": "entry/src/main/ets/acceptance/harmony_layout_1.ets",
-                "start": 352,
-                "end": 355
-              },
-              "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
-              ]
-            },
-            {
-              "mechanism": "ARKUI-NESTING-DEPTH",
-              "api": 26,
-              "location": {
-                "kind": "source",
-                "identity": "entry/src/main/ets/acceptance/harmony_layout_1.ets",
-                "start": 220,
-                "end": 226
-              },
-              "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
-              ]
-            }
-          ],
-          "task": "harmony",
-          "system": {
-            "api": 26,
-            "scenario": "layout"
-          },
-          "expected": 2,
-          "detected": 2,
-          "localized": 2,
-          "falsePositives": 0
-        },
-        {
-          "id": "harmony-layout-2",
-          "status": "completed",
-          "issues": [
-            {
-              "mechanism": "ARKUI-TEXT-OVERLAY-CONTAINER",
-              "api": 26,
-              "location": {
-                "kind": "source",
-                "identity": "entry/src/main/ets/acceptance/harmony_layout_2.ets",
-                "start": 355,
-                "end": 360
-              },
-              "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
-              ]
-            },
-            {
-              "mechanism": "ARKUI-NESTING-DEPTH",
-              "api": 26,
-              "location": {
-                "kind": "source",
-                "identity": "entry/src/main/ets/acceptance/harmony_layout_2.ets",
-                "start": 220,
-                "end": 226
-              },
-              "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
-              ]
-            }
-          ],
-          "task": "harmony",
-          "system": {
-            "api": 26,
-            "scenario": "layout"
-          },
-          "expected": 2,
-          "detected": 2,
-          "localized": 2,
-          "falsePositives": 0
-        },
-        {
-          "id": "harmony-state-1",
-          "status": "completed",
-          "issues": [
-            {
-              "mechanism": "ARKUI-STATE-RENDER-WRITE",
-              "api": 26,
-              "location": {
-                "kind": "source",
-                "identity": "entry/src/main/ets/acceptance/harmony_state_1.ets",
-                "start": 484,
-                "end": 511
-              },
-              "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
-              ]
-            },
-            {
-              "mechanism": "ARKUI-STATE-SELF-ASSIGN",
-              "api": 26,
-              "location": {
-                "kind": "source",
-                "identity": "entry/src/main/ets/acceptance/harmony_state_1.ets",
-                "start": 167,
-                "end": 190
-              },
-              "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
-              ]
-            },
-            {
-              "mechanism": "ARKUI-STATE-COPY-ONLY",
-              "api": 26,
-              "location": {
-                "kind": "source",
-                "identity": "entry/src/main/ets/acceptance/harmony_state_1.ets",
-                "start": 244,
-                "end": 272
-              },
-              "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
-              ]
-            }
-          ],
-          "task": "harmony",
-          "system": {
-            "api": 26,
-            "scenario": "state"
-          },
-          "expected": 3,
-          "detected": 3,
-          "localized": 3,
-          "falsePositives": 0
-        },
-        {
-          "id": "harmony-state-2",
-          "status": "completed",
-          "issues": [
-            {
-              "mechanism": "ARKUI-RENDER-JSON-PARSE",
-              "api": 26,
-              "location": {
-                "kind": "source",
-                "identity": "entry/src/main/ets/acceptance/harmony_state_2.ets",
-                "start": 153,
-                "end": 176
-              },
-              "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
-              ]
-            },
-            {
-              "mechanism": "ARKUI-RENDER-SERIALIZATION",
-              "api": 26,
-              "location": {
-                "kind": "source",
-                "identity": "entry/src/main/ets/acceptance/harmony_state_2.ets",
-                "start": 246,
-                "end": 272
-              },
-              "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
-              ]
-            }
-          ],
-          "task": "harmony",
-          "system": {
-            "api": 26,
-            "scenario": "state"
-          },
-          "expected": 2,
-          "detected": 2,
-          "localized": 2,
-          "falsePositives": 0
-        },
-        {
-          "id": "harmony-resource-1",
-          "status": "completed",
-          "issues": [
-            {
-              "mechanism": "ARKUI-HARDCODED-COLOR",
-              "api": 26,
-              "location": {
-                "kind": "source",
-                "identity": "entry/src/main/ets/acceptance/harmony_resource_1.ets",
-                "start": 252,
-                "end": 261
-              },
-              "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
-              ]
-            },
-            {
-              "mechanism": "ARKUI-IMAGE-DECODE-SIZE",
-              "api": 26,
-              "location": {
-                "kind": "source",
-                "identity": "entry/src/main/ets/acceptance/harmony_resource_1.ets",
-                "start": 140,
-                "end": 173
-              },
-              "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
-              ]
-            }
-          ],
-          "task": "harmony",
-          "system": {
-            "api": 26,
-            "scenario": "resource"
-          },
-          "expected": 2,
-          "detected": 2,
-          "localized": 2,
-          "falsePositives": 0
-        },
-        {
-          "id": "harmony-resource-2",
-          "status": "completed",
-          "issues": [
-            {
-              "mechanism": "ARKUI-INTERVAL-NOT-CLEARED",
-              "api": 26,
-              "location": {
-                "kind": "source",
-                "identity": "entry/src/main/ets/acceptance/harmony_resource_2.ets",
-                "start": 181,
-                "end": 223
-              },
-              "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
-              ]
-            },
-            {
-              "mechanism": "ARKUI-LIFECYCLE-ANIMATION",
-              "api": 26,
-              "location": {
-                "kind": "source",
-                "identity": "entry/src/main/ets/acceptance/harmony_resource_2.ets",
-                "start": 281,
-                "end": 334
-              },
-              "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
-              ]
-            }
-          ],
-          "task": "harmony",
-          "system": {
-            "api": 26,
-            "scenario": "resource"
-          },
-          "expected": 2,
-          "detected": 2,
-          "localized": 2,
-          "falsePositives": 0
-        }
-      ],
-      "harmony": {
-        "total": 6,
-        "expected": 13,
-        "detected": 13,
-        "localized": 13,
-        "localizationCases": 6,
-        "correctCases": 6,
-        "falsePositives": 0,
-        "discoveryRate": 1,
-        "localizationRate": 1,
-        "falseNegatives": 0
-      },
-      "byStratum": [
-        {
-          "total": 2,
-          "expected": 4,
-          "detected": 4,
-          "localized": 4,
-          "localizationCases": 2,
-          "correctCases": 2,
-          "falsePositives": 0,
-          "api": 26,
-          "scenario": "layout",
-          "discoveryRate": 1,
-          "localizationRate": 1,
-          "falseNegatives": 0
-        },
-        {
-          "total": 2,
-          "expected": 4,
-          "detected": 4,
-          "localized": 4,
-          "localizationCases": 2,
-          "correctCases": 2,
-          "falsePositives": 0,
-          "api": 26,
-          "scenario": "resource",
-          "discoveryRate": 1,
-          "localizationRate": 1,
-          "falseNegatives": 0
-        },
-        {
-          "total": 2,
-          "expected": 5,
-          "detected": 5,
-          "localized": 5,
-          "localizationCases": 2,
-          "correctCases": 2,
-          "falsePositives": 0,
-          "api": 26,
-          "scenario": "state",
-          "discoveryRate": 1,
-          "localizationRate": 1,
-          "falseNegatives": 0
-        }
-      ],
-      "byRule": [
-        {
-          "task": "harmony",
-          "ruleId": "ARKUI-HARDCODED-COLOR",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "harmony",
-          "ruleId": "ARKUI-IMAGE-DECODE-SIZE",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "harmony",
-          "ruleId": "ARKUI-INTERVAL-NOT-CLEARED",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "harmony",
-          "ruleId": "ARKUI-LIFECYCLE-ANIMATION",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "harmony",
-          "ruleId": "ARKUI-NESTING-DEPTH",
-          "expected": 2,
-          "matched": 2,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "harmony",
-          "ruleId": "ARKUI-REDUNDANT-CONTAINER",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "harmony",
-          "ruleId": "ARKUI-RENDER-JSON-PARSE",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "harmony",
-          "ruleId": "ARKUI-RENDER-SERIALIZATION",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "harmony",
-          "ruleId": "ARKUI-STATE-COPY-ONLY",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "harmony",
-          "ruleId": "ARKUI-STATE-RENDER-WRITE",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "harmony",
-          "ruleId": "ARKUI-STATE-SELF-ASSIGN",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        },
-        {
-          "task": "harmony",
-          "ruleId": "ARKUI-TEXT-OVERLAY-CONTAINER",
-          "expected": 1,
-          "matched": 1,
-          "falsePositives": 0,
-          "rate": 1
-        }
-      ],
-      "scan": {
-        "total": 0,
-        "expected": 0,
-        "detected": 0,
-        "falsePositives": 0,
-        "falseNegatives": 0,
-        "discoveryRate": null,
-        "precision": null
-      },
-      "crash": {
-        "total": 0,
-        "correct": 0,
-        "answered": 0,
-        "refused": 0,
-        "top1Rate": null,
-        "answerCoverage": null,
-        "refusalRate": null
-      }
-    }
-  },
+  "metrics": null,
   "gates": {
-    "double80": true,
-    "double90": true
+    "double80": null,
+    "double90": null
   },
-  "status": "passed-self-review"
+  "status": "blocked-qualification"
 }

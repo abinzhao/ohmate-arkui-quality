@@ -45,7 +45,11 @@ test('AtomGit release dry-run plans tag, build and four artifacts without side e
   assert.ok(plan.steps.some(step => step.includes('创建或确认标签')));
   assert.ok(plan.steps.some(step => step.includes('build:dist')));
   if (plan.artifacts.length) {
-    assert.equal(plan.artifacts.length, 4);
+    const products = plan.artifacts.filter(item => !item.name.startsWith('dsh-market-index'));
+    assert.equal(products.length, 4, 'release attaches the four product artifacts');
+    assert.ok(plan.artifacts.length === products.length ||
+      plan.artifacts.length === products.length + 1 && plan.artifacts.some(item => item.name === 'dsh-market-index.json'),
+      'only the optional DSH market index may accompany the four products');
     assert.ok(plan.artifacts.some(item => item.name.startsWith('quallens-dsh-plugin-')));
   }
 });

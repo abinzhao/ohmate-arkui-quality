@@ -1,5 +1,22 @@
 # 变更记录
 
+## 0.5.0（开发中，未发布）
+
+- 生态基线：新增语义化 API 版本解析（`20` / `6.0.0` / `7.0.0` / `26.0.0`），工程 `targetSdkVersion` / `compatibleSdkVersion` 与 SDK `@since` 统一按 API Level 比较；新增 API26 懒加载容器、`@ComponentActive/@ComponentInactive` 与 `systemMaterial` 属性冲突规则。
+- 发布态崩溃：CLI `analyze --hstack --hstack-mapping` 接收官方 hstack 6.x 结果；报告区分「还原位置/原始栈/无法还原」并分别计数；解析 `NativeModuleErrorInfo`（最早 20 条 SO 加载失败）与 `LIFECYCLE_TIMEOUT`（含生命周期阶段/Ability）。
+- 上架合规：新增 AppAnalyzer JSON 报告导入（`appgallery check --appanalyzer`），24 项质量体验/隐私/生态检查目录，与本地 `AG-*` 规则按 provenance 合并去重；官方报告只作事实，不升级为审核通过。
+- HarmonyOS 7 设计审阅：新增系统材质范围、设备能力探测、HDS 材质等级、HDS `systemMaterialEffect` 四条规则；输出 5 个宽度档 + 3 个高度档的 8 档断点覆盖矩阵。
+- 发布前体检：新增 `preflight` 统一任务与 CLI `quallens preflight`，单入口汇总代码、设计、上架与故障证据，输出「官方体检 / QualLens / 待补证据」三段式；IDE 首页新增入口。
+- 故障库：版本 1.5.0，新增 Native 模块加载失败与生命周期超时两个独立机制（构建态机制数 ≥62）。
+- 启动性能画像：新增 `ARKUI-STARTUP-HEAVY-IMPORT` 与 `ARKUI-STARTUP-WEB-PRELOAD`，复用 `ARKUI-STARTUP-SYNC-WORK`；只对 `@Entry` 首页判定，静态机会明确标注“未测量延迟”，不写成实测耗时。
+- Skill 审核预检：新增 `quallens skill inspect <目录>` 与 Core `analyzeSkillReview`，核对清单、AgentCard、intents、AIGC 显式/隐式标识与安全材料缺口；不运行 Skill，也不判定审核结论。
+- 报告归档与对比：`report archive` 支持 scan、design-review、appgallery、preflight、governance、crash；`report compare` 对同任务/范围/规则/配置身份报告比较，不可比退出 `2`；历史页新增任务类型筛选。
+- 知识库：新增 `official/policy` 5 份带 URL、版本与正文 hash 的快照（API26、AppAnalyzer、Skill 审核、HarmonyOS 7 设计、社区 FAQ），进入发行知识索引并可回读。
+- 离线与隐私：新增新导入路径离线探针，确认零网络请求、报告不回显未知字段中的凭据。
+- 导入体验：上架审核表单新增 AppAnalyzer 报告选择；CLI 为 AppAnalyzer/hstack 错误码补充恢复路径。
+- 门禁与回归：新增 `api26`、`design-material`、`appanalyzer`、`release-crash`、`gates`、`preflight`、`startup`、`skill-review`、`report-compare`、`knowledge-community`、`offline-privacy` 专项；默认门禁仍只阻断高严重度，中级告警不升级为发布失败。
+- 官方快照：新增 `docs/evidence/official-snapshots-0.5.0.json`（AppAnalyzer、Code Scanner、HDS 材质、断点枚举）与[官方变化台账](docs/internals/official-change-ledger.md)。
+
 ## 0.4.1
 
 - 发布修正：Debug Kit HAR 补齐 author/repository、LICENSE、readme.md 与 changelog.md，满足 OHPM 中心仓校验；CLI、IDE 插件、DSH 插件与 HAR 同版重构建，避免再次内嵌旧 HAR。

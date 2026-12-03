@@ -1,0 +1,6 @@
+{
+  "name": "harmonyos-crash-triage",
+  "description": "鸿蒙崩溃日志只读分析与定位线索。",
+  "intents": ["崩溃日志分析", "故障定位"],
+  "capabilities": ["read-local-file"]
+}

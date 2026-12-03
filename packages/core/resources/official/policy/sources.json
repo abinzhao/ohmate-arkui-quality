@@ -1,0 +1,42 @@
+[
+ {
+  "slug": "appanalyzer-20261203",
+  "title": "AppAnalyzer 上架合规体检（2026-12-03 核对摘要）",
+  "url": "https://device.harmonyos.com/cn/docs/apiref/harmonyos-guides/ide-app-analyzer-ag-policy",
+  "versionScope": "DevEco Studio 26.0.0；AppAnalyzer 24 项检查目录；摘要用于检索与映射，提交前以官方页面为准。",
+  "textHash": "d1bfde419e304ef3f686bb8c5e54018b2a2af5a92a5fead38984032ac21119c4",
+  "acquiredAt": "2026-12-03T00:00:00.000Z"
+ },
+ {
+  "slug": "skill-review-20261203",
+  "title": "Skill 信息安全与上架审核规范（2026-12-03 核对摘要）",
+  "url": "https://developer.huawei.com/consumer/cn/doc/service/skill-review-standards-0000002623371049",
+  "versionScope": "2026-12-03 核对；Skill 审核规范；摘要不替代官方原文。",
+  "textHash": "ef13266b71b0fa08d276cb57b73f9c052b069ced33193048da8f3e056f9dad95",
+  "acquiredAt": "2026-12-03T00:00:00.000Z"
+ },
+ {
+  "slug": "h7-design-20261203",
+  "title": "HarmonyOS 7 设计语言与多设备断点（2026-12-03 核对摘要）",
+  "url": "https://developer.huawei.com/consumer/cn/design",
+  "versionScope": "HarmonyOS 7 / API26；设计规范摘要，具体组件能力以 SDK 与官方设计页面为准。",
+  "textHash": "59cb14bc887b9bea5f45e82e4ae104da4a8afcfa0969014ca1bf57c867934f5d",
+  "acquiredAt": "2026-12-03T00:00:00.000Z"
+ },
+ {
+  "slug": "api26-changes-20261203",
+  "title": "HarmonyOS 26.0.0（API 26）升级核对（2026-12-03）",
+  "url": "https://developer.huawei.com/consumer/cn/doc/harmonyos-releases/os-new-feature-2600",
+  "versionScope": "HarmonyOS 6.0.0（API20）兼容底线；API26 工具链；仅登记已核对变化。",
+  "textHash": "62d063204d03f73f9e3033bc5f6028539901b6e03bcd3c9fe4147aff3d6f64c2",
+  "acquiredAt": "2026-12-03T00:00:00.000Z"
+ },
+ {
+  "slug": "community-faq-20261203",
+  "title": "鸿蒙社区高频问题（0.5.0 核对）",
+  "url": "https://developer.huawei.com/consumer/cn/forum/",
+  "versionScope": "HarmonyOS 6.0.0+ / API20+；社区经验与排查提示，不替代官方文档或设备验证。",
+  "textHash": "9a1012e09671544a56bb1c8dc45a80949176ff99f6669adb4ec15d195bee196b",
+  "acquiredAt": "2026-12-03T00:00:00.000Z"
+ }
+]

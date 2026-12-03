@@ -8,6 +8,7 @@ import { analyzeLifecycleAst } from './quality-lifecycle.js';
 import { analyzeLeakAst } from './quality-leaks.js';
 import { analyzeArktsContract } from './quality-arkts.js';
 import { analyzeArkuiExtraAst } from './quality-arkui-extra.js';
+import { parseApiLevel } from './api-version.js';
 import { analyzeConcurrencyAst } from './quality-concurrency.js';
 
 const reactive = new Set(['State', 'Local', 'Param', 'Prop', 'Link', 'ObjectLink', 'Provide', 'Consume', 'Provider', 'Consumer', 'StorageLink', 'StorageProp']);
@@ -203,7 +204,8 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
           'ArkWeb; configuration review, not proof of exploitability', 0.75);
       const common = sdk.declarations.get('CommonMethod');
       const memberVersion = sdk.memberVersion(name, property);
-      if (memberVersion && targetApi !== null && Number(memberVersion.since.split('.')[0]) > targetApi &&
+      const memberApi = memberVersion ? parseApiLevel(memberVersion.since) : undefined;
+      if (memberVersion && targetApi !== null && memberApi !== undefined && memberApi > targetApi &&
         !['systemMaterial', 'menuSystemMaterial'].includes(property)) {
         const finding = report('common-attributes', snapshot, source, node.expression.name, 'ARKUI-SDK-MEMBER-VERSION', 'attribute',
           `${name}.${property} 需要 API ${memberVersion.since}+，当前 target API ${targetApi}`,
