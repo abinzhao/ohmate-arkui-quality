@@ -336,9 +336,22 @@ if (targets.includes('npm')) await target('npm', async () => {
       const npmArgs = ['publish', artifact.file, '--access', 'public', '--registry', npmRegistry,
         '--ignore-scripts', '--loglevel', 'error'];
       if (otp) npmArgs.push(`--otp=${otp}`);
-      run(npmCommand(), npmArgs, { stdio: ['ignore', 'pipe', 'pipe'], timeout: 300000, env: auth.env });
+      try {
+        run(npmCommand(), npmArgs, { stdio: ['ignore', 'pipe', 'pipe'], timeout: 300000, env: auth.env });
+      } catch (error) {
+        const detail = output(error);
+        if (/E409|previously staged version/iu.test(detail)) {
+          results.push({ name, version, status: 'staged-pending-approval', reason: detail.slice(0, 400) });
+          continue;
+        }
+        throw error;
+      }
       const visible = await waitFor(() => npmView(name, 'version', auth.env) === version);
-      if (!visible) throw Error(`PUBLISH_NPM_VERIFY: ${name}@${version} 未在 ${npmRegistry} 可见`);
+      if (!visible) {
+        results.push({ name, version, status: 'submitted-pending-approval',
+          reason: 'publish 命令成功，但 npm registry 尚未返回该版本；可能在 staged 审批或传播中' });
+        continue;
+      }
       const integrity = npmView(name, 'dist.integrity', auth.env);
       const expected = `sha512-${createHash('sha512').update(artifact.bytes).digest('base64')}`;
       if (typeof integrity !== 'string' || integrity !== expected)
@@ -346,7 +359,8 @@ if (targets.includes('npm')) await target('npm', async () => {
       results.push({ name, version, status: 'published', integrity });
     }
   } finally { auth.cleanup(); }
-  return { status: 'published', registry: npmRegistry, packages: results };
+  return { status: results.every(item => item.status === 'published') ? 'published' : 'submitted',
+    registry: npmRegistry, packages: results };
 });
 
 if (targets.includes('ohpm')) await target('ohpm', async () => {
@@ -362,7 +376,9 @@ if (targets.includes('ohpm')) await target('ohpm', async () => {
   if (keyPath) ohpmArgs.push('--key_path', keyPath);
   run(command, ohpmArgs, { stdio: ['ignore', 'pipe', 'pipe'], timeout: 300000 });
   const visible = await waitFor(async () => ohpmHasVersion(command));
-  if (!visible) throw Error(`PUBLISH_OHPM_VERIFY: @quallens/debug-kit@${version} 未在 ${ohpmRegistry} 可见`);
+  if (!visible) return { status: 'submitted-pending-review', registry: ohpmRegistry,
+    package: '@quallens/debug-kit', version,
+    reason: 'publish 命令成功，但中心仓尚未返回该版本；OHPM 通常有审核/索引延迟' };
   return { status: 'published', registry: ohpmRegistry, package: '@quallens/debug-kit', version };
 });
 
