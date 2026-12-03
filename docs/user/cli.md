@@ -1,6 +1,6 @@
 # QualLens CLI 使用指南
 
-适用于 QualLens 0.3.0。
+适用于 QualLens 0.4.1。
 
 ## 目录
 
@@ -25,10 +25,17 @@
 
 ## 2. 安装与升级
 
-在发行文件所在目录执行：
+已发布到 npm 时可直接安装：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.3.0.tgz
+npm install --global --ignore-scripts @quallens/cli
+quallens --version
+```
+
+也可以从发行文件安装，在发行文件所在目录执行：
+
+```sh
+npm install --global --ignore-scripts ./quallens-cli-0.4.1.tgz
 quallens --version
 quallens --help
 ```
@@ -40,7 +47,7 @@ quallens --help
 ```sh
 ql_prefix=$(mktemp -d)
 npm install --offline --ignore-scripts --no-audit --no-fund \
-  --global --prefix "$ql_prefix" ./quallens-cli-0.3.0.tgz
+  --global --prefix "$ql_prefix" ./quallens-cli-0.4.1.tgz
 "$ql_prefix/bin/quallens" --version
 ```
 

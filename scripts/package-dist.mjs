@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readZipEntries, writeZip } from './zip-archive.mjs';
+import { writeMarketIndex } from './dsh-market-index.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const coreFiles = ['LICENSE', 'NOTICE', 'bridge.mjs', 'quallens.mjs', 'launcher.mjs', 'hvigor-plugin.cjs', 'knowledge.json.gz', 'heavy-tools.json.gz', 'quallens-debug-kit.har', 'restore.mjs'];
@@ -41,10 +42,15 @@ function unzip(file, args) {
 function contents(file, name) {
   return unzip(file, ['-p', name]);
 }
-const cliMetadata = version => JSON.stringify({
+export const cliMetadata = version => JSON.stringify({
   name: '@quallens/cli', version, description: 'QualLens local HarmonyOS quality tools',
-  private: true, license: 'Apache-2.0', type: 'module', engines: { node: '>=22' },
-  bin: { quallens: 'runtime/quallens.mjs' }, files: ['runtime/', 'README.md']
+  license: 'Apache-2.0', type: 'module', engines: { node: '>=22' },
+  bin: { quallens: 'runtime/quallens.mjs' }, files: ['runtime/', 'README.md'],
+  keywords: ['harmonyos', 'arkui', 'arkts', 'code-quality', 'static-analysis', 'cli'],
+  homepage: 'https://atomgit.com/qq_44924880/ohmate-arkui-quality',
+  repository: { type: 'git', url: 'https://atomgit.com/qq_44924880/ohmate-arkui-quality.git', directory: 'packages/cli' },
+  bugs: { url: 'https://atomgit.com/qq_44924880/ohmate-arkui-quality/issues' },
+  publishConfig: { access: 'public' }
 }, null, 2) + '\n';
 
 /** npm installs the local artifact without registry dependencies or lifecycle scripts. */
@@ -303,6 +309,11 @@ export async function packageDistribution(root, offlineArchives) {
       { maxBuffer: 65536 }).toString());
     if (dshPackage.name !== '@quallens/dsh-plugin' || dshPackage.version !== version) throw Error('DIST_DSH_IDENTITY');
     await fs.copyFile(dshSource, path.join(stage, dshName));
+    // The DSH "发现" tab reads this index; each release ships one so the
+    // published npm version is searchable without a hand-written index.
+    await writeMarketIndex(path.join(stage, 'dsh-market-index.json'), {
+      version, packageJson: JSON.parse(await fs.readFile(path.join(root, 'packages/dsh-plugin/package.json'), 'utf8')), root
+    });
     const offlineName = offlineArchives ? await packageEnvironment(root, stage, version, offlineArchives) : undefined;
     const checksums = {};
     for (const name of [pluginName, harName, cliName, dshName, ...(offlineName ? [offlineName] : [])]) {

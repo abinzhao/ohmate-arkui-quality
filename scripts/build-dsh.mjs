@@ -50,7 +50,13 @@ const clientCode = client.outputFiles[0].text;
 const clientBundle = `window.__ModuleLoader__.load({\n  id: "@quallens/dsh-plugin",\n  factory: (require) => {\n    var module = { exports: {} };\n    var exports = module.exports;\n${clientCode}\n    return module.exports;\n  },\n});\n`;
 fs.writeFileSync(path.join(staging, 'lib', 'client.js'), clientBundle);
 
-for (const file of ['package.json', 'cordis.patch.yml', 'README.md']) {
+// The staged manifest is the npm artifact. Keep the repository package private,
+// but publish this package publicly so DSH can resolve it by name.
+const dshPackage = JSON.parse(fs.readFileSync(path.join(source, 'package.json'), 'utf8'));
+delete dshPackage.private;
+dshPackage.publishConfig = { access: 'public' };
+fs.writeFileSync(path.join(staging, 'package.json'), JSON.stringify(dshPackage, null, 2) + '\n');
+for (const file of ['cordis.patch.yml', 'README.md']) {
   fs.copyFileSync(path.join(source, file), path.join(staging, file));
 }
 fs.cpSync(path.join(source, 'skills'), path.join(staging, 'skills'), { recursive: true });

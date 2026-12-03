@@ -1,6 +1,6 @@
 # QualLens 质镜
 
-![version](https://img.shields.io/badge/version-0.4.0-2f6feb)
+![version](https://img.shields.io/badge/version-0.4.1-2f6feb)
 ![license](https://img.shields.io/badge/license-Apache--2.0-2f6feb)
 ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
 ![node](https://img.shields.io/badge/node-%E2%89%A5%2022-3c873a)
@@ -11,7 +11,7 @@
 
 [用户文档](docs/user/README.md) · [快速开始](docs/quickstart.md) · [设计理念](docs/design.md) · [架构说明](docs/architecture.md) · [English](README.en.md)
 
-当前版本为 0.4.0。[AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.4.0)提供四件套及各文件的 SHA-256。
+当前版本为 0.4.1。[AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.4.1)提供四件套及各文件的 SHA-256。
 
 ## 它解决什么问题
 
@@ -49,18 +49,18 @@ pnpm test
 CLI 需要 Node.js 22+，在发行目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.4.0.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.4.1.tgz
 quallens environment check
 quallens scan --project "/path/to/harmony-project" --archive
 ```
 
-IDE 插件适配 DevEco Studio 261.\*：**Settings → Plugins → Install Plugin from Disk** 选择 `quallens-deveco-plugin-0.4.0.zip`，重启后打开 HarmonyOS 工程即可看到 **QualLens** 工作台。首次使用从首页 **配置诊断环境** 开始。
+IDE 插件适配 DevEco Studio 261.\*：**Settings → Plugins → Install Plugin from Disk** 选择 `quallens-deveco-plugin-0.4.1.zip`，重启后打开 HarmonyOS 工程即可看到 **QualLens** 工作台。首次使用从首页 **配置诊断环境** 开始。
 
 Debug Kit 在消费工程的调试构建中引入 HAR 并初始化，生产构建通过构建期排除移除。安装前可计算下载文件的 SHA-256，与发行页逐一对照：
 
 ```sh
-shasum -a 256 quallens-deveco-plugin-0.4.0.zip quallens-cli-0.4.0.tgz \
-  quallens-debug-kit-0.4.0.har quallens-dsh-plugin-0.4.0.tgz
+shasum -a 256 quallens-deveco-plugin-0.4.1.zip quallens-cli-0.4.1.tgz \
+  quallens-debug-kit-0.4.1.har quallens-dsh-plugin-0.4.1.tgz
 ```
 
 ## 能力

@@ -1,17 +1,25 @@
 {
   "name": "@quallens/dsh-plugin",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "QualLens HarmonyOS quality tools and skill for DeepSeek Harness",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "harmonyos",
+    "arkui",
+    "arkts",
+    "code-quality"
+  ],
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://atomgit.com/qq_44924880/quallens-arkui-quality.git",
+    "url": "https://atomgit.com/qq_44924880/ohmate-arkui-quality.git",
     "directory": "packages/dsh-plugin"
   },
-  "homepage": "https://atomgit.com/qq_44924880/quallens-arkui-quality",
+  "homepage": "https://atomgit.com/qq_44924880/ohmate-arkui-quality",
   "bugs": {
-    "url": "https://atomgit.com/qq_44924880/quallens-arkui-quality/issues"
+    "url": "https://atomgit.com/qq_44924880/ohmate-arkui-quality/issues"
   },
   "type": "module",
   "main": "lib/index.js",

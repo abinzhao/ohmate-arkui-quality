@@ -1,5 +1,10 @@
 # 变更记录
 
+## 0.4.1
+
+- 发布修正：Debug Kit HAR 补齐 author/repository、LICENSE、readme.md 与 changelog.md，满足 OHPM 中心仓校验；CLI、IDE 插件、DSH 插件与 HAR 同版重构建，避免再次内嵌旧 HAR。
+- 验证：`pnpm check`、四件套重建与发行回执；本版不改变扫描、诊断与工作台行为。
+
 ## 0.4.0
 
 - 故障分诊：新增 `triageCrash`，按日志结构区分 JS/Native/Freeze/采样栈/症状/范围外，记录置信度、完整度、候选冲突与排除原因；崩溃报告新增「故障分诊」区块，结果进入输入身份。

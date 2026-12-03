@@ -45,10 +45,10 @@ pnpm run test repair.mjs
 
 ## 4. CLI 快速体验
 
-从 [AtomGit v0.4.0](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.4.0) 下载 CLI TGZ，对照发行页校验 SHA-256 后，在下载目录安装。自行构建时使用 `dist/quallens-0.4.0/` 中的同名文件：
+从 [AtomGit v0.4.1](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.4.1) 下载 CLI TGZ，对照发行页校验 SHA-256 后，在下载目录安装。自行构建时使用 `dist/quallens-0.4.1/` 中的同名文件：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.4.0.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.4.1.tgz
 quallens --version
 quallens doctor --project "/path/to/harmony-project"
 quallens project --project "/path/to/harmony-project"

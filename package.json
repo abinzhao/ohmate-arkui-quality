@@ -1,15 +1,15 @@
 {
   "name": "quallens-arkui-quality",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://atomgit.com/qq_44924880/quallens-arkui-quality.git"
+    "url": "https://atomgit.com/qq_44924880/ohmate-arkui-quality.git"
   },
-  "homepage": "https://atomgit.com/qq_44924880/quallens-arkui-quality",
+  "homepage": "https://atomgit.com/qq_44924880/ohmate-arkui-quality",
   "bugs": {
-    "url": "https://atomgit.com/qq_44924880/quallens-arkui-quality/issues"
+    "url": "https://atomgit.com/qq_44924880/ohmate-arkui-quality/issues"
   },
   "packageManager": "pnpm@8.15.9",
   "engines": {
@@ -63,6 +63,7 @@
     "release:receipt": "pnpm preflight && node scripts/release-check.mjs --write-receipt",
     "release:check": "pnpm preflight && node scripts/release-check.mjs",
     "release:atomgit": "pnpm preflight && node scripts/release-atomgit.mjs",
+    "publish:dist": "pnpm preflight && node scripts/publish-dist.mjs",
     "test:dsh": "pnpm preflight && node packages/QualLensDebugKit/validation/run.mjs dsh-plugin.mjs",
     "acceptance:status": "pnpm preflight && node scripts/acceptance-status.mjs",
     "acceptance:proof": "pnpm preflight && node scripts/acceptance-proof.mjs --full build/p4-evidence-027/full-node.log --portable build/p4-evidence-027/portable-node.log --unique-docs build/p4-evidence-027/unique-docs --real-docs build/p4-evidence-027/real-docs --unique-log build/p4-evidence-027/unique-docs.log --real-log build/p4-evidence-027/real-docs.log --real-projects build/p4-evidence-027/real-projects/summary.json",

@@ -21,7 +21,7 @@ try {
     'contracts.mjs', 'providers.mjs', 'diagnosis.mjs', 'model-stream.mjs', 'evidence.mjs', 'config.mjs', 'bridge.mjs', 'agent-runtime.mjs', 'toolchain.mjs', 'quickfix.mjs', 'api20.mjs', 'release-evidence.mjs', 'protocol-2.0.mjs', 'live-providers.mjs',
     'acceptance/acceptance.mjs', 'development-baseline.mjs', 'module-scope.mjs', 'design.mjs', 'ui-design.mjs', 'assets.mjs', 'visual-golden.mjs', 'live-product.mjs',
     'environment.mjs', 'heavy.mjs', 'runtime-install.mjs', 'distribution.mjs', 'cli.mjs', 'dsh-plugin.mjs', 'memory.mjs', 'evolution.mjs', 'knowledge-search.mjs', 'boundaries.mjs', 'docs.mjs', 'rules.mjs', 'panel.mjs', 'configuration.mjs', 'mock-rules.mjs', 'structured.mjs', 'skills.mjs', 'ai-eval.mjs', 'test-run.mjs', 'acceptance-status.mjs', 'real-projects.mjs', 'p1-quality.mjs', 'performance.mjs',
-    'p2-scan.mjs', 'p2-fix.mjs', 'p2-eval.mjs', 'p2-timeline.mjs', 'p5-independent.mjs', 'p5-rerun.mjs', 'pack-device-issues.mjs', 'baseline.mjs', 'trend.mjs'].includes(entry)) throw Error('VALIDATION_ENTRY');
+    'p2-scan.mjs', 'p2-fix.mjs', 'p2-eval.mjs', 'p2-timeline.mjs', 'p5-independent.mjs', 'p5-rerun.mjs', 'pack-device-issues.mjs', 'baseline.mjs', 'trend.mjs', 'publish.mjs'].includes(entry)) throw Error('VALIDATION_ENTRY');
   const output = path.join(temp, 'run.mjs');
   await build({ entryPoints: [path.join(import.meta.dirname, entry)], outfile: output,
     bundle: true, platform: 'node', format: 'esm', target: 'node22',

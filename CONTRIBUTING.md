@@ -25,6 +25,26 @@ pnpm test:all
 
 设备、宿主和真实模型验证必须绑定当前源码或发行包身份；不能把历史截图、旧包证据或构造数据写成当前通过。
 
+## 发布
+
+发行产物先构建并校验，再上传 Release，最后分发到各平台：
+
+```sh
+pnpm build:dist
+pnpm release:receipt
+pnpm release:check
+pnpm publish:dist                 # 只输出计划
+pnpm publish:dist --apply         # 分发到 npm、ohpm、IDE 插件市场和 DSH 索引
+```
+
+`pnpm release:atomgit --apply` 会完成标签、构建、`release:check` 和 Release 上传，并默认继续执行 `pnpm publish:dist --apply`；只想发布 Release 时加 `--no-publish`。`publish:dist` 默认发布 `npm`（`@quallens/cli`、`@quallens/dsh-plugin`）、`ohpm`（Debug Kit HAR）、`ide`（DevEco/IntelliJ 插件市场）和 `dsh-index`（DSH 市场索引），可用 `--targets` 收窄。已发布的版本会跳过，结果写入 `dist/quallens-<version>/publish-receipt.json`。
+
+平台前置：npm 账号需拥有 `@quallens` 作用域并已登录；ohpm 需配置中心仓发布凭据；IDE 插件市场需 `QUALLENS_IDE_MARKET_TOKEN`，且首个版本必须先在市场手动创建，再把数字 ID 设为 `QUALLENS_IDE_PLUGIN_ID`。发布脚本不会把令牌写入仓库或发行产物。
+
+本机可在仓库根创建 `.constant` 并填写上述凭据；该文件已被 Git 忽略，同名环境变量优先。完整变量清单见 `pnpm publish:dist --help`、`pnpm release:atomgit --help` 与 AGENTS.md。
+
+平台发布会更新 `docs/dsh-market-index.json`（DSH「发现」页的索引源）并在 `dist/quallens-<version>/publish-receipt.json` 写入回执。发布完成后提交索引文件，使仓库原始地址返回当前版本。
+
 ## 提交要求
 
 1. 每个提交只做一件可解释的事，提交信息说明“为什么改”而不是只列文件。

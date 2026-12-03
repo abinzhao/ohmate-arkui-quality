@@ -1,0 +1,76 @@
+{
+  "format": 1,
+  "title": {
+    "en": "QualLens",
+    "zh": "QualLens 质镜"
+  },
+  "description": {
+    "en": "Local-first HarmonyOS/ArkUI quality checks, diagnostics and documentation for DeepSeek Harness.",
+    "zh": "面向 DeepSeek Harness 的本地优先 HarmonyOS/ArkUI 质量检查、诊断与文档工具。"
+  },
+  "metadata": {
+    "categories": {
+      "quality": {
+        "title": {
+          "en": "Code quality",
+          "zh": "代码质量"
+        }
+      }
+    },
+    "labels": {
+      "harmonyos": {
+        "title": {
+          "en": "HarmonyOS",
+          "zh": "鸿蒙"
+        }
+      }
+    },
+    "sortKeys": {}
+  },
+  "plugins": [
+    {
+      "name": "@quallens/dsh-plugin",
+      "title": {
+        "en": "QualLens for DeepSeek Harness",
+        "zh": "QualLens 鸿蒙质量插件"
+      },
+      "description": {
+        "en": "Deterministic HarmonyOS/ArkTS/ArkUI scan, diagnosis, governance, design review and documentation tools with a routing skill.",
+        "zh": "提供确定性的 HarmonyOS/ArkTS/ArkUI 扫描、诊断、治理、设计审阅与文档工具，并附带路由技能。"
+      },
+      "author": "QualLens",
+      "homepage": "https://atomgit.com/qq_44924880/ohmate-arkui-quality",
+      "repository": {
+        "url": "https://atomgit.com/qq_44924880/ohmate-arkui-quality",
+        "directory": "packages/dsh-plugin"
+      },
+      "metadata": {
+        "category": "quality",
+        "keywords": [
+          "dsh-plugin",
+          "harmonyos",
+          "arkui",
+          "arkts",
+          "deepseek-harness",
+          "code-quality"
+        ],
+        "labels": [
+          "harmonyos"
+        ],
+        "sortKeys": {}
+      },
+      "versions": [
+        {
+          "version": "0.4.1",
+          "publishTimestamp": 1796217247,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.1 <0.3.0"
+          }
+        }
+      ]
+    }
+  ]
+}
