@@ -4,7 +4,7 @@
 
 ## 1. 环境
 
-- Node.js 22+
+- Node.js 22.18+（源码脚本使用 Node 原生 TypeScript 类型剥离）
 - pnpm 8.15.9
 - 可选：DevEco Studio 261 SDK、JVM 21、HarmonyOS API26 工具链
 
