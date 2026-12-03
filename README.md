@@ -1,6 +1,6 @@
 # QualLens 质镜
 
-![version](https://img.shields.io/badge/version-0.4.1-2f6feb)
+![version](https://img.shields.io/badge/version-0.5.0-2f6feb)
 ![license](https://img.shields.io/badge/license-Apache--2.0-2f6feb)
 ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
 ![node](https://img.shields.io/badge/node-%E2%89%A5%2022-3c873a)
@@ -11,7 +11,7 @@
 
 [用户文档](docs/user/README.md) · [快速开始](docs/quickstart.md) · [设计理念](docs/design.md) · [架构说明](docs/architecture.md) · [English](README.en.md)
 
-当前版本为 0.4.1。[AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.4.1)提供四件套及各文件的 SHA-256。
+当前版本为 0.5.0。[AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.5.0)提供四件套及各文件的 SHA-256。
 
 ## 它解决什么问题
 
@@ -36,17 +36,17 @@ QualLens 补的是这三段连续性，而不是替换 IDE：
 
 ## 安装
 
-四个产物对应 [AtomGit 0.4.1 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.4.1)。下载后可先校验：
+四个产物对应 [AtomGit 0.5.0 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.5.0)。下载后可先校验：
 
 ```sh
-shasum -a 256 quallens-deveco-plugin-0.4.1.zip quallens-cli-0.4.1.tgz \
-  quallens-debug-kit-0.4.1.har quallens-dsh-plugin-0.4.1.tgz
+shasum -a 256 quallens-deveco-plugin-0.5.0.zip quallens-cli-0.5.0.tgz \
+  quallens-debug-kit-0.5.0.har quallens-dsh-plugin-0.5.0.tgz
 ```
 
 ### IDE 插件
 
 1. 在 DevEco Studio 打开 **Settings → Plugins → Install Plugin from Disk**。
-2. 选择 `quallens-deveco-plugin-0.4.1.zip`，重启 DevEco Studio。
+2. 选择 `quallens-deveco-plugin-0.5.0.zip`，重启 DevEco Studio。
 3. 打开 HarmonyOS 工程，在右侧或底部找到 **QualLens** 工具窗口。
 
 插件市场审核通过并上架后，可在 **Settings → Plugins → Marketplace** 搜索 **QualLens** 安装；若暂时搜索不到，请使用本地 ZIP。详见 [IDE 插件使用指南](docs/user/ide-plugin.md)。
@@ -54,7 +54,7 @@ shasum -a 256 quallens-deveco-plugin-0.4.1.zip quallens-cli-0.4.1.tgz \
 ### CLI
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.4.1.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.5.0.tgz
 quallens --version
 ```
 
@@ -67,7 +67,7 @@ quallens --version
 ```json5
 {
   "dependencies": {
-    "@quallens/debug-kit": "^0.4.1"
+    "@quallens/debug-kit": "^0.5.0"
   }
 }
 ```
@@ -76,14 +76,14 @@ quallens --version
 ohpm install
 ```
 
-若 `ohpm info @quallens/debug-kit@0.4.1` 查不到中心仓版本，从发行页下载 `quallens-debug-kit-0.4.1.har` 放到工程内（如 `entry/libs/`），把依赖改为 `"@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.4.1.har"` 后重新执行 `ohpm install`。Debug Kit 只用于调试构建，初始化代码见 [Debug Kit HAR 接入指南](docs/user/debug-kit-har.md)。
+若 `ohpm info @quallens/debug-kit@0.5.0` 查不到中心仓版本，从发行页下载 `quallens-debug-kit-0.5.0.har` 放到工程内（如 `entry/libs/`），把依赖改为 `"@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.5.0.har"` 后重新执行 `ohpm install`。Debug Kit 只用于调试构建，初始化代码见 [Debug Kit HAR 接入指南](docs/user/debug-kit-har.md)。
 
 ### DeepSeek Harness 插件
 
 在 DSH Desktop 的 **插件 → 添加插件** 中可按包名 `@quallens/dsh-plugin` 安装（npm 版本发布后可用）；也可以直接安装发行 TGZ：
 
 ```sh
-dsh plugin --profile desktop add ./quallens-dsh-plugin-0.4.1.tgz
+dsh plugin --profile desktop add ./quallens-dsh-plugin-0.5.0.tgz
 ```
 
 按关键词浏览时，在 **插件 → 发现 → 索引源** 添加 `https://atomgit.com/qq_44924880/ohmate-arkui-quality/raw/master/docs/dsh-market-index.json`。详见 [DSH 插件说明](docs/user/dsh-plugin.md)。

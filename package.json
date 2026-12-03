@@ -1,6 +1,6 @@
 {
   "name": "quallens-arkui-quality",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "private": true,
   "license": "Apache-2.0",
   "repository": {
@@ -62,6 +62,8 @@
     "build:dsh": "pnpm build:node && node scripts/build-dsh.mjs",
     "release:receipt": "pnpm preflight && node scripts/release-check.mjs --write-receipt",
     "release:check": "pnpm preflight && node scripts/release-check.mjs",
+    "release:all": "pnpm preflight && node scripts/release-all.mjs",
+    "version:bump": "pnpm preflight && node scripts/version-bump.mjs",
     "release:atomgit": "pnpm preflight && node scripts/release-atomgit.mjs",
     "publish:dist": "pnpm preflight && node scripts/publish-dist.mjs",
     "test:dsh": "pnpm preflight && node packages/QualLensDebugKit/validation/run.mjs dsh-plugin.mjs",

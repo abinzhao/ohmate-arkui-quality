@@ -1,6 +1,6 @@
 # 变更记录
 
-## 0.5.0（开发中，未发布）
+## 0.5.0（2026-12-03）
 
 - 生态基线：新增语义化 API 版本解析（`20` / `6.0.0` / `7.0.0` / `26.0.0`），工程 `targetSdkVersion` / `compatibleSdkVersion` 与 SDK `@since` 统一按 API Level 比较；新增 API26 懒加载容器、`@ComponentActive/@ComponentInactive` 与 `systemMaterial` 属性冲突规则。
 - 发布态崩溃：CLI `analyze --hstack --hstack-mapping` 接收官方 hstack 6.x 结果；报告区分「还原位置/原始栈/无法还原」并分别计数；解析 `NativeModuleErrorInfo`（最早 20 条 SO 加载失败）与 `LIFECYCLE_TIMEOUT`（含生命周期阶段/Ability）。
@@ -13,7 +13,10 @@
 - 报告归档与对比：`report archive` 支持 scan、design-review、appgallery、preflight、governance、crash；`report compare` 对同任务/范围/规则/配置身份报告比较，不可比退出 `2`；历史页新增任务类型筛选。
 - 知识库：新增 `official/policy` 5 份带 URL、版本与正文 hash 的快照（API26、AppAnalyzer、Skill 审核、HarmonyOS 7 设计、社区 FAQ），进入发行知识索引并可回读。
 - 离线与隐私：新增新导入路径离线探针，确认零网络请求、报告不回显未知字段中的凭据。
-- 导入体验：上架审核表单新增 AppAnalyzer 报告选择；CLI 为 AppAnalyzer/hstack 错误码补充恢复路径。
+- 导入体验：上架审核表单新增 AppAnalyzer 报告选择；CLI 为 AppAnalyzer/hstack 错误码补充恢复路径；真实宿主验证了非法 AppAnalyzer 路径的 `ENOENT` 失败提示与表单恢复。
+- 宿主验收：真实点击首页“发布前体检”完成 preflight 任务并显示四段结果；Quick Fix 预览、取消、应用、撤销与 260/320/460/920 布局矩阵通过。
+- 真实工程：官方 CodeScanner 在唯一验证工程的 C++ 模块命中 `MEM.LEAK`；PC/2in1 模拟器完成三窗口截图、质量画像与 8 档断点覆盖。
+- 发行：IDE 插件、CLI、DSH 插件与 Debug Kit HAR 统一为 0.5.0；Debug Kit HAR 发布到 ohpm，CLI/DSH 发布到 npm，IDE 插件发布到插件市场。
 - 门禁与回归：新增 `api26`、`design-material`、`appanalyzer`、`release-crash`、`gates`、`preflight`、`startup`、`skill-review`、`report-compare`、`knowledge-community`、`offline-privacy` 专项；默认门禁仍只阻断高严重度，中级告警不升级为发布失败。
 - 官方快照：新增 `docs/evidence/official-snapshots-0.5.0.json`（AppAnalyzer、Code Scanner、HDS 材质、断点枚举）与[官方变化台账](docs/internals/official-change-ledger.md)。
 

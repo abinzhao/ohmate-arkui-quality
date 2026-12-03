@@ -109,6 +109,8 @@ packages/QualLensDebugKit/validation/acceptance/dataset/report.md
 !/scripts/package-dist.mjs
 !/scripts/release-check.mjs
 !/scripts/release-atomgit.mjs
+!/scripts/release-all.mjs
+!/scripts/version-bump.mjs
 !/scripts/dsh-market-index.mjs
 !/scripts/publish-dist.mjs
 !/scripts/local-config.mjs
