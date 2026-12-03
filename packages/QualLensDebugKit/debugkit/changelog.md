@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+
+- 与 QualLens 0.5.0 同步：新增 API26 容器/装饰器与 `systemMaterial` 冲突规则样例、启动性能样例、PC/2in1 与真实 C++ 模块验证入口；HAR 版本、ohpm 元数据与发行说明统一为 0.5.0。
+- 修复 OHPM 中心仓对 changelog 当前版本段落的校验。
+
 ## 0.4.1
 
 - 元数据修正：补齐 author/repository 与 LICENSE、readme、changelog，满足 OHPM 中心仓校验；功能不变。

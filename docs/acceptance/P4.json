@@ -1,10 +1,10 @@
 {
   "schemaVersion": "quallens.acceptance-remediation/1",
   "version": "0.5.0",
-  "baselineCommit": "203da01d76fc07ee1423e58a35f247b0a900dff8",
-  "assessedAt": "2026-12-03T12:01:57.756Z",
+  "baselineCommit": "b04f27bc6ba29bd30628dd532fe6756a0c47be5b",
+  "assessedAt": "2026-12-03T12:11:20.331Z",
   "productSource": {
-    "sha256": "e06eec9a450fd3d21fef3131734f5aec6cd67d647f9a9100a770f15c0ebf6463",
+    "sha256": "8ced2e6c555b0df5748cfab77c95d6a55f4e1a7b98b39b0d7964bfaba3a4f806",
     "files": 1485
   },
   "node": {

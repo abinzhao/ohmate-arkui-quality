@@ -2,10 +2,10 @@
   "schemaVersion": "quallens.distribution-source/2",
   "version": "0.5.0",
   "productSource": {
-    "sha256": "e06eec9a450fd3d21fef3131734f5aec6cd67d647f9a9100a770f15c0ebf6463",
+    "sha256": "8ced2e6c555b0df5748cfab77c95d6a55f4e1a7b98b39b0d7964bfaba3a4f806",
     "files": 1485
   },
-  "builtAt": "2026-12-03T11:56:19.120Z",
+  "builtAt": "2026-12-03T12:11:12.848Z",
   "files": [
     {
       "id": "plugin",
@@ -16,8 +16,8 @@
     {
       "id": "har",
       "name": "quallens-debug-kit-0.5.0.har",
-      "sha256": "ba887b435cc715d6f1fb94b290fef2b09f546528bfc1ccdd54a02023981e8f98",
-      "bytes": 753366
+      "sha256": "b9a343f8e898995eb65b5f919545f907cad251e99f619040d741b6dd7266d735",
+      "bytes": 753508
     },
     {
       "id": "cli",
