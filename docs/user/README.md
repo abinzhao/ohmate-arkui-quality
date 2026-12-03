@@ -39,7 +39,7 @@ shasum -a 256 -c SHA256SUMS
 
 | 产物 | 安装方式 | 命令或入口 |
 |---|---|---|
-| IDE 插件 | 本地 ZIP 或插件市场 | **Settings → Plugins → Install Plugin from Disk**，选择 `quallens-deveco-plugin-0.4.1.zip` |
+| IDE 插件 | 本地 ZIP（插件市场上架后也可搜索） | **Settings → Plugins → Install Plugin from Disk**，选择 `quallens-deveco-plugin-0.4.1.zip` |
 | CLI | 全局 npm 安装 | `npm install --global --ignore-scripts ./quallens-cli-0.4.1.tgz` |
 | Debug Kit HAR | ohpm 依赖 | 声明 `"@quallens/debug-kit": "^0.4.1"` 后执行 `ohpm install` |
 | DSH 插件 | 包名或本地 TGZ | `dsh plugin --profile desktop add ./quallens-dsh-plugin-0.4.1.tgz` |

@@ -49,7 +49,7 @@ shasum -a 256 quallens-deveco-plugin-0.4.1.zip quallens-cli-0.4.1.tgz \
 2. 选择 `quallens-deveco-plugin-0.4.1.zip`，重启 DevEco Studio。
 3. 打开 HarmonyOS 工程，在右侧或底部找到 **QualLens** 工具窗口。
 
-插件上架后也可在 **Settings → Plugins → Marketplace** 搜索 **QualLens** 安装。详见 [IDE 插件使用指南](docs/user/ide-plugin.md)。
+插件市场审核通过并上架后，可在 **Settings → Plugins → Marketplace** 搜索 **QualLens** 安装；若暂时搜索不到，请使用本地 ZIP。详见 [IDE 插件使用指南](docs/user/ide-plugin.md)。
 
 ### CLI
 

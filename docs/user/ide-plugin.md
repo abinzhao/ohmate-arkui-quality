@@ -21,9 +21,9 @@
 
 ## 1. 安装与升级
 
-从 [AtomGit 0.4.1 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.4.1) 下载 `quallens-deveco-plugin-0.4.1.zip`，或从插件市场安装。
+当前请从 [AtomGit 0.4.1 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.4.1) 下载 `quallens-deveco-plugin-0.4.1.zip` 并按下面的本地 ZIP 步骤安装。
 
-插件发布到插件市场后，可在 **Settings → Plugins → Marketplace** 搜索 **QualLens** 并安装，然后重启 DevEco Studio。
+插件市场审核通过并上架后，可在 **Settings → Plugins → Marketplace** 搜索 **QualLens** 并安装，然后重启 DevEco Studio；若暂时搜索不到，请使用本地 ZIP。
 
 也可以从本地发行 ZIP 安装：
 
