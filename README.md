@@ -34,6 +34,60 @@ QualLens 补的是这三段连续性，而不是替换 IDE：
 | Debug Kit HAR | 应用运行时的真实请求、日志与性能观察 | 调试构建内初始化 |
 | DSH 插件 | 在 DeepSeek Harness 中调用结构化工具与技能 | 插件页安装 TGZ |
 
+## 安装
+
+四个产物对应 [AtomGit 0.4.1 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.4.1)。下载后可先校验：
+
+```sh
+shasum -a 256 quallens-deveco-plugin-0.4.1.zip quallens-cli-0.4.1.tgz \
+  quallens-debug-kit-0.4.1.har quallens-dsh-plugin-0.4.1.tgz
+```
+
+### IDE 插件
+
+1. 在 DevEco Studio 打开 **Settings → Plugins → Install Plugin from Disk**。
+2. 选择 `quallens-deveco-plugin-0.4.1.zip`，重启 DevEco Studio。
+3. 打开 HarmonyOS 工程，在右侧或底部找到 **QualLens** 工具窗口。
+
+插件上架后也可在 **Settings → Plugins → Marketplace** 搜索 **QualLens** 安装。详见 [IDE 插件使用指南](docs/user/ide-plugin.md)。
+
+### CLI
+
+```sh
+npm install --global --ignore-scripts ./quallens-cli-0.4.1.tgz
+quallens --version
+```
+
+已发布到 npm 时也可执行 `npm install --global --ignore-scripts @quallens/cli`。详见 [CLI 使用指南](docs/user/cli.md)。
+
+### Debug Kit HAR
+
+在消费模块的 `oh-package.json5` 声明依赖后安装：
+
+```json5
+{
+  "dependencies": {
+    "@quallens/debug-kit": "^0.4.1"
+  }
+}
+```
+
+```sh
+ohpm install
+```
+
+若 `ohpm info @quallens/debug-kit@0.4.1` 查不到中心仓版本，从发行页下载 `quallens-debug-kit-0.4.1.har` 放到工程内（如 `entry/libs/`），把依赖改为 `"@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.4.1.har"` 后重新执行 `ohpm install`。Debug Kit 只用于调试构建，初始化代码见 [Debug Kit HAR 接入指南](docs/user/debug-kit-har.md)。
+
+### DeepSeek Harness 插件
+
+在 DSH Desktop 的 **插件 → 添加插件** 中可按包名 `@quallens/dsh-plugin` 安装（npm 版本发布后可用）；也可以直接安装发行 TGZ：
+
+```sh
+dsh plugin --profile desktop add ./quallens-dsh-plugin-0.4.1.tgz
+```
+
+按关键词浏览时，在 **插件 → 发现 → 索引源** 添加 `https://atomgit.com/qq_44924880/ohmate-arkui-quality/raw/master/docs/dsh-market-index.json`。详见 [DSH 插件说明](docs/user/dsh-plugin.md)。
+
 ## 快速开始
 
 源码评审可先执行以下无设备验证，环境为 Node.js 22+、pnpm 8.15.9；默认 `pnpm test` 的 ETS 检测用例还需要真实 DevEco 解析器和 SDK：
@@ -46,22 +100,14 @@ pnpm test
 
 完整回归使用 `pnpm test:all`。其中 ETS/SDK 集成用例需要本机 DevEco 工具链；无 SDK 的 CI 使用 `pnpm run test:all --portable`，明确列出未执行的集成入口。详见[10 分钟评审路径](docs/quickstart.md)与 [SDK 可选 CI](docs/ci.md)。
 
-CLI 需要 Node.js 22+，在发行目录执行：
+CLI 安装见[安装](#安装)。安装后在工程目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.4.1.tgz
 quallens environment check
 quallens scan --project "/path/to/harmony-project" --archive
 ```
 
-IDE 插件适配 DevEco Studio 261.\*：**Settings → Plugins → Install Plugin from Disk** 选择 `quallens-deveco-plugin-0.4.1.zip`，重启后打开 HarmonyOS 工程即可看到 **QualLens** 工作台。首次使用从首页 **配置诊断环境** 开始。
-
-Debug Kit 在消费工程的调试构建中引入 HAR 并初始化，生产构建通过构建期排除移除。安装前可计算下载文件的 SHA-256，与发行页逐一对照：
-
-```sh
-shasum -a 256 quallens-deveco-plugin-0.4.1.zip quallens-cli-0.4.1.tgz \
-  quallens-debug-kit-0.4.1.har quallens-dsh-plugin-0.4.1.tgz
-```
+IDE 插件、Debug Kit 与 DSH 插件的安装步骤见[安装](#安装)。Debug Kit 只在调试构建中引入并初始化，生产构建通过构建期排除移除。
 
 ## 能力
 

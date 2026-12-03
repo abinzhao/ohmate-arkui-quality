@@ -47,6 +47,12 @@ Debug Kit 发布到 ohpm 中心仓后，可直接在消费模块的 `oh-package.
 }
 ```
 
+```sh
+ohpm install
+```
+
+可以用 `ohpm info @quallens/debug-kit@0.4.1` 确认中心仓版本；若查不到，改用下面的本地 HAR 方式。
+
 未使用中心仓或需要固定本地文件时，从 [0.4.1 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.4.1) 下载 HAR，对照发行页校验 SHA-256，放到工程内，例如 `entry/libs/quallens-debug-kit-0.4.1.har`，然后在消费模块的 `oh-package.json5` 中声明：
 
 ```json5
@@ -55,6 +61,12 @@ Debug Kit 发布到 ohpm 中心仓后，可直接在消费模块的 `oh-package.
     "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.4.1.har"
   }
 }
+```
+
+保存后执行：
+
+```sh
+ohpm install
 ```
 
 也可以使用 IDE 插件的工程接入流程添加依赖和启动代码。接入后先执行 `ohpm install` 或 Hvigor sync，再构建。

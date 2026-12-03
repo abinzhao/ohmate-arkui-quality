@@ -36,25 +36,71 @@ QualLens adds that continuity instead of replacing the IDE:
 | Debug Kit HAR | Real requests, logs, and performance while the app runs | Initialized in debug builds |
 | DSH plugin | Structured tools and skills inside DeepSeek Harness | Install the TGZ from the plugin page |
 
-## Quick start
+## Install
 
-The CLI requires Node.js 22+. From the release directory:
-
-```sh
-npm install --global --ignore-scripts ./quallens-cli-0.4.1.tgz
-quallens environment check
-quallens scan --project "/path/to/harmony-project" --archive
-quallens report compare "<run-id>" --project "/path/to/harmony-project"
-```
-
-The IDE plugin targets DevEco Studio 261.\*: open **Settings → Plugins → Install Plugin from Disk**, select `quallens-deveco-plugin-0.4.1.zip`, restart, then open a HarmonyOS project to find the **QualLens** workbench. Start with **Set up environment** on the home page.
-
-Debug Kit is added to a consumer project's debug build and removed from production builds at build time. Before installing, compare the downloaded files with the SHA-256 checksums on the release page:
+All four products match the [AtomGit 0.4.1 release](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.4.1). Verify the downloaded files first:
 
 ```sh
 shasum -a 256 quallens-deveco-plugin-0.4.1.zip quallens-cli-0.4.1.tgz \
   quallens-debug-kit-0.4.1.har quallens-dsh-plugin-0.4.1.tgz
 ```
+
+### IDE plugin
+
+1. In DevEco Studio, open **Settings → Plugins → Install Plugin from Disk**.
+2. Select `quallens-deveco-plugin-0.4.1.zip` and restart DevEco Studio.
+3. Open a HarmonyOS project and find the **QualLens** tool window on the right or at the bottom.
+
+Once the plugin is listed, you can also install it from **Settings → Plugins → Marketplace**. See the [IDE plugin guide](docs/user/ide-plugin.md).
+
+### CLI
+
+```sh
+npm install --global --ignore-scripts ./quallens-cli-0.4.1.tgz
+quallens --version
+```
+
+When the package is available on npm, `npm install --global --ignore-scripts @quallens/cli` also works. See the [CLI guide](docs/user/cli.md).
+
+### Debug Kit HAR
+
+Declare the dependency in the consuming module's `oh-package.json5`, then install:
+
+```json5
+{
+  "dependencies": {
+    "@quallens/debug-kit": "^0.4.1"
+  }
+}
+```
+
+```sh
+ohpm install
+```
+
+If `ohpm info @quallens/debug-kit@0.4.1` cannot find the registry version, download `quallens-debug-kit-0.4.1.har` from the release page, place it in the project (for example `entry/libs/`), switch the dependency to `"@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.4.1.har"`, and run `ohpm install` again. Debug Kit is for debug builds only; see the [Debug Kit HAR guide](docs/user/debug-kit-har.md) for initialization.
+
+### DeepSeek Harness plugin
+
+In DSH Desktop, **Plugins → Add plugin** accepts the package name `@quallens/dsh-plugin` once the npm version is available. You can also install the release TGZ directly:
+
+```sh
+dsh plugin --profile desktop add ./quallens-dsh-plugin-0.4.1.tgz
+```
+
+To browse by keyword, add `https://atomgit.com/qq_44924880/ohmate-arkui-quality/raw/master/docs/dsh-market-index.json` under **Plugins → Discover → Index sources**. See the [DSH plugin guide](docs/user/dsh-plugin.md).
+
+## Quick start
+
+The CLI requires Node.js 22+; see [Install](#install). After installation, run:
+
+```sh
+quallens environment check
+quallens scan --project "/path/to/harmony-project" --archive
+quallens report compare "<run-id>" --project "/path/to/harmony-project"
+```
+
+Install steps for the IDE plugin, Debug Kit, and DSH plugin are in [Install](#install). Debug Kit is initialized in debug builds only and removed from production builds at build time.
 
 ## Capabilities
 

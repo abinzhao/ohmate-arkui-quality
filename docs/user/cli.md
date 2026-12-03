@@ -32,7 +32,7 @@ npm install --global --ignore-scripts @quallens/cli
 quallens --version
 ```
 
-也可以从发行文件安装，在发行文件所在目录执行：
+也可以从 [AtomGit 0.4.1 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.4.1) 下载 `quallens-cli-0.4.1.tgz`，在下载目录执行：
 
 ```sh
 npm install --global --ignore-scripts ./quallens-cli-0.4.1.tgz
