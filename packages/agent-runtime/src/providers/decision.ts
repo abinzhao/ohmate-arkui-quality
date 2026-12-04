@@ -1,4 +1,4 @@
-import { redact, redactSecrets, type CrashModelTransport } from '@quallens/core';
+import { redact, redactSecrets, SENSITIVE_FIELD, type CrashModelTransport } from '@quallens/core';
 import type { ModelCapabilities, ModelImage, ModelMessage, ModelStreamEvent, ModelToolSpec } from '@quallens/contracts';
 
 export interface AgentMessage { role: 'system' | 'user' | 'assistant'; content: string; images?: ModelImage[] }
@@ -15,7 +15,7 @@ function mapValue(value: unknown, apply: (text: string) => string): unknown {
   if (typeof value === 'string') return apply(value);
   if (Array.isArray(value)) return value.map(item => mapValue(item, apply));
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) =>
-    [key, /password|secret|token|authorization|cookie|api[_-]?key/i.test(key) ? '[redacted]' : mapValue(item, apply)]));
+    [key, SENSITIVE_FIELD.test(key) ? '[redacted]' : mapValue(item, apply)]));
   return value;
 }
 export function redactValue(value: unknown): unknown {

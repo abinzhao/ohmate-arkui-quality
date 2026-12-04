@@ -4,7 +4,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { contentHash } from '../../contracts/src/index.ts';
-import { executeTask, discoverFiles, planScanBatches, mergeScanRuns, scanBatched, ScanCache } from '../../core/src/index.ts';
+import { archiveScan, executeTask, discoverFiles, planScanBatches, mergeScanRuns, scanBatched, ScanCache } from '../../core/src/index.ts';
+import { projectScanCacheDirectory } from '../../agent-runtime/src/tools/project-scan.ts';
 
 const json = value => JSON.stringify(value, null, 2);
 
@@ -49,6 +50,24 @@ async function scanProject(root, cacheDirectory, overrides = {}) {
 const ids = run => run.findings.map(finding => finding.id).sort();
 const dimensions = run => (run.data.qualityDimensions ?? []).map(dimension =>
   [dimension.id, dimension.status, dimension.findingIds.length, dimension.checkedFiles.length]);
+
+test('project scan cache lives outside the workspace', async () => {
+  const root = await project();
+  try {
+    const cache = await projectScanCacheDirectory(root);
+    assert.ok(path.isAbsolute(cache));
+    assert.ok(!cache.startsWith(root + path.sep), 'workspace cannot ship the cache');
+    assert.ok(cache.includes(path.join('.quallens', 'cache', 'scan')));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('cached scan reports cannot be archived', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-p2-archive-'));
+  try {
+    await assert.rejects(archiveScan(root, { taskType: 'scan', environment: { scanCache: { hits: 1 } } }),
+      /REPORT_ARCHIVE_CACHE/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
 
 test('warm scan reuses every unchanged file and reproduces the cold report', async () => {
   const root = await project();

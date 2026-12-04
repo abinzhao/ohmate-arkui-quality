@@ -12,6 +12,37 @@ import { registerBuiltinTools } from '../../agent-runtime/src/tools/builtin.ts';
 import { EvidenceLedger } from '../../agent-runtime/src/context/evidence.ts';
 import { SourceReader } from '../../agent-runtime/src/tools/source.ts';
 import * as core from '../../core/src/index.ts';
+import { redactModelContent } from '../../agent-runtime/src/providers/content.ts';
+
+test('Crash redaction covers credential fields, ID cards and nested model JSON', () => {
+  const text = [
+    'credential=fixture-credential',
+    '"accessKeyId": "fixture-access-key"',
+    'clientSecret: fixture-client-secret',
+    'privateKey=fixture-private-key',
+    'idNumber=11010519491231002X',
+    'customer 11010519491231002X reported',
+    'order=110105194912310021',
+    'normal credential usage text',
+    'url=https://example.com/path'
+  ].join('\n');
+  const safe = redact(text);
+  for (const secret of ['fixture-credential', 'fixture-access-key', 'fixture-client-secret', 'fixture-private-key'])
+    assert.ok(!safe.includes(secret), `${secret} must be redacted`);
+  assert.ok(safe.includes('[redacted-id]'));
+  assert.ok(!safe.includes('11010519491231002X'));
+  assert.ok(safe.includes('110105194912310021'), 'invalid checksum is not treated as an ID card');
+  assert.ok(safe.includes('normal credential usage text'), 'plain prose is preserved');
+  const nested = redactModelContent(JSON.stringify({
+    payload: JSON.stringify({ credential: 'nested-credential', accessKeyId: 'nested-access-key' }),
+    idCard: '11010519491231002X'
+  }));
+  assert.ok(!nested.includes('nested-credential'));
+  assert.ok(!nested.includes('nested-access-key'));
+  assert.ok(nested.includes('[redacted]'));
+  assert.deepEqual(runtime.redactSecretsValue({ credential: 'value', nested: { accessKeyId: 'value' } }),
+    { credential: '[redacted]', nested: { accessKeyId: '[redacted]' } });
+});
 
 test('explicit Crash source association preserves snapshot identity without proving a fault-build match', async () => {
   const text = 'Reason: TypeError\nError message: Cannot read property name of undefined\nStacktrace:\n at render (page.ets:12:1)';

@@ -14,6 +14,7 @@ import { readCards, recordResult, subscribe } from '../../dsh-plugin/src/client/
 import { RESULT_OPERATIONS } from '../../dsh-plugin/src/operations.ts';
 import { diffCards } from '../../dsh-plugin/src/client/diff.ts';
 import { prefersBrowserPreview, reportUrl } from '../../dsh-plugin/src/client/report.ts';
+import { registerResultRoutes } from '../../dsh-plugin/src/routes.ts';
 import { isTestPath } from '../../core/src/test-files.ts';
 import { isExcludedPath, readQualityExclude } from '../../core/src/quality-exclude.ts';
 import { fetchProjectContext, hydrateFromCache, hydrateResults } from '../../dsh-plugin/src/client/results.ts';
@@ -791,6 +792,45 @@ test('DSH client context and hydration read the host routes', async () => {
     globalThis.fetch = async () => { throw Error('offline'); };
     assert.deepEqual(await fetchProjectContext(undefined), { harmony: false, unavailable: true });
   } finally { globalThis.fetch = realFetch; }
+});
+
+test('DSH report route rejects symlinks that escape .quallens', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-dsh-report-'));
+  const outside = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-dsh-outside-'));
+  t.after(async () => {
+    await fs.rm(root, { recursive: true, force: true });
+    await fs.rm(outside, { recursive: true, force: true });
+  });
+  await fs.mkdir(path.join(root, '.quallens'), { recursive: true });
+  await fs.writeFile(path.join(root, '.quallens', 'report.html'), '<h1>report</h1>');
+  await fs.writeFile(path.join(outside, 'secret.txt'), 'outside-secret');
+  let symlinked = true;
+  try { await fs.symlink(path.join(outside, 'secret.txt'), path.join(root, '.quallens', 'leak.html')); }
+  catch (error) { if (error.code === 'EPERM' || error.code === 'ENOSYS') symlinked = false; else throw error; }
+  let handler;
+  const server = { register: info => { handler = info.handler; return () => {}; }, getOrigin: () => 'http://127.0.0.1:1234' };
+  const ctx = { get: name => name === 'workspaceRegistry' ? { list: () => [{ path: root }] } :
+    name === 'webServer' ? server : undefined };
+  assert.equal(typeof registerResultRoutes(ctx, () => undefined), 'function');
+  const request = async target => new Promise(resolve => {
+    const res = {
+      status: 0, headers: {},
+      writeHead(status, headers) { this.status = status; this.headers = headers; },
+      end(body) { resolve({ status: this.status, body: Buffer.isBuffer(body) ? body.toString() : String(body) }); }
+    };
+    handler({ method: 'GET', url: `/api/quallens/report?root=${encodeURIComponent(root)}&path=${encodeURIComponent(target)}`,
+      headers: { host: '127.0.0.1:1234' } }, res);
+  });
+  const normal = await request('.quallens/report.html');
+  assert.equal(normal.status, 200);
+  assert.equal(normal.body, '<h1>report</h1>');
+  assert.equal((await request('.quallens/missing.html')).status, 404);
+  assert.equal((await request('../outside.txt')).status, 403);
+  if (symlinked) {
+    const escaped = await request('.quallens/leak.html');
+    assert.equal(escaped.status, 403);
+    assert.ok(!escaped.body.includes('outside-secret'));
+  }
 });
 
 test('DSH overview keeps the newest diagnosis first after network and cache hydration', async () => {

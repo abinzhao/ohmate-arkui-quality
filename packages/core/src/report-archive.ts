@@ -123,6 +123,9 @@ export async function archiveReport(root: string, run: QualityRun): Promise<void
 
 export async function archiveScan(root: string, run: QualityRun): Promise<void> {
   if (run.taskType !== 'scan') throw Error('REPORT_ARCHIVE_INVALID: 扫描身份无效');
+  const cache = run.environment.scanCache as { hits?: unknown } | undefined;
+  if (cache && typeof cache.hits === 'number' && cache.hits > 0)
+    throw Error('REPORT_ARCHIVE_CACHE: 报告包含缓存复用的发现；请先执行不带 --cache 的冷扫描');
   return archiveReport(root, run);
 }
 

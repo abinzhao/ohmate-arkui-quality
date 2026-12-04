@@ -1,7 +1,17 @@
 import { BufferStats, LogFilter, LogLevel, RuntimeEvent, byteLength } from './RuntimeTypes';
 
 const LEVELS: string[] = ['debug', 'info', 'warn', 'error'];
-const PRIVATE_KEY: RegExp = /token|secret|password|cookie|authorization|api[_-]?key/i;
+// 与 Core SENSITIVE_FIELD 保持镜像；新增字段时三端同步。
+const SENSITIVE_KEY: string = 'credential|credentials|access[_-]?key(?:[_-]?id)?|secret[_-]?key|client[_-]?secret|private[_-]?key|id[_-]?(?:card|number)|identity[_-]?card|passport(?:[_-]?no)?|token|secret|password|cookie|authorization|api[_-]?key';
+const PRIVATE_KEY: RegExp = new RegExp(SENSITIVE_KEY, 'i');
+function validChineseId(value: string): boolean {
+  if (!/^\d{17}[\dXx]$/.test(value)) { return false; }
+  const weights: number[] = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
+  const checks: string[] = ['1', '0', 'X', '9', '8', '7', '6', '5', '4', '3', '2'];
+  let sum: number = 0;
+  for (let index = 0; index < weights.length; index++) { sum += Number(value.charAt(index)) * weights[index]; }
+  return checks[sum % 11] === value.charAt(17).toUpperCase();
+}
 export const EVENT_TRACE_ID_LIMIT: number = 128;
 function scrubBackupValue(value: Object | null, depth: number): Object | null {
   if (depth > 20) { throw new Error('STORAGE_BACKUP_DEPTH'); }
@@ -26,14 +36,15 @@ export function redactBackup(raw: string): string {
     throw error as Error;
   }
 }
+const JSON_SECRET = new RegExp(`(["'](?:${SENSITIVE_KEY})["']\\s*:\\s*)"([^"\\\\]|\\\\.)*"`, 'gi');
+const KEY_VALUE_SECRET = new RegExp(`((?:${SENSITIVE_KEY})\\s*["']?\\s*[:=]\\s*["']?)[^\\s"',;&}\\]]+`, 'gi');
 export function redact(text: string): string {
   return text.slice(0, 65536)
     .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [redacted]')
-    .replace(/(["'](?:password|passwd|token|secret|authorization|cookie|api[_-]?key)["']\s*:\s*)"([^"\\]|\\.)*"/gi,
-      '$1"[redacted]"')
+    .replace(JSON_SECRET, '$1"[redacted]"')
     .replace(/((?:authorization|cookie)\s*:\s*)[^\r\n]+/gi, '$1[redacted]')
-    .replace(/((?:password|passwd|token|secret|authorization|cookie|api[_-]?key)\s*["']?\s*[:=]\s*["']?)[^\s"',;&}\]]+/gi,
-      '$1[redacted]')
+    .replace(KEY_VALUE_SECRET, '$1[redacted]')
+    .replace(/\b\d{17}[\dXx]\b/g, (value: string): string => validChineseId(value) ? '[redacted-id]' : value)
     .replace(/(https?:\/\/)[^/\s@]+@/gi, '$1[redacted]@')
     .replace(/[A-Z0-9._%+-]{1,64}@[A-Z0-9.-]{1,253}\.[A-Z]{2,24}/gi, '[email]')
     .replace(/\b1[3-9]\d{9}\b/g, '[phone]');

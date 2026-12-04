@@ -296,7 +296,7 @@ CLI 使用 `scan --archive` 或 `ci --archive` 写入的扫描报告可从同一
 
 “新增模型”统一管理 DeepSeek、OpenAI、Anthropic、Ollama、LM Studio 和 vLLM，提供商使用下拉目录；“按 URL 添加”进入自定义 API 表单。弹窗采用提供商 / 自定义 API 两段入口，正文可滚动，保存与取消固定在弹窗底部。选择接口协议并填写 API 基础地址、模型 ID 和显示名称，在“自定义设置”中调整上下文窗口、最大输出 token 数、工具调用与推理档位。
 
-本地协议使用数字回环地址，DeepSeek 协议使用官方 HTTPS，OpenAI Chat 和 Anthropic Messages 支持自定义 HTTPS 基础地址（如 `/v1`）。地址不得包含认证、查询参数或片段。认证来源可选择默认、环境变量或 macOS 钥匙串；只填写变量名或服务名，钥匙串账号固定为 `default`，打开弹窗不读取密钥。最大输出 token 数留空使用任务默认值（对话 4096、Agent 8192、UI 设计单页或自动 8192 / 整套 12288，思考模式至少 32768），配置范围为 1–1000000，实际上限由服务和模型决定。输入类型默认为文本；DeepSeek/OpenAI/Anthropic 在模型声明支持图片时可接收 PNG/JPEG/WebP（单张≤3MiB、最多2张）。Anthropic 的签名推理续接尚未开放。
+本地协议使用数字回环地址，DeepSeek 协议使用官方 HTTPS，OpenAI Chat 和 Anthropic Messages 支持自定义 HTTPS 基础地址（如 `/v1`）。地址不得包含认证、查询参数或片段。认证来源可选择默认、环境变量或 macOS 钥匙串；只填写变量名或服务名，钥匙串账号固定为 `default`，打开弹窗不读取密钥。默认认证来源只在官方主机（`api.openai.com`、`api.anthropic.com`）读取对应环境变量；自定义地址必须显式选择环境变量或钥匙串凭据。最大输出 token 数留空使用任务默认值（对话 4096、Agent 8192、UI 设计单页或自动 8192 / 整套 12288，思考模式至少 32768），配置范围为 1–1000000，实际上限由服务和模型决定。输入类型默认为文本；DeepSeek/OpenAI/Anthropic 在模型声明支持图片时可接收 PNG/JPEG/WebP（单张≤3MiB、最多2张）。Anthropic 的签名推理续接尚未开放。
 
 ### 9.2 运行时技能
 
@@ -328,7 +328,7 @@ quallens skills disable <技能ID>
 - 工程配置、会话和工程经验保存在工程 `.quallens/agent/`。
 - 质量报告保存在 `.quallens/runs/`，最多 100 份。
 - 默认不上传源码、日志或报告。
-- 模型凭据在调用时按引用从环境变量或 macOS 钥匙串读取。默认变量为 `DEEPSEEK_API_KEY`、`OPENAI_API_KEY`、`ANTHROPIC_API_KEY`；DeepSeek 也可回退钥匙串 `io.quallens.deepseek/default`。配置只保存引用，不保存密钥；密钥不进入报告、Bridge 消息或日志。
+- 模型凭据在调用时按引用从环境变量或 macOS 钥匙串读取。默认变量为 `DEEPSEEK_API_KEY`、`OPENAI_API_KEY`、`ANTHROPIC_API_KEY`，其中后两者只用于官方主机；自定义端点必须显式配置凭据引用。DeepSeek 也可回退钥匙串 `io.quallens.deepseek/default`。配置只保存引用，不保存密钥；密钥不进入报告、Bridge 消息或日志。
 - 配置远程模型后，脱敏后的上下文会发送到所选服务；只需要本地处理时使用无模型模式或本地回环端点。
 
 ## 12. 常见问题

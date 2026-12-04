@@ -734,7 +734,7 @@ export struct DebugPanel {
   private configValue(entry: ConfigEntry): string {
     return this.isSensitive(entry.key) ? '[redacted]' : redact(String(entry.value));
   }
-  private isSensitive(key: string): boolean { return /token|secret|password|cookie|authorization|api[_-]?key/i.test(key); }
+  private isSensitive(key: string): boolean { return /credential|access[_-]?key(?:[_-]?id)?|secret[_-]?key|client[_-]?secret|private[_-]?key|id[_-]?(?:card|number)|identity[_-]?card|passport(?:[_-]?no)?|token|secret|password|cookie|authorization|api[_-]?key/i.test(key); }
   @Builder
   private headerTable(title: string, headers: HeaderEntry[]) {
     Column({ space: 3 }) {

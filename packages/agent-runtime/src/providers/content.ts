@@ -1,4 +1,4 @@
-import { redact } from '@quallens/core';
+import { redact, SENSITIVE_FIELD } from '@quallens/core';
 
 /** 结构化证据与评估在字段内脱敏，避免修改 JSON 的反斜杠、引号和布尔值。 */
 export function redactModelContent(text: string, credential?: string): string {
@@ -7,12 +7,21 @@ export function redactModelContent(text: string, credential?: string): string {
   try { parsed = JSON.parse(text); } catch { return safeText(text); }
   const walk = (value: unknown, depth: number): unknown => {
     if (depth > 64) throw Error('MODEL_JSON_DEPTH');
-    if (typeof value === 'string') return safeText(value);
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      // 字符串值本身可能是嵌套 JSON；有界递归，避免转义 JSON 中的凭据逃逸。
+      if (depth < 64 && trimmed.length > 1 && /^[{[]/.test(trimmed) && Buffer.byteLength(trimmed) <= 256 * 1024) {
+        try {
+          const nested = JSON.parse(trimmed) as unknown;
+          if (nested !== null && typeof nested === 'object') return JSON.stringify(walk(nested, depth + 1));
+        } catch { /* 普通字符串按文本脱敏。 */ }
+      }
+      return safeText(value);
+    }
     if (Array.isArray(value)) return value.map(item => walk(item, depth + 1));
     if (value !== null && typeof value === 'object') {
       return Object.fromEntries(Object.entries(value).map(([key, item]) => [safeText(key),
-        /(?:password|passwd|token|secret|api[_-]?key|authorization|cookie)$/i.test(key)
-          ? '[redacted]' : walk(item, depth + 1)]));
+        SENSITIVE_FIELD.test(key) ? '[redacted]' : walk(item, depth + 1)]));
     }
     return value;
   };

@@ -9,6 +9,8 @@ import { createAgentModel, runAgent, modelSnapshot, ResourceLocks, probeModel } 
 import { streamingModel, wireMessage } from '../../agent-runtime/src/providers/streaming.ts';
 import { providerCapabilities } from '../../agent-runtime/src/providers/capabilities.ts';
 import { toolNames } from '../../agent-runtime/src/providers/tool-names.ts';
+import { providerCredential } from '../../agent-runtime/src/providers/credentials.ts';
+import { officialProviderHost } from '../../agent-runtime/src/providers/endpoints.ts';
 
 const project = path.resolve('packages/QualLensDebugKit');
 const packageVersion = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8')).version;
@@ -106,6 +108,33 @@ test('provider capability table and reasoning replay stay explicit', () => {
   assert.equal(wireMessage(assistant, 'deepseek').reasoning_content, '内部推理');
   assert.equal(wireMessage(assistant, 'local').reasoning_content, undefined);
   assert.equal(wireMessage(assistant, 'deepseek').tool_calls[0].id, 'c');
+});
+
+test('default provider credentials stay bound to official origins', async () => {
+  const signal = new AbortController().signal;
+  const previous = Object.fromEntries(['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'QUALLENS_TEST_CUSTOM_KEY']
+    .map(key => [key, process.env[key]]));
+  process.env.OPENAI_API_KEY = 'official-openai-key';
+  process.env.ANTHROPIC_API_KEY = 'official-anthropic-key';
+  process.env.QUALLENS_TEST_CUSTOM_KEY = 'custom-key';
+  try {
+    assert.equal(officialProviderHost({ type: 'openai', endpoint: 'https://api.openai.com/v1' }), 'api.openai.com');
+    assert.equal(officialProviderHost({ type: 'anthropic', endpoint: 'https://api.anthropic.com' }), 'api.anthropic.com');
+    assert.equal(officialProviderHost({ type: 'openai', endpoint: 'https://proxy.example/v1' }), undefined);
+    assert.equal(officialProviderHost({ type: 'openai', endpoint: 'https://api.openai.com:8443/v1' }), undefined);
+    assert.equal(await providerCredential({ type: 'openai', endpoint: 'https://api.openai.com/v1', model: 'm' }, signal),
+      'official-openai-key');
+    assert.equal(await providerCredential({ type: 'anthropic', endpoint: 'https://api.anthropic.com', model: 'm' }, signal),
+      'official-anthropic-key');
+    await assert.rejects(providerCredential({ type: 'openai', endpoint: 'https://proxy.example/v1', model: 'm' }, signal),
+      /MODEL_CREDENTIAL: 自定义端点 proxy\.example/);
+    assert.equal(await providerCredential({ type: 'openai', endpoint: 'https://proxy.example/v1', model: 'm',
+      credential: { source: 'env', name: 'QUALLENS_TEST_CUSTOM_KEY' } }, signal), 'custom-key');
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
 });
 
 const crashLog = [

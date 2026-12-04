@@ -99,10 +99,10 @@ export class ScanCache {
       text = render();
     }
     if (sorted.length === 0 && Buffer.byteLength(text) > this.maxBytes) return { saved: 0, bytes: 0, truncated: true };
-    await fs.mkdir(path.dirname(this.file), { recursive: true });
+    await fs.mkdir(path.dirname(this.file), { recursive: true, mode: 0o700 });
     const temporary = `${this.file}.${process.pid}.${randomUUID()}.tmp`;
     try {
-      await fs.writeFile(temporary, text, { flag: 'wx' });
+      await fs.writeFile(temporary, text, { flag: 'wx', mode: 0o600 });
       await fs.rename(temporary, this.file);
     } finally { await fs.rm(temporary, { force: true }); }
     return { saved: sorted.length, bytes: Buffer.byteLength(text), truncated };

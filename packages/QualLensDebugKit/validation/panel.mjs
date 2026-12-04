@@ -9,6 +9,18 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { decodeIssue } from '../../core/src/issue-import.ts';
 import { zipBuffer } from '../../../scripts/zip-archive.mjs';
 import { PerformanceMonitor } from '../debugkit/src/main/ets/Performance.ets';
+import { webPageAuthorized } from '../debugkit/src/main/ets/WebPageScope.ets';
+
+test('WebDebug reads require an active, mounted and authorized page', () => {
+  const page = 'https://demo.example/';
+  assert.equal(webPageAuthorized(true, true, 'mounted', page, [page], ''), true);
+  assert.equal(webPageAuthorized(false, true, 'mounted', page, [page], ''), false);
+  assert.equal(webPageAuthorized(true, false, 'mounted', page, [page], ''), false);
+  assert.equal(webPageAuthorized(true, true, 'out-of-scope', page, [page], ''), false);
+  assert.equal(webPageAuthorized(true, true, 'mounted', '', [page], ''), false);
+  assert.equal(webPageAuthorized(true, true, 'mounted', 'https://other.example/', [page], ''), false);
+  assert.equal(webPageAuthorized(true, true, 'mounted', page, [page], 'https://other.example/'), false);
+});
 
 test('performance pauses expensive work only for blocking samples and recovers after three healthy samples', async () => {
   const budget = { intervalMs: 1000, maxWorkPercent: 5, maxSamples: 30, maxBytes: 65536, heapThresholdBytes: 10 };

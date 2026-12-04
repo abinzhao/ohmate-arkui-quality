@@ -2,6 +2,16 @@ import { validateLocalEndpoint } from '@quallens/core';
 import { outputBudget, type OutputProfile } from './budget.js';
 
 export const DEEPSEEK_ENDPOINT = /^https:\/\/api\.deepseek\.com(?::443)?(?:\/v1)?\/?$/;
+/** 只有这些官方主机允许隐式使用默认环境凭据；自定义 Origin 必须显式配置凭据引用。 */
+const OFFICIAL_HOSTS: Record<string, string> = { openai: 'api.openai.com', anthropic: 'api.anthropic.com' };
+export function officialProviderHost(config: { type: string; endpoint: string }): string | undefined {
+  const expected = OFFICIAL_HOSTS[config.type];
+  if (!expected) return undefined;
+  try {
+    const url = remoteBase(config.endpoint);
+    return url.hostname === expected && (!url.port || url.port === '443') ? expected : undefined;
+  } catch { return undefined; }
+}
 export function localChatUrl(endpoint: string): URL { return validateLocalEndpoint(endpoint); }
 export function deepseekChatUrl(endpoint: string): URL {
   if (!DEEPSEEK_ENDPOINT.test(endpoint)) throw Error('MODEL_ENDPOINT: DeepSeek 仅允许 https://api.deepseek.com 或 /v1');

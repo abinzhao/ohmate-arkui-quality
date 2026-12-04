@@ -1124,8 +1124,18 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                     "API key · Environment authentication\nUse DEEPSEEK_API_KEY or macOS Keychain io.quallens.deepseek / default.\nAuthentication is checked only on connection tests. Keys are not stored in the project.")
             else if (protocol.selectedItem == "local") text("本机接口 · 默认无需认证；需要认证时选择凭据来源。",
                 "Local API · No authentication by default; select a credential source when required.")
-            else text("远端接口 · 默认读取 ${if (protocol.selectedItem == "anthropic") "ANTHROPIC_API_KEY" else "OPENAI_API_KEY"}。\n只填写凭据引用名称，不填写 Key。",
-                "Remote API · Defaults to ${if (protocol.selectedItem == "anthropic") "ANTHROPIC_API_KEY" else "OPENAI_API_KEY"}.\nEnter a credential reference name, never a key.")
+            else {
+                val keyName = if (protocol.selectedItem == "anthropic") "ANTHROPIC_API_KEY" else "OPENAI_API_KEY"
+                val uri = runCatching { java.net.URI(endpoint.text.trim()) }.getOrNull()
+                val host = uri?.host
+                val official = (protocol.selectedItem == "anthropic" && host == "api.anthropic.com" ||
+                    protocol.selectedItem == "openai" && host == "api.openai.com") &&
+                    (uri?.port == -1 || uri?.port == 443)
+                if (official) text("远端官方接口 · 默认读取 $keyName。\n凭据将发送至 $host；只填写凭据引用名称，不填写 Key。",
+                    "Remote official API · Defaults to $keyName.\nCredentials are sent to $host; enter a credential reference name, never a key.")
+                else text("自定义远端接口 · 必须显式选择环境变量或钥匙串凭据。\n凭据将发送至 ${host ?: "所填地址"}；只填写凭据引用名称，不填写 Key。",
+                    "Custom remote API · Select an environment or Keychain credential explicitly.\nCredentials are sent to ${host ?: "the configured address"}; enter a credential reference name, never a key.")
+            }
             credentialName.isEnabled = authSource.selectedIndex != 0
             form.revalidate(); form.repaint()
         }
@@ -1150,6 +1160,11 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         protocol.addActionListener { describeProvider() }
         authSource.addActionListener { if (authSource.selectedIndex == 0) credentialName.text = ""; describeProvider() }
         describeProvider()
+        endpoint.document.addDocumentListener(object : DocumentListener {
+            override fun insertUpdate(e: DocumentEvent) { describeProvider() }
+            override fun removeUpdate(e: DocumentEvent) { describeProvider() }
+            override fun changedUpdate(e: DocumentEvent) { describeProvider() }
+        })
         form.add(SettingsSection(text("模型", "Model"), ""))
         val modelEntry = dialogForm().apply {
             field(this, text("模型 ID", "Model ID"), model)

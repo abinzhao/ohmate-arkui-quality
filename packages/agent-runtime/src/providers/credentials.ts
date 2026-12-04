@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { ModelCredentialReference, ProviderConfig } from '@quallens/contracts';
+import { officialProviderHost } from './endpoints.js';
 
 const execute = promisify(execFile);
 export function validateCredential(value: unknown): ModelCredentialReference {
@@ -51,7 +52,12 @@ export async function providerCredential(config: ProviderConfig, signal: AbortSi
   if (config.credential) return readCredential(validateCredential(config.credential), signal);
   if (config.type === 'deepseek') return deepseekCredential(signal);
   if (config.type === 'local') return undefined;
-  return readCredential({ source: 'env', name: config.type === 'anthropic' ? 'ANTHROPIC_API_KEY' : 'OPENAI_API_KEY' }, signal);
+  if (officialProviderHost(config)) {
+    return readCredential({ source: 'env', name: config.type === 'anthropic' ? 'ANTHROPIC_API_KEY' : 'OPENAI_API_KEY' }, signal);
+  }
+  // 自定义 Origin 不继承官方环境变量，避免把官方 Key 发给代理或误配地址。
+  const host = (() => { try { return new URL(config.endpoint).host; } catch { return '自定义端点'; } })();
+  throw Error(`MODEL_CREDENTIAL: 自定义端点 ${host} 必须显式配置凭据引用`);
 }
 export function modelHeaders(config: ProviderConfig, key?: string): Record<string, string> {
   return { 'content-type': 'application/json',

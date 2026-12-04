@@ -192,7 +192,8 @@ async function deterministic(command: Command, host: CliHost, io: CliIO, termina
     let raw = o.file ? await call('quality.scan', {
       path: o.file, ...(o.archive || o.output ? { fullReport: true } : {})
     }) : fromTool(await host.projectScan({
-      ...(o.cache === true ? { cache: true } : {}),
+      // 归档结果必须来自本次冷扫描，不能复用可写磁盘缓存中的发现。
+      ...(o.cache === true && o.archive !== true ? { cache: true } : {}),
       ...(o.batch !== undefined ? { batch: integer(command, 'batch', 1, 5000) } : {})
     }, io.signal));
     if (o.official === true) {

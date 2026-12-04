@@ -112,7 +112,7 @@ quallens scan --project "/path/to/project" --file "entry/src/main/ets/pages/Inde
 quallens scan --project "/path/to/project" --format json
 ```
 
-结果包含文件、范围、规则、说明、建议和证据。支持安全修复的规则会附带修复计划。
+结果包含文件、范围、规则、说明、建议和证据。支持安全修复的规则会附带修复计划。`--cache` 是显式增量缓存，位于用户目录 `~/.quallens/cache/scan/<project-hash>`，不会从工程目录读取缓存；`--archive` 强制冷扫描，不复用缓存发现，保证归档结果来自本次分析。
 
 ### 5.1.0 报告导出与本机历史
 
@@ -595,7 +595,7 @@ QualLens 不提供任意 Shell 执行，不自动写业务源码（安全修复�
 }
 ```
 
-远端模型可显式选择 `deepseek`（官方 HTTPS）、`openai`（Chat Completions）或 `anthropic`（Messages）；后两者接受自定义 HTTPS 基础地址。本地 `local` 使用数字回环地址。Provider 可配置 `maxOutputTokens`（1–1000000；留空按任务分配：普通对话 4096、Agent 8192、UI 设计单页或自动 8192 / 整套 12288，思考模式至少 32768）及 `credential: { "source": "env", "name": "MY_MODEL_API_KEY" }`；`source=keychain` 时 `name` 为 macOS 钥匙串服务名，账号固定 `default`。未配置引用时使用各服务默认环境变量，DeepSeek 保留既有钥匙串回退。配置保存引用，实际密钥不进入配置、报告、Bridge 协议或日志。Anthropic 签名推理续接尚未开放。
+远端模型可显式选择 `deepseek`（官方 HTTPS）、`openai`（Chat Completions）或 `anthropic`（Messages）；后两者接受自定义 HTTPS 基础地址。本地 `local` 使用数字回环地址。Provider 可配置 `maxOutputTokens`（1–1000000；留空按任务分配：普通对话 4096、Agent 8192、UI 设计单页或自动 8192 / 整套 12288，思考模式至少 32768）及 `credential: { "source": "env", "name": "MY_MODEL_API_KEY" }`；`source=keychain` 时 `name` 为 macOS 钥匙串服务名，账号固定 `default`。未配置引用时，只有官方主机（`api.openai.com`、`api.anthropic.com`）使用默认环境变量；自定义基础地址必须显式配置 `credential` 引用，避免把官方 Key 发送到代理或误配地址。DeepSeek 保留既有钥匙串回退。配置保存引用，实际密钥不进入配置、报告、Bridge 协议或日志。Anthropic 签名推理续接尚未开放。
 
 ### 7.1 全局记忆、项目记忆与候选
 

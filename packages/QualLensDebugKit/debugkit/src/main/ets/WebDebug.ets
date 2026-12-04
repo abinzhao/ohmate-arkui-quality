@@ -6,6 +6,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { EventStore, redact } from './EventStore';
 import { MockRuleEngine, MockResponseSpec } from './MockRules';
 import { HeaderEntry, StorageRow, WebPageInfo, byteLength, errorText, validId } from './RuntimeTypes';
+import { webPageAuthorized } from './WebPageScope';
 
 export interface WebRegistration {
   id: string;
@@ -156,9 +157,8 @@ export class WebDebug {
   async console(id: string, action: string): Promise<string> {
     if (action !== 'show' && action !== 'hide' && action !== 'destroy') { return 'unsupported'; }
     const slot = this.slot(id);
-    if (!this.active || slot.descriptor.status !== 'mounted' || !slot.token || !slot.consoleEnabled) {
-      return 'unavailable';
-    }
+    try { this.requirePage(slot); } catch (_) { return 'unavailable'; }
+    if (!slot.token || !slot.consoleEnabled) { return 'unavailable'; }
     try {
       const result = await slot.registration.controller.runJavaScript(
         '(function(){var api=window.__quallensWeb;if(!api||api.token!==' + JSON.stringify(slot.token) +
@@ -196,9 +196,9 @@ export class WebDebug {
   /** 页面快照可能包含敏感内容；调用方必须先确认。 */
   snapshot(id: string): Promise<image.PixelMap | undefined> {
     const slot = this.slot(id);
-    if (!this.active || !slot.ready || slot.descriptor.status !== 'mounted') {
-      return Promise.reject(new Error('WEB_NOT_READY'));
-    }
+    let page = '', generation = 0;
+    try { page = this.requirePage(slot); generation = slot.generation; }
+    catch (error) { return Promise.reject(error as Error); }
     return new Promise<image.PixelMap | undefined>((resolve, reject) => {
       try {
         slot.registration.controller.webPageSnapshot(
@@ -206,6 +206,9 @@ export class WebDebug {
           (error: BusinessError, result: webview.SnapshotResult) => {
             if (error) { reject(new Error(errorText(error))); return; }
             if (!result || !result.imagePixelMap) { reject(new Error('WEB_SNAPSHOT_EMPTY')); return; }
+            if (generation !== slot.generation || this.pageOf(slot) !== page) {
+              reject(new Error('WEB_PAGE_CHANGED')); return;
+            }
             slot.descriptor.lastSnapshotAt = Date.now();
             resolve(result.imagePixelMap);
           });
@@ -214,9 +217,9 @@ export class WebDebug {
   }
   /** Cookie 只读；值默认脱敏，面板只展示名称与数量。 */
   async cookies(id: string): Promise<HeaderEntry[]> {
-    const slot = this.slot(id), page = this.pageOf(slot);
-    if (!page) { throw new Error('WEB_PAGE_UNKNOWN'); }
+    const slot = this.slot(id), page = this.requirePage(slot);
     const raw = await webview.WebCookieManager.fetchCookie(page);
+    if (this.pageOf(slot) !== page) { throw new Error('WEB_PAGE_CHANGED'); }
     const result: HeaderEntry[] = [];
     for (const part of raw.split(';')) {
       const entry = part.trim();
@@ -235,7 +238,7 @@ export class WebDebug {
     let parsed: Record<string, string>;
     try { parsed = JSON.parse(raw) as Record<string, string>; } catch (_) { throw new Error('WEB_STORAGE_FORMAT'); }
     return Object.keys(parsed).slice(0, 200).map((key: string): StorageRow => {
-      const sensitive = /token|secret|password|cookie|authorization|api[_-]?key/i.test(key);
+      const sensitive = /credential|access[_-]?key(?:[_-]?id)?|secret[_-]?key|client[_-]?secret|private[_-]?key|id[_-]?(?:card|number)|identity[_-]?card|passport(?:[_-]?no)?|token|secret|password|cookie|authorization|api[_-]?key/i.test(key);
       return { key: redact(key).slice(0, 256),
         value: sensitive ? '[redacted]' : redact(String(parsed[key])).slice(0, 2048), type: kind };
     });
@@ -259,12 +262,16 @@ export class WebDebug {
     const slot = this.slot(id);
     if (!confirmed) { return 'rejected:needs-confirmation'; }
     if (slot.registration.allowScriptEval !== true) { return 'unsupported'; }
-    if (!this.active || !slot.ready || slot.descriptor.status !== 'mounted') { return 'unavailable'; }
     if (typeof script !== 'string' || script.length === 0 || byteLength(script) > 4096) {
       return 'rejected:script-limit';
     }
+    let page = '';
+    try { page = this.requirePage(slot); }
+    catch (error) { return 'unavailable'; }
+    const generation = slot.generation;
     try {
       const result = await slot.registration.controller.runJavaScript(script);
+      if (generation !== slot.generation || this.pageOf(slot) !== page) { return 'error:WEB_PAGE_CHANGED'; }
       const text = this.normalizeResult(result).slice(0, 16384);
       this.events.record('web-eval', slot.registration.id + ' 已执行脚本', slot.registration.traceId);
       return text;
@@ -294,9 +301,23 @@ export class WebDebug {
   private pageOf(slot: WebSlot): string {
     try { return pageUrl(slot.registration.controller.getUrl()); } catch (_) { return ''; }
   }
+  /** 每次读取/执行前重新核对活动状态与当前 URL；mount 时的授权不能覆盖后续导航。 */
+  private requirePage(slot: WebSlot): string {
+    const page = this.pageOf(slot), active = this.active && !this.disposed;
+    if (!webPageAuthorized(active, slot.ready, slot.descriptor.status, page,
+      slot.registration.authorizedPages, slot.descriptor.selectedPage)) {
+      throw new Error(active && slot.ready && slot.descriptor.status === 'mounted' ?
+        'WEB_PAGE_NOT_AUTHORIZED' : 'WEB_NOT_READY');
+    }
+    return page;
+  }
   private async runFixed(slot: WebSlot, script: string): Promise<string> {
-    try { return this.normalizeResult(await slot.registration.controller.runJavaScript(script)); }
-    catch (error) { throw new Error(errorText(error as Error)); }
+    const page = this.requirePage(slot), generation = slot.generation;
+    try {
+      const result = await slot.registration.controller.runJavaScript(script);
+      if (generation !== slot.generation || this.pageOf(slot) !== page) { throw new Error('WEB_PAGE_CHANGED'); }
+      return this.normalizeResult(result);
+    } catch (error) { throw new Error(errorText(error as Error)); }
   }
   private normalizeResult(value: Object): string {
     const text: string = typeof value === 'string' ? value : String(value);

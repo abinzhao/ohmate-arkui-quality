@@ -545,7 +545,7 @@ export class DebugPanelModel {
     return '默认';
   }
   sensitiveKey(key: string): boolean {
-    return /token|secret|password|cookie|authorization|api[_-]?key/i.test(key);
+    return /credential|access[_-]?key(?:[_-]?id)?|secret[_-]?key|client[_-]?secret|private[_-]?key|id[_-]?(?:card|number)|identity[_-]?card|passport(?:[_-]?no)?|token|secret|password|cookie|authorization|api[_-]?key/i.test(key);
   }
   openEnvEditor(environmentId: string, key: string, value: ConfigValue): void {
     if (this.sensitiveKey(key)) { this.notify('敏感配置只读，不在面板编辑'); return; }

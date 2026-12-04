@@ -23,15 +23,31 @@ export { importCrash, PATTERNS, matchPatterns, type CrashFacts };
 
 export const KNOWLEDGE_VERSION = '0.4.0';
 const DIAGNOSIS_POLICY = 'rule-first/5';
+/** 凭据与证件字段的共用名单；Runtime 复用，Debug Kit 保持镜像。 */
+const SENSITIVE_KEY = String.raw`credential|credentials|access[_-]?key(?:[_-]?id)?|secret[_-]?key|client[_-]?secret|private[_-]?key|id[_-]?(?:card|number)|identity[_-]?card|passport(?:[_-]?no)?|password|passwd|token|secret|api[_-]?key|authorization|cookie`;
+export const SENSITIVE_FIELD_PATTERN = `(?:${SENSITIVE_KEY})`;
+export const SENSITIVE_FIELD = new RegExp(SENSITIVE_FIELD_PATTERN, 'i');
+const QUOTED_DOUBLE = new RegExp(`(${SENSITIVE_FIELD_PATTERN}\\s*["']?\\s*[:=]\\s*)"(?:(?:\\\\.)|[^"\\\\])*"`, 'gi');
+const QUOTED_SINGLE = new RegExp(`(${SENSITIVE_FIELD_PATTERN}\\s*["']?\\s*[:=]\\s*)'(?:(?:\\\\.)|[^'\\\\])*'`, 'gi');
+const UNQUOTED = new RegExp(`(${SENSITIVE_FIELD_PATTERN}\\s*["']?\\s*[:=]\\s*["']?)[^"'\\s,;}]+`, 'gi');
+/** 校验 18 位中国居民身份证校验位，避免把普通订单号/时间戳误判为证件号。 */
+function validChineseId(value: string): boolean {
+  if (!/^\d{17}[\dXx]$/.test(value)) return false;
+  const weights = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
+  const checks = ['1', '0', 'X', '9', '8', '7', '6', '5', '4', '3', '2'];
+  const sum = weights.reduce((total, weight, index) => total + Number(value[index]) * weight, 0);
+  return checks[sum % 11] === value[17].toUpperCase();
+}
 /** 只处理凭据与联系方式；结构化输出需要保留 URL 和工程路径。 */
 export function redactSecrets(text: string): string {
   return text.replace(/-----BEGIN [^-]*(?:PRIVATE KEY|CERTIFICATE)-----[\s\S]*?-----END [^-]+-----/g, '[redacted-key]')
     .replace(/\bsk-[A-Za-z0-9_-]{16,}\b/g, '[redacted-key]')
     .replace(/^(\s*(?:set-cookie|cookie|authorization)\s*[:=]).*$/gim, '$1[redacted]')
-    .replace(/((?:password|passwd|token|secret|api[_-]?key|authorization|cookie)\s*["']?\s*[:=]\s*)"(?:(?:\\.)|[^"\\])*"/gi, '$1"[redacted]"')
-    .replace(/((?:password|passwd|token|secret|api[_-]?key|authorization|cookie)\s*["']?\s*[:=]\s*)'(?:(?:\\.)|[^'\\])*'/gi, "$1'[redacted]'")
+    .replace(QUOTED_DOUBLE, '$1"[redacted]"')
+    .replace(QUOTED_SINGLE, "$1'[redacted]'")
     .replace(/\b(?:Bearer|Basic)\s+[A-Za-z0-9+/._=-]+/gi, '[redacted-auth]')
-    .replace(/((?:password|passwd|token|secret|api[_-]?key|authorization|cookie)\s*["']?\s*[:=]\s*["']?)[^"'\s,;}]+/gi, '$1[redacted]')
+    .replace(UNQUOTED, '$1[redacted]')
+    .replace(/\b\d{17}[\dXx]\b/g, match => validChineseId(match) ? '[redacted-id]' : match)
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[redacted-email]')
     .replace(/\b1[3-9]\d{9}\b/g, '[redacted-phone]');
 }

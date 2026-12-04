@@ -1,4 +1,7 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { type QualityRun } from '@quallens/contracts';
 import { attachTaskReport, discoverFiles, executeTask, mergeScanRuns, projectContext, resolveQualityScope } from '@quallens/core';
 import type { AnalysisExecutor } from '../session/analysis.js';
@@ -7,6 +10,16 @@ import { SourceReader } from './source.js';
 interface ScanOptions { product?: string; cache?: boolean; batch?: number }
 const localAnalysis: AnalysisExecutor = (task, payload, signal) => executeTask(task, { ...payload, signal });
 
+/**
+ * Incremental scan cache lives under the user's home, keyed by the project's
+ * real path. A cloned or copied workspace cannot ship a poisoned cache.
+ */
+export async function projectScanCacheDirectory(root: string): Promise<string> {
+  const actual = await fs.realpath(root).catch(() => path.resolve(root));
+  return path.join(os.homedir(), '.quallens', 'cache', 'scan',
+    createHash('sha256').update(actual).digest('hex').slice(0, 24));
+}
+
 /** Shared project scan. Consumers project or redact the result at their own output boundary. */
 export async function runProjectScan(root: string, options: ScanOptions, signal: AbortSignal,
   analyze: AnalysisExecutor = localAnalysis, sources = new SourceReader(root, [])):
@@ -14,7 +27,7 @@ export async function runProjectScan(root: string, options: ScanOptions, signal:
   const context = await projectContext(root);
   if (context.status !== 'ready') return { missing: [...context.missing, ...context.errors] };
   const scope = await resolveQualityScope(root, { context, product: options.product, mode: 'product', signal });
-  const cacheDirectory = options.cache ? path.join(root, '.quallens', 'scan-cache') : undefined;
+  const cacheDirectory = options.cache ? await projectScanCacheDirectory(root).catch(() => undefined) : undefined;
   const scanBatch = async (files: Awaited<ReturnType<typeof sources.read>>[], missing: string[]) => {
     const run = await analyze('scan', { projectRoot: root, product: options.product, files, scanScope: 'project',
       ...(cacheDirectory ? { cacheDirectory } : {}) }, signal);

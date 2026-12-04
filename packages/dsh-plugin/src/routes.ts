@@ -16,6 +16,7 @@
  * panel's HTML reports and PNG posters are rendered by the host instead of the
  * renderer.
  */
+import { constants } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { cardMeta, type CardMeta } from './card.js';
@@ -144,18 +145,66 @@ async function resolveRoot(ctx: any, requested: string | null, fallback: string 
   return dir?.isDirectory() ? absolute : undefined;
 }
 
+type SafeFencedFile = { ok: true; body: Buffer; size: number; mtime: Date } |
+  { ok: false; status: number; error: string };
+
+/**
+ * Read one regular file under `.quallens` without following links outside it.
+ * The lexical fence is checked by the caller; this adds a real-path fence plus
+ * an open-handle size/identity check so a swapped link cannot be served.
+ */
+async function readFencedFile(fence: string, target: string): Promise<SafeFencedFile> {
+  const realFence = await fs.realpath(fence).catch(() => undefined);
+  if (!realFence) return { ok: false, status: 404, error: 'missing' };
+  const realRoot = await fs.realpath(path.dirname(fence)).catch(() => undefined);
+  const fenceEntry = await fs.lstat(fence).catch(() => undefined);
+  if (!realRoot || !fenceEntry || fenceEntry.isSymbolicLink())
+    return { ok: false, status: 403, error: 'symbolic link' };
+  const expectedFence = path.join(realRoot, path.basename(fence));
+  if (realFence !== expectedFence && !realFence.startsWith(`${expectedFence}${path.sep}`))
+    return { ok: false, status: 403, error: 'outside .quallens' };
+  const entry = await fs.lstat(target).catch(() => undefined);
+  if (!entry) return { ok: false, status: 404, error: 'missing' };
+  if (entry.isSymbolicLink()) return { ok: false, status: 403, error: 'symbolic link' };
+  if (!entry.isFile()) return { ok: false, status: 404, error: 'missing' };
+  const actual = await fs.realpath(target).catch(() => undefined);
+  if (!actual || (actual !== realFence && !actual.startsWith(`${realFence}${path.sep}`)))
+    return { ok: false, status: 403, error: 'outside .quallens' };
+  let handle: Awaited<ReturnType<typeof fs.open>> | undefined;
+  try {
+    handle = await fs.open(actual, constants.O_RDONLY | (process.platform === 'win32' ? 0 : constants.O_NOFOLLOW));
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ELOOP' || code === 'SYMLINK') return { ok: false, status: 403, error: 'symbolic link' };
+    return { ok: false, status: 500, error: 'unreadable' };
+  }
+  try {
+    const before = await handle.stat();
+    if (!before.isFile()) return { ok: false, status: 404, error: 'missing' };
+    if (before.size > MAX_REPORT_BYTES) return { ok: false, status: 413, error: 'too large' };
+    const body = await handle.readFile();
+    const after = await handle.stat();
+    if (before.ino !== after.ino || before.dev !== after.dev || before.size !== after.size || body.length !== before.size)
+      return { ok: false, status: 409, error: 'file changed while reading' };
+    return { ok: true, body, size: before.size, mtime: before.mtime };
+  } catch {
+    return { ok: false, status: 500, error: 'unreadable' };
+  } finally { await handle.close().catch(() => {}); }
+}
+
 /** Read one result file and project it into the panel's card payload. */
 async function readEntry(root: string, op: string): Promise<ResultEntry | { op: string; reason: string }> {
-  const file = path.join(root, '.quallens', 'dsh', 'results', `${op}.json`);
-  const info = await fs.stat(file).catch(() => undefined);
-  if (!info?.isFile()) return { op, reason: 'missing' };
-  if (info.size > MAX_RESULT_BYTES) return { op, reason: `too large (${info.size} bytes)` };
+  const fence = path.join(root, '.quallens');
+  const file = path.join(fence, 'dsh', 'results', `${op}.json`);
+  const safe = await readFencedFile(fence, file);
+  if (!safe.ok) return { op, reason: safe.status === 404 ? 'missing' : `unreadable (${safe.error})` };
+  if (safe.size > MAX_RESULT_BYTES) return { op, reason: `too large (${safe.size} bytes)` };
   try {
-    const result = JSON.parse(await fs.readFile(file, 'utf8')) as DshResult;
+    const result = JSON.parse(safe.body.toString('utf8')) as DshResult;
     if (!result || typeof result !== 'object' || typeof (result as any).operation !== 'string') {
       return { op, reason: 'not a QualLens result' };
     }
-    return { op, updatedAt: info.mtime.toISOString(), bytes: info.size, card: cardMeta(result) };
+    return { op, updatedAt: safe.mtime.toISOString(), bytes: safe.size, card: cardMeta(result) };
   } catch (error) {
     return { op, reason: `unreadable (${String((error as Error)?.message ?? error)})` };
   }
@@ -214,20 +263,17 @@ export function registerResultRoutes(ctx: any, lastRoot: () => string | undefine
         send(res, 403, { ok: false, error: 'outside .quallens' });
         return;
       }
-      const info = await fs.stat(absolute).catch(() => undefined);
-      if (!info?.isFile()) { send(res, 404, { ok: false, error: 'missing' }); return; }
-      if (info.size > MAX_REPORT_BYTES) { send(res, 413, { ok: false, error: 'too large' }); return; }
-      const body = await fs.readFile(absolute).catch(() => undefined);
-      if (!body) { send(res, 500, { ok: false, error: 'unreadable' }); return; }
+      const safe = await readFencedFile(fence, absolute);
+      if (!safe.ok) { send(res, safe.status, { ok: false, error: safe.error }); return; }
       res.writeHead(200, {
         'content-type': REPORT_TYPES[path.extname(absolute).toLowerCase()] ?? 'application/octet-stream',
-        'content-length': body.length,
+        'content-length': safe.body.length,
         'cache-control': 'no-store',
         // A report may reference sibling posters by relative path; those are
         // same-directory reads, so no cross-origin allowance is needed.
         'x-content-type-options': 'nosniff',
       });
-      res.end(body);
+      res.end(safe.body);
       return;
     }
     if (route !== 'results') { send(res, 404, { ok: false, error: 'no such route' }); return; }
