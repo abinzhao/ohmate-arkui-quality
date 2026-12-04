@@ -90,7 +90,7 @@ dsh plugin --profile desktop add ./quallens-dsh-plugin-0.5.0.tgz
 
 ## 快速开始
 
-源码评审可先执行以下无设备验证，环境为 Node.js 22+、pnpm 8.15.9；默认 `pnpm test` 的 ETS 检测用例还需要真实 DevEco 解析器和 SDK：
+源码评审可先执行以下无设备验证，环境为 Node.js 22.18+、pnpm 8.15.9；默认 `pnpm test` 的 ETS 检测用例还需要真实 DevEco 解析器和 SDK：
 
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts

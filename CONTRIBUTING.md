@@ -4,7 +4,7 @@ QualLens（质镜）面向 HarmonyOS ArkUI 开发质量场景。提交前请先�
 
 ## 开发环境
 
-- Node.js 22+（仓库提供 `.nvmrc` / `.node-version`）
+- Node.js 22.18+（仓库提供 `.nvmrc` / `.node-version`；源码脚本使用 Node 原生 TypeScript 类型剥离）
 - pnpm 8.15.9
 - 源码构建与宿主验证需要 DevEco Studio 261 SDK、JVM 21 和 HarmonyOS API26 工具链
 - 设备、签名、模拟器镜像和模型凭据由贡献者自行准备
