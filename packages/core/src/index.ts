@@ -3,7 +3,7 @@ export { ScanCache, SCAN_CACHE_MAX_BYTES, SCAN_CACHE_MAX_ENTRIES, type CachedFil
 export { planScanBatches, mergeScanRuns, scanBatched, type ScanBatchLimits, type ScanBatchMeta } from './scan-batch.js';
 export { verifyFix, fixPlanHash, type FixVerificationInput, type FixVerificationReceipt, type FindingRef } from './fix-verification.js';
 export { qualityRuleSource, qualityRuleSources, type QualityRuleSource } from './quality-rule-sources.js';
-export { qualityRuleSeverity, type QualityRuleSeverity } from './quality-rule-severity.js';
+export { qualityRuleConfidence, qualityRuleSeverity, type QualityRuleSeverity } from './quality-rule-severity.js';
 export { mergeOfficialFindings, type OfficialMergeResult, type OfficialMergeSummary } from './quality-merge.js';
 export { projectContext, discoverFiles, withinRoot, type ProjectContext } from './context.js';
 export { parseApiVersion, parseApiLevel, formatApiLevel, compareApiLevels, meetsApi, type ApiVersionInfo } from './api-version.js';

@@ -1186,13 +1186,21 @@ public class NativeComponentsCheck {
                     "project configuration remains a configuration input");
                 var checkForm = new CheckFormPanel(scope -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 var checkRunning = new RunProgressPanel("check", () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
-                var checkResult = new CheckResultPanel(row -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
-                    () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
-                    mode -> kotlin.Unit.INSTANCE);
+                var findingOpened = new AtomicInteger();
+                var checkResult = new CheckResultPanel(row -> { findingOpened.incrementAndGet(); return kotlin.Unit.INSTANCE; },
+                    () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
+                    () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, mode -> kotlin.Unit.INSTANCE);
                 var checkDetail = new FindingDetailPanel(() -> kotlin.Unit.INSTANCE,
                     row -> kotlin.Unit.INSTANCE, row -> kotlin.Unit.INSTANCE, row -> kotlin.Unit.INSTANCE);
                 var faultForm = new FaultFormPanel(() -> kotlin.Unit.INSTANCE, path -> kotlin.Unit.INSTANCE,
                     () -> kotlin.Unit.INSTANCE, (path, kind, size) -> kotlin.Unit.INSTANCE);
+                var aiRow = (JComponent) named(faultForm, "quallens.fault-ai");
+                check(aiRow != null && aiRow.getAccessibleContext().getAccessibleName().endsWith("已关闭"),
+                    "switch row starts with an off accessible name");
+                aiRow.getActionMap().get("quallens.switch").actionPerformed(
+                    new ActionEvent(aiRow, ActionEvent.ACTION_PERFORMED, "quallens.switch"));
+                check(aiRow.getAccessibleContext().getAccessibleName().endsWith("已开启"),
+                    "switch row updates its accessible name after toggling");
                 var faultRunning = new RunProgressPanel("fault", () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 var faultResult = new FaultResultPanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
                     () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
@@ -1240,6 +1248,24 @@ public class NativeComponentsCheck {
                 var scanFinding = scanRun.getAsJsonArray("findings").get(0).getAsJsonObject();
                 var scanRow = new FindingRow(scanFinding, 1, "entry/src/main/ets/pages/Home.ets:124:3");
                 checkResult.setReport(scanTask, new ReportView(scanRun, java.util.List.of(scanRow), "", "", java.util.List.of()));
+                var findings = (JList<?>) named(checkResult, "quallens.check-findings");
+                check(findings != null && findings.getModel().getSize() == 1, "check result exposes the finding list");
+                findings.setSelectedIndex(0);
+                findings.dispatchEvent(new MouseEvent(findings, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0,
+                    1, 1, 1, false, MouseEvent.BUTTON1));
+                check(findingOpened.get() == 0, "single click only selects a finding");
+                findings.dispatchEvent(new MouseEvent(findings, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0,
+                    1, 1, 2, false, MouseEvent.BUTTON1));
+                check(findingOpened.get() == 1, "double click opens the selected finding");
+                findings.getActionMap().get("quallens.finding-open").actionPerformed(
+                    new ActionEvent(findings, ActionEvent.ACTION_PERFORMED, "quallens.finding-open"));
+                check(findingOpened.get() == 2, "Enter opens the selected finding");
+                // 状态色按真实终态区分，运行卡不再固定为绿色。
+                check(io.quallens.ui.QualityPresentation.INSTANCE.color("completed").equals(WorkbenchStyles.INSTANCE.getSuccess()) &&
+                    io.quallens.ui.QualityPresentation.INSTANCE.color("incomplete").equals(WorkbenchStyles.INSTANCE.getWarning()) &&
+                    !io.quallens.ui.QualityPresentation.INSTANCE.color("completed").equals(
+                        io.quallens.ui.QualityPresentation.INSTANCE.color("incomplete")),
+                    "task status colors follow completed/incomplete states");
                 checkDetail.show(scanRow, scanTask);
                 var removedEdit = named(checkDetail, "quallens.check-diff-removed-0-0");
                 var addedEdit = named(checkDetail, "quallens.check-diff-added-0-0");
@@ -1319,7 +1345,8 @@ public class NativeComponentsCheck {
                 var minimumReportWidth = new java.util.TreeMap<Integer, Integer>();
                 for (var page : layoutPages) {
                     frame.setContentPane(page);
-                    var widths = page == preferences || page == resultPanel ? new int[]{260, 320, 460, 920, 1440} : new int[]{260, 320, 460, 920};
+                    var widths = page == preferences || page == resultPanel || page == home
+                        ? new int[]{260, 320, 460, 920, 1440} : new int[]{260, 320, 460, 920};
                     for (boolean dark : new boolean[]{false, true}) for (float scale : new float[]{1f, 1.25f, 1.5f}) for (int width : widths) {
                         com.intellij.ui.JBColor.setDark(dark); com.intellij.ui.scale.JBUIScale.setUserScaleFactor(scale);
                         UIManager.put("Label.font", baseFont.deriveFont(baseFont.getSize2D() * scale));
@@ -1354,6 +1381,16 @@ public class NativeComponentsCheck {
                             var second = named(home, "quallens.home-fault");
                             check(first.getY() == second.getY() && first.getX() + first.getWidth() <= second.getX(),
                                 "wide home uses two task columns without overlap");
+                        }
+                        if (page == home && width == 1440 && scale == 1f) {
+                            var grid = (Container) named(home, "quallens.home-tasks");
+                            check(grid != null && grid.getComponentCount() >= 4, "home task grid exposes four entries");
+                            var first = grid.getComponent(0);
+                            var second = grid.getComponent(1);
+                            var fourth = grid.getComponent(3);
+                            check(first.getY() == fourth.getY() && first.getX() < second.getX() &&
+                                second.getX() < fourth.getX() && fourth.getX() + fourth.getWidth() <= grid.getWidth(),
+                                "wide home uses four task columns without overlap");
                         }
                         if (page == resultPanel && width >= 920) {
                             var reportColumn = (JPanel) named(resultPanel, "quallens.result-column");

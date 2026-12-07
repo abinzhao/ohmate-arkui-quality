@@ -25,6 +25,7 @@ import {
 import { findProjectRoot } from './project.js';
 import { buildCommand } from './shell.js';
 import { registerResultRoutes } from './routes.js';
+import { isSupportedCliVersion, MAX_CLI_VERSION_EXCLUSIVE, MIN_CLI_VERSION } from './version.js';
 
 export interface Config {
   /** Empty uses the packaged runtime; otherwise a script/executable path or PATH command. */
@@ -1061,8 +1062,10 @@ export default class QuallensService extends Service {
     if (envelope.status !== 'completed' || !version) {
       throw new QuallensError(envelope.missing?.[0] ?? 'QualLens 版本检查失败', envelope.code || 'QUALLENS_VERSION');
     }
-    if (!/^0\.2\./.test(version)) {
-      throw new QuallensError(`QualLens 版本 ${version} 不受支持；需要 0.2.x`, 'QUALLENS_VERSION');
+    if (!isSupportedCliVersion(version)) {
+      throw new QuallensError(
+        `QualLens 版本 ${version} 不受支持；需要 >=${MIN_CLI_VERSION} 且 <${MAX_CLI_VERSION_EXCLUSIVE}`,
+        'QUALLENS_VERSION');
     }
     this.version = envelope;
     return envelope;

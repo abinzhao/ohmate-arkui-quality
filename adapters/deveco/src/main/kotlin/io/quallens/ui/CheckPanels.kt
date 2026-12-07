@@ -7,6 +7,8 @@ import com.intellij.util.ui.JBUI
 import io.quallens.service.QualityTask
 import java.awt.*
 import java.awt.event.KeyEvent
+import java.awt.event.MouseAdapter
+import java.awt.event.MouseEvent
 import javax.swing.*
 
 /** 检查代码：先选范围，再运行；未保存内容不会进入磁盘快照。 */
@@ -423,9 +425,12 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
 
     init {
         list.cellRenderer = ListCellRenderer { _, row, _, selected, _ -> findingRow(row, selected) }
-        list.addListSelectionListener {
-            if (!it.valueIsAdjusting && !changing) list.selectedValue?.let(openFinding)
-        }
+        // 选中只更新高亮，不立即离开列表；键盘上下键可逐条浏览，Enter/双击才打开详情。
+        list.addMouseListener(object : MouseAdapter() {
+            override fun mouseClicked(event: MouseEvent) {
+                if (event.clickCount == 2 && !changing) list.selectedValue?.let(openFinding)
+            }
+        })
         list.inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "quallens.finding-open")
         list.actionMap.put("quallens.finding-open", object : AbstractAction() {
             override fun actionPerformed(e: java.awt.event.ActionEvent) { list.selectedValue?.let(openFinding) }
@@ -519,7 +524,7 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
                 QualityPresentation.status(run.get("status")?.asString),
                 listOf(WorkbenchKit.formatDuration(run.get("startedAt")?.asString, run.get("finishedAt")?.asString),
                     WorkbenchKit.formatClock(run.get("finishedAt")?.asString)).filter { it.isNotBlank() }.joinToString(" · "),
-                WorkbenchStyles.success),
+                QualityPresentation.color(run.get("status")?.asString)),
             WorkbenchKit.RunCell(WorkbenchKit.text("检查范围", "Scope"), "layers",
                 WorkbenchKit.text("$total 个文件", "$total files"),
                 WorkbenchKit.text("$missing 个未纳入", "$missing not covered"), if (missing > 0) WorkbenchStyles.warning else null),
@@ -660,7 +665,7 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
                 copy.color = WorkbenchStyles.accent; copy.stroke = BasicStroke(WorkbenchMetrics.px(1.3f))
                 copy.drawRoundRect(1, 1, width - 3, height - 3, WorkbenchMetrics.px(10), WorkbenchMetrics.px(10))
             }
-            foreground = if (isSelected) Color.WHITE else WorkbenchStyles.muted
+            foreground = if (isSelected) WorkbenchStyles.onAccent else WorkbenchStyles.muted
             copy.dispose(); super.paintComponent(g)
         }
     }

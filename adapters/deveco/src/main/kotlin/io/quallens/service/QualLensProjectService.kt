@@ -357,7 +357,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
         val base = Path.of(root).normalize()
         val target = Path.of(path).normalize()
         return target.startsWith(base) && !QualityInputFiles.generatedExample(path) && base.relativize(target).none {
-            it.toString() in setOf("build", "oh_modules", "node_modules", ".git", ".idea", ".quallens", ".preview", ".hvigor")
+            it.toString() in setOf("build", "oh_modules", "node_modules", ".git", ".idea", ".quallens", ".preview", ".hvigor", ".cxx")
         }
     }
     private fun belongs(file: VirtualFile): Boolean =

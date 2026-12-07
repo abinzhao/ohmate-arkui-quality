@@ -71,7 +71,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     }
     val choices = TaskCommand.choices
     val task = JComboBox(choices.keys.toTypedArray()).apply { name = "quallens.task-choice" }
-    val send = WorkbenchStyles.primary(WorkbenchStyles.icon(WorkbenchIcons.get("arrow-up", 16, java.awt.Color.WHITE),
+    val send = WorkbenchStyles.primary(WorkbenchStyles.icon(WorkbenchIcons.get("arrow-up", 16, WorkbenchStyles.onAccent),
         WorkbenchText.text("发送 · Enter", "Send · Enter"), "quallens.execute") { primaryAction() }).apply {
         putClientProperty("quallens.round", true); putClientProperty("quallens.compact", Dimension(32, 32))
     }
@@ -890,7 +890,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         send.isEnabled = if (stopping) true else !sending && submissionText().isNotBlank()
         send.name = if (stopping) "quallens.stop" else "quallens.execute"
         send.icon = WorkbenchIcons.get(if (stopping) "stop" else "arrow-up", if (stopping) 15 else 16,
-            if (stopping) WorkbenchStyles.text else java.awt.Color.WHITE)
+            if (stopping) WorkbenchStyles.text else WorkbenchStyles.onAccent)
         send.toolTipText = if (stopping) WorkbenchText.text("停止当前任务", "Stop current task")
             else WorkbenchText.text("Enter 发送；Shift+Enter 换行", "Enter sends; Shift+Enter for a new line")
         send.accessibleContext.accessibleName = if (stopping) WorkbenchText.text("停止当前任务", "Stop current task") else WorkbenchText.text("发送", "Send")

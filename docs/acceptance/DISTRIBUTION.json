@@ -1,35 +1,35 @@
 {
   "schemaVersion": "quallens.distribution-source/2",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "productSource": {
-    "sha256": "8ced2e6c555b0df5748cfab77c95d6a55f4e1a7b98b39b0d7964bfaba3a4f806",
-    "files": 1485
+    "sha256": "6a00dfe154dc5982e7a5a42466279815a6712e49ca5cd0b7ffb79eab626bc716",
+    "files": 1487
   },
-  "builtAt": "2026-12-03T12:11:12.848Z",
+  "builtAt": "2026-12-07T06:33:41.048Z",
   "files": [
     {
       "id": "plugin",
-      "name": "quallens-deveco-plugin-0.5.0.zip",
-      "sha256": "0f0b618bd04799adc6a2cb6945bcc8aabada80f402c10a532ed8933a3b764da5",
-      "bytes": 15242818
+      "name": "quallens-deveco-plugin-0.6.0.zip",
+      "sha256": "11d5d736dd5d8c3a3d0c6f08f2bb1a4518a38480b68a04bb10ef57fe584a8b04",
+      "bytes": 15253266
     },
     {
       "id": "har",
-      "name": "quallens-debug-kit-0.5.0.har",
-      "sha256": "b9a343f8e898995eb65b5f919545f907cad251e99f619040d741b6dd7266d735",
-      "bytes": 753508
+      "name": "quallens-debug-kit-0.6.0.har",
+      "sha256": "e20a403a266657fef60207ad04f3587cc007d5efc0eca488dd746bdf5072688f",
+      "bytes": 755697
     },
     {
       "id": "cli",
-      "name": "quallens-cli-0.5.0.tgz",
-      "sha256": "600e3672f84c94d129195b359b8763b5fcc912c79f98ff34540fa738e0780706",
-      "bytes": 13477936
+      "name": "quallens-cli-0.6.0.tgz",
+      "sha256": "16c59755622b8b3e3247fe0e28f4344269cb5a5409463e27ce86d69e0790e21f",
+      "bytes": 13484316
     },
     {
       "id": "dsh",
-      "name": "quallens-dsh-plugin-0.5.0.tgz",
-      "sha256": "c94623d227b101eafbce378ef3310e7f92fe8b21843abb0ffea6bca4d0a60645",
-      "bytes": 11316242
+      "name": "quallens-dsh-plugin-0.6.0.tgz",
+      "sha256": "91e68565900e05cfe273c01bf952df26178f292682d92e8816bda1bff512d602",
+      "bytes": 11318807
     }
   ],
   "boundary": "Actual locally rebuilt release artifacts; the receipt binds the four default products to the current product source identity."

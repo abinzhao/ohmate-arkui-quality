@@ -41,7 +41,9 @@ export async function listCleanTargets(root, { dependencies = false, dist = true
   for (const name of ['build', '.gradle', '.kotlin', '.DS_Store']) await add(`adapters/deveco/${name}`);
   // .idea contains user workspace/configuration state, not just rebuildable caches.
   const generated = new Set([
-    'build', '.cache', '.hvigor', '.preview', '.test', '.DS_Store', 'BuildProfile.ets', '__pycache__'
+    'build', '.cache', '.hvigor', '.preview', '.test', '.DS_Store', 'BuildProfile.ets', '__pycache__',
+    // DevEco C++ 构建的 CMake 生成目录；预览/构建会重建，不属于工程输入。
+    '.cxx'
   ]);
   if (dependencies) generated.add('oh_modules');
   async function walk(relative) {

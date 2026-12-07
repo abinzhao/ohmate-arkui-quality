@@ -63,7 +63,7 @@ class DocsPanel(
     private val catalogBody = WorkbenchKit.vertical(catalogTitleRow, WorkbenchKit.gap(3), catalogDescription)
     private val generateButton = WorkbenchStyles.primary(
         WorkbenchKit.iconButton("refresh", WorkbenchKit.text("生成", "Generate"), "quallens.docs-generate", generate, 16)
-            .apply { icon = WorkbenchIcons.get("refresh", 16, Color.WHITE) })
+            .apply { icon = WorkbenchIcons.get("refresh", 16, WorkbenchStyles.onAccent) })
     private val exportButton = WorkbenchKit.iconButton("download",
         WorkbenchKit.text("导出文档/站点/JSON", "Export docs/site/JSON"), "quallens.docs-export", { run?.let(export) }, 16)
     private val siteButton = WorkbenchKit.iconButton("book",
@@ -130,7 +130,7 @@ class DocsPanel(
         WorkbenchKit.iconButton("eye", WorkbenchKit.text("在 DevEco 中预览", "Preview in DevEco"),
             "quallens.docs-detail-preview", {
         selected?.let { symbol -> run?.let { previewComponent(it, symbol.get("id").asString) } }
-    }, 16).apply { icon = WorkbenchIcons.get("eye", 16, Color.WHITE) })
+    }, 16).apply { icon = WorkbenchIcons.get("eye", 16, WorkbenchStyles.onAccent) })
     private val detailCopy = WorkbenchKit.iconButton("copy", WorkbenchKit.text("复制示例", "Copy example"),
         "quallens.docs-detail-copy", {
         selected?.let { exampleOf(it)?.get("text")?.asString?.takeIf(String::isNotBlank)?.let(copyExample) }

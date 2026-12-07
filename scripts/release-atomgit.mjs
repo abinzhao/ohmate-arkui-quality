@@ -211,7 +211,7 @@ if (existingTag) {
 } else {
   await api(`/api/v5/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/tags`, {
     method: 'POST',
-    body: { refs: ref, tag_name: tag, tag_message: `QualLens ${version}` }
+    body: { refs: ref, tag_name: tag, tag_message: `QualLens 质镜 ${version} 发行` }
   });
   console.log(`标签已创建：${tag}`);
 }

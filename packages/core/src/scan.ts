@@ -5,7 +5,7 @@ import { discoverParser, type ArkParser, type AstNode } from './parser.js';
 import { isTestPath } from './test-files.js';
 import { qualityExcludeMatch, qualityExcludeSummary, readQualityExclude, type QualityExcludeMatch } from './quality-exclude.js';
 import { QualityAnalysis, type ScanQualityData } from './quality-analysis.js';
-import { qualityRuleSeverity } from './quality-rule-severity.js';
+import { qualityRuleConfidence, qualityRuleSeverity } from './quality-rule-severity.js';
 import { MAX_QUALITY_FINDINGS } from './quality-analysis.js';
 import { checkCancelled, qualityLimits, validateSnapshots, type QualityOptions } from './quality-inputs.js';
 import { qualitySdk, qualitySdkRoot, sdkDeclarationFingerprint, sourceNames } from './quality-sdk.js';
@@ -294,7 +294,7 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
         start = n.getStart(file), end = n.getEnd()): Finding | undefined {
         if (!quality.capacity(category === 'state' ? 'state-granularity' : category === 'attribute' ? 'common-attributes' : 'nesting')) return;
         const f: Finding = { id: stableHash([ruleId, snapshot.file, start, end]).slice(0, 24), ruleId, category,
-          severity: qualityRuleSeverity(ruleId), confidence: 1, file: snapshot.file,
+          severity: qualityRuleSeverity(ruleId), confidence: qualityRuleConfidence(ruleId), file: snapshot.file,
           range: { start, end }, ...lines.at(start), message, messageEn: englishRules[ruleId]?.[0], evidence: [evidenceId],
           applicableVersions: category === 'state' ? 'ArkUI V1/V2; static state update risk' : 'ArkUI ETS AST; internal static review policy',
           suggestion, suggestionEn: englishRules[ruleId]?.[1], fixCapability: 'manual', status: 'open' };
@@ -476,8 +476,8 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
     const summary = qualityExcludeSummary(configuredMatches, testRemoved);
     quality.data.excluded = summary;
     run.findings = kept;
-    if (summary.test > 0) run.missing.push(`已排除 ${summary.test} 条来自测试或夹具文件的发现`);
-    if (summary.configured > 0) run.missing.push(`已排除 ${summary.configured} 条来自排除清单的发现`);
+    // 排除计数是“已陈述的信息项”，不是缺证：写入 data.excluded 供报告展示，
+    // 不进入 missing，否则质量门禁会把含测试文件的工程恒判为 incomplete。
   }
   run.missing = [...new Set(run.missing)];
   if (cache && cacheIdentity) {

@@ -48,7 +48,7 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
         isVisible = false
     }
     private val search = WorkbenchStyles.primary(WorkbenchStyles.icon(
-        WorkbenchIcons.get("search", 14, java.awt.Color.WHITE), WorkbenchText.text("搜索", "Search"),
+        WorkbenchIcons.get("search", 14, WorkbenchStyles.onAccent), WorkbenchText.text("搜索", "Search"),
         "quallens.knowledge-search") { searchGlobal() }).apply {
         putClientProperty("quallens.round", true); putClientProperty("quallens.compact", Dimension(32, 32))
     }

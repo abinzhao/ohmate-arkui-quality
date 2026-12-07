@@ -232,6 +232,15 @@ test('coverage only counts rules whose trigger construct exists', async () => {
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
+test('unitless fontSize is treated as fp; only explicit vp/px is fixed', async () => {
+  const root = await minimal(`@Entry\n@ComponentV2\nstruct Index {\n  build() {\n    Column() { Text('A').fontSize(14); Text('B').fontSize(14vp) }\n  }\n}\n`);
+  try {
+    const run = await core.executeTask('design-review', { projectRoot: root, devices: ['phone'] });
+    const scale = run.findings.filter(finding => finding.ruleId === 'DESIGN-FONT-SCALE');
+    assert.equal(scale.length, 1, '只有显式 vp 的字号应命中固定单位规则');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('font minimum is evaluated per target device', async () => {
   const root = await minimal(`@Entry\n@ComponentV2\nstruct Index {\n  build() {\n    Column() { Text('说明').fontSize(13) }\n  }\n}\n`);
   try {

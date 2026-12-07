@@ -7,7 +7,10 @@ import java.time.Instant
 class TaskHistory : CopyOnWriteArrayList<QualityTask>() {
     companion object {
         fun recentReports(newestFirst: List<QualityTask>): List<QualityTask> = newestFirst.asSequence()
-            .filter { !it.automatic && it.status !in setOf("queued", "running") && (it.result != null || it.runtimeResult != null) }
+            // 失败与取消也是用户需要回到的结果；隐藏它们会让首页只看见“成功”，
+            // 结果页本身已提供重新执行与补证入口。
+            .filter { !it.automatic && it.status !in setOf("queued", "running") &&
+                (it.result != null || it.runtimeResult != null || it.status in setOf("failed", "cancelled")) }
             .sortedBy { it.archived }
             .distinctBy { it.reportId ?: it }
             .sortedWith(compareByDescending<QualityTask> {

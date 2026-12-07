@@ -678,7 +678,7 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
                 copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
                 copy.color = if (index == 0) WorkbenchStyles.accent else WorkbenchStyles.card
                 copy.fillOval(0, 0, width, height)
-                copy.color = if (index == 0) Color.WHITE else WorkbenchStyles.tertiary
+                copy.color = if (index == 0) WorkbenchStyles.onAccent else WorkbenchStyles.tertiary
                 copy.font = WorkbenchStyles.font(8.5f, true)
                 val text = "${index + 1}"; val metrics = copy.fontMetrics
                 copy.drawString(text, (width - metrics.stringWidth(text)) / 2, (height - metrics.height) / 2 + metrics.ascent)

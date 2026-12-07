@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { contentHash } from '../../contracts/src/index.ts';
-import { archiveScan, executeTask, discoverFiles, planScanBatches, mergeScanRuns, scanBatched, ScanCache } from '../../core/src/index.ts';
+import { archiveScan, executeTask, discoverFiles, planScanBatches, mergeScanRuns, qualityGate, scanBatched, ScanCache } from '../../core/src/index.ts';
 import { projectScanCacheDirectory } from '../../agent-runtime/src/tools/project-scan.ts';
 
 const json = value => JSON.stringify(value, null, 2);
@@ -50,6 +50,34 @@ async function scanProject(root, cacheDirectory, overrides = {}) {
 const ids = run => run.findings.map(finding => finding.id).sort();
 const dimensions = run => (run.data.qualityDimensions ?? []).map(dimension =>
   [dimension.id, dimension.status, dimension.findingIds.length, dimension.checkedFiles.length]);
+
+test('excluded test findings stay informational and do not make the gate incomplete', async () => {
+  const root = await project();
+  try {
+    const testText = `@ComponentV2\nstruct TestPage {\n  build() {\n    Column() {\n      Text('t').width(100).width(100)\n    }\n  }\n}\n`;
+    const files = [...await snapshots(root), {
+      file: 'entry/src/ohosTest/ets/TestPage.ets', text: testText, revision: 'fixture', contentHash: contentHash(testText)
+    }];
+    const run = await executeTask('scan', { ...scanOptions(root, undefined), files });
+    assert.ok(run.data.excluded.test > 0, 'test-path findings are counted');
+    assert.ok(!run.missing.some(item => /已排除/.test(item)), 'exclusion counts are not gaps');
+    const gate = qualityGate(run);
+    assert.ok(!gate.missing.some(item => /已排除/.test(item)), 'gate keeps exclusion counts out of missing');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('heuristic scan rules carry lower confidence than deterministic ones', async () => {
+  const root = await project();
+  try {
+    await fs.writeFile(path.join(root, 'quallens.config.json5'), '{ maxBuildComponents: 1 }');
+    const run = await scanProject(root, undefined);
+    const build = run.findings.find(finding => finding.ruleId === 'ARKUI-BUILD-COMPLEXITY');
+    assert.ok(build, 'fixture build complexity is reported');
+    assert.ok(build.confidence < 1 && build.confidence > 0, `confidence=${build.confidence}`);
+    const deterministic = run.findings.find(finding => finding.ruleId === 'ARKUI-DUPLICATE-ATTRIBUTE');
+    if (deterministic) assert.equal(deterministic.confidence, 1);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
 
 test('project scan cache lives outside the workspace', async () => {
   const root = await project();
