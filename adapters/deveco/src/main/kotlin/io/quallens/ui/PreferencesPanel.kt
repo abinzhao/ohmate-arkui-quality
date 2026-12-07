@@ -343,7 +343,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             })); gap(page)
 
             generalVersion.text = "QualLens " + (com.intellij.ide.plugins.PluginManagerCore.getPlugin(
-                com.intellij.openapi.extensions.PluginId.getId("io.quallens.arkui.quality"))?.version ?: "0.3.0")
+                com.intellij.openapi.extensions.PluginId.getId("io.quallens.arkui.quality"))?.version ?: "0.6.0")
             page.add(actions(
                 WorkbenchStyles.quiet(WorkbenchStyles.button(text("恢复默认设置", "Restore defaults"),
                     "quallens.settings-general-reset") {
@@ -377,6 +377,8 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         body.add(JPanel(BorderLayout()).apply {
             isOpaque = false; border = WorkbenchMetrics.inset(8, 0)
             add(progress, BorderLayout.NORTH); add(error, BorderLayout.CENTER)
+            // 状态条常驻页脚：常规、模型、规则等页签的保存/导入反馈不再只写在记忆页。
+            add(settingsStatus, BorderLayout.SOUTH)
         }, BorderLayout.SOUTH)
         modelChoice.addActionListener {
             if (!loading) { restoreEditors(); refreshSummary() }
@@ -545,7 +547,6 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                 }))
             })); gap(page)
             if (note.isNotEmpty()) page.add(WorkbenchStyles.note(note))
-            page.add(settingsStatus)
             if (id == "memory") {
                 val memoryOptions = state.snapshot()
                 if (memoryOptions.memoryMigrationNotice && !memoryOptions.memoryEnabled) {
@@ -797,7 +798,10 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             add(WorkbenchStyles.button(text("编辑", "Edit"), "quallens.settings-rule-edit-${entry.id}") { editRule(global, entry) })
             if (!entry.builtin) add(WorkbenchStyles.button(text("删除", "Delete"),
                 "quallens.settings-rule-remove-${entry.id}") {
-                change { val list = if (global) globalRules else rules; list.removeIf { it.id == entry.id } }
+                val confirmed = JOptionPane.showConfirmDialog(this@PreferencesPanel,
+                    text("确定删除规则“${entry.title}”？", "Delete rule \"${entry.title}\"?"),
+                    text("删除规则", "Delete rule"), JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION
+                if (confirmed) change { val list = if (global) globalRules else rules; list.removeIf { it.id == entry.id } }
             }.apply { foreground = WorkbenchStyles.danger })
         }
         val summary = entry.text.lineSequence().map { it.trim() }

@@ -69,7 +69,9 @@ const productRoots = ['packages/core/src', 'packages/cli/src', 'packages/agent-r
   'packages/contracts/src', 'packages/dsh-plugin/src', 'packages/hvigor-plugin/src', 'adapters/deveco/src',
   'packages/QualLensDebugKit/debugkit/src'];
 for (const relative of productRoots.flatMap(item => walk(item))) {
-  if (relative === 'packages/toolchain/src/deveco-packages.json') continue;
+  // 该文件声明 DSH 支持的 CLI 版本窗口（最小值 0.2.0），不是产品版本字面量。
+  if (relative === 'packages/toolchain/src/deveco-packages.json' ||
+      relative === 'packages/dsh-plugin/src/version.ts') continue;
   for (const match of readLocal(root, relative).toString('utf8').matchAll(/\b0\.2\.\d+\b/g))
     if (match[0] !== version) errors.push(`VERSION_LITERAL:${relative}:${match[0]}`);
 }

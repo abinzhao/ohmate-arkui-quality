@@ -20,6 +20,7 @@ object WorkbenchStyles {
     val muted = WorkbenchTokens.muted
     val tertiary = WorkbenchTokens.tertiary
     val accent = WorkbenchTokens.accent
+    val onAccent = WorkbenchTokens.onAccent
     val primaryFill = WorkbenchTokens.primaryFill
     val primaryHover = WorkbenchTokens.primaryHover
     val selection = WorkbenchTokens.selection
@@ -39,7 +40,7 @@ object WorkbenchStyles {
         name = id; toolTipText = text; accessibleContext.accessibleName = text
         addActionListener { action() }
     }
-    fun primary(button: JButton) = button.apply { putClientProperty("quallens.primary", true); foreground = Color.WHITE }
+    fun primary(button: JButton) = button.apply { putClientProperty("quallens.primary", true); foreground = onAccent }
     fun icon(icon: Icon, title: String, id: String, action: () -> Unit) =
         button("", id, action).apply {
             this.icon = icon; toolTipText = title; accessibleContext.accessibleName = title

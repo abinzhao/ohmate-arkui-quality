@@ -25,6 +25,7 @@ import { actionPrompt, appGalleryCapturePrompt, appGalleryPrompt, appGalleryRule
   assetsPosterPrompt, assetsValidatePrompt, designBriefPrompt, designReviewPrompt, devicePrompt } from '../../dsh-plugin/src/client/dispatch.ts';
 import { en, zh } from '../../dsh-plugin/src/client/locale.ts';
 import { defineTool } from '../../dsh-plugin/src/schema.ts';
+import { isSupportedCliVersion, MAX_CLI_VERSION_EXCLUSIVE, MIN_CLI_VERSION } from '../../dsh-plugin/src/version.ts';
 
 const test = nodeTest;
 
@@ -55,6 +56,15 @@ test('local defineTool converts the parameter DSL without a host peer import', (
   assert.equal(tool.parameters.properties.items.type, 'array');
   assert.equal(tool.parameters.properties.mode.enum[0], 'a');
   assert.deepEqual(tool.output.schema.required, ['ok']);
+});
+
+test('DSH CLI compatibility window accepts current releases and rejects stale or next minor', () => {
+  for (const version of ['0.2.0', '0.2.9', '0.5.0', '0.6.0'])
+    assert.equal(isSupportedCliVersion(version), true, `${version} should be supported`);
+  for (const version of ['0.1.9', '0.7.0', '1.0.0', '0.6', 'bad'])
+    assert.equal(isSupportedCliVersion(version), false, `${version} should be rejected`);
+  assert.equal(MIN_CLI_VERSION, '0.2.0');
+  assert.equal(MAX_CLI_VERSION_EXCLUSIVE, '0.7.0');
 });
 
 test('DSH normalize keeps scan evidence bounded and separates gaps', () => {

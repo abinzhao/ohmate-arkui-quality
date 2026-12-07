@@ -329,7 +329,7 @@ internal object WorkbenchKit {
 
     fun primary(value: String, icon: String? = null, id: String, action: () -> Unit) =
         WorkbenchStyles.primary(WorkbenchStyles.button(value, id, action)).apply {
-            if (icon != null) this.icon = WorkbenchIcons.get(icon, 14, Color.WHITE)
+            if (icon != null) this.icon = WorkbenchIcons.get(icon, 14, WorkbenchStyles.onAccent)
             iconTextGap = JBUI.scale(6)
             font = WorkbenchStyles.font(11f)
             border = JBUI.Borders.empty(7, 11)
@@ -499,7 +499,7 @@ internal object WorkbenchKit {
 }
 
 /** 设置页开关行：标题/说明在左，轨道开关在右；整行可点击、键盘空格可切换。 */
-internal class SwitchSettingRow(title: String, subtitle: String, checked: Boolean,
+internal class SwitchSettingRow(private val title: String, subtitle: String, checked: Boolean,
                                 private val id: String, private val action: (Boolean) -> Unit) :
     JPanel(BorderLayout(JBUI.scale(8), 0)) {
     private var active = checked
@@ -525,11 +525,14 @@ internal class SwitchSettingRow(title: String, subtitle: String, checked: Boolea
         actionMap.put("quallens.switch", object : AbstractAction() {
             override fun actionPerformed(e: java.awt.event.ActionEvent) = flip()
         })
-        getAccessibleContext().accessibleName = "$title ${if (checked) "已开启" else "已关闭"}"
+        syncAccessibleName()
     }
-    fun setActive(value: Boolean) { active = value; toggle.active = value; repaint() }
+    private fun syncAccessibleName() {
+        getAccessibleContext().accessibleName = "$title ${if (active) "已开启" else "已关闭"}"
+    }
+    fun setActive(value: Boolean) { active = value; toggle.active = value; syncAccessibleName(); repaint() }
     fun setSubtitle(value: String) { subtitleText.text = value; revalidate(); repaint() }
-    private fun flip() { active = !active; toggle.active = active; repaint(); action(active) }
+    private fun flip() { active = !active; toggle.active = active; syncAccessibleName(); repaint(); action(active) }
     override fun paintComponent(g: Graphics) {
         if (hovered) { g.color = WorkbenchStyles.hover; g.fillRect(0, 0, width, height) }
         g.color = WorkbenchStyles.line; g.fillRect(0, height - 1, width, 1)

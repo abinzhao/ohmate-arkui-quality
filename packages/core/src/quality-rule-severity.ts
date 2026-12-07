@@ -10,8 +10,8 @@ const blocking = new Set([
   'ARKTS-INTERSECTION-TYPE', 'ARKTS-UNSUPPORTED-UTILITY-TYPE', 'ARKTS-COMPONENT-BUILD', 'ARKTS-ENTRY-DECORATOR',
   'ARKUI-LIST-CHILD', 'ARKUI-GRID-CHILD', 'ARKUI-WATERFLOW-CHILD', 'ARKUI-SINGLE-CHILD',
   'ARKUI-PARAM-MUTATION', 'ARKUI-REPEAT-V1', 'ARKUI-V2-V1-DECORATOR', 'ARKUI-STATE-RENDER-WRITE',
-  'ARKUI-STATE-SELF-ASSIGN', 'CONFIG-BUNDLE-NAME', 'CONFIG-MODULE-TYPE', 'CONFIG-MAIN-ELEMENT',
-  'CONFIG-ABILITY-SRC'
+  'ARKUI-STATE-SELF-ASSIGN', 'ARKUI-API26-CONTAINER', 'ARKUI-API26-DECORATOR', 'ARKUI-API-VERSION',
+  'CONFIG-BUNDLE-NAME', 'CONFIG-MODULE-TYPE', 'CONFIG-MAIN-ELEMENT', 'CONFIG-ABILITY-SRC'
 ]);
 
 const advisory = new Set([
@@ -32,4 +32,20 @@ export function qualityRuleSeverity(ruleId: string): QualityRuleSeverity {
   if (blocking.has(ruleId)) return 'high';
   if (advisory.has(ruleId)) return 'low';
   return 'medium';
+}
+
+/**
+ * 扫描发现的置信度：确定性契约/配置问题为 1；阈值型或审查线索降级，
+ * 避免把“结构存在”“组件数超过内部阈值”等启发式与确定违规混为一谈。
+ */
+const estimatedConfidence: Record<string, number> = {
+  'ARKUI-BUILD-COMPLEXITY': 0.8,
+  'ARKUI-NESTING-DEPTH': 0.8,
+  'ARKUI-STATE-COPY-ONLY': 0.85,
+  'ARKUI-SYSTEM-MATERIAL-CONFLICT': 0.9,
+  'ARKUI-MATERIAL-TABCONTENT': 0.9
+};
+
+export function qualityRuleConfidence(ruleId: string): number {
+  return estimatedConfidence[ruleId] ?? 1;
 }

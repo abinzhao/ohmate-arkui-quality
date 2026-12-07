@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import * as core from '../../core/src/index.ts';
+import { contentHash } from '../../contracts/src/index.ts';
 
 const jsLog = `Reason: TypeError
 Error name: TypeError
@@ -95,6 +96,24 @@ test('LIFECYCLE_TIMEOUT 独立分诊并命中 API26 生命周期机制', async (
     assert.ok(pattern, run.data.candidates.map(item => item.pattern.id).join(','));
     assert.ok(!run.data.candidates.some(candidate => candidate.pattern.id === 'FREEZE-THREAD-BLOCK'),
       '生命周期超时不得被主线程阻塞规则重复匹配');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('hstack 在日志、mapping 与构建声明哈希一致时认证为 caller-manifest', async () => {
+  const root = await project();
+  try {
+    const mapText = await fs.readFile(path.join(root, 'release.mapping'), 'utf8');
+    const names = await fs.readFile(path.join(root, 'release.names'), 'utf8');
+    const build = { bundleName: 'com.example.app', versionName: '1.0.0', versionCode: 1000000,
+      module: 'entry', product: 'default', mode: 'release', buildId: 'build-abc' };
+    const identity = { schema: 'quallens.symbols/1', fault: build, symbols: build,
+      logHash: contentHash(jsLog), mapHash: contentHash(mapText), nameCacheHash: contentHash(names) };
+    await fs.writeFile(path.join(root, 'identity.json'), JSON.stringify(identity));
+    const run = await core.crash({ projectRoot: root, text: jsLog, symbols: {
+      mode: 'hstack', map: 'release.mapping', nameCache: 'release.names', hstackOutput, identity: 'identity.json'
+    } });
+    assert.equal(run.data.symbols.identityBasis, 'caller-manifest');
+    assert.equal(run.data.symbols.manifestBuildId, 'build-abc');
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 

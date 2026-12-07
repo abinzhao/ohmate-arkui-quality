@@ -16,7 +16,7 @@ const finding = (severity, ruleId) => ({ id: ruleId, ruleId, category: 'structur
   suggestion: 'fix', applicableVersions: 'test', evidence: [], fixCapability: 'manual', status: 'open' });
 
 test('默认门禁只阻断高严重度，中级告警不淹没发布', () => {
-  const medium = run([finding('medium', 'ARKUI-API26-CONTAINER')]);
+  const medium = run([finding('medium', 'ARKUI-BUILD-COMPLEXITY')]);
   assert.equal(qualityGate(medium).status, 'passed');
   assert.equal(qualityGate(medium, 'high+medium').status, 'failed');
   const high = run([finding('high', 'ARKTS-NO-ANY-UNKNOWN')]);
@@ -24,6 +24,16 @@ test('默认门禁只阻断高严重度，中级告警不淹没发布', () => {
   assert.equal(qualityGate(high).exitCode, 1);
   const low = run([finding('low', 'ARKUI-SYSTEM-MATERIAL-CONFLICT')]);
   assert.equal(qualityGate(low, 'high+medium').status, 'passed');
+});
+
+test('API26 编译期风险按高严重度阻断，已排除测试发现不进入缺证', () => {
+  for (const ruleId of ['ARKUI-API26-CONTAINER', 'ARKUI-API26-DECORATOR', 'ARKUI-API-VERSION']) {
+    const high = run([finding('high', ruleId)]);
+    assert.equal(qualityGate(high).status, 'failed', ruleId);
+    assert.equal(qualityGate(high).exitCode, 1, ruleId);
+  }
+  const excluded = run([], { data: { excluded: { test: 3, configured: 1, reasons: [] } } });
+  assert.equal(qualityGate(excluded).status, 'passed');
 });
 
 test('incomplete 保留已命中项但门禁为不完整，不升级为性能失败', () => {

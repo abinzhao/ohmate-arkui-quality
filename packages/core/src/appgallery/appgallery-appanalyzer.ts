@@ -262,9 +262,31 @@ export function mergeAppAnalyzer(data: AppGalleryData, imported: AppAnalyzerImpo
     check.dedupedWith = check.localRuleIds.filter(ruleId =>
       data.checks.some(check => check.ruleId === ruleId) || data.findings.some(finding => finding.ruleId === ruleId));
     if (check.dedupedWith.length) {
-      for (const local of data.findings) if (check.dedupedWith.includes(local.ruleId)) {
+      const localFindings = data.findings.filter(finding => check.dedupedWith.includes(finding.ruleId));
+      for (const local of localFindings) {
         local.provenance = 'both';
         if (check.evidenceRefs[0] && !local.evidence.includes(check.evidenceRefs[0])) local.evidence.push(check.evidenceRefs[0]);
+      }
+      // 本地规则存在且给出 compliant，官方却 fail/warn：这不是重复结论，而是冲突。
+      // 单独生成候选项供人工核对报告版本、工程身份与规则映射，不能用本地通过覆盖官方事实。
+      const localCompliant = data.checks.some(local =>
+        check.dedupedWith.includes(local.ruleId) && local.outcome === 'compliant');
+      const conflictId = `${check.checkId}:conflict`;
+      const exists = data.results.nonCompliant.some(item => item.checkId === conflictId);
+      if (!localFindings.length && localCompliant && (check.status === 'fail' || check.status === 'warn') && !exists) {
+        data.results.nonCompliant.push({
+          ruleId: 'APPANALYZER', checkId: conflictId,
+          title: `官方体检 · ${check.title}（本地未发现）`,
+          dimension: appAnalyzerDimension(check.category), detector: 'metadata', certainty: 'candidate',
+          reason: `官方报告为${check.status === 'fail' ? '未通过' : '警告'}，本地规则 ${check.dedupedWith.join('、')} 未发现对应问题；` +
+            '请核对报告归属的工程、构建与 API 版本，以及本地规则映射是否仍适用。',
+          suggestion: '先确认官方报告与当前工程一致；若一致，按官方报告整改并保留新报告；若不一致，重新导入当前工程的报告。',
+          evidenceRefs: check.evidenceRefs, findingIds: [], sourceUrl: imported.report.path,
+          evidenceBoundary: imported.evidenceBoundary, verdict: 'candidate', severity: check.severity, confidence: 0.7,
+          impact: '官方结论与本地规则不一致；QualLens 不重新运行官方检查，也不把冲突升级为审核通过。',
+          verification: '在官方 AppAnalyzer/AGC 重新检查，或提供与当前工程一致的报告后重新导入。',
+          sourceClause: 'AppAnalyzer', requiredEvidence: ['与当前工程一致的官方报告或本地复现证据']
+        });
       }
       continue;
     }

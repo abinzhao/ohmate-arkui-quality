@@ -1,3 +1,19 @@
+## 0.6.0
+
+- 可信收口：DSH 兼容窗口改为 `>=0.2.0 <0.7.0`；排除测试发现不再进入缺证；扫描置信度按规则分级；API26 编译期规则按高严重度阻断。
+- 崩溃与上架：hstack 在日志、mapping 与构建声明哈希一致时认证 `caller-manifest`；SourceMap 还原率改用符号帧与事实帧较大值作分母；AppAnalyzer 官方 fail 与本地 compliant 冲突时新增 `:conflict` 候选。
+- 设计审阅与工作台：无单位字号按 fp 处理；V1 状态规则降为中级；首页 4 列网格、最近报告含失败任务、双击打开、状态色、设置页脚反馈、删除确认、快捷键、深色对比度与无障碍名称修复。
+- 验证：`pnpm check`、`pnpm test:all`（59 入口）、`pnpm performance:gate`、`pnpm build:node` 与插件 `compileKotlin` 通过；隔离 DevEco 英文/中文各 405 个展示组合、API20/API26 模拟器冒烟 20 项通过；独立评测与真机回归未执行，见 [0.6.0 验收记录](../acceptance/0.6.0.md)。
+
+[完整发行说明](../releases/0.6.0.md) · [npm CLI](https://www.npmjs.com/package/@quallens/cli) · [npm DSH 插件](https://www.npmjs.com/package/@quallens/dsh-plugin)
+
+## 0.5.0
+
+- HarmonyOS 7 / API26 适配：语义化 API 版本、API26 容器/装饰器与 `systemMaterial` 规则、发布态 hstack 还原、AppAnalyzer 导入、8 档断点与发布前体检。
+- 四件套统一为 0.5.0，详见 [0.5.0 发行说明](../releases/0.5.0.md) 与 [0.5.0 验收记录](../acceptance/0.5.0.md)。
+
+[AtomGit 下载](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.5.0)
+
 ## 0.3.0
 
 - 官方能力：新增 MCP 符号导航（定义/引用/调用链/工作区符号）、官方 lint/arkts 与本地扫描合并去重、API 兼容维度。

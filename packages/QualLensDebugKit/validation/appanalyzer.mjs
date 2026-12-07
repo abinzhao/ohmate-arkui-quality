@@ -85,6 +85,35 @@ test('导入官方报告保留 provenance、身份 hash，并与本地权限规�
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
+test('官方 fail 与本地 pass 冲突时单列候选项，不覆盖官方事实', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-appanalyzer-conflict-'));
+  try {
+    const report = { schemaVersion: 'quallens.appanalyzer-report/1.0', generatedAt: '2026-12-03T10:00:00Z',
+      checks: reportChecks() };
+    const text = JSON.stringify(report);
+    await fs.writeFile(path.join(root, 'report.json'), text);
+    const imported = await core.importAppAnalyzerReport({ projectRoot: root, reportPath: 'report.json' });
+    const withReason = [
+      json('AppScope/app.json5', { app: { bundleName: 'com.example.review', label: '$string:app_name', icon: '$media:brand' } }),
+      json('AppScope/resources/base/element/string.json', { string: [
+        { name: 'app_name', value: '山河专业指南' }, { name: 'permission_camera_reason', value: '用于拍摄头像' }
+      ] }),
+      json('entry/src/main/module.json5', { module: { type: 'entry', pages: '$profile:main_pages', deviceTypes: ['phone'],
+        requestPermissions: [{ name: 'ohos.permission.CAMERA', reason: '$string:permission_camera_reason' }] } }),
+      json('entry/src/main/resources/base/profile/main_pages.json', { src: ['pages/Index'] }),
+      snapshot('entry/src/main/ets/pages/Index.ets', '@Entry @ComponentV2 struct Index { build() { Column() { Text("欢迎") } } }')
+    ];
+    const local = await core.analyzeAppGallery({ files: withReason, targetApi: 26, officialAnalyzer: imported.data });
+    assert.ok(local.checks.some(check => check.ruleId === 'AG-PR-02' && check.outcome === 'compliant'),
+      '本地权限规则应判定通过');
+    const conflict = local.results.nonCompliant.find(item => item.checkId === 'AA-PR-01:conflict');
+    assert.ok(conflict, '官方 fail 与本地 pass 应生成冲突候选项');
+    assert.equal(conflict.verdict, 'candidate');
+    assert.match(conflict.title, /本地未发现/);
+    assert.match(conflict.reason, /官方报告为未通过/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('无法映射或阅读的报告保留本地结果并标记不完整', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-appanalyzer-bad-'));
   try {

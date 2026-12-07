@@ -103,7 +103,10 @@ object ProjectIntegrationService {
         return prepared.copy(files = state.second, source = state.first, documents = documents, inputs = inputs, inputDocuments = inputDocuments)
     }
     fun validateDisk(root: Path, plan: JsonObject) {
-        require(plan.get("schemaVersion").asString == "1.0" && plan.get("version").asString == "0.3.0") { "PLAN_VERSION" }
+        // 计划版本来自 Core 的 CORE_VERSION，不能写死成某个历史版本；
+        // 只校验语义化格式，避免插件与 CLI 同批升级后被误拒。
+        require(plan.get("schemaVersion").asString == "1.0" &&
+            Regex("""^\d+\.\d+\.\d+$""").matches(plan.get("version").asString.orEmpty())) { "PLAN_VERSION" }
         require(plan.toString().toByteArray().size <= IntegrationJournal.MAX_BYTES) { "SIZE" }
         val entries = plan.getAsJsonArray("files").map { it.asJsonObject }
         require(entries.map { it.get("path").asString }.distinct().size == entries.size) { "PLAN_DUPLICATE" }

@@ -1,7 +1,6 @@
 package io.quallens.ui
 
 import com.google.gson.JsonObject
-import com.intellij.openapi.util.SystemInfo
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.JBUI
 import io.quallens.service.QualityTask
@@ -69,8 +68,8 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
         add(WorkbenchStyles.actions(cliRecheck, cliInstall, cliSwitch, cliDiagnostics, cliDismiss), BorderLayout.SOUTH)
         isVisible = false
     }
-    /** 快捷键在 macOS 与其它平台显示不同修饰键，文案按宿主平台生成。 */
-    private val checkShortcut = if (SystemInfo.isMac) "⌘⌥⇧E" else "Ctrl+Alt+Shift+E"
+    /** 与 plugin.xml 注册的 control alt shift E 保持一致，避免 macOS 提示一个不存在的组合键。 */
+    private val checkShortcut = "Ctrl+Alt+Shift+E"
     /** 首次使用引导：三步清单；产生第一份报告后自动隐藏，不长期占据首页。 */
     private fun stepRow(index: Int, zh: String, en: String) = object : JPanel(BorderLayout(WorkbenchMetrics.px(6), 0)) {
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
@@ -122,7 +121,7 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
 
     init {
         name = "quallens.home"; isOpaque = false; background = WorkbenchStyles.canvas
-        val tasks = WorkbenchContentGrid(WorkbenchTokens.homeTaskMinWidth, { 2 }).apply {
+        val tasks = WorkbenchContentGrid(WorkbenchTokens.homeTaskMinWidth, { 4 }).apply {
             name = "quallens.home-tasks"
             add(TaskEntryRow("scan", WorkbenchTokens.blue,
                 WorkbenchKit.text("检查代码", "Check code"),

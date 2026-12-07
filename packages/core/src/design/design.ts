@@ -533,7 +533,8 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
       applicable('DESIGN-FONT-MINIMUM', snapshot.file);
       applicable('DESIGN-TYPE-SCALE', snapshot.file);
     }
-    for (const match of source.matchAll(/\.fontSize\(\s*(['"]?)(\d+(?:\.\d+)?)(vp|px)?\1\s*\)/g))
+    // ArkUI 的无单位 fontSize 默认是 fp，会跟随系统字体缩放；只有显式 vp/px 才是固定布局单位。
+    for (const match of source.matchAll(/\.fontSize\(\s*(['"]?)(\d+(?:\.\d+)?)(vp|px)\1\s*\)/g))
       if (!/^\s*\$r\(/.test(source.slice(match.index!, match.index! + 40)))
         add('DESIGN-FONT-SCALE', snapshot, match.index!, match.index! + match[0].length,
           '字号使用固定数值，可能不跟随系统字体缩放', '优先使用系统排版资源或 fp，并用大字体验证换行、截断和操作可达性。', 0.75);

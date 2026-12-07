@@ -466,7 +466,11 @@ async function symbolizeCrash(input: CrashInput, log: string,
         ? JSON.parse(await files.text(input.symbols.identity, 65536)) as SymbolIdentity : undefined;
       const parsed = parseHstackOutput(input.symbols.hstackOutput);
       await files.verify();
-      return hstackSymbols(parsed, files.identities, { buildId: identity?.symbols?.buildId, verified: false });
+      // hstack 结果只有在调用方提供与原始日志、mapping 哈希一致的构建清单时才可认证；
+      // 缺少清单或身份不一致仍保持未核对，不把“有映射文件”当成构建认证。
+      const verified = !!identity && identity.schema === 'quallens.symbols/1' &&
+        identity.logHash === contentHash(log) && identity.mapHash === contentHash(mapText);
+      return hstackSymbols(parsed, files.identities, { buildId: identity?.symbols?.buildId, verified });
     }
     const identity = input.symbols.identity
       ? JSON.parse(await files.text(input.symbols.identity, 65536)) as SymbolIdentity : undefined;
@@ -562,10 +566,13 @@ export async function crash(input: CrashInput, knowledge?: KnowledgeAccess): Pro
       unavailableFrames: facts.frames.length, missing: ['未提供同构建 mapping/symbol 与还原结果'],
       summary: '未请求发布态还原；保留原始栈，不用公共分发函数或其他线程栈猜位置' };
     const restored = symbols.frames.filter(frame => frame.original).length;
-    const unavailable = symbols.frames.length - restored;
+    // 分母必须覆盖原始栈：SourceMap 只识别其中一部分行列帧，仅用已识别帧会高估还原率。
+    const total = Math.max(symbols.frames.length, facts.frames.length);
+    const unavailable = Math.max(0, total - restored);
     return { mode, status: restored > 0 && unavailable === 0 ? 'restored' : restored > 0 ? 'partial' : 'unrestored',
       restoredFrames: restored, rawFrames: facts.frames.length, unavailableFrames: unavailable,
-      missing: symbols.missing.slice(), summary: symbols.summary };
+      missing: symbols.missing.slice(),
+      summary: `已还原 ${restored}/${total} 帧；无法还原 ${unavailable} 帧` };
   })();
   let freezeAnalysis: ReturnType<typeof analyzeFreezeEvidence> | undefined;
   if (facts.freeze) try { freezeAnalysis = analyzeFreezeEvidence(imported.text); } catch { /* Retain the original fault facts. */ }

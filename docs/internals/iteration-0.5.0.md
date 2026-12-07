@@ -1,6 +1,6 @@
 # QualLens 0.5.0 迭代方案
 
-状态：规划（未实施）。分析基线：2026-12-03；产品版本 `0.4.1`，源码 `0b55e79`；兼容底线 HarmonyOS 6.0.0（API20），目标工具链 API26 / DevEco Studio 26.0.0。
+状态：已实施并发布（0.5.0，2026-12-03）；本文件保留规划基线，验证范围见 [0.5.0 验收记录](../acceptance/0.5.0.md)。分析基线：2026-12-03；产品版本 `0.4.1`，源码 `0b55e79`；兼容底线 HarmonyOS 6.0.0（API20），目标工具链 API26 / DevEco Studio 26.0.0。
 
 关联文档：[路线图](../roadmap.md)、[能力矩阵](../acceptance/STATUS.md)、[架构说明](../architecture.md)、[DevEco CLI 接入边界](../deveco-cli-integration.md)、[项目规则](../../AGENTS.md)、[0.3.0 迭代方案](iteration-0.3.0.md)。
 

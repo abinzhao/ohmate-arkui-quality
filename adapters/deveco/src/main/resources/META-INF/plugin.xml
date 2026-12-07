@@ -1,7 +1,7 @@
 <idea-plugin>
   <id>io.quallens.arkui.quality</id>
   <name>QualLens ArkUI Quality</name>
-  <version>0.5.0</version>
+  <version>0.6.0</version>
   <vendor>QualLens</vendor>
   <description>Local-first HarmonyOS ArkUI quality workbench: static scanning, component documentation, crash analysis, design review and in-app debug kit.</description>
   <idea-version since-build="261" until-build="262.*"/>

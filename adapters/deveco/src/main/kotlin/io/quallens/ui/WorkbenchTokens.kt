@@ -21,6 +21,8 @@ object WorkbenchTokens {
     val muted = JBColor(Color(0x5F6877), Color(0xA8B0BC))
     val tertiary = JBColor(Color(0x687181), Color(0x8F99A8))
     val accent = JBColor(Color(0x205BCC), Color(0x82AAFF))
+    /** 强调色上的前景：深色主题的浅蓝强调色必须配深色文字，避免白字低对比度。 */
+    val onAccent = JBColor(Color(0xFFFFFF), Color(0x11151C))
     val primaryFill = JBColor(Color(0x205BCC), Color(0x255ACA))
     val primaryHover = JBColor(Color(0x194AAE), Color(0x2864D8))
     val selection = JBColor(Color(0xE8F0FF), Color(0x26334A))

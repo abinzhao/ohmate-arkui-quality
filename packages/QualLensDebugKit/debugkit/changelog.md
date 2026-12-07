@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- 与 QualLens 0.6.0 同步：HAR 版本、ohpm 元数据与发行说明统一为 0.6.0；功能接口不变。
+- 验证回归新增：排除测试发现不进入缺证、启发式规则置信度分级、DSH CLI 兼容窗口、hstack 身份认证、AppAnalyzer 官方冲突候选与无语数字号判定。
+- 修复 `BuildProfile.HAR_VERSION` 落后于工程版本的问题。
+
 ## 0.5.0
 
 - 与 QualLens 0.5.0 同步：新增 API26 容器/装饰器与 `systemMaterial` 冲突规则样例、启动性能样例、PC/2in1 与真实 C++ 模块验证入口；HAR 版本、ohpm 元数据与发行说明统一为 0.5.0。

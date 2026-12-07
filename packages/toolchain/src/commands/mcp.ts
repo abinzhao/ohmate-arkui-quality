@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
+import { CORE_VERSION } from '@quallens/contracts';
 import { commandEnvironment, waitForGroupExit } from '../process/runner.js';
 import type { ToolchainResolver, ToolchainSnapshot } from '../discovery/resolver.js';
 
@@ -87,7 +88,7 @@ export class DevecoMcpClient {
     const rootUri = `file://${this.projectRoot}`;
     const initialized = await this.request('initialize', {
       protocolVersion: '2024-11-05', capabilities: { roots: { listChanged: false } },
-      clientInfo: { name: 'quallens', version: '0.3.0' }, rootUri,
+      clientInfo: { name: 'quallens', version: CORE_VERSION }, rootUri,
       workspaceFolders: [{ uri: rootUri, name: path.basename(this.projectRoot) }]
     }, signal, 20000);
     this.serverInfo = (initialized.result?.serverInfo as Record<string, unknown> | undefined) ?? null;
