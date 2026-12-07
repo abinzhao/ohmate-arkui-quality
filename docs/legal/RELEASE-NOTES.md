@@ -5,7 +5,7 @@
 - 设计审阅与工作台：无单位字号按 fp 处理；V1 状态规则降为中级；首页 4 列网格、最近报告含失败任务、双击打开、状态色、设置页脚反馈、删除确认、快捷键、深色对比度与无障碍名称修复。
 - 验证：`pnpm check`、`pnpm test:all`（59 入口）、`pnpm performance:gate`、`pnpm build:node` 与插件 `compileKotlin` 通过；隔离 DevEco 英文/中文各 405 个展示组合、API20/API26 模拟器冒烟 20 项通过；独立评测与真机回归未执行，见 [0.6.0 验收记录](../acceptance/0.6.0.md)。
 
-[完整发行说明](../releases/0.6.0.md) · [npm CLI](https://www.npmjs.com/package/@quallens/cli) · [npm DSH 插件](https://www.npmjs.com/package/@quallens/dsh-plugin)
+[完整发行说明](../releases/0.6.0.md) · [AtomGit Release](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.6.0) · [npm CLI](https://www.npmjs.com/package/@quallens/cli) · [npm DSH 插件](https://www.npmjs.com/package/@quallens/dsh-plugin)
 
 ## 0.5.0
 
