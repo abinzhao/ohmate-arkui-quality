@@ -138,7 +138,7 @@ Static risks, Heap growth, and frame timings cannot prove a business root cause 
 |---|---|
 | IDE plugin | DevEco Studio 261.\* |
 | CLI | Node.js 22+; macOS, Linux, Windows (Windows logic checks passed; native validation pending) |
-| Debug Kit | HarmonyOS 6.0.0 (API20) or later; API26 toolchain recommended. See [release verification](docs/acceptance/0.4.0.md). |
+| Debug Kit | HarmonyOS 6.0.0 (API20) or later; API26 toolchain recommended. See [release verification](docs/acceptance/0.6.0.md). |
 | Device features | A device or emulator; missing dependencies produce incomplete results, never invented findings |
 | Model | Optional; scanning, search, and fault fact analysis need no model |
 

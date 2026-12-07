@@ -1,4 +1,4 @@
-# DevEco Code / DevEco CLI Skills 接入预研（0.5.0）
+# DevEco Code / DevEco CLI Skills 接入预研（0.6.0）
 
 状态：预研完成（接口边界与命令映射）；已在 `devecocli 1.3.12` 核对技能/插件目录，未在 DevEco Code 实机加载 QualLens 技能。
 
@@ -47,7 +47,7 @@ intents:
 
 - `devecocli 1.3.12` 提供 `skills list/find/add` 与 `plugin list/install`，但 `skills find quallens` 无结果，`skills list` 与 `plugin list` 均不包含 QualLens。
 - `quallens serve mcp --project packages/QualLensDebugKit` 的真实 JSON-RPC `tools/list` 返回只读工具目录（含 `quality_projectScan`、`diagnosis_run`、`appgallery_check` 等），说明 MCP 边界可用；这不等于 DevEco CLI 已列出或加载。
-- 证据：`build/e3-deveco-cli-0.5.0/deveco-cli.txt`、`mcp.jsonl`。
+- 证据：本地历史验证记录（命令输出与 MCP 请求日志）；旧版本证据不随仓库发行。
 - 结论：技能/插件未发布到 DevEco 市场或白名单前，E3 的“在 DevEco CLI 中可列出并调用”不能通过；不伪造加载结果。
 
 ## 下一步

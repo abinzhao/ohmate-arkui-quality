@@ -1,8 +1,8 @@
 # 当前验收出口
 
-当前发行版见 [0.2.8 回归记录](0.2.8.md)；历史记录见 [0.2.7](0.2.7.md)、[0.2.6](0.2.6.md) 与 [0.2.5](0.2.5.md)。
+当前发行版见 [0.6.0 验收记录](0.6.0.md)；旧版本通过 Git 标签与 AtomGit Release 追溯，不再在仓库内保留副本。
 
-[当前能力矩阵](STATUS.md) 是当前状态入口，[capabilities.json](capabilities.json) 是机器可读事实源。历史验收报告用于追溯，不覆盖这里的当前身份和分层结论。
+[当前能力矩阵](STATUS.md) 是当前状态入口，[capabilities.json](capabilities.json) 是机器可读事实源；[P4.json](P4.json) 与 [DISTRIBUTION.json](DISTRIBUTION.json) 分别绑定当前源码证明与发行回执。
 
 ## 两个 P0 出口
 

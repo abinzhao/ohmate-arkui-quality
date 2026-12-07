@@ -9,7 +9,7 @@
 | 重复扫描 | `pnpm soak:large` | 固定输入多轮结果、耗时和内存变化 |
 | 预算门禁 | `pnpm performance:gate` | 读取上面两份 JSON，检查 `violations` 与完成状态 |
 
-`QUALLENS_BENCHMARK_BUDGET_MS` 可设置冒烟预算。速度对比须使用相同源码、输入、SDK 和机器；长时宿主、设备性能与能耗证据分别采集。当前已验证的范围见 [0.2.8 回归记录](acceptance/0.2.8.md)。
+`QUALLENS_BENCHMARK_BUDGET_MS` 可设置冒烟预算。速度对比须使用相同源码、输入、SDK 和机器；长时宿主、设备性能与能耗证据分别采集。当前已验证的范围见 [0.6.0 验收记录](acceptance/0.6.0.md)。
 
 `benchmark:large` 与 `soak:large` 支持 `--baseline <上一次 JSON>`：p50/p95 与峰值 RSS 的允许值取基线的 110%，违规写入 `violations` 并以退出码 1 结束；没有基线时使用绝对默认值（p50 120s、RSS 2048 MB）。`soak:large --require-complete` 至少要求 30 轮。
 

@@ -2,7 +2,7 @@
 
 > 当前开发机是 macOS，仓库没有 Windows 主机或 CI runner。下表把“代码路径已接入”和“Windows 实机验证”分开记录；没有实机证据的能力不能对外宣称已验收。
 
-0.2.6 执行了 Windows 逻辑查验：`pnpm test toolchain.mjs`、`pnpm test environment.mjs`、`pnpm test test-run.mjs` 共 62 项通过。跨平台测试实际覆盖 Windows 路径解析、`PATHEXT`、`node.exe` 布局及 Windows Node ZIP 提取；Windows 的 `taskkill`、安装、设备和图形界面仍只有代码审阅。
+已执行 Windows 逻辑查验：`pnpm test toolchain.mjs`、`pnpm test environment.mjs`、`pnpm test test-run.mjs` 共 62 项通过。跨平台测试实际覆盖 Windows 路径解析、`PATHEXT`、`node.exe` 布局及 Windows Node ZIP 提取；Windows 的 `taskkill`、安装、设备和图形界面仍只有代码审阅。
 
 ## 目录
 

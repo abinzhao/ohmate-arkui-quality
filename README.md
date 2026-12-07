@@ -146,7 +146,7 @@ IDE 插件、Debug Kit 与 DSH 插件的安装步骤见[安装](#安装)。Debug
 |---|---|
 | IDE 插件 | DevEco Studio 261.\* |
 | CLI | Node.js 22+；macOS、Linux、Windows（Windows 逻辑查验通过，实机待补） |
-| Debug Kit | HarmonyOS 6.0.0（API20）及以上，推荐 API26 工具链；[本版验收范围](docs/acceptance/0.4.0.md) |
+| Debug Kit | HarmonyOS 6.0.0（API20）及以上，推荐 API26 工具链；[本版验收范围](docs/acceptance/0.6.0.md) |
 | 设备能力 | 设备或模拟器；缺少依赖时返回不完整结果，不伪造发现 |
 | 模型 | 可选；扫描、检索与故障事实分析不需要模型 |
 
@@ -173,11 +173,11 @@ QualLens 长期保留四项核心功能：ArkUI 性能风险静态扫描、组�
 
 | 标准 | 核对入口 |
 |---|---|
-| 质量问题发现率 ≥80% | [P5 独立准确率](docs/acceptance/P5.md)、[扫描来源](docs/acceptance/P5-arkui.md) |
+| 质量问题发现率 ≥80% | [独立复核状态](docs/independent-review/STATUS.md)、[本版验收](docs/acceptance/0.6.0.md) |
 | 组件/方法文档与示例无编译问题 | [当前示例编译证据](docs/acceptance/TOPIC-4.md) |
 | 测试开关与 demo | [Debug Kit 与设备业务验证](docs/user/debug-kit-har.md) |
-| 故障模式 ≥50 条、根因正确率 ≥80% | [P5 故障日志](docs/acceptance/P5-crash.md)、[规则复算](docs/acceptance/TOPIC-4.md) |
-| HarmonyOS 6.0.0+ | [API20 运行记录](docs/acceptance/0.2.5.md)、[兼容性](docs/compatibility.md) |
+| 故障模式 ≥50 条、根因正确率 ≥80% | [本版故障证据](docs/acceptance/0.6.0.md)、[规则复算](docs/acceptance/TOPIC-4.md) |
+| HarmonyOS 6.0.0+ | [API20/API26 运行记录](docs/acceptance/0.6.0.md)、[兼容性](docs/compatibility.md) |
 
 证据身份和验证范围见[验收标准与证据](docs/acceptance/TOPIC-4.md)。
 

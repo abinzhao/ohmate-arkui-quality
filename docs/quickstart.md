@@ -124,7 +124,7 @@ node packages/QualLensDebugKit/validation/device-switch.mjs \
 ## 8. 已知未完成项
 
 - 非实现作者独立复核与真实开发曝光。
-- 手机模拟器覆盖范围见[版本验收记录](acceptance/0.4.0.md)；目标物理手机和系统选择器保存、导入往返仍待验证。
+- 手机模拟器覆盖范围见[本版验收记录](acceptance/0.6.0.md)；目标物理手机和系统选择器保存、导入往返仍待验证。
 - 完整设备走查和故障采集需要真实运行环境；`runtime-faults.mjs --live-device --output <唯一工程内空目录>` 只采开发者触发的真实日志，不计独立准确率。
 - 可归因功耗读数、FD 申请栈、服务卡片系统渲染。
 

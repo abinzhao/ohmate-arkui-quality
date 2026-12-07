@@ -27,14 +27,14 @@
 |---|---|---|---|
 | macOS | 支持 | 支持 | 已验证（主要开发环境） |
 | Linux | 已接入 | 不适用 | Ubuntu CI 配置用于源码 Node 回归；目标 Linux 上安装分发包并执行 CI 门禁仍待验 |
-| Windows | 已接入 | 已接入 | 0.2.6 逻辑查验 62 项通过，缺实机证据；详见 [Windows 兼容矩阵](user/windows-compatibility.md) |
+| Windows | 已接入 | 已接入 | 逻辑查验 62 项通过，缺实机证据；详见 [Windows 兼容矩阵](user/windows-compatibility.md) |
 
 ## HarmonyOS 与设备
 
 | 项目 | 要求 | 状态 |
 |---|---|---|
-| Debug Kit 最低版本 | HarmonyOS 6.0.0（API20） | `compatibleSdkVersion` 保持 API20；0.2.6 模拟器业务 17 步与单独崩溃取证通过 |
-| 推荐验证环境 | API26 SDK、真机或模拟器 | 0.2.6 编译通过，并在 API26 手机模拟器通过 17 步；见 [回归记录](acceptance/0.2.6.md) |
+| Debug Kit 最低版本 | HarmonyOS 6.0.0（API20） | `compatibleSdkVersion` 保持 API20；API20 与 API26 模拟器各 19 步开关中心回归通过 |
+| 推荐验证环境 | API26 SDK、真机或模拟器 | 0.6.0 编译通过，API26 手机模拟器 19 步通过；见 [验收记录](acceptance/0.6.0.md) |
 | 设备类型 | 手机、平板、2in1（素材模板） | 部分验证；见能力矩阵 |
 | 构建与同步 | HarmonyOS SDK、hvigor、ohpm | 已验证 |
 
@@ -57,7 +57,7 @@
 
 | 项目 | 来源 | 核对日期 | 版本 / API | 影响入口 | 处理决定 |
 |---|---|---|---|---|---|
-| DevEco CLI | <https://atomgit.com/openharmony-sig/deveco-cli> · npm `@deveco/deveco-cli` | 2026-12-02 | 本机与 npm `latest` 均为 `1.3.12`；`develop` HEAD `c5c655de` 未发布 | 工具链探测、`check lint/arkts/compat`、`log`、`serve mcp`、`ui`、`testing` | 只按稳定版接入；`profiler/workflow/debug` 仅探测并标记不可用；0.3.0 接入 `serve mcp` 与 `ui wait/scrollsearch` |
+| DevEco CLI | <https://atomgit.com/openharmony-sig/deveco-cli> · npm `@deveco/deveco-cli` | 2026-12-02 | 本机与 npm `latest` 均为 `1.3.12`；`develop` HEAD `c5c655de` 未发布 | 工具链探测、`check lint/arkts/compat`、`log`、`serve mcp`、`ui`、`testing` | 只按稳定版接入；`profiler/workflow/debug` 仅探测并标记不可用；已接入 `serve mcp` 与 `ui wait/scrollsearch` |
 | DevEco Studio | <https://developer.huawei.com/consumer/cn/deveco-studio/> | 2026-12-02 | 261 已验证；262 已接入、缺实机走查 | 插件 `since-build=261`、`until-build=262.*`；工作台 UI | 262 按 E3 走查；不可得时标记不支持，不以逻辑测试替代 |
 | HarmonyOS SDK | <https://developer.huawei.com/consumer/cn/harmonyos/> | 2026-12-02 | 构建 target API26；兼容底线 API20 | 扫描解析、示例编译、Debug Kit 运行 | E2 分别执行 API20/API26 运行回归；API26 编译不替代 API20 运行 |
 | Hvigor | DevEco 工具链自带；工程 `hvigor-config.json5` | 2026-12-02 | `modelVersion` 26.0.0 | 同步、构建、质量任务与门禁 | 不手改官方锁文件；构建经 `hvigorw.js` 固定命令 |

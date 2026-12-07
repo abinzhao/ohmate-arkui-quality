@@ -2,7 +2,7 @@
 
 状态：已实施并合并至 `master`（合并提交 `f8d48df`），本地回归、隔离宿主走查、API20/API26 模拟器与开关中心回归通过；四件套已发布，独立评测未执行。分析基线：2026-12-07；产品版本 `0.5.0` → `0.6.0`；兼容底线 HarmonyOS 6.0.0（API20），目标工具链 API26 / DevEco Studio 26.0.0。
 
-关联文档：[路线图](../roadmap.md)、[能力矩阵](../acceptance/STATUS.md)、[0.6.0 验收记录](../acceptance/0.6.0.md)、[0.6.0 发行说明](../releases/0.6.0.md)、[项目规则](../../AGENTS.md)、[0.5.0 迭代方案](iteration-0.5.0.md)。
+关联文档：[路线图](../roadmap.md)、[能力矩阵](../acceptance/STATUS.md)、[0.6.0 验收记录](../acceptance/0.6.0.md)、[0.6.0 发行说明](../releases/0.6.0.md)、[项目规则](../../AGENTS.md)。
 
 ## 0. 结论摘要
 

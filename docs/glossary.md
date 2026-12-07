@@ -38,7 +38,7 @@
 |---|---|---|
 | `safe-local` | 规则能力标记：只允许修改当前文件、可撤销的确定性修复 | [设计理念](design.md) |
 | `fixPlan` | 修复计划：目标文件、原文 hash、替换内容与预期效果 | [CLI](user/cli.md) |
-| 整改验证 | 修复后自动复跑，判断目标发现消失、新增发现或源码已变化 | [本版回归](acceptance/0.2.5.md) |
+| 整改验证 | 修复后自动复跑，判断目标发现消失、新增发现或源码已变化 | [本版验收](acceptance/0.6.0.md) |
 | ReleaseGuard | release 构建门禁：检查依赖、产物、行为与体积证据 | [Debug Kit](user/debug-kit-har.md) |
 
 ## 验收与证据

@@ -7,7 +7,7 @@ QualLens 本地 HarmonyOS 质量工具，提供代码检查、故障分析、资
 需要 Node.js 22 或更高版本。在发行文件所在目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.2.5.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.6.0.tgz
 quallens --version
 quallens --help
 ```

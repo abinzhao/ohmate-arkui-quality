@@ -38,8 +38,8 @@
 | `log` | 可用 | 稳定 | `crash.collect` 已接入 `--crash` / `--stack` |
 | `check lint` / `arkts` / `compat` / `compat versions` | 可用 | 稳定 | `quality.devecoCheck` / `devecoCompat` / `devecoCompatVersions` 已接入；版本字符串含括号，需原样引用 |
 | `ui layout/find/click/screenshot` | 可用 | 稳定 | `device.capture` 已接入 |
-| `ui wait/scrollsearch/scrolltoend/press_key` | 可用 | 稳定 | 0.3.0 A5 接入设备取证 |
-| `serve mcp` | 可用 | 稳定 | 0.3.0 A2/B1 接入符号导航 |
+| `ui wait/scrollsearch/scrolltoend/press_key` | 可用 | 稳定 | 已接入设备取证 |
+| `serve mcp` | 可用 | 稳定 | 已接入符号导航 |
 | `serve lsp` | 可用 | 稳定 | 仅记录，MCP 优先 |
 | `docs search/read/catalog/update` | 可用 | 稳定 | 已接入本地文档 |
 | `verify` | 可用 | 稳定 | 需要设备与视觉模型；缺环境时不完整 |
@@ -52,9 +52,9 @@
 
 ### 1.2 develop 观察项
 
-以下能力只存在于 AtomGit `develop`（2026-12-01 `c5c655de`），未进入 `latest 1.3.12`，不作为 0.3.0 交付依据：
+以下能力只存在于 AtomGit `develop`（2026-12-01 `c5c655de`），未进入 `latest 1.3.12`，不作为当前交付依据：
 
-| 能力 | 0.3.0 处理 |
+| 能力 | 当前处理 |
 |---|---|
 | `profiler mem-analyzer trace/tshandle/jsleak` | 只做 `--help` 探测与录制 JSON 归一化骨架（B7），真实 CLT 可用时再验收 |
 | `profiler record/analyze` | 不纳入本版验收；record 属于显式设备写操作 |
