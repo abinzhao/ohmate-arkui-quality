@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "file": "skills.json.gz",
-  "sha256": "8f26b61abd9096b2d44a56a1ff077b8a06447e930af131656c6ce31503c024d0",
+  "sha256": "967c5951165a81b5966684dcad2495b9fd9406f0466d67838764ba0fdbfac501",
   "documents": 562,
   "sources": 562,
   "skills": 33,
-  "textBytes": 4156431,
+  "textBytes": 4156710,
   "provenance": "Imported reference text and examples; original relative paths and content hashes are retained in the snapshot.",
   "license": "Third-party material retains upstream terms. See NOTICE and README.md; no blanket Apache-2.0 relicensing.",
   "licenses": []

@@ -63,5 +63,5 @@ List() { Repeat(this.list).virtualScroll({ totalCount: this.list.length }) }.cac
 
 ## 参考
 
-- 容器直接子组件约束见 [16-layout](12-layout.md)
-- @Observed 嵌套数组不刷新见 [05-state-v1](05-state.md)
+- 容器直接子组件约束见 [12-layout](12-layout.md)
+- @Observed 嵌套数组不刷新见 [05-state](05-state.md)

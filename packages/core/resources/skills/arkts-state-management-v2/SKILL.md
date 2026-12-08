@@ -169,11 +169,11 @@ description: 提供鸿蒙 ArkTS 状态管理 V2、监听、辅助接口、持久
   - [@Type装饰器：标记类属性的类型](#type装饰器标记类属性的类型)
 - [三、管理应用拥有的状态](#三管理应用拥有的状态)
   - [@Provider装饰器和@Consumer装饰器：跨组件层级双向同步](#provider装饰器和consumer装饰器跨组件层级双向同步)
-  - [AppStorageV2：应用全局UI状态存储](#appstoragev2应用全局ui状态存储)
-- [四、PersistenceV2：持久化存储UI状态](#四persistencev2持久化存储ui状态)
+- [四、AppStorageV2：应用全局UI状态存储](#四appstoragev2应用全局ui状态存储)
+  - [PersistenceV2：持久化存储UI状态](text/03-app-state-and-persistence.md#persistencev2)
 - [五、语法糖](#五语法糖)
-  - [$$语法：系统组件双向同步](#-语法系统组件双向同步)
-  - [!!语法：双向绑定](#-语法双向绑定)
+  - [$$语法：系统组件双向同步](#语法系统组件双向同步)
+  - [!!语法：双向绑定](#语法双向绑定)
 - [最佳实践和常见问题](#最佳实践和常见问题)
 
 ---

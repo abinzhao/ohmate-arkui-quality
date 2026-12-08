@@ -269,17 +269,8 @@
     }
   ],
   "knownDanglingLinks": [
-    "arkts-grammar-standards/references/quick-apis/18-error-code.md -> 08-navigation.md",
-    "arkts-grammar-standards/references/quick-apis/18-error-code.md -> 11-extension.md",
-    "arkts-grammar-standards/references/quick-apis/18-error-code.md -> 03-component.md",
-    "arkts-grammar-standards/references/quick-apis/18-error-code.md -> 07-attribute-params.md",
-    "arkts-grammar-standards/references/quick-apis/18-error-code.md -> 00-arkts-syntax.md",
-    "arkts-grammar-standards/references/quick-apis/18-error-code.md -> 04-build.md",
-    "arkts-grammar-standards/references/quick-apis/18-error-code.md -> 05-state.md",
-    "arkts-grammar-standards/references/quick-apis/18-error-code.md -> 10-style.md",
     "hmos-apifault-analysis/references/report_template.md -> {url}",
     "hmos-arkui-mvvm-pattern/references/mvvm-scenario-development_v1.md -> ./mvvm-scenario-development_V2.md",
-    "hmos-arkui-mvvm-pattern/references/refactor-func-workflow.md -> references/anti-patterns.md",
     "hmos-cppcrash-analysis/references/libuv.md -> uv_handle_t*",
     "hmos-multidevice-avoid-areas/references/bug-fix-cases.md -> ../../../code/all-cases/entry/src/main/ets/cases/device-avoid-areas/screen-listener-timing-issue/",
     "hmos-multidevice-avoid-areas/references/keyboard_handling.md -> ../assets/KeyboardManager.ets",

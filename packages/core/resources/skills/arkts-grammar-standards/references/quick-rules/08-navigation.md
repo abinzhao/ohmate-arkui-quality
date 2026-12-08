@@ -98,5 +98,5 @@ import { PageA } from './PageA'
 
 ## 参考
 
-- 废弃接口替换见 [19-deprecated](14-deprecated.md)
-- 对话框与半模态见 [12-dialog](09-dialog.md)
+- 废弃接口替换见 [14-deprecated](14-deprecated.md)
+- 对话框与半模态见 [09-dialog](09-dialog.md)

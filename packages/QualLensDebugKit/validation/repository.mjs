@@ -9,6 +9,28 @@ import { execFileSync, spawnSync } from 'node:child_process';
 const { listCleanTargets, cleanRepository } = await import(pathToFileURL(path.resolve('scripts/clean.mjs')).href);
 const productDocuments = ['docs/internals/technical-design.md', 'docs/internals/milestones.md',
   'docs/internals/product-design.md', 'docs/internals/acceptance-report.md'];
+test('facts check accepts CRLF checkouts and still rejects stale snapshots', async () => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-facts-'));
+  const facts = 'docs/_generated/facts.md';
+  try {
+    for (const name of [facts, 'scripts/docs-facts.mjs', 'package.json', 'packages/core/src/quality-analysis.ts',
+      'packages/core/src/fault-static-rules.ts', 'packages/core/src/fault-rules.ts', 'packages/cli/src/arguments.ts',
+      'packages/core/src/appgallery/appgallery-rules.ts', 'packages/core/resources/knowledge/manifest.json',
+      'packages/core/resources/skills/catalog.json', 'docs/acceptance/capabilities.json']) {
+      const target = path.join(temp, name);
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.writeFile(target, (await fs.readFile(name, 'utf8')).replace(/\r?\n/g, '\r\n'));
+    }
+    const check = () => spawnSync(process.execPath, [path.join(temp, 'scripts/docs-facts.mjs'), '--check'], { encoding: 'utf8' });
+    const unchanged = check();
+    assert.equal(unchanged.status, 0, unchanged.stderr);
+    await fs.appendFile(path.join(temp, facts), '过期内容\r\n');
+    const stale = check();
+    assert.equal(stale.status, 1);
+    assert.match(stale.stderr, /事实快照已过期/);
+  } finally { await fs.rm(temp, { recursive: true, force: true }); }
+});
+
 test('clean preserves unstaged product plans and can retain delivery artifacts', async () => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-clean-'));
   try {

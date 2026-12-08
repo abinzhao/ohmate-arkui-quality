@@ -960,6 +960,19 @@ test('size report paths and scan archive switches use their command-specific arg
   assert.throws(() => parseArguments(['govern', 'size', '--archive']), /缺少值/);
 });
 
+for (const [command, flag] of [
+  ['test run', 'asan'],
+  ['verify run', 'no-fresh-start'],
+  ['appgallery check', 'include-development-modules']
+]) {
+  test(`${command} accepts --${flag} as a switch`, () => {
+    const words = command.split(' ');
+    assert.equal(parseArguments([...words, `--${flag}`, '--help']).options[flag], true);
+    assert.equal(parseArguments([`--${flag}`, ...words, '--help']).options[flag], true);
+    assert.throws(() => parseArguments([...words, `--${flag}=true`, '--help']), /不接受值/);
+  });
+}
+
 test('scan archives only by request and report reads reject modified envelopes', async () => {
   const env = await environment();
   try {

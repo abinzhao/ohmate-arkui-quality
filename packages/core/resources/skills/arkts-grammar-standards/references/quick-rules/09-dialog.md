@@ -68,5 +68,5 @@ this.getUIContext().showActionSheet({ sheets: [{ title: 'x', action: () => {} }]
 
 ## 参考
 
-- 废弃接口替换见 [19-deprecated](14-deprecated.md)
-- 导航与路由见 [11-navigation](08-navigation.md)
+- 废弃接口替换见 [14-deprecated](14-deprecated.md)
+- 导航与路由见 [08-navigation](08-navigation.md)

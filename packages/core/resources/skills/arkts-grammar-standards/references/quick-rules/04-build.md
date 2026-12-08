@@ -37,5 +37,5 @@
 
 ## 参考
 
-- 渲染控制（ForEach/LazyForEach/Repeat）见 [08-rendering](06-rendering.md)
-- 容器直接子组件约束见 [16-layout](12-layout.md)
+- 渲染控制（ForEach/LazyForEach/Repeat）见 [06-rendering](06-rendering.md)
+- 容器直接子组件约束见 [12-layout](12-layout.md)

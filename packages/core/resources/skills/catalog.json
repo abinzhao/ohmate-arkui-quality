@@ -1,6 +1,6 @@
 {
   "schemaVersion": "quallens.skills-catalog/1.0",
-  "sourceRevision": "8f26b61abd9096b2d44a56a1ff077b8a06447e930af131656c6ce31503c024d0",
+  "sourceRevision": "967c5951165a81b5966684dcad2495b9fd9406f0466d67838764ba0fdbfac501",
   "skills": [
     {
       "id": "arkts-concurrency-taskpool-worker-skill",
@@ -750,7 +750,9 @@
       ],
       "ruleIds": [
         "ARKUI-ONVISIBLE-LIST",
+        "ARKUI-STARTUP-HEAVY-IMPORT",
         "ARKUI-STARTUP-SYNC-WORK",
+        "ARKUI-STARTUP-WEB-PRELOAD",
         "ARKUI-SYNC-LOAD-IMAGE"
       ]
     },
@@ -1025,6 +1027,7 @@
       ],
       "ruleIds": [
         "ARCH-APP-STORAGE",
+        "ARCH-APPSTORAGE-SPREAD",
         "ARCH-LAYER-MISSING",
         "ARCH-VIEW-IO"
       ]

@@ -66,4 +66,4 @@ Tabs() { TabContent() { Text('tab') } }
 
 ## 参考
 
-- 渲染控制（LazyForEach/Repeat）见 [08-rendering](06-rendering.md)
+- 渲染控制（LazyForEach/Repeat）见 [06-rendering](06-rendering.md)

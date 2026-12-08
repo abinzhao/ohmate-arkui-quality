@@ -86,5 +86,5 @@
 
 ## 参考
 
-- @Extend/@Styles 在状态管理中的位置见 [05-state-v1](05-state.md)
-- 废弃接口 pageTransition 见 [19-deprecated](14-deprecated.md)
+- @Extend/@Styles 在状态管理中的位置见 [05-state](05-state.md)
+- 废弃接口 pageTransition 见 [14-deprecated](14-deprecated.md)

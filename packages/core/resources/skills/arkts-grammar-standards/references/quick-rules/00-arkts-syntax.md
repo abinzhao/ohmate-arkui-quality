@@ -223,7 +223,7 @@ const task: Task = { id: raw.id ?? 0, title: raw.title ?? '' }
 ## 参考
 
 - 错误码速查见 [18-error-code](../quick-apis/18-error-code.md)
-- 空安全回调场景高发错误见 [09-attribute-params](07-attribute-params.md) 空安全节
+- 空安全回调场景高发错误见 [07-attribute-params](07-attribute-params.md) 空安全节
 - kit 归属和速查表见 [01-import](01-import.md)
-- 对象字面量类型约束见 [10-type-annotation](00-arkts-syntax.md)
+- 对象字面量类型约束见 [00-arkts-syntax](00-arkts-syntax.md)
 - 命名冲突（struct 名 ≠ imported 类型名、跨文件重名）见 [03-component](03-component.md)

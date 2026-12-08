@@ -181,6 +181,7 @@ const reportValues = (name: string, current = '') => (name.startsWith('deep ') |
 export const commandOptions = Object.fromEntries(Object.entries(definitions).map(([name, definition]) =>
   [name, { flags: (definition.flags ?? '').split(' ').filter(Boolean),
     values: reportValues(name, definition.values).split(' ').filter(Boolean), positional: { min: definition.min ?? 0, max: definition.max ?? 0 } }]));
+const knownFlags = new Set(['help', 'version', ...Object.values(commandOptions).flatMap(option => option.flags)]);
 export const commandAbout = Object.fromEntries(Object.entries(definitions).map(([name, definition]) => [name, definition.about]));
 /** 逐命令 usage；位置参数名称缺失时只用数量表达，不猜测语义。 */
 export function commandUsage(name: string): string {
@@ -222,8 +223,6 @@ export function parseArguments(argv: string[]): Command {
   if (argv.length > 64 || argv.some(s => typeof s !== 'string' || s.includes('\0') || s.length > 32000))
     argument('参数超过限制');
   const options: Command['options'] = {}, words: string[] = [];
-  const knownFlags = new Set(['help', 'version', 'apply', 'events', 'no-model', 'ai', 'compact', 'cache', 'baseline', 'archive',
-    'official', 'codescanner', 'capture', 'no-capture', 'launch', 'no-launch', 'stabilize', 'no-stabilize', 'force']);
   let positional = false;
   for (let i = 0; i < argv.length; i++) {
     const word = argv[i];

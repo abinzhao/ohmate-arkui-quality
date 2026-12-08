@@ -3,9 +3,10 @@ import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
 const checkOnly = process.argv.includes('--check');
+const normalizeLineEndings = text => text.replace(/\r\n/g, '\n');
 
 async function read(relative) {
-  return fs.readFile(path.join(root, relative), 'utf8');
+  return normalizeLineEndings(await fs.readFile(path.join(root, relative), 'utf8'));
 }
 
 function block(source, marker) {
@@ -83,8 +84,8 @@ const markdown = [
 ].join('\n');
 
 const target = path.join(root, 'docs/_generated/facts.md');
-const previous = await fs.readFile(target, 'utf8').catch(() => undefined);
 if (checkOnly) {
+  const previous = await read('docs/_generated/facts.md').catch(() => undefined);
   if (previous !== markdown) {
     console.error('事实快照已过期，请运行 pnpm docs:facts 后提交 docs/_generated/facts.md');
     process.exitCode = 1;

@@ -52,5 +52,5 @@ Stage 模型下一个 ArkTS 引擎可运行多个 ArkUI 实例，全局接口通
 
 ## 参考
 
-- 动画顺序与限制见 [05-state-v1](05-state.md) @Builder 部分和 [13-style](10-style.md) 动画约束
-- 废弃接口替换见 [19-deprecated](14-deprecated.md)
+- 动画顺序与限制见 [05-state](05-state.md) @Builder 部分和 [10-style](10-style.md) 动画约束
+- 废弃接口替换见 [14-deprecated](14-deprecated.md)

@@ -24,7 +24,7 @@
 | 状态管理混乱 | 同一份数据在多处被 `@State` 管理 |
 | 组件职责不清 | 一个 struct 同时承担数据获取、业务计算和 UI 渲染 |
 
-参考 [anti-patterns.md](references/anti-patterns.md) 逐项对照。
+参考 [anti-patterns.md](anti-patterns.md) 逐项对照。
 
 ## 2. 提取 ViewModel
 
@@ -46,7 +46,7 @@
 
 ## 3. 分离 Model
 
-根据 [代码文件原则](#代码文件原则) 逐项判断 ViewModel/View 中的代码归属：
+根据 [代码文件原则](../SKILL.md#代码文件原则) 逐项判断 ViewModel/View 中的代码归属：
 
 ```
 ViewModel 中的代码：
