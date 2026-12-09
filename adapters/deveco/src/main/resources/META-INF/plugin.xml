@@ -1,12 +1,13 @@
 <idea-plugin>
   <id>io.quallens.arkui.quality</id>
   <name>QualLens ArkUI Quality</name>
-  <version>0.6.0</version>
+  <version>0.7.0</version>
   <vendor>QualLens</vendor>
   <description>Local-first HarmonyOS ArkUI quality workbench: static scanning, component documentation, crash analysis, design review and in-app debug kit.</description>
   <idea-version since-build="261" until-build="262.*"/>
   <depends>com.intellij.modules.platform</depends>
   <depends>com.intellij.modules.vcs</depends>
+  <depends optional="true" config-file="quallens-deveco.xml">com.huawei.ohos</depends>
   <extensions defaultExtensionNs="com.intellij">
     <toolWindow id="QualLens" anchor="right" factoryClass="io.quallens.ui.QualLensToolWindowFactory"/>
     <projectService serviceImplementation="io.quallens.actions.QualLensWorkbenchService"/>

@@ -24,7 +24,7 @@ interface CommandRow {
  * @returns a disposer, or `undefined` when this host has no command surface.
  */
 export function registerQuallensCommand(
-  ctx: any, t: Translate, lang: () => Lang, openPanel: () => boolean,
+  ctx: any, t: Translate, lang: () => Lang, openPanel: () => Promise<boolean>,
 ): (() => void) | undefined {
   const commandUi = (() => {
     try { return ctx.get?.('commandUi') ?? ctx.commandUi; } catch { return undefined; }
@@ -53,7 +53,7 @@ export function registerQuallensCommand(
           id: row.id, label: row.label, detail: row.detail, ...(index === 0 ? { active: true } : {}),
         })),
         onSelect: async (option: { id?: string }, session: { sessionId?: string }) => {
-          if (option?.id === 'panel') { openPanel(); return; }
+          if (option?.id === 'panel') { await openPanel(); return; }
           const language = lang();
           const text = option?.id === 'design' ? designReviewPrompt(language, [], [])
             : option?.id === 'ui'

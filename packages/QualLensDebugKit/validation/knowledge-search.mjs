@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { gzipSync } from 'node:zlib';
 import { contentHash } from '../../contracts/src/index.ts';
 import { KnowledgeIndex } from '../../core/src/knowledge.ts';
+import { packKnowledgeIssues } from '../../core/src/knowledge-issues.ts';
 import * as core from '../../core/src/index.ts';
 
 const source = (name, text) => ({ paths: [`reference/${name}.md`], hash: contentHash(text), text, kind: 'bundled-reference' });
@@ -21,6 +23,46 @@ test('indexed search decodes only matching documents and provides a hash-bound c
   assert.equal(index.search('unknownEmpty').length, 0);
   assert.throws(() => index.read(page.items[0].id, '0'.repeat(64), 1, 3), /KNOWLEDGE_STALE/);
   assert.throws(() => index.read(page.items[0].id, page.items[0].sourceHash, 0, 3), /KNOWLEDGE_RANGE/);
+});
+test('packed corpus verifies requested bodies and keeps an unusable issue catalog out of plain search', () => {
+  const sources = [source('main', '# LazyForEach\nfirst result'), source('other', '# APPFREEZE\nunrelated')];
+  const search = core.packKnowledgeSearch(core.buildKnowledgeSearch(sources));
+  const packed = sources.map(({ text, ...meta }, i) =>
+    ({ ...meta, body: gzipSync(i ? text + '\nmodified' : text).toString('base64') }));
+  const index = new KnowledgeIndex({ schemaVersion: '1.0', sources: packed, search,
+    issues: gzipSync(JSON.stringify([{ sourceHash: 'invalid' }])).toString('base64') });
+  assert.equal(index.search('LazyForEach')[0].sourceHash, sources[0].hash);
+  assert.throws(() => index.search('APPFREEZE'), /KNOWLEDGE_HASH/);
+  assert.throws(() => index.issueCatalog(), /KNOWLEDGE_ISSUE/);
+  assert.throws(() => index.issueCatalog(), /KNOWLEDGE_ISSUE/);
+});
+test('grouped catalog preserves error ranking, full catalog and coverage without decoding unrelated groups', () => {
+  const sources = Array.from({ length: 300 }, (_, i) => source(`errors${i}`,
+    `# API 错误码\n## ${i === 0 || i === 139 ? '2300006' : (4100000 + i)}\n调用示例 ${i} 失败`));
+  const current = new KnowledgeIndex({ schemaVersion: '1.0', sources });
+  const records = current.issueCatalog();
+  assert.ok(records.length > 128);
+  const issues = packKnowledgeIssues(records);
+  const search = core.packKnowledgeSearch(core.buildKnowledgeSearch(sources));
+  const packed = sources.map(({ text, ...meta }) => ({ ...meta, body: gzipSync(text).toString('base64') }));
+  const indexed = new KnowledgeIndex({ schemaVersion: '1.0', sources: packed, search, issues });
+  const query = 'API 2300006';
+  assert.deepEqual(indexed.issues(query), current.issues(query));
+  assert.deepEqual(indexed.issues('not an error code'), []);
+  assert.deepEqual(indexed.coverage(), current.coverage());
+  assert.deepEqual(indexed.issueCatalog(), records);
+
+  const untouched = issues.groups.findIndex((_, i) => !issues.codes['2300006'].includes(i));
+  assert.ok(untouched >= 0);
+  const groups = [...issues.groups];
+  groups[untouched] = Buffer.from('invalid group').toString('base64');
+  const broken = new KnowledgeIndex({ schemaVersion: '1.0', sources: packed, search, issues: { ...issues, groups } });
+  assert.deepEqual(broken.issues(query), current.issues(query));
+  assert.deepEqual(broken.coverage(), current.coverage());
+  assert.throws(() => broken.issueCatalog(), /KNOWLEDGE_ISSUE/);
+  const misrouted = new KnowledgeIndex({ schemaVersion: '1.0', sources: packed, search,
+    issues: { ...issues, codes: { ...issues.codes, '2300006': [untouched] } } });
+  assert.throws(() => misrouted.issues(query), /KNOWLEDGE_ISSUE_DIRECTORY/);
 });
 test('prebuilt index rejects corruption rather than silently reporting no hits', () => {
   const sources = [source('freeze', '# APPFREEZE\nReason: THREAD_BLOCK_6S')];

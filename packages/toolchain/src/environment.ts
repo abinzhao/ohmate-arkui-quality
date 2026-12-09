@@ -3,11 +3,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import node from './node-release.json' with { type: 'json' };
+import verified from './deveco-packages.json' with { type: 'json' };
 import { ProcessRunner } from './process/runner.js';
 import { extractPackage, extractZip, safeRelative, sha256 } from './archive.js';
 import { absent, directory, readFile, verifyFiles, atomic, lease } from './environment-files.js';
 import { compareVersions, OFFICIAL_REGISTRY, SUPPORTED_PLATFORMS, type Catalog, type CatalogPackage } from './catalog.js';
-import { fetchLatestVersion, resolveCatalog, resolveLatestCatalog, type LatestVersion } from './registry.js';
+import { resolveCatalog } from './registry.js';
 import { nodeRelative } from './platform.js';
 
 export type PackageArchive = CatalogPackage;
@@ -18,6 +19,7 @@ export interface EnvironmentPlan {
   identity: string;
   before: string;
   source: 'official-registry' | 'offline-snapshot';
+  selection: 'verified-stable' | 'explicit-version' | 'offline-snapshot';
   registry: string;
   resolvedAt: string;
   catalogHash: string;
@@ -51,6 +53,16 @@ function packageOf(packages: PackageArchive[], name: string): PackageArchive | u
   return packages.find(item => item.path === `node_modules/${name}`);
 }
 
+/** Use the reviewed dependency closure shared with the offline distribution. npm tags can change independently. */
+function verifiedCatalog(): Catalog {
+  const cli = packageOf(verified.packages, '@deveco/deveco-cli');
+  if (!cli || !/^\d+\.\d+\.\d+$/.test(cli.version)) throw Error('ENVIRONMENT_STABLE_CATALOG');
+  return { schemaVersion: 1, registry: OFFICIAL_REGISTRY, resolvedAt: new Date().toISOString(),
+    cliVersion: cli.version,
+    knowledgebaseVersion: packageOf(verified.packages, '@deveco/deveco-cli-knowledgebase')?.version ?? null,
+    platforms: Object.fromEntries(verified.platforms.map(platform => [platform, verified.packages])) };
+}
+
 function catalogHashOf(catalog: Catalog, platform: string): string {
   return sha256(JSON.stringify({ cliVersion: catalog.cliVersion, knowledgebaseVersion: catalog.knowledgebaseVersion,
     packages: catalog.platforms[platform] ?? [] }));
@@ -68,17 +80,15 @@ export class EnvironmentInstaller {
   readonly registry: string;
   private readonly runner: ProcessRunner;
   private readonly ownsRunner: boolean;
-  private readonly fetchImpl?: typeof fetch;
-  constructor(options: { home?: string; registry?: string; runner?: ProcessRunner; fetch?: typeof fetch } = {}) {
+  constructor(options: { home?: string; registry?: string; runner?: ProcessRunner } = {}) {
     this.home = path.resolve(options.home ?? os.homedir());
     this.registry = options.registry ?? OFFICIAL_REGISTRY;
     this.runner = options.runner ?? new ProcessRunner();
     this.ownsRunner = !options.runner;
-    this.fetchImpl = options.fetch;
   }
   close(): Promise<void> { return this.ownsRunner ? this.runner.close() : Promise.resolve(); }
   private resolveOptions(signal: AbortSignal) {
-    return { signal, registry: this.registry, node: process.execPath, runner: this.runner, fetch: this.fetchImpl };
+    return { signal, registry: this.registry, node: process.execPath, runner: this.runner };
   }
   private async folder(create = false) { return directory(this.home, ['.quallens', 'toolchains', platformKey()], create); }
   private async state(): Promise<Buffer | null> {
@@ -87,19 +97,22 @@ export class EnvironmentInstaller {
   }
   async status(signal: AbortSignal): Promise<EnvironmentStatus> {
     const active = await this.active(signal);
-    let latest: LatestVersion | null = null, error: string | null = null;
-    try { latest = await fetchLatestVersion(this.resolveOptions(signal)); }
-    catch (failure) { error = String(failure).slice(0, 500); }
+    signal.throwIfAborted();
+    const catalog = verifiedCatalog();
+    // Keep the JSON field for existing consumers; it describes the managed recommendation.
+    const latest = { version: catalog.cliVersion, checkedAt: catalog.resolvedAt };
     const installed = active ? { cliVersion: active.cliVersion, knowledgebaseVersion: active.knowledgebaseVersion,
       root: active.root, identity: active.identity } : null;
-    return { schemaVersion: 1, installed, latest: latest ? { version: latest.version, checkedAt: latest.checkedAt } : null,
-      updateAvailable: Boolean(installed && latest && compareVersions(installed.cliVersion, latest.version) < 0), error };
+    return { schemaVersion: 1, installed, latest,
+      updateAvailable: Boolean(installed && compareVersions(installed.cliVersion, latest.version) < 0), error: null };
   }
   async preview(options: PreviewOptions = {}, signal?: AbortSignal): Promise<EnvironmentPlan> {
     const platform = platformKey();
     if (!SUPPORTED_PLATFORMS.includes(platform as (typeof SUPPORTED_PLATFORMS)[number]) || !(platform in node.platforms))
       throw Error('ENVIRONMENT_PLATFORM_UNSUPPORTED');
     const abort = signal ?? new AbortController().signal;
+    abort.throwIfAborted();
+    const selection = options.offline ? 'offline-snapshot' : options.version ? 'explicit-version' : 'verified-stable';
     let catalog: Catalog;
     if (options.offline) {
       const root = await fs.realpath(options.offline);
@@ -109,8 +122,7 @@ export class EnvironmentInstaller {
       catalog = JSON.parse(raw.toString()) as Catalog;
       validateOfflineCatalog(catalog);
     } else {
-      catalog = options.version ? await resolveCatalog(options.version, this.resolveOptions(abort)) :
-        await resolveLatestCatalog(this.resolveOptions(abort));
+      catalog = options.version ? await resolveCatalog(options.version, this.resolveOptions(abort)) : verifiedCatalog();
     }
     const packages = catalog.platforms[platform];
     if (!packages?.length) throw Error('ENVIRONMENT_PACKAGE_SET');
@@ -124,6 +136,7 @@ export class EnvironmentInstaller {
       target: path.join(await fs.realpath(this.home), '.quallens/toolchains', platform),
       identity: '', before,
       source: options.offline ? 'offline-snapshot' : 'official-registry',
+      selection,
       registry: catalog.registry, resolvedAt: catalog.resolvedAt, catalogHash: catalogHashOf(catalog, platform),
       cli: { name: cli.path.split('/').pop()!, version: cli.version, integrity: cli.integrity, tarball: cli.url },
       knowledgebase: knowledgebase ? { name: knowledgebase.path.split('/').pop()!, version: knowledgebase.version,
@@ -133,11 +146,13 @@ export class EnvironmentInstaller {
       packages,
       scope: [`Node ${node.version}`, `DevEco CLI ${cli.version}`,
         knowledgebase ? `DevEco knowledgebase ${knowledgebase.version}` : 'DevEco knowledgebase 未包含',
-        options.offline ? '离线快照；安装时不联网解析版本' : '官方 npm latest；安装时解析并固定实际版本',
+        selection === 'offline-snapshot' ? '离线快照；安装时不联网解析版本' :
+          selection === 'verified-stable' ? 'QualLens 已验证的稳定版本及依赖；仅从官方 npm 获取固定归档' :
+            '用户显式指定的官方 npm 版本；未纳入默认稳定通道',
         '仅用户级受管目录；保留旧版本，不修改PATH、全局npm、Studio、SDK或工程依赖；不包含模型、签名、设备和镜像']
     };
     value.identity = sha256(JSON.stringify({ platform: value.platform, target: value.target,
-      registry: value.registry, catalogHash: value.catalogHash, cli: value.cli, knowledgebase: value.knowledgebase,
+      selection: value.selection, registry: value.registry, catalogHash: value.catalogHash, cli: value.cli, knowledgebase: value.knowledgebase,
       node: value.node, packages: value.packages }));
     return value;
   }
@@ -202,8 +217,10 @@ export class EnvironmentInstaller {
     return bytes;
   }
   /** Offline output contains the resolved catalog and original archives; no lifecycle code is executed. */
-  async download(destination: string, signal: AbortSignal, progress: (text: string) => void = () => {}): Promise<void> {
-    const plan = await this.preview({}, signal), target = await fs.realpath(destination);
+  async download(destination: string, signal: AbortSignal, progress: (text: string) => void = () => {},
+    approved?: EnvironmentPlan): Promise<void> {
+    const plan = approved ? await this.recheck(approved, signal) : await this.preview({}, signal);
+    const target = await fs.realpath(destination);
     for (const spec of [plan.node, ...plan.packages]) {
       progress(`下载 ${spec.file}`);
       const file = path.join(target, spec.file);
@@ -218,11 +235,15 @@ export class EnvironmentInstaller {
       platforms: { [plan.platform]: plan.packages } };
     await fs.writeFile(path.join(target, 'dependency-catalog.json'), JSON.stringify(catalog, null, 2) + '\n', { mode: 0o600 });
   }
+  private async recheck(plan: EnvironmentPlan, signal: AbortSignal, offline?: string): Promise<EnvironmentPlan> {
+    const current = await this.preview({ version: plan.selection === 'explicit-version' ? plan.cli.version : undefined, offline }, signal);
+    if (current.identity !== plan.identity) throw Error('ENVIRONMENT_STALE');
+    return current;
+  }
   async install(plan: EnvironmentPlan, signal: AbortSignal, offline?: string,
     progress: (text: string) => void = () => {}): Promise<ManagedEnvironment> {
     signal.throwIfAborted();
-    const current = await this.preview({ version: plan.cli.version, offline }, signal);
-    if (current.identity !== plan.identity) throw Error('ENVIRONMENT_STALE');
+    plan = await this.recheck(plan, signal, offline);
     const folder = await this.folder(true), release = await lease(folder);
     let stage: string | undefined, committed = false;
     try {
@@ -267,12 +288,11 @@ export class EnvironmentInstaller {
       }
       await verifyFiles(stage, files, signal);
       const receipt = JSON.stringify({ schemaVersion: 2, platform: plan.platform, cliVersion: plan.cli.version,
-        knowledgebaseVersion: plan.knowledgebase?.version ?? null, resolvedAt: plan.resolvedAt, registry: plan.registry,
+        knowledgebaseVersion: plan.knowledgebase?.version ?? null, resolvedAt: plan.resolvedAt, registry: plan.registry, selection: plan.selection,
         catalog: plan.catalogHash, files });
       await fs.writeFile(path.join(stage, 'receipt.json'), receipt, { flag: 'wx', mode: 0o600 });
       signal.throwIfAborted();
-      if ((await this.preview({ version: plan.cli.version, offline }, signal)).identity !== plan.identity)
-        throw Error('ENVIRONMENT_STALE');
+      await this.recheck(plan, signal, offline);
       const id = randomUUID(), final = path.join(folder, id);
       await fs.rename(stage, final); stage = undefined;
       signal.throwIfAborted();

@@ -1,11 +1,11 @@
 {
   "schemaVersion": "quallens.acceptance-remediation/1",
-  "version": "0.6.0",
-  "baselineCommit": "3278b0a498c3dc3bdcc99dd2b2b26a213e84bdbc",
-  "assessedAt": "2026-12-07T07:17:08.862Z",
+  "version": "0.7.0",
+  "baselineCommit": "8dcfe7b23141549f7cfe4fa433c437f519319e01",
+  "assessedAt": "2026-12-09T05:45:46.839Z",
   "productSource": {
-    "sha256": "6a00dfe154dc5982e7a5a42466279815a6712e49ca5cd0b7ffb79eab626bc716",
-    "files": 1487
+    "sha256": "7e4ca784afeb008e6aac626dc992c080a9a3edc36b0a7e3733473ac9c65b434b",
+    "files": 1488
   },
   "node": {
     "version": "v22.22.0",
@@ -13,19 +13,19 @@
       "passEntries": 59,
       "skipEntries": 0,
       "failEntries": 0,
-      "tests": 767,
-      "pass": 759,
+      "tests": 779,
+      "pass": 771,
       "fail": 0,
       "skipped": 8,
-      "logPath": "build/p4-evidence-060/full-node.log",
-      "logHash": "eb20f38f3bdad0ccb881d98b5fc121d4f2ef3ca1f18a46844a8580e8c4301311"
+      "logPath": "build/p4-evidence-070/full-node.log",
+      "logHash": "3a7db12937693485d4cc10f381a0b59cd2bfa51b567c8994e0fadb57f1a3ecc3"
     },
     "portable": {
       "passEntries": 46,
       "skipEntries": 13,
       "failEntries": 0,
-      "logPath": "build/p4-evidence-060/portable-node.log",
-      "logHash": "c187ee5bcf62266f916257267ca6c5a2c9e161b0d8ca5aac2d8399f479af6a9c"
+      "logPath": "build/p4-evidence-070/portable-node.log",
+      "logHash": "0adf9de933ac84dbf2b412ab044997bd8270ba210d1a8ba5c987ce21bfa209b4"
     }
   },
   "docs": {
@@ -42,8 +42,8 @@
         "publicComponents": 10,
         "publicComponentsWithExample": 10
       },
-      "manifestPath": "build/p4-evidence-060/unique-docs/component-docs.json",
-      "logPath": "build/p4-evidence-060/unique-docs.log"
+      "manifestPath": "build/p4-evidence-070/unique-docs/component-docs.json",
+      "logPath": "build/p4-evidence-070/unique-docs.log"
     },
     "real": {
       "compilation": {
@@ -58,8 +58,8 @@
         "publicComponents": 109,
         "publicComponentsWithExample": 109
       },
-      "manifestPath": "build/p4-evidence-060/real-docs/component-docs.json",
-      "logPath": "build/p4-evidence-060/real-docs.log"
+      "manifestPath": "build/p4-evidence-070/real-docs/component-docs.json",
+      "logPath": "build/p4-evidence-070/real-docs.log"
     }
   },
   "faultLibrary": {
@@ -69,10 +69,10 @@
     }
   },
   "realProjects": {
-    "summaryPath": "build/p4-evidence-060/real-projects/summary.json",
+    "summaryPath": "build/p4-evidence-070/real-projects/summary.json",
     "productSource": {
-      "sha256": "6a00dfe154dc5982e7a5a42466279815a6712e49ca5cd0b7ffb79eab626bc716",
-      "files": 1487
+      "sha256": "7e4ca784afeb008e6aac626dc992c080a9a3edc36b0a7e3733473ac9c65b434b",
+      "files": 1488
     },
     "count": 2,
     "gates": {
@@ -81,27 +81,21 @@
   },
   "deviceRuntime": {
     "api26": {
-      "reportPath": "build/p4-evidence-060/api26/device-switch.json",
-      "status": "passed",
+      "reportPath": null,
+      "status": "not-run",
       "device": {
-        "apiVersion": "26"
+        "apiVersion": null
       },
-      "productSource": {
-        "sha256": "6a00dfe154dc5982e7a5a42466279815a6712e49ca5cd0b7ffb79eab626bc716",
-        "files": 1487
-      }
+      "productSource": null
     },
     "api20": {
-      "reportPath": "build/p4-evidence-060/api20/device-switch.json",
-      "status": "passed",
+      "reportPath": null,
+      "status": "not-run",
       "device": {
-        "apiVersion": "20"
+        "apiVersion": null
       },
-      "productSource": {
-        "sha256": "6a00dfe154dc5982e7a5a42466279815a6712e49ca5cd0b7ffb79eab626bc716",
-        "files": 1487
-      }
+      "productSource": null
     }
   },
-  "boundary": "Node/docs/real-project evidence re-executed on 0.6.0; device runs: API26=passed, API20=passed. Device evidence only covers the executed steps on the recorded device."
+  "boundary": "Node/docs/real-project evidence re-executed on 0.7.0; device runs: API26=not-run, API20=not-run. Device evidence only covers the executed steps on the recorded device."
 }

@@ -1,3 +1,4 @@
+import { brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib';
 import type { KnowledgeSource } from './knowledge.js';
 
 export interface KnowledgeIssue {
@@ -7,6 +8,63 @@ export interface KnowledgeIssue {
   url?: string; acquiredAt?: string; versionScope?: string;
   detection: 'error-code-candidate' | 'syntax-rule-candidate' | 'context-review';
   confidence: 'candidate'; requiredEvidence: string[]; exclusions: string[];
+}
+const ISSUE_GROUP_SIZE = 128;
+const ISSUE_GROUP_BYTES = 8 * 1024 * 1024;
+const ISSUE_LIMIT = 80000;
+export const ISSUE_CATALOG_BYTES = 64 * 1024 * 1024;
+export interface PackedKnowledgeIssues {
+  encoding: 'brotli-groups-v1';
+  groups: string[];
+  codes: Record<string, number[]>;
+  count: number;
+  contextualReview: number;
+}
+
+export function packKnowledgeIssues(records: readonly KnowledgeIssue[]): PackedKnowledgeIssues {
+  if (records.length > ISSUE_LIMIT) throw Error('KNOWLEDGE_ISSUE_LIMIT');
+  const groups: string[] = [], codes: Record<string, number[]> = Object.create(null);
+  let contextualReview = 0, bytes = 0;
+  for (let start = 0; start < records.length; start += ISSUE_GROUP_SIZE) {
+    const rows = records.slice(start, start + ISSUE_GROUP_SIZE);
+    const raw = Buffer.from(JSON.stringify(rows));
+    bytes += raw.length;
+    if (raw.length > ISSUE_GROUP_BYTES || bytes > ISSUE_CATALOG_BYTES) throw Error('KNOWLEDGE_ISSUE_LIMIT');
+    for (const code of new Set(rows.flatMap(row => row.codes))) (codes[code] ??= []).push(groups.length);
+    contextualReview += rows.filter(row => row.detection === 'context-review').length;
+    groups.push(brotliCompressSync(raw, { params: { [constants.BROTLI_PARAM_QUALITY]: 6 } }).toString('base64'));
+  }
+  return { encoding: 'brotli-groups-v1', groups, codes, count: records.length, contextualReview };
+}
+
+export function validateIssueDirectory(pack: PackedKnowledgeIssues): void {
+  if (!pack || pack.encoding !== 'brotli-groups-v1' || !Number.isInteger(pack.count) ||
+    pack.count < 0 || pack.count > ISSUE_LIMIT || !Number.isInteger(pack.contextualReview) ||
+    pack.contextualReview < 0 || pack.contextualReview > pack.count ||
+    !Array.isArray(pack.groups) || pack.groups.length !== Math.ceil(pack.count / ISSUE_GROUP_SIZE) ||
+    pack.groups.some(group => typeof group !== 'string' || !group || group.length > Math.ceil(ISSUE_GROUP_BYTES * 4 / 3) + 64) ||
+    !pack.codes || typeof pack.codes !== 'object' || Array.isArray(pack.codes)) throw Error('KNOWLEDGE_ISSUE_DIRECTORY');
+  for (const refs of Object.values(pack.codes))
+    if (!Array.isArray(refs) || !refs.length ||
+      refs.some((id, i) => !Number.isInteger(id) || id < 0 || id >= pack.groups.length || i > 0 && id <= refs[i - 1]))
+      throw Error('KNOWLEDGE_ISSUE_DIRECTORY');
+}
+
+export function readIssueGroup(pack: PackedKnowledgeIssues, id: number, sourceHashes: ReadonlySet<string>, remainingBytes: number) {
+  let rows: KnowledgeIssue[];
+  let bytes: number;
+  if (remainingBytes <= 0) throw Error('KNOWLEDGE_ISSUE_LIMIT');
+  try {
+    const raw = brotliDecompressSync(Buffer.from(pack.groups[id], 'base64'),
+      { maxOutputLength: Math.min(remainingBytes, ISSUE_GROUP_BYTES) });
+    bytes = raw.length;
+    rows = JSON.parse(raw.toString('utf8'));
+  } catch { throw Error('KNOWLEDGE_ISSUE_GROUP'); }
+  if (!Array.isArray(rows) || rows.length !== Math.min(ISSUE_GROUP_SIZE, pack.count - id * ISSUE_GROUP_SIZE) ||
+    rows.some(row => !row || !sourceHashes.has(row.sourceHash) || typeof row.id !== 'string' ||
+      !Array.isArray(row.codes) || row.codes.some(code => typeof code !== 'string')))
+    throw Error('KNOWLEDGE_ISSUE_GROUP');
+  return { rows, bytes };
 }
 const requiredEvidence = ['核对调用 API、模块与实际 SDK 版本', '核对完整错误消息、源码位置和触发顺序',
   '用复现、调用栈或 Trace 排除其它原因；文档匹配不证明应用根因'];

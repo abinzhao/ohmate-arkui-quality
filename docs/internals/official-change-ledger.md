@@ -1,10 +1,12 @@
 # QualLens 官方变化核对台账
 
-核对日期：2026-12-03。适用版本：QualLens 0.6.0 / HarmonyOS 7（API 26）/ DevEco Studio 26.0.0。
+核对日期：2026-12-09。适用版本：QualLens 0.6.0 及其后续开发候选 / HarmonyOS 7（API 26）。
 状态含义：**已同步资料**表示仓内已有可校验快照或本地官方文档；**已实现**表示有真实代码与回归；**已验证**只表示对应证据范围内通过，不扩展到其他设备或审核结论；**暂不接入**记录原因与后续落点。
 
 | 日期 | 来源 | 适用版本 | 影响 | 处理结果 |
 |---|---|---|---|---|
+| 2026-12-09 | [DevEco CLI 官方 npm 元数据](https://registry.npmjs.org/@deveco%2Fdeveco-cli) | `latest=1.3.14-alpha` / `stable=1.3.1-stable` / 本机 `1.3.12` | 受管安装、环境检查、离线分发 | 已实现：默认使用固定的 `1.3.12` 闭包，预发布只接受显式确切版本；保持按帮助探测命令能力 |
+| 2026-12-09 | [Hvigor 版本说明](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-hvigor-releasenote) | DevEco Studio 26.0.1 Release | 新构建工具版本兼容 | 已核对官方发布说明；本机仍为 26.0.0 / 261，不据发行号推断插件构建号或上调 API20 底线 |
 | 2026-12-03 | [HarmonyOS 26.0.0 版本概览](https://developer.huawei.com/consumer/cn/doc/harmonyos-releases/overview-2600) | HarmonyOS 7 / API 26 | API 版本改为语义化 `26.0.0`；新增系统材质、生命周期装饰器、懒加载容器等 | 已实现：`parseApiVersion` 支持 `20`/`6.0.0`/`7.0.0`/`26.0.0`；新增 `ARKUI-API26-CONTAINER`、`ARKUI-API26-DECORATOR`、`ARKUI-SYSTEM-MATERIAL-CONFLICT`；待验证：API26 设备真实运行 |
 | 2026-12-03 | [DevEco Studio 26.0.0 新增和增强特性](https://developer.huawei.com/consumer/cn/doc/harmonyos-releases/deveco-studio-new-features-2600) | DevEco Studio 26.0.0（build 261.23567） | 宿主 API/插件兼容、Code Scanner 全工程、崩溃 dump、hstack、8 档断点预览 | 已同步资料：本机宿主版本与 SDK 元数据写入 `docs/evidence/official-snapshots.json`；已实现宿主声明 `since-build=261`；待验证：隔离宿主走查 |
 | 2026-12-03 | [Code Scanner 代码检查](https://device.harmonyos.com/cn/docs/apiref/harmonyos-guides/ide-code-scanner) | DevEco Studio 26.0.0 | 全工程 ArkTS + C++ 资源泄漏扫描，输出 SARIF | 已同步资料：本地官方文档快照；已实现：`toolchain/commands/codescanner.ts` 探测独立 CLI 与 DevEco 插件代理、SARIF 合并去重；待验证：真实工程 C++ 泄漏检出 |

@@ -6,6 +6,8 @@
 
 0.6.0 已完成「可信收口」并发布：DSH 版本兼容、门禁缺证口径、发现置信度分级、API26 编译期规则分级、hstack 身份认证、SourceMap 还原率、AppAnalyzer 官方冲突候选，以及工作台首批体验修复。四个入口继续独立使用：IDE 工作台、CLI、Debug Kit HAR 与 DSH 插件。验证范围见 [0.6.0 验收记录](acceptance/0.6.0.md)。
 
+0.7.0 候选聚焦工作台、CLI 稳定通道、证据保存与知识检索，并修复 Marketplace 的二进制兼容与内部 API 问题。见 [发行说明](releases/0.7.0.md)和[当前验收](acceptance/0.7.0.md)。
+
 ## 进行中
 
 0.6.0 已合并至 `master`（合并提交 `f8d48df`）并发布；剩余收口为独立评测与真机回归。版本与四件套统一为 0.6.0，全量回归、隔离 DevEco 英文/中文展示矩阵、API20/API26 模拟器与开关中心 19 项、真实工程文档实编均已通过；npm CLI/DSH 已发布，ohpm HAR 已提交审核，IDE 插件已上传，AtomGit Release `v0.6.0` 已创建。

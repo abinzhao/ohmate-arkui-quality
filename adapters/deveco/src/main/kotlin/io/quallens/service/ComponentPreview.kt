@@ -1,7 +1,6 @@
 package io.quallens.service
 
 import com.google.gson.JsonObject
-import com.intellij.ide.plugins.PluginManagerCore
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.command.WriteCommandAction
@@ -181,9 +180,12 @@ class NativePreview private constructor(private val manager: Any) {
     companion object {
         fun connect(project: Project): NativePreview {
             val name = "com.huawei.deveco.previewer.ohos.core.preview.PreviewManager"
-            val type = PluginManagerCore.loadedPlugins.asSequence().mapNotNull {
-                runCatching { it.pluginClassLoader?.loadClass(name) }.getOrNull()
-            }.firstOrNull() ?: error("当前宿主没有兼容的 DevEco Previewer；可打开示例源码手动预览")
+            // The optional com.huawei.ohos dependency supplies the Previewer in DevEco.
+            val type = try {
+                Class.forName(name, false, NativePreview::class.java.classLoader)
+            } catch (e: ClassNotFoundException) {
+                throw IllegalStateException("当前宿主没有兼容的 DevEco Previewer；可打开示例源码手动预览", e)
+            }
             type.getMethod("performPreview", VirtualFile::class.java)
             type.getMethod("stopPagePreview")
             type.getMethod("getPreviewStateEnum")

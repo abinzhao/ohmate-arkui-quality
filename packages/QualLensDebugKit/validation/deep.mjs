@@ -393,6 +393,25 @@ test('Trace scopes frames by process and attributes long-frame child time withou
   assert.ok(Math.abs(result.frames[0].phases.layout - 21) < 0.001);
   assert.equal(result.status, 'completed', result.missing.join(';'));
 });
+test('Trace reports mixed refresh periods without presenting the first period as global', () => {
+  const mixed = [trace, mark('11.000000', 'B', 'H:ReceiveVsync name:WM_100'),
+    mark('11.000001', 'B', 'H:VSyncReceiver:period:8333333'),
+    mark('11.000002', 'E'), mark('11.012000', 'E')].join('\n');
+  const result = api('analyzeTrace')(mixed, { pid: 100 });
+  assert.equal(result.metrics.periodMs, null);
+  assert.deepEqual(result.metrics.budgetDistribution, [
+    { budgetMs: 8.333333, frames: 1, overBudgetFrames: 1 },
+    { budgetMs: 16.666667, frames: 1, overBudgetFrames: 1 }
+  ]);
+  assert.equal(result.metrics.framesWithoutBudget, 0);
+  assert.equal(result.metrics.overBudgetFrames, 2);
+  const partial = api('analyzeTrace')(mixed.replace('H:VSyncReceiver:period:8333333', 'no period'), { pid: 100 });
+  assert.equal(partial.status, 'incomplete');
+  assert.equal(partial.metrics.periodMs, null);
+  assert.equal(partial.metrics.framesWithoutBudget, 1);
+  assert.equal(partial.metrics.overBudgetFrames, null);
+  assert.equal(partial.metrics.budgetDistribution[0].overBudgetFrames, 1);
+});
 test('Trace truncated frames stay incomplete and absent frames are never counted as zero jank', () => {
   const result = api('analyzeTrace')(trace.split('\n').slice(0, -2).join('\n'), { pid: 100 });
   assert.equal(result.status, 'incomplete');
@@ -460,6 +479,15 @@ test('deep comparisons require file hashes and matching capture conditions befor
     const matched = await core.executeTask('deep', { ...args, identity: 'identity.json' });
     assert.equal(matched.data.comparison.status, 'matched');
     assert.ok(matched.data.markdown.includes('采集条件'));
+    const anotherRate = trace.replace('period:16666667', 'period:8333333');
+    await fs.writeFile(path.join(dir, 'now.trace'), anotherRate);
+    manifest.current.inputHash = contentHash(anotherRate);
+    await fs.writeFile(path.join(dir, 'identity.json'), JSON.stringify(manifest));
+    const contradicted = await core.executeTask('deep', { ...args, identity: 'identity.json' });
+    assert.equal(contradicted.status, 'incomplete');
+    assert.equal(contradicted.data.comparison.status, 'mismatch', 'observed Trace must override a contradictory capture declaration');
+    await fs.writeFile(path.join(dir, 'now.trace'), trace);
+    manifest.current.inputHash = contentHash(trace);
     manifest.baseline.scenario = 'cold-start';
     await fs.writeFile(path.join(dir, 'identity.json'), JSON.stringify(manifest));
     const mismatch = await core.executeTask('deep', { ...args, identity: 'identity.json' });

@@ -127,8 +127,15 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun homeTask(command: String) {
         when (command) {
             "check" -> openCheckForm()
+            "check-current" -> safe {
+                val file = FileEditorManager.getInstance(project).selectedFiles.firstOrNull()
+                    ?: error(WorkbenchText.text("请先在编辑器打开要检查的 .ets 或 .ts 文件。",
+                        "Open the .ets or .ts file you want to check in the editor first."))
+                startCheck("file", file)
+            }
             "preflight" -> runPreflight()
             "fault" -> openFaultForm()
+            "import-issue" -> safe { chooseFaultFile(showForm = true) }
             "appgallery" -> openAppGalleryForm()
             "design-preview" -> runDesignPreview()
             "design" -> activateDesignConversation()
@@ -466,12 +473,12 @@ class WorkbenchController(private val project: Project) : Disposable {
         service.refreshEnvironmentStatus()
         refresh()
     }
-    /** Clear the manual CLI path only after explicit confirmation, then install/activate the managed latest build. */
+    /** Clear the manual CLI path only after explicit confirmation, then install/activate the managed stable build. */
     fun switchToManagedCli() = safe {
         val choice = JOptionPane.showConfirmDialog(panel,
-            WorkbenchText.text("将清除手动指定的 DevEco CLI 路径，并改用受管最新版。继续？",
-                "Clear the manual DevEco CLI path and switch to the managed latest version?"),
-            WorkbenchText.text("改用受管最新版", "Use managed latest"),
+            WorkbenchText.text("将清除手动指定的 DevEco CLI 路径，并改用受管稳定版。继续？",
+                "Clear the manual DevEco CLI path and switch to the managed stable version?"),
+            WorkbenchText.text("改用受管稳定版", "Use managed stable version"),
             JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE)
         if (choice != JOptionPane.OK_OPTION) return@safe
         val options = QualLensPreferences.get(project).state
@@ -1068,12 +1075,15 @@ class WorkbenchController(private val project: Project) : Disposable {
         launch { service.runTask(WorkbenchText.text("AI 解释问题", "Explain with AI"), "agent", input) }
     }
 
-    fun chooseFaultFile() {
+    fun chooseFaultFile() = chooseFaultFile(showForm = false)
+
+    private fun chooseFaultFile(showForm: Boolean) {
         val chooser = JFileChooser().apply {
             dialogTitle = WorkbenchText.text("导入本地 faultlog / Crash Case / ZIP", "Import a local faultlog / Crash Case / ZIP")
         }
         if (chooser.showOpenDialog(panel) != JFileChooser.APPROVE_OPTION) return
         val file = chooser.selectedFile
+        if (showForm) openFaultForm()
         faultPath = file.absolutePath; faultSize = file.length()
         panel.faultForm.choosePath(faultPath!!, faultSize)
         refresh()

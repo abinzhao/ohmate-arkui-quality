@@ -1,6 +1,6 @@
 # QualLens 质镜 用户文档
 
-QualLens（质镜）0.4.1 面向 HarmonyOS 开发者提供四个默认产物：
+QualLens（质镜）0.7.0 面向 HarmonyOS 开发者提供四个默认产物：
 
 | 产物 | 适用场景 | 文档 |
 |---|---|---|
@@ -31,7 +31,7 @@ QualLens（质镜）0.4.1 面向 HarmonyOS 开发者提供四个默认产物：
 
 ## 安装四个产物
 
-四个发行文件位于 [AtomGit 0.4.1 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.4.1)，下载后先在发行目录校验：
+发布后可从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载四个发行文件，下载后先在发行目录校验：
 
 ```sh
 shasum -a 256 -c SHA256SUMS
@@ -39,10 +39,10 @@ shasum -a 256 -c SHA256SUMS
 
 | 产物 | 安装方式 | 命令或入口 |
 |---|---|---|
-| IDE 插件 | 本地 ZIP（插件市场上架后也可搜索） | **Settings → Plugins → Install Plugin from Disk**，选择 `quallens-deveco-plugin-0.4.1.zip` |
-| CLI | 全局 npm 安装 | `npm install --global --ignore-scripts ./quallens-cli-0.4.1.tgz` |
-| Debug Kit HAR | ohpm 依赖 | 声明 `"@quallens/debug-kit": "^0.4.1"` 后执行 `ohpm install` |
-| DSH 插件 | 包名或本地 TGZ | `dsh plugin --profile desktop add ./quallens-dsh-plugin-0.4.1.tgz` |
+| IDE 插件 | 本地 ZIP（插件市场上架后也可搜索） | **Settings → Plugins → Install Plugin from Disk**，选择 `quallens-deveco-plugin-0.7.0.zip` |
+| CLI | 全局 npm 安装 | `npm install --global --ignore-scripts ./quallens-cli-0.7.0.tgz` |
+| Debug Kit HAR | ohpm 依赖 | 声明 `"@quallens/debug-kit": "^0.7.0"` 后执行 `ohpm install` |
+| DSH 插件 | 包名或本地 TGZ | `dsh plugin --profile desktop add ./quallens-dsh-plugin-0.7.0.tgz` |
 
 各产物的完整步骤、首次启动配置与卸载方式见对应文档。
 
@@ -62,10 +62,10 @@ pnpm release:atomgit --apply    # 真实 TTY + ATOMGIT_TOKEN；依次创建标�
 发行目录包含：
 
 ```text
-quallens-deveco-plugin-0.4.1.zip
-quallens-cli-0.4.1.tgz
-quallens-debug-kit-0.4.1.har
-quallens-dsh-plugin-0.4.1.tgz
+quallens-deveco-plugin-0.7.0.zip
+quallens-cli-0.7.0.tgz
+quallens-debug-kit-0.7.0.har
+quallens-dsh-plugin-0.7.0.tgz
 dsh-market-index.json
 SHA256SUMS
 checksums.json

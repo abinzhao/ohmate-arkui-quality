@@ -49,6 +49,12 @@ test('Markdown keeps the same source version and return contract as the machine 
 // temporary pages here, with a recovery journal, instead of invoking the
 // product's general-purpose isolated project-copy workflow.
 async function compileHere(run, symbolIds) {
+  if (process.argv.includes('--production-compiler')) {
+    const built = await verifyExamples(project, run, { product: 'default', buildMode: 'debug', symbolIds });
+    assert.equal(built.environment.sdk.status, 'observed', 'production compilation must record the actual SDK');
+    assert.equal(built.environment.inputHash, run.inputHash, 'receipt must bind the docs input');
+    return { exitCode: built.exitCode, log: built.log, firstErrors: built.environment.firstErrors };
+  }
   const context = await projectContext(project);
   const groups = exampleCompilePlan(run, symbolIds);
   const createdDirectories = [];

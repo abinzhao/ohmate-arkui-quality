@@ -100,11 +100,26 @@ export function analyzeTrace(text: string, options: { pid?: number; frameBudgetM
   if (malformed) missing.push(`${malformed} 条 Trace 事件格式无法解析`);
   if (pid === undefined) missing.push('需要选择应用 PID，不能合并不同进程的帧');
   if (!selected.length) missing.push('没有完整应用帧，无法评价帧预算');
-  if (selected.some(f => f.budgetMs === null)) missing.push('部分帧缺少刷新周期；请显式提供帧预算');
   const durations = selected.map(f => f.durationMs).sort((a, b) => a - b);
-  const periodMs = selected.find(f => f.budgetMs !== null)?.budgetMs ?? null;
-  const hasFrameBudget = selected.length > 0 && selected.every(f => f.budgetMs !== null);
-  const overBudgetFrames = hasFrameBudget ? selected.filter(f => f.overBudget).length : null;
+  const budgets = new Map<number, { budgetMs: number; frames: number; overBudgetFrames: number }>();
+  let framesWithoutBudget = 0, knownOverBudget = 0;
+  for (const frame of selected) {
+    if (frame.budgetMs === null) { framesWithoutBudget++; continue; }
+    let group = budgets.get(frame.budgetMs);
+    if (!group) {
+      group = { budgetMs: frame.budgetMs, frames: 0, overBudgetFrames: 0 };
+      budgets.set(frame.budgetMs, group);
+    }
+    group.frames++;
+    if (frame.overBudget) { group.overBudgetFrames++; knownOverBudget++; }
+  }
+  if (framesWithoutBudget) missing.push('部分帧缺少刷新周期；请显式提供帧预算');
+  const hasFrameBudget = selected.length > 0 && framesWithoutBudget === 0;
+  const periodMs = hasFrameBudget && budgets.size === 1 ? budgets.keys().next().value ?? null : null;
+  const overBudgetFrames = hasFrameBudget ? knownOverBudget : null;
+  const budgetDistribution = [...budgets.values()].sort((a, b) => b.frames - a.frames || a.budgetMs - b.budgetMs)
+    .slice(0, 64).sort((a, b) => a.budgetMs - b.budgetMs);
+  const omittedBudgetGroups = budgets.size - budgetDistribution.length;
   const hotspots = new Map<string, { name: string; count: number; totalSelfMs: number; maxMs: number; line: number }>();
   for (const s of slices) if (s.pid === pid && s.durationMs !== undefined && !s.asynchronous) {
     const key = s.name.replace(/:\d{8,}|\[\d{8,}\]/g, ':…'), h = hotspots.get(key) ??
@@ -116,7 +131,9 @@ export function analyzeTrace(text: string, options: { pid?: number; frameBudgetM
       '无法评价帧预算' : `${overBudgetFrames} 个超过帧预算`}`, pid, processes: [...processes],
     metrics: { frameCount: selected.length, overBudgetFrames,
       overBudgetRate: overBudgetFrames === null ? null : overBudgetFrames / selected.length,
-      periodMs, p95Ms: durations.length ? durations[Math.ceil(durations.length * 0.95) - 1] : null,
+      periodMs, budgetDistribution, framesWithoutBudget, omittedBudgetGroups,
+      budgetSource: options.frameBudgetMs === undefined ? 'trace' as const : 'manual' as const,
+      p95Ms: durations.length ? durations[Math.ceil(durations.length * 0.95) - 1] : null,
       maxMs: durations.at(-1) ?? null, parsedEvents: parsed },
     frames: selected.slice(0, 2000), totalFrames: selected.length,
     hotspots: [...hotspots.values()].sort((a, b) => b.totalSelfMs - a.totalSelfMs).slice(0, 40),

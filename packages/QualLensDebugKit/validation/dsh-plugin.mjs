@@ -29,16 +29,23 @@ import { isSupportedCliVersion, MAX_CLI_VERSION_EXCLUSIVE, MIN_CLI_VERSION } fro
 
 const test = nodeTest;
 
-test('DSH panel launcher resolves a non-injected right sidebar and reports a refused open', () => {
+test('DSH panel launcher resolves a non-injected right sidebar and reports a refused open', async () => {
   const opened = [];
   const host = { get(service) {
     assert.equal(service, 'sidebarRight');
     return { openTab(kind) { opened.push(kind); } };
   } };
-  assert.equal(openQualLensPanel(host), true);
+  assert.equal(await openQualLensPanel(host), true);
   assert.deepEqual(opened, ['quallens.dashboard']);
-  assert.equal(openQualLensPanel({ get: () => ({ openTab: () => false }) }), false);
-  assert.equal(openQualLensPanel({}), false);
+  assert.equal(await openQualLensPanel({ get: () => ({ openTab: () => false }) }), false);
+  assert.equal(await openQualLensPanel({}), false);
+});
+
+test('DSH panel launcher waits for an asynchronous refusal and handles a disconnected host', async () => {
+  assert.equal(await openQualLensPanel({ sidebarRight: { openTab: async () => false } }), false);
+  assert.equal(await openQualLensPanel({ sidebarRight: { openTab: async () => {
+    throw new Error('disconnected');
+  } } }), false);
 });
 
 test('local defineTool converts the parameter DSL without a host peer import', () => {
@@ -59,12 +66,12 @@ test('local defineTool converts the parameter DSL without a host peer import', (
 });
 
 test('DSH CLI compatibility window accepts current releases and rejects stale or next minor', () => {
-  for (const version of ['0.2.0', '0.2.9', '0.5.0', '0.6.0'])
+  for (const version of ['0.2.0', '0.2.9', '0.5.0', '0.6.0', '0.7.0'])
     assert.equal(isSupportedCliVersion(version), true, `${version} should be supported`);
-  for (const version of ['0.1.9', '0.7.0', '1.0.0', '0.6', 'bad'])
+  for (const version of ['0.1.9', '0.8.0', '1.0.0', '0.6', 'bad'])
     assert.equal(isSupportedCliVersion(version), false, `${version} should be rejected`);
   assert.equal(MIN_CLI_VERSION, '0.2.0');
-  assert.equal(MAX_CLI_VERSION_EXCLUSIVE, '0.7.0');
+  assert.equal(MAX_CLI_VERSION_EXCLUSIVE, '0.8.0');
 });
 
 test('DSH normalize keeps scan evidence bounded and separates gaps', () => {

@@ -190,14 +190,13 @@ export async function buildKnowledge(root, out) {
   const module = await build({ entryPoints: [path.join(root, 'packages/core/src/knowledge-search.ts')],
     bundle: true, write: false, platform: 'node', format: 'esm', target: 'node22' });
   const { buildKnowledgeSearch, packKnowledgeSearch } = await import(`data:text/javascript;base64,${Buffer.from(module.outputFiles[0].text).toString('base64')}`);
-  // Source text is already supported by schema1; compressing the whole corpus avoids double-gzip/base64 overhead.
   const records = [...sources.values()].map(({ body, ...source }) =>
     ({ ...source, text: source.text ?? gunzipSync(Buffer.from(body, 'base64')).toString('utf8') }));
   const search = packKnowledgeSearch(buildKnowledgeSearch(records));
   // 问题目录与 API 词表在构建期算好：运行时不需解压全部正文即可检索错误码。
   const issueModule = await build({ entryPoints: [path.join(root, 'packages/core/src/knowledge-issues.ts')],
     bundle: true, write: false, platform: 'node', format: 'esm', target: 'node22' });
-  const { extractIssues, apiTermsFromJson, parseKnowledgeJson } =
+  const { extractIssues, apiTermsFromJson, parseKnowledgeJson, packKnowledgeIssues } =
     await import(`data:text/javascript;base64,${Buffer.from(issueModule.outputFiles[0].text).toString('base64')}`);
   const issues = [];
   const serialized = records.map(({ text, ...source }) => {
@@ -209,8 +208,7 @@ export async function buildKnowledge(root, out) {
     if (!source.decodingIssues?.length) issues.push(...extractIssues(source, text, warnings));
     return { ...source, body: gzipSync(text, { level: 9 }).toString('base64'), ...(apiTerms?.length ? { apiTerms } : {}) };
   });
-  // 错误码目录单独压缩成一段字符串：加载时不解析，首次查询错误码再解压。
-  const issuesPacked = gzipSync(JSON.stringify(issues), { level: 9 }).toString('base64');
+  const issuesPacked = packKnowledgeIssues(issues);
   const data = gzipSync(JSON.stringify({ schemaVersion: '1.0', inventory, sources: serialized, issues: issuesPacked, search }), { level: 9 });
   if (data.length > 24 * 1024 * 1024) throw Error('KNOWLEDGE_BUNDLE_SIZE');
   await fs.writeFile(path.join(out, 'knowledge.json.gz'), data);

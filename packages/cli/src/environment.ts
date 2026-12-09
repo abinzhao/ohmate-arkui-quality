@@ -30,7 +30,7 @@ export async function environmentCommand(command: Command, host: CliHost, io: Cl
         effect: 'install', requiredCapabilities: ['environment:download'], resourceLocks: ['environment-download'],
         timeoutMs: 400000, outputLimit: 8192
       }, async (_args, signal) => {
-        await installer.download(destination!, signal, text => io.error.write(text + '\n'));
+        await installer.download(destination!, signal, text => io.error.write(text + '\n'), plan);
         return { data: { directory: destination, platform: plan.platform, identity: plan.identity } };
       }, { projectRoot: host.root, targets: [destination!], configRevision: 0, executableHash: stableHash(plan) });
     }, io.signal) : await host.runTool('environment.install', async registry => {

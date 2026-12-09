@@ -192,10 +192,10 @@ else {
         if (typeof payload.toolId !== 'string' || Object.keys(payload).some(key => !['operation', 'toolId', 'arguments'].includes(key)) ||
           (payload.arguments !== undefined && (!payload.arguments || typeof payload.arguments !== 'object' || Array.isArray(payload.arguments))))
           throw Error('RUNTIME_ARGUMENT');
-        const toolId = payload.toolId;
+        const toolId = payload.toolId, input = (payload.arguments ?? {}) as Record<string, unknown>;
         // 抓图是用户在 IDE 内主动触发的一次性本机操作：只对该工具签发免弹窗票据，其余工具保持审批。
-        const toolResult = await runtime.runTool(request.identity!, toolId, (payload.arguments ?? {}) as Record<string, unknown>,
-          (registry, signal) => toolchain.register(registry, toolId, signal),
+        const toolResult = await runtime.runTool(request.identity!, toolId, input,
+          (registry, signal) => toolchain.register(registry, toolId, signal, input),
           { signal, autoApprove: descriptor => descriptor.id === 'device.capture',
             onApproval: approval => event(task, 'running', 'approval',
             { agentEvent: { phase: 'approval-request', text: '请核对本次操作范围', approval } }) });

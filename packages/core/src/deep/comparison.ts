@@ -3,6 +3,7 @@ import { contentHash } from '@quallens/contracts';
 export interface CaptureComparison {
   status: 'matched' | 'mismatch' | 'unverified';
   basis: 'caller-manifest'; reasons: string[]; conditions: string[];
+  declaredRefreshRateHz?: number;
 }
 /** Compares caller declarations and byte identities, not device authenticity or causal equivalence. */
 export function compareCaptures(operation: 'fd' | 'heap' | 'trace', current: string, baseline: string, identity?: string): CaptureComparison {
@@ -26,5 +27,6 @@ export function compareCaptures(operation: 'fd' | 'heap' | 'trace', current: str
   }
   const reasons = conditions.filter(field => now[field] !== before[field]).map(field => `采集条件不一致：${field}`);
   if (value.mode === 'same-build' && now.buildId !== before.buildId) reasons.push('同构建对比的buildId不一致');
-  return { status: reasons.length ? 'mismatch' : 'matched', basis: 'caller-manifest', reasons, conditions };
+  return { status: reasons.length ? 'mismatch' : 'matched', basis: 'caller-manifest', reasons, conditions,
+    ...(operation === 'trace' ? { declaredRefreshRateHz: now.refreshRateHz as number } : {}) };
 }

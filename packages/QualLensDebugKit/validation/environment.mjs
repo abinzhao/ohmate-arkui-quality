@@ -10,8 +10,36 @@ import { extractPackage, extractZip } from '../../toolchain/src/archive.ts';
 import { EnvironmentInstaller } from '../../toolchain/src/environment.ts';
 import { ToolchainResolver, ProcessRunner } from '../../toolchain/src/index.ts';
 import { lease } from '../../toolchain/src/environment-files.ts';
+import { parseArguments } from '../../cli/src/arguments.ts';
+import { ToolchainService } from '../../agent-runtime/src/tools/toolchain.ts';
 
 const signal = () => new AbortController().signal;
+test('an explicit CLI install version is routed to the installer, not the QualLens version command', () => {
+  assert.equal(parseArguments(['--version']).name, 'version');
+  const command = parseArguments(['environment', 'install', '--version', '1.3.14-alpha']);
+  assert.equal(command.name, 'environment install');
+  assert.equal(command.options.version, '1.3.14-alpha');
+});
+test('managed stable preview and status use the reviewed catalog without trusting npm tags', async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-environment-channel-'));
+  const installer = new EnvironmentInstaller({ home, runner: {
+    async run() { throw Error('default preview must not resolve npm dependencies'); }
+  } });
+  try {
+    const status = await installer.status(signal());
+    assert.equal(status.latest?.version, '1.3.12');
+    assert.equal(status.error, null);
+    const plan = await installer.preview();
+    assert.equal(plan.cli.version, status.latest.version);
+    assert.equal(plan.selection, 'verified-stable');
+    assert.ok(plan.packages.some(pkg => pkg.path === 'node_modules/@deveco/deveco-cli-common'));
+    assert.ok(plan.packages.some(pkg => pkg.path === 'node_modules/@deveco/deveco-cli-knowledgebase'));
+    for (const version of ['latest', 'stable', '^1.3.12']) {
+      await assert.rejects(installer.preview({ version }), /ENVIRONMENT_VERSION/);
+    }
+    assert.equal(await installer.active(), null);
+  } finally { await installer.close(); await fs.rm(home, { recursive: true, force: true }); }
+});
 function tar(entries) {
   const parts = [];
   for (const [name, text, type = '0'] of entries) {
@@ -90,6 +118,13 @@ test('preview is read-only and offline mismatch/cancellation never activates', a
       }] } };
     await fs.writeFile(path.join(offline, 'dependency-catalog.json'), JSON.stringify(catalog));
     const plan = await installer.preview({ offline });
+    assert.equal(plan.selection, 'offline-snapshot');
+    const service = new ToolchainService(home);
+    try {
+      const approval = await service.prepare('toolchain.install', signal(), { offlineDirectory: offline });
+      assert.match(approval.descriptor.description, /DevEco CLI 9\.9\.9.*离线归档/);
+      await assert.rejects(approval.handler({}, signal()), /ENVIRONMENT_STALE/);
+    } finally { await service.close(); }
     assert.match(plan.identity, /^[a-f0-9]{64}$/);
     assert.ok(plan.packages.length >= 1);
     assert.equal(plan.node.version, '22.22.0');
@@ -117,7 +152,7 @@ if (process.argv.includes('--live-install')) test('official online download, off
   const installer = new EnvironmentInstaller({ home }), runner = new ProcessRunner();
   try {
     await installer.download(archives, signal(), text => console.error(text));
-    const plan = await installer.preview();
+    const plan = await installer.preview({ offline: archives });
     const interrupted = new AbortController();
     await assert.rejects(installer.install(plan, interrupted.signal, archives, text => {
       if (text.includes('准备 2/')) interrupted.abort();
@@ -132,12 +167,15 @@ if (process.argv.includes('--live-install')) test('official online download, off
     await fs.writeFile(path.join(plan.target, 'install.lock'), JSON.stringify({ pid: dead.pid, token: randomUUID() }));
     const installed = await installer.install(plan, signal(), archives, text => console.error(text));
     assert.equal((await installer.active()).identity, installed.identity);
+    const receipt = JSON.parse(await fs.readFile(path.join(installed.root, 'receipt.json'), 'utf8'));
+    assert.equal(receipt.selection, 'offline-snapshot');
+    assert.equal(receipt.cliVersion, plan.cli.version);
     const resolver = new ToolchainResolver(runner, { managedHome: home, studio: '', clt: '', sdk: '' });
     const snapshot = await resolver.discover(signal());
     assert.equal(snapshot.tools.cli.source, 'managed'); assert.equal(snapshot.tools.cli.version, plan.cli.version);
     assert.equal(snapshot.tools.node.realPath, installed.node);
     const state = await fs.readFile(path.join(plan.target, 'active.json'));
-    const next = await installer.preview();
+    const next = await installer.preview({ offline: archives });
     await assert.rejects(installer.install(next, signal(), home), /OFFLINE_MISSING/);
     assert.deepEqual(await fs.readFile(path.join(plan.target, 'active.json')), state);
     await assert.rejects(new ToolchainResolver(runner, { managedHome: home, cli: path.join(home, 'absent') }).discover(signal()), /EXPLICIT_TOOL/);

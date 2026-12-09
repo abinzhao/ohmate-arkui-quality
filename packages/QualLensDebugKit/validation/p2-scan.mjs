@@ -180,6 +180,24 @@ test('cache writes are atomic, bounded and leave no temporary files', async () =
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
+test('a single oversized cache entry does not evict later UTF-8 entries that fit', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-cache-budget-'));
+  try {
+    const cache = new ScanCache(root, { maxBytes: 600 });
+    const entry = { contentHash: 'hash', revision: '1', names: ['文本'], imports: [],
+      findings: [], checked: [], missing: [], dimensions: [], maxStateConsumers: 0 };
+    const saved = await cache.save('基线', new Map([
+      ['entry/A.ets', { ...entry, names: ['长'.repeat(1000)] }],
+      ['entry/乙.ets', entry]
+    ]));
+    const loaded = await cache.load();
+    assert.equal(saved.truncated, true);
+    assert.ok(saved.bytes <= 600);
+    assert.equal(saved.bytes, (await fs.stat(cache.file)).size);
+    assert.deepEqual([...loaded.entries], [['entry/乙.ets', entry]]);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('concurrent scans sharing one cache directory keep a valid cache file', async () => {
   const root = await project();
   const cache = path.join(root, '.quallens/scan-cache');

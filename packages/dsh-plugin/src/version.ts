@@ -6,7 +6,7 @@
  */
 export const MIN_CLI_VERSION = '0.2.0';
 /** 上界不包含；发布新小版本时与插件版本同步更新。 */
-export const MAX_CLI_VERSION_EXCLUSIVE = '0.7.0';
+export const MAX_CLI_VERSION_EXCLUSIVE = '0.8.0';
 
 interface ParsedVersion { major: number; minor: number; patch: number }
 

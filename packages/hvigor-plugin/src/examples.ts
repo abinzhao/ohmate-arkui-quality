@@ -138,10 +138,13 @@ export async function verifyExamples(root: string, run: QualityRun, options: {
     for (const group of groups) {
       options.signal?.throwIfAborted();
       const module = context.modules.find(m => m.path === group.modulePath);
-      const target = module?.targets.find(t => t.products.includes(product!));
+      // Hvigor allows HAR modules to omit the root target mapping and use their default target.
+      // Explicit mappings for other products are never bypassed.
+      const target = module?.targets.find(t => t.products.includes(product!))?.name ??
+        (module?.type === 'har' && module.targets.length === 0 ? 'default' : undefined);
       if (!module || !target || !['entry', 'har'].includes(module.type))
         throw Error(`MODULE: ${group.modulePath} 暂不支持编译示例`);
-      targets.push(`${module.name}@${target.name}`);
+      targets.push(`${module.name}@${target}`);
       for (const example of group.examples) {
         const file = path.join(scratch, example.file);
         await fs.mkdir(path.dirname(file), { recursive: true });

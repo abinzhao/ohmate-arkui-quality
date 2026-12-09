@@ -95,6 +95,7 @@ packages/QualLensDebugKit/validation/acceptance/dataset/report.md
 !/scripts/test-all.mjs
 !/scripts/test-entries.mjs
 !/scripts/benchmark-runtime.mjs
+!/scripts/benchmark-knowledge.mjs
 !/scripts/probe-deveco-cli.mjs
 !/scripts/generate-large-fixture.mjs
 !/scripts/benchmark-large.mjs

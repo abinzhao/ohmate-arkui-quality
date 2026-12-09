@@ -3,7 +3,8 @@ import { readFileSync, lstatSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { contentHash } from '@quallens/contracts';
-import { apiTermsFromJson, diagnosticCodes, extractIssues, issueModule, parseKnowledgeJson, versionTokens, type KnowledgeIssue } from './knowledge-issues.js';
+import { apiTermsFromJson, diagnosticCodes, extractIssues, issueModule, parseKnowledgeJson, readIssueGroup,
+  validateIssueDirectory, versionTokens, ISSUE_CATALOG_BYTES, type KnowledgeIssue, type PackedKnowledgeIssues } from './knowledge-issues.js';
 import { buildKnowledgeSearch, validateKnowledgeSearch, unpackKnowledgeSearch, knowledgeTerms as terms,
   openColumnarSearch, validateColumnarSearch, RecordPostings, COLUMNAR_ENCODING,
   type ColumnarKnowledgeSearch, type KnowledgeSearchData, type PackedKnowledgeSearch, type PostingLookup } from './knowledge-search.js';
@@ -15,8 +16,8 @@ export interface KnowledgeSource {
 }
 export interface KnowledgeCorpus { schemaVersion: string; sources: KnowledgeSource[];
   search?: KnowledgeSearchData | PackedKnowledgeSearch | ColumnarKnowledgeSearch;
-  /** 构建期压缩的错误码目录；加载时不解析，首次查询再解压。 */
-  issues?: string }
+  /** 兼容旧 Gzip 目录；新版仅解压命中错误码的分组。 */
+  issues?: string | PackedKnowledgeIssues }
 export interface KnowledgeHit {
   id: string; source: string; aliases: string[]; sourceHash: string; kind: string;
   heading: string; startLine: number; endLine: number; excerpt: string; versions: string[]; score: number;
@@ -32,6 +33,8 @@ export class KnowledgeIndex {
   private readonly issueRecords: KnowledgeIssue[] = [];
   private readonly codeIndex = new Map<string, KnowledgeIssue[]>();
   private readonly issuesBlob?: string;
+  private readonly issueDirectory?: PackedKnowledgeIssues;
+  private readonly sourceHashes: ReadonlySet<string>;
   private issuesLoaded = false;
   private readonly moduleApis = new Map<string, Set<string>>();
   private readonly warnings: string[] = [];
@@ -46,6 +49,12 @@ export class KnowledgeIndex {
       throw Error('KNOWLEDGE_SCHEMA');
     let bytes = 0, compressed = 0;
     this.issuesBlob = typeof corpus.issues === 'string' ? corpus.issues : undefined;
+    if (corpus.issues !== undefined && typeof corpus.issues !== 'string') {
+      validateIssueDirectory(corpus.issues);
+      this.issueDirectory = corpus.issues;
+    }
+    const packedCorpus = (this.issuesBlob || this.issueDirectory) && corpus.search &&
+      'encoding' in corpus.search && corpus.search.encoding === COLUMNAR_ENCODING;
     this.documents = corpus.sources.map(source => {
       if (!Array.isArray(source.paths) || !source.paths.length || source.paths.length > 100 ||
         source.paths.some(p => typeof p !== 'string' || p.length > 1024 || p.startsWith('/') || p.includes('\\') ||
@@ -55,7 +64,7 @@ export class KnowledgeIndex {
       // 构建期已提取问题目录与 API 词表时，加载不再解压全部正文；单文档 hash 在按需读取时校验。
       const precomputed = Array.isArray((source as { issues?: unknown }).issues);
       let text: string | undefined;
-      if (precomputed) {
+      if (precomputed || packedCorpus && typeof source.body === 'string') {
         compressed += body.length;
         if (compressed > 24 * 1024 * 1024) throw Error('KNOWLEDGE_SIZE');
       } else {
@@ -99,8 +108,8 @@ export class KnowledgeIndex {
       if (source.decodingIssues?.length) {
         for (const issue of source.decodingIssues) this.warnings.push(
           `${issue.path}: 原始字节含非法 UTF-8，保留替换解码正文检索，未生成结构化映射；原始 SHA-256 ${issue.rawHash}`);
-      } else if (precomputed) this.issueRecords.push(...(source as unknown as { issues: KnowledgeIssue[] }).issues);
-      else if (!this.issuesBlob) this.issueRecords.push(...extractIssues(source, text!, this.warnings));
+      } else if (!this.issueDirectory && precomputed) this.issueRecords.push(...(source as unknown as { issues: KnowledgeIssue[] }).issues);
+      else if (!this.issueDirectory && !this.issuesBlob) this.issueRecords.push(...extractIssues(source, text!, this.warnings));
       if (this.issueRecords.length > 80000) throw Error('KNOWLEDGE_ISSUE_LIMIT');
       if (source.paths[0].endsWith('/api_chain.json') && !source.decodingIssues?.length) {
         const terms = (source as { apiTerms?: string[] }).apiTerms;
@@ -114,7 +123,7 @@ export class KnowledgeIndex {
         url: source.url, acquiredAt: source.acquiredAt, versionScope: source.versionScope,
         decodingIssues: source.decodingIssues }, body };
     });
-    this.ensureIssues();
+    this.sourceHashes = new Set(this.documents.map(document => document.source.hash));
     const search = corpus.search;
     if (search && 'encoding' in search && search.encoding === COLUMNAR_ENCODING) {
       // 列式索引：只解头部与偏移表，posting 留在 Buffer 中按词解码。
@@ -136,41 +145,76 @@ export class KnowledgeIndex {
   /** 错误码目录按需解压：检索正文不触发，只有错误码查询和覆盖统计才解析。 */
   private ensureIssues() {
     if (this.issuesLoaded) return;
-    this.issuesLoaded = true;
     if (this.issuesBlob) {
-      const raw = gunzipSync(Buffer.from(this.issuesBlob, 'base64'), { maxOutputLength: 64 * 1024 * 1024 });
+      const raw = gunzipSync(Buffer.from(this.issuesBlob, 'base64'), { maxOutputLength: ISSUE_CATALOG_BYTES });
       const records = JSON.parse(raw.toString('utf8')) as KnowledgeIssue[];
       if (!Array.isArray(records) || records.length > 80000) throw Error('KNOWLEDGE_ISSUE_LIMIT');
-      const hashes = new Set(this.documents.map(document => document.source.hash));
-      for (const issue of records) {
-        if (!issue || typeof issue.sourceHash !== 'string' || !hashes.has(issue.sourceHash) || !Array.isArray(issue.codes))
-          throw Error('KNOWLEDGE_ISSUE');
-        this.issueRecords.push(issue);
-      }
+      if (records.some(issue => !issue || typeof issue.sourceHash !== 'string' ||
+        !this.sourceHashes.has(issue.sourceHash) || !Array.isArray(issue.codes))) throw Error('KNOWLEDGE_ISSUE');
+      for (const issue of records) this.issueRecords.push(issue);
     }
     for (const issue of this.issueRecords) for (const code of issue.codes) {
       const records = this.codeIndex.get(code) ?? [];
       records.push(issue); this.codeIndex.set(code, records);
     }
+    this.issuesLoaded = true;
   }
   coverage() {
-    this.ensureIssues();
+    const pack = this.issueDirectory;
+    if (!pack) this.ensureIssues();
     return { sources: this.documents.length, paths: this.documents.reduce((n, d) => n + d.source.paths.length, 0),
-      issues: this.issueRecords.length, codes: this.codeIndex.size,
-      contextualReview: this.issueRecords.filter(i => i.detection === 'context-review').length,
+      issues: pack?.count ?? this.issueRecords.length, codes: pack ? Object.keys(pack.codes).length : this.codeIndex.size,
+      contextualReview: pack?.contextualReview ?? this.issueRecords.filter(i => i.detection === 'context-review').length,
       warnings: [...this.warnings], scope: '资料匹配与人工核查入口；不代表所有问题都有确定性静态检测器' };
   }
-  issueCatalog(): KnowledgeIssue[] { this.ensureIssues(); return structuredClone(this.issueRecords); }
+  issueCatalog(): KnowledgeIssue[] {
+    const pack = this.issueDirectory;
+    if (pack) {
+      let remaining = ISSUE_CATALOG_BYTES;
+      return pack.groups.flatMap((_, id) => {
+        const { rows, bytes } = readIssueGroup(pack, id, this.sourceHashes, remaining);
+        remaining -= bytes;
+        return rows;
+      });
+    }
+    this.ensureIssues();
+    return structuredClone(this.issueRecords);
+  }
   issues(query: string, limit = 8): KnowledgeIssue[] {
     if (typeof query !== 'string' || query.length > 2000) throw Error('KNOWLEDGE_QUERY');
-    this.ensureIssues();
     // Lookup queries often contain "API 2300006" without a diagnostic label.
     // Only accept standalone long codes here; diagnostic log extraction remains stricter.
     const codes = [...new Set([...diagnosticCodes(query),
       ...[...query.matchAll(/(?:^|\s)(-?\d{7,10})(?=\s|$)/g)].map(m => m[1])])];
     const words = [...new Set([...terms(query),
       ...(query.toLowerCase().match(/[a-z_][a-z0-9_]{3,}/g) ?? [])])], candidates = new Set<KnowledgeIssue>();
-    for (const code of codes) for (const issue of this.codeIndex.get(code) ?? []) candidates.add(issue);
+    const pack = this.issueDirectory;
+    if (pack) {
+      const groups = new Map<number, Set<string>>();
+      const byCode = new Map<string, KnowledgeIssue[]>();
+      for (const code of codes) for (const id of Object.hasOwn(pack.codes, code) ? pack.codes[code] : []) {
+        const requested = groups.get(id) ?? new Set<string>();
+        requested.add(code); groups.set(id, requested);
+      }
+      let remaining = ISSUE_CATALOG_BYTES;
+      for (const id of [...groups.keys()].sort((a, b) => a - b)) {
+        const requested = groups.get(id)!;
+        const matched = new Set<string>();
+        const { rows, bytes } = readIssueGroup(pack, id, this.sourceHashes, remaining);
+        remaining -= bytes;
+        for (const row of rows) for (const code of row.codes) {
+          if (!requested.has(code)) continue;
+          matched.add(code);
+          const matches = byCode.get(code) ?? [];
+          matches.push(row); byCode.set(code, matches);
+        }
+        if (matched.size !== requested.size) throw Error('KNOWLEDGE_ISSUE_DIRECTORY');
+      }
+      for (const code of codes) for (const row of byCode.get(code) ?? []) candidates.add(row);
+    } else {
+      this.ensureIssues();
+      for (const code of codes) for (const issue of this.codeIndex.get(code) ?? []) candidates.add(issue);
+    }
     const score = (issue: KnowledgeIssue) => {
       const api = this.moduleApis.get(issue.module);
       const context = `${issue.module} ${issue.heading} ${issue.excerpt}`.toLowerCase();

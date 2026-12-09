@@ -93,13 +93,32 @@ export async function deep(input: DeepInput): Promise<QualityRun & { data: DeepD
     }
     case 'trace': {
       const r = analyzeTrace(text, { pid: input.pid, frameBudgetMs: input.frameBudgetMs });
+      const budgetRows: AnalysisSection['rows'] = r.metrics.budgetDistribution.map(b => [b.budgetMs, b.frames, b.overBudgetFrames]);
+      if (r.metrics.framesWithoutBudget) budgetRows.push(['未知', r.metrics.framesWithoutBudget, null]);
+      if (r.metrics.omittedBudgetGroups) budgetRows.push([`另有 ${r.metrics.omittedBudgetGroups} 组`, null, null]);
       sections.push({ title: '帧统计', columns: ['完整帧', '超预算帧', 'P95 毫秒', '最长毫秒'],
         rows: [[r.metrics.frameCount, r.metrics.overBudgetFrames, r.metrics.p95Ms, r.metrics.maxMs]] },
+      { title: r.metrics.budgetSource === 'manual' ? '手动指定帧预算分布' : '采集到的帧预算分布',
+        columns: ['预算毫秒', '帧数', '超预算帧'], rows: budgetRows },
       { title: '耗时热点', columns: ['操作', '次数', '自身耗时毫秒', '最长毫秒', '日志行'], rows: r.hotspots.map(h =>
         [h.name, h.count, h.totalSelfMs, h.maxMs, h.line]) },
       { title: '异步操作', columns: ['操作', '墙钟耗时毫秒', '日志行'], rows: r.asyncOperations.map(a => [a.name, a.durationMs ?? null, a.line]) });
       if (baseline !== undefined) {
         const before = analyzeTrace(baseline, { pid: input.pid, frameBudgetMs: input.frameBudgetMs });
+        if (comparison?.status === 'matched' && comparison.declaredRefreshRateHz !== undefined) {
+          const declared = comparison.declaredRefreshRateHz;
+          const measurements = [before.metrics, r.metrics];
+          if (measurements.some(m => m.budgetSource === 'manual' || !m.budgetDistribution.length ||
+            m.framesWithoutBudget || m.omittedBudgetGroups)) {
+            comparison.status = 'unverified';
+            comparison.reasons.push('缺少可核对的采集帧预算；手动预算不能证明刷新率');
+          } else if (measurements.some(m => m.budgetDistribution.some(b =>
+            Math.abs(1000 / b.budgetMs - declared) > Math.max(0.5, declared * 0.005)))) {
+            // Approximate nominal rates such as 59.94 Hz are compatible with a 60 Hz declaration.
+            comparison.status = 'mismatch';
+            comparison.reasons.push('采集到的实际帧周期与清单的单一刷新率不一致');
+          }
+        }
         sections.push({ title: '前后对比', columns: ['指标', '基线', '当前'], rows: [
           ['完整帧', before.metrics.frameCount, r.metrics.frameCount],
           ['P95 毫秒', before.metrics.p95Ms, r.metrics.p95Ms],

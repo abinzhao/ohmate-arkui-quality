@@ -258,7 +258,10 @@ export class DebugPanelModel {
   open(): void {
     if (this.disposed || this.opened) { return; }
     this.mounted = true; this.opened = true; this.generation++;
-    this.unsubscribe = this.runtime.subscribe(() => this.ui.runScopedTask(() => this.refresh()));
+    const generation: number = this.generation;
+    this.unsubscribe = this.runtime.subscribe(() => this.ui.runScopedTask(() => {
+      if (this.opened && generation === this.generation) { this.refresh(); }
+    }));
     this.runtime.panelOpened(); this.refresh(); this.captureDesign();
   }
   close(): void {
@@ -266,6 +269,7 @@ export class DebugPanelModel {
     if (this.related) { this.closeRelated(); }
     this.opened = false; this.generation++; this.resourceGeneration++; this.cancelFieldFocus();
     this.loadingRows = false;
+    this.designLoading = false;
     this.unsubscribe?.(); this.unsubscribe = undefined;
     this.runtime.panelClosed(); this.storagePlan = undefined;
     this.requestHeaders = ''; this.requestBody = ''; this.requestUrl = redact(this.requestUrl);
@@ -394,15 +398,18 @@ export class DebugPanelModel {
     if (this.module === 'design' && this.design.timestamp === 0) { this.captureDesign(); }
   }
   captureDesign(): void {
-    if (this.designLoading || this.disposed) { return; }
+    if (this.designLoading || !this.opened || this.disposed) { return; }
+    const generation: number = this.generation;
     this.designLoading = true;
     let tree: ComponentTree | undefined;
     try { tree = this.runtime.inspector(this.windowId).snapshot('fast'); } catch (_) { tree = undefined; }
     this.designProbe.capture(this.context, this.ui, tree).then((snapshot: DesignSnapshot) => {
-      if (this.opened && !this.disposed) { this.design = snapshot; }
+      if (this.opened && generation === this.generation) { this.design = snapshot; }
     }).catch((error: Error) => {
-      if (this.opened && !this.disposed) { this.notifyError('设计证据采集失败：' + errorText(error)); }
-    }).finally(() => { this.designLoading = false; });
+      if (this.opened && generation === this.generation) { this.notifyError('设计证据采集失败：' + errorText(error)); }
+    }).finally(() => {
+      if (generation === this.generation) { this.designLoading = false; }
+    });
   }
   refreshLogs(): void {
     this.logs = this.runtime.events.logs({ query: this.logQuery, level: this.logLevel, module: this.logModule, traceId: this.traceId });
@@ -939,8 +946,16 @@ export class DebugPanelModel {
     this.notify('性能指标选项已更新');
   }
   async saveExport(): Promise<void> {
-    const saved: boolean = await this.files.save(this.exportPath);
-    if (saved) { this.exportPath = ''; }
+    const path: string = this.exportPath;
+    const generation: number = this.generation;
+    if (path.endsWith('/last-issue.zip')) {
+      // Verify the staged archive and its attachment digests before opening the system picker.
+      await this.runtime.exporter.openLast();
+      if (generation !== this.generation || !this.opened || this.exportPath !== path) { return; }
+    }
+    const saved: boolean = await this.files.save(path);
+    if (saved && this.exportPath === path) { this.exportPath = ''; }
+    if (generation !== this.generation || !this.opened) { return; }
     this.notify(saved ? '已保存到选定位置' : '已取消保存');
   }
   async saveRawHeap(capture: CaptureRecord): Promise<void> {

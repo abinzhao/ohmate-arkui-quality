@@ -16,10 +16,14 @@
 |---|---|---|---|
 | DevEco Studio | 261.\* / 262.\* | 261 已验证，262 已接入 | 插件 `since-build=261`、`until-build=262.*`；262 宿主验证待补 |
 | Node.js | 22 或更高 | 已验证 | 低于 22 会拒绝启动并提示 |
-| DevEco CLI | 官方 npm 最新版 | 已验证 | 检测与安装流程已在 macOS 验证；缺失时可从首页或 `quallens doctor` 安装 |
+| DevEco CLI | 推荐稳定版 `1.3.12` | 已验证 | macOS 临时用户目录实测官方归档下载、离线安装、自检及失败保留旧版本；Windows 实机仍未验证 |
 | HarmonyOS SDK | API26 工具链 | 已验证 | 用于构建、示例编译与组件文档 |
 | JDK | 21 | 已验证 | IDE 插件与 Gradle 构建 |
 | pnpm | 8.15.9 | 已验证 | 仅源码开发需要，发行包不需要 |
+
+JetBrains Marketplace 的二进制检查与 DevEco 实机走查分别记录。提交的 ZIP 必须使用 [官方 Plugin Verifier](https://plugins.jetbrains.com/docs/intellij/verifying-plugin-compatibility.html)，在声明范围内用原版 IntelliJ 平台 SDK 检查兼容性和内部 API。当前用于复测的构建为 `IU-261.22158.277` 与 `IU-262.13037.15`。Verifier 进程退出 0 不等于通过；须检查每个构建的 `verification-verdict.txt`，并确认没有缺失的必需依赖、二进制兼容问题或内部 API 调用。IntelliJ 二进制检查不证明 DevEco 262、其它 JetBrains 产品的运行体验或 Marketplace 审核通过。
+
+原生 Previewer 由 DevEco 的可选 `com.huawei.ohos` 插件提供。宿主未安装该插件时，QualLens 仍可加载；原生预览不可用，可打开示例源码。
 
 ## 操作系统
 
@@ -57,7 +61,7 @@
 
 | 项目 | 来源 | 核对日期 | 版本 / API | 影响入口 | 处理决定 |
 |---|---|---|---|---|---|
-| DevEco CLI | <https://atomgit.com/openharmony-sig/deveco-cli> · npm `@deveco/deveco-cli` | 2026-12-02 | 本机与 npm `latest` 均为 `1.3.12`；`develop` HEAD `c5c655de` 未发布 | 工具链探测、`check lint/arkts/compat`、`log`、`serve mcp`、`ui`、`testing` | 只按稳定版接入；`profiler/workflow/debug` 仅探测并标记不可用；已接入 `serve mcp` 与 `ui wait/scrollsearch` |
+| DevEco CLI | <https://registry.npmjs.org/@deveco%2Fdeveco-cli> | 2026-12-09 | 本机 `1.3.12`；npm `latest=1.3.14-alpha`、`stable=1.3.1-stable` | 受管安装、环境检查、工具链探测 | 默认同离线包，固定 `1.3.12` 及依赖；预发布仅允许用户显式指定准确版本；命令按本机帮助探测 |
 | DevEco Studio | <https://developer.huawei.com/consumer/cn/deveco-studio/> | 2026-12-02 | 261 已验证；262 已接入、缺实机走查 | 插件 `since-build=261`、`until-build=262.*`；工作台 UI | 262 按 E3 走查；不可得时标记不支持，不以逻辑测试替代 |
 | HarmonyOS SDK | <https://developer.huawei.com/consumer/cn/harmonyos/> | 2026-12-02 | 构建 target API26；兼容底线 API20 | 扫描解析、示例编译、Debug Kit 运行 | E2 分别执行 API20/API26 运行回归；API26 编译不替代 API20 运行 |
 | Hvigor | DevEco 工具链自带；工程 `hvigor-config.json5` | 2026-12-02 | `modelVersion` 26.0.0 | 同步、构建、质量任务与门禁 | 不手改官方锁文件；构建经 `hvigorw.js` 固定命令 |

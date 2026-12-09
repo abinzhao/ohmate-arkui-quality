@@ -1,6 +1,6 @@
 # QualLens Debug Kit HAR 接入指南
 
-适用于 QualLens Debug Kit 0.4.1，最低兼容 API20，推荐使用 API26 工具链。
+适用于 QualLens Debug Kit 0.7.0，最低兼容 API20，推荐使用 API26 工具链。
 
 ## 目录
 
@@ -17,7 +17,7 @@
 
 ## 1. 产物说明
 
-`quallens-debug-kit-0.4.1.har` 是 HarmonyOS byteCodeHar，包含：
+`quallens-debug-kit-0.7.0.har` 是 HarmonyOS byteCodeHar，包含：
 
 - 应用内调试面板与悬浮入口；
 - 网络请求记录、Mock 规则和 HAR 导出；
@@ -42,7 +42,7 @@ Debug Kit 发布到 ohpm 中心仓后，可直接在消费模块的 `oh-package.
 ```json5
 {
   "dependencies": {
-    "@quallens/debug-kit": "^0.4.1"
+    "@quallens/debug-kit": "^0.7.0"
   }
 }
 ```
@@ -51,14 +51,14 @@ Debug Kit 发布到 ohpm 中心仓后，可直接在消费模块的 `oh-package.
 ohpm install
 ```
 
-可以用 `ohpm info @quallens/debug-kit@0.4.1` 确认中心仓版本；若查不到，改用下面的本地 HAR 方式。
+可以用 `ohpm info @quallens/debug-kit@0.7.0` 确认中心仓版本；若查不到，改用下面的本地 HAR 方式。
 
-未使用中心仓或需要固定本地文件时，从 [0.4.1 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.4.1) 下载 HAR，对照发行页校验 SHA-256，放到工程内，例如 `entry/libs/quallens-debug-kit-0.4.1.har`，然后在消费模块的 `oh-package.json5` 中声明：
+未使用中心仓或需要固定本地文件时，可从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载已发布的 HAR，对照发行页校验 SHA-256，放到工程内，例如 `entry/libs/quallens-debug-kit-0.7.0.har`，然后在消费模块的 `oh-package.json5` 中声明：
 
 ```json5
 {
   "dependencies": {
-    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.4.1.har"
+    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.7.0.har"
   }
 }
 ```
@@ -193,6 +193,7 @@ export async function startDebugKit(context: common.UIAbilityContext, ui: UICont
 - 在「轨迹与问题 → 系统 Crash → 查看堆栈」中选择「查看崩溃前轨迹」。仅查看匹配会话中崩溃前最多 120 秒的留存事件，显示实际覆盖、缓冲区窗口和最后落盘时间。默认缓冲区仍为 60 秒；上一会话只显示已落盘的片段，网络事件仅展示当时的摘要。
 - 「时间相关」不表示因果关系。会话不匹配或已被置换时显示「无可关联会话」。堆栈可局部选择和复制，不会自动复制整份报告。
 - 点击「导出关联会话」后，再点页头「另存」将问题包保存到本机。在同一构建对应的源码工程打开 DevEco QualLens「分析故障」，选择问题包导入。先看系统原始记录、构建与会话，随后核对候选和缺失证据。不能匹配构建时补充对应源码或 SourceMap；没有匹配 Trace 时保留原始请求和日志两条线索。
+- 另存前先校验沙箱中的问题包，只写入系统选择器返回的空目标。取消或写入失败会保留原件，可选新文件名重试。外部文件提供方可能留下未写完的目标，面板会明确提示；该目标不能作为可用问题包。
 - Native 关联问题包若只有 HiAppEvent 回调，桌面分析会显示回调提供的故障线程 PC 帧，并提示补交完整系统 faultlog。回调可能缺少 ArkTS 混合帧；不会用其他线程补齐，也不据此确认业务根因。有完整系统日志时以该日志为准。
 - 问题包只包含 schema1 字段；ZIP 最大 16 MiB，单附件 8 MiB，解压后 32 MiB，最多 32 项。
 - 导入有故障证据的问题包后，面板先打开「系统 Crash」展示堆栈；可切换到「轨迹」按包中步骤手动复现。导入不写入当前会话、不执行代码、不重放网络请求。仅含设备故障日志的包没有应用会话，不能恢复原来的环境、请求、操作或构建身份。

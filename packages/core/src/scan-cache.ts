@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { constants } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { Finding } from '@quallens/contracts';
@@ -62,12 +63,28 @@ export class ScanCache {
   }
   async load(): Promise<ScanCacheLoad> {
     let raw: Buffer;
-    try { raw = await fs.readFile(this.file); }
+    try {
+      const handle = await fs.open(this.file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+      try {
+        const stat = await handle.stat();
+        if (!stat.isFile() || stat.size > this.maxBytes)
+          return { status: 'schema', identity: null, entries: new Map(), bytes: stat.size, truncated: false };
+        raw = Buffer.allocUnsafe(stat.size);
+        let offset = 0;
+        while (offset < raw.length) {
+          const { bytesRead } = await handle.read(raw, offset, raw.length - offset, offset);
+          if (!bytesRead) throw Error('CACHE_SHORT_READ');
+          offset += bytesRead;
+        }
+        const after = await handle.stat();
+        if (after.size !== stat.size || after.mtimeMs !== stat.mtimeMs || after.ctimeMs !== stat.ctimeMs)
+          throw Error('CACHE_CHANGED');
+      } finally { await handle.close(); }
+    }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { status: 'missing', identity: null, entries: new Map(), bytes: 0, truncated: false };
       return { status: 'corrupt', identity: null, entries: new Map(), bytes: 0, truncated: false };
     }
-    if (raw.byteLength > this.maxBytes) return { status: 'schema', identity: null, entries: new Map(), bytes: raw.byteLength, truncated: false };
     let value: CacheDocument;
     try { value = JSON.parse(raw.toString('utf8')) as CacheDocument; }
     catch { return { status: 'corrupt', identity: null, entries: new Map(), bytes: raw.byteLength, truncated: false }; }
@@ -84,28 +101,31 @@ export class ScanCache {
   }
   /** Atomic, bounded write. Returns what actually landed so the run can report it truthfully. */
   async save(identity: string, entries: Map<string, CachedFileAnalysis>): Promise<{ saved: number; bytes: number; truncated: boolean }> {
-    const sorted = [...entries.entries()].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0).slice(0, this.maxEntries);
-    const kept: Record<string, CachedFileAnalysis> = {};
-    let truncated = sorted.length < entries.size;
-    for (const [file, entry] of sorted) kept[file] = entry;
-    const render = () => JSON.stringify({ schemaVersion: SCHEMA, identity, writtenAt: new Date().toISOString(),
-      truncated, entries: kept } satisfies CacheDocument);
-    let text = render();
-    // Drop entries from the end until the document fits; the cache is an accelerator, not evidence.
-    while (Buffer.byteLength(text) > this.maxBytes && sorted.length) {
-      const [file] = sorted.pop()!;
-      delete kept[file];
-      truncated = true;
-      text = render();
+    const writtenAt = new Date().toISOString();
+    const prefix = (truncated: boolean) => JSON.stringify({
+      schemaVersion: SCHEMA, identity, writtenAt, truncated, entries: {}
+    } satisfies CacheDocument).slice(0, -2);
+    const suffix = '}}', rows: string[] = [];
+    let bytes = Buffer.byteLength(prefix(false)) + Buffer.byteLength(suffix);
+    for (const file of [...entries.keys()].sort()) {
+      if (rows.length >= this.maxEntries) break;
+      const row = `${JSON.stringify(file)}:${JSON.stringify(entries.get(file))}`;
+      const size = Buffer.byteLength(row) + (rows.length ? 1 : 0);
+      // A large entry should not evict smaller entries following it.
+      if (bytes + size > this.maxBytes) continue;
+      rows.push(row); bytes += size;
     }
-    if (sorted.length === 0 && Buffer.byteLength(text) > this.maxBytes) return { saved: 0, bytes: 0, truncated: true };
+    const truncated = rows.length < entries.size;
+    const text = prefix(truncated) + rows.join(',') + suffix;
+    bytes = Buffer.byteLength(text);
+    if (bytes > this.maxBytes) return { saved: 0, bytes: 0, truncated: true };
     await fs.mkdir(path.dirname(this.file), { recursive: true, mode: 0o700 });
     const temporary = `${this.file}.${process.pid}.${randomUUID()}.tmp`;
     try {
       await fs.writeFile(temporary, text, { flag: 'wx', mode: 0o600 });
       await fs.rename(temporary, this.file);
     } finally { await fs.rm(temporary, { force: true }); }
-    return { saved: sorted.length, bytes: Buffer.byteLength(text), truncated };
+    return { saved: rows.length, bytes, truncated };
   }
 }
 

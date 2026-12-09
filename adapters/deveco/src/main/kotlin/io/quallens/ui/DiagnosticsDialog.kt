@@ -70,8 +70,8 @@ class DiagnosticsDialog(
         body.add(Box.createVerticalStrut(JBUI.scale(12)))
 
         body.add(SettingsSection(WorkbenchText.text("诊断依赖", "Diagnostic dependencies"),
-            WorkbenchText.text("缺少 Node 时先准备 22.22.0；DevEco CLI 默认安装官方 npm latest。",
-                "Bootstrap Node 22.22.0 if missing; DevEco CLI defaults to the official npm latest release.")))
+            WorkbenchText.text("缺少 Node 时先准备 22.22.0；DevEco CLI 默认安装 QualLens 推荐稳定版。",
+                "Bootstrap Node 22.22.0 if missing; DevEco CLI defaults to the stable version recommended by QualLens.")))
         body.add(fullWidth(SettingsCard().apply {
             addRow(settingsFullWidth(JPanel(BorderLayout(0, JBUI.scale(4))).apply {
                 isOpaque = false; border = JBUI.Borders.empty(10, 12)
@@ -81,8 +81,8 @@ class DiagnosticsDialog(
                 add(status, BorderLayout.CENTER)
             }))
             addRow(SettingsRow(WorkbenchText.text("环境与依赖", "Environment and dependencies"),
-                WorkbenchText.text("官方 npm latest，写入 ~/.quallens/toolchains；至少 2 GiB 空间。",
-                    "Official npm latest under ~/.quallens/toolchains; at least 2 GiB free."),
+                WorkbenchText.text("从官方 npm 下载固定版本，写入 ~/.quallens/toolchains；至少 2 GiB 空间。",
+                    "Download the pinned version from npm into ~/.quallens/toolchains; at least 2 GiB free."),
                 WorkbenchStyles.actions(
                     WorkbenchStyles.button(WorkbenchText.text("配置诊断环境", "Set up environment"),
                         "quallens.settings-environment-install") { close(CANCEL_EXIT_CODE); toolAction("environment-install") },

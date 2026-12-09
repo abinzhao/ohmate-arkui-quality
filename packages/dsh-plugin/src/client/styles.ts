@@ -142,13 +142,14 @@ const LINES: string[] = [
 
   // --- swatches -----------------------------------------------------------
   // --- install hint --------------------------------------------------------
-  `.ql-hint{display:flex;align-items:center;gap:8px;min-width:0;margin:0 0 6px;padding:6px 8px;`,
+  `.ql-hint{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;margin:0 0 6px;padding:6px 8px;`,
   `border-radius:var(--dsw-radius-sm,8px);background:var(--dsw-alias-fill-l1,rgba(127,127,127,.07));`,
   `border:var(--dsh-hairline-width,1px) solid var(--dsw-alias-border-l1,rgba(0,0,0,.06))}`,
   `.ql-hint-title{font-weight:600;white-space:nowrap}`,
   `.ql-hint-body{min-width:0;flex:1 1 auto;color:var(--dsw-alias-label-secondary,#5b5d66);`,
   `font-size:calc(var(--dsh-content-font-size,13px) - 1px)}`,
-  `.ql-hint-actions{display:flex;gap:4px;flex:none}`,
+  `.ql-hint-actions{display:flex;flex-wrap:wrap;gap:4px;max-width:100%}`,
+  `.ql-hint-receipt{flex:1 1 100%;min-width:0;overflow-wrap:anywhere}`,
   `.ql-link-row{display:inline-flex;align-items:center;gap:6px;max-width:100%}`,
   `.ql-link-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`,
   `.ql-chip-role{height:16px;font-size:calc(var(--dsh-content-font-size,13px) - 3px);`,

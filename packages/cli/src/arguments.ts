@@ -140,8 +140,8 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   'heavy native-stacks': { about: '结合数据库与映射解析 Native 栈', values: 'input database map node-ids' },
   'heavy symbolize': { about: '符号化地址', values: 'input offset' },
   'heavy match-so': { about: '匹配 SO 与 BuildID', values: 'input build-id' },
-  'environment install': { about: '预览并审批安装最新诊断依赖（可用 --version 指定版本）', values: 'offline version', flags: 'apply' },
-  'environment download': { about: '下载最新官方归档与解析后的依赖清单', min: 1, max: 1, arg: '归档目录', flags: 'apply' },
+  'environment install': { about: '预览并审批安装推荐稳定版（可用 --version 指定准确版本）', values: 'offline version', flags: 'apply' },
+  'environment download': { about: '下载推荐稳定版的官方归档与固定依赖清单', min: 1, max: 1, arg: '归档目录', flags: 'apply' },
   'runtime install': { about: '安装本地已解包发行目录', values: 'home release manifest-hash', flags: 'apply', min: 1, max: 1, arg: '已解包目录' },
   'runtime use': { about: '切换活动运行时版本', values: 'home', flags: 'apply', min: 1, max: 1, arg: '版本hash' },
   'runtime remove': { about: '解除活动运行时版本', values: 'home', flags: 'apply' },
@@ -280,7 +280,7 @@ export function parseArguments(argv: string[]): Command {
   if (report !== undefined && (options.output === undefined || (name === 'ci' && options.output !== '-') ||
     !(name === 'ci' ? ['json', 'sarif', 'junit'] : name === 'scan' ? ['json', 'sarif'] : ['json']).includes(String(report))))
     argument('--report-format 与命令或 --output 不匹配');
-  return { name: options.version ? 'version' : name, options, args: words };
+  return { name: options.version === true ? 'version' : name, options, args: words };
 }
 export function required(command: Command, key: string): string {
   const value = command.options[key];

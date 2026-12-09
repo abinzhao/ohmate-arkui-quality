@@ -1,6 +1,7 @@
 package io.quallens.ui
 
 import com.google.gson.JsonObject
+import com.intellij.ide.plugins.cl.PluginAwareClassLoader
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.ui.components.JBScrollPane
@@ -153,7 +154,10 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         "30", "quallens.settings-general-retention") { onRetention(it.toIntOrNull() ?: 30) }
     private val generalModel = QualityText("", 10.5f).apply { foreground = WorkbenchStyles.muted; name = "quallens.settings-general-model" }
     private val generalProject = QualityText("", 9.5f).apply { foreground = WorkbenchStyles.tertiary; name = "quallens.settings-general-project" }
-    private val generalVersion = QualityText("", 10.5f).apply { foreground = WorkbenchStyles.muted }
+    private val generalVersion = QualityText("", 10.5f).apply {
+        name = "quallens.settings-general-version"
+        foreground = WorkbenchStyles.muted
+    }
     private val contextSources = WorkbenchStyles.note("").apply { name = "quallens.settings-context-sources" }
     private val memoryGlobalState = QualityText("", 12f, true).apply { foreground = WorkbenchStyles.text }
     private val memoryProjectState = QualityText("", 12f, true).apply { foreground = WorkbenchStyles.text }
@@ -257,7 +261,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                 override fun paintText(g: Graphics, placement: Int, font: Font, metrics: FontMetrics, index: Int, title: String,
                                        textRect: Rectangle, selected: Boolean) {
                     val copy = g.create() as Graphics2D
-                    com.intellij.util.ui.UIUtil.applyRenderingHints(copy)
+                    copy.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
                     copy.font = WorkbenchStyles.font(12f, selected)
                     copy.color = if (selected) WorkbenchStyles.accent else WorkbenchStyles.muted
                     val fm = copy.fontMetrics
@@ -342,8 +346,8 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                     }.apply { foreground = WorkbenchStyles.danger }))
             })); gap(page)
 
-            generalVersion.text = "QualLens " + (com.intellij.ide.plugins.PluginManagerCore.getPlugin(
-                com.intellij.openapi.extensions.PluginId.getId("io.quallens.arkui.quality"))?.version ?: "0.6.0")
+            val installedVersion = (PreferencesPanel::class.java.classLoader as? PluginAwareClassLoader)?.pluginDescriptor?.version
+            generalVersion.text = listOfNotNull("QualLens", installedVersion).joinToString(" ")
             page.add(actions(
                 WorkbenchStyles.quiet(WorkbenchStyles.button(text("恢复默认设置", "Restore defaults"),
                     "quallens.settings-general-reset") {

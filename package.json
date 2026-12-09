@@ -1,6 +1,6 @@
 {
   "name": "quallens-arkui-quality",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "license": "Apache-2.0",
   "repository": {
@@ -68,7 +68,7 @@
     "publish:dist": "pnpm preflight && node scripts/publish-dist.mjs",
     "test:dsh": "pnpm preflight && node packages/QualLensDebugKit/validation/run.mjs dsh-plugin.mjs",
     "acceptance:status": "pnpm preflight && node scripts/acceptance-status.mjs",
-    "acceptance:proof": "pnpm preflight && node scripts/acceptance-proof.mjs --full build/p4-evidence-027/full-node.log --portable build/p4-evidence-027/portable-node.log --unique-docs build/p4-evidence-027/unique-docs --real-docs build/p4-evidence-027/real-docs --unique-log build/p4-evidence-027/unique-docs.log --real-log build/p4-evidence-027/real-docs.log --real-projects build/p4-evidence-027/real-projects/summary.json",
+    "acceptance:proof": "pnpm preflight && node scripts/acceptance-proof.mjs --full build/p4-evidence-070/full-node.log --portable build/p4-evidence-070/portable-node.log --unique-docs build/p4-evidence-070/unique-docs --real-docs build/p4-evidence-070/real-docs --unique-log build/p4-evidence-070/unique-docs.log --real-log build/p4-evidence-070/real-docs.log --real-projects build/p4-evidence-070/real-projects/summary.json",
     "acceptance:refresh": "pnpm preflight && node scripts/acceptance-refresh.mjs",
     "acceptance:check": "pnpm preflight && node scripts/acceptance-status.mjs",
     "acceptance:gate": "pnpm preflight && node scripts/acceptance-status.mjs --require-complete",

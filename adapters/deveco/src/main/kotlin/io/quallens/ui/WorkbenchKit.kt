@@ -728,7 +728,6 @@ internal class TaskEntryRow(icon: String, iconColor: Color,
     override fun paintComponent(g: Graphics) {
         val copy = g.create() as Graphics2D
         copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        com.intellij.util.ui.UIUtil.applyRenderingHints(copy)
         if (model.isRollover || model.isPressed) {
             copy.color = WorkbenchStyles.surface
             copy.fillRoundRect(0, 0, width, height, JBUI.scale(9), JBUI.scale(9))

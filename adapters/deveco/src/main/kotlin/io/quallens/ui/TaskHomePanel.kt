@@ -39,13 +39,13 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
         null, "quallens.home-first-run").apply { isVisible = false }
     private val cliNoticeTitle = QualityText("", 11f, true).apply { foreground = WorkbenchStyles.text }
     private val cliNoticeText = QualityText("", 9.5f).apply { foreground = WorkbenchStyles.tertiary }
-    private val cliInstall = WorkbenchKit.primary(WorkbenchKit.text("安装最新版", "Install latest"),
+    private val cliInstall = WorkbenchKit.primary(WorkbenchKit.text("安装稳定版", "Install stable version"),
         "download", "quallens.home-cli-install", installCli)
     private val cliRecheck = WorkbenchKit.primary(WorkbenchKit.text("重新检测", "Check again"),
         "refresh", "quallens.home-cli-recheck", recheckCli)
     private val cliDiagnostics = WorkbenchKit.smallGhost(WorkbenchKit.text("手动指定路径", "Specify path"),
         "settings", "quallens.home-cli-diagnostics", diagnostics)
-    private val cliSwitch = WorkbenchKit.smallGhost(WorkbenchKit.text("改用受管最新版", "Use managed latest"),
+    private val cliSwitch = WorkbenchKit.smallGhost(WorkbenchKit.text("改用受管稳定版", "Use managed stable version"),
         "download", "quallens.home-cli-managed", switchManagedCli).apply { isVisible = false }
     private val cliDismiss = WorkbenchKit.smallGhost(WorkbenchKit.text("稍后", "Later"),
         null, "quallens.home-cli-dismiss", dismissCli)
@@ -174,10 +174,18 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
             null, "quallens.home-host-hint")
         column.apply {
             add(context)
+            add(WorkbenchKit.gap(8))
+            add(WorkbenchStyles.actions(
+                WorkbenchKit.primary(WorkbenchKit.text("检查当前文件", "Check current file"), "scan",
+                    "quallens.home-check-current") { choose("check-current") },
+                WorkbenchKit.smallGhost(WorkbenchKit.text("导入问题包", "Import issue archive"), "bug",
+                    "quallens.home-import-issue") { choose("import-issue") }
+            ))
             add(connectionLoading)
-            add(firstRun)
-            add(cliNotice)
-            add(onboarding)
+            add(WorkbenchKit.gap(12))
+            add(recentSection)
+            add(WorkbenchKit.gap(5))
+            add(recent)
             add(WorkbenchKit.gap(12))
             add(WorkbenchKit.lead(WorkbenchKit.text("从哪里开始？", "Where do you want to start?")))
             add(WorkbenchKit.gap(3))
@@ -187,10 +195,9 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
             add(WorkbenchKit.gap(13))
             add(tasks)
             add(WorkbenchKit.gap(16))
-            add(recentSection)
-            add(WorkbenchKit.gap(5))
-            add(recent)
-            add(WorkbenchKit.gap(12))
+            add(firstRun)
+            add(cliNotice)
+            add(onboarding)
             add(hosting)
         }
         val body = object : WorkbenchScrollPanel() {
@@ -262,22 +269,21 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
             !cliReady -> {
                 cliNoticeTitle.text = WorkbenchKit.text("未检测到 DevEco CLI", "DevEco CLI not found")
                 cliNoticeText.text = WorkbenchKit.text(
-                    "已安装但未发现？先重新检测或选择路径；未安装可安装最新版。",
-                    "Already installed? Check again or choose its path; otherwise install the latest version.")
-                cliInstall.text = WorkbenchKit.text("安装最新版", "Install latest")
+                    "已安装但未发现？先重新检测或选择路径；未安装可安装推荐稳定版。",
+                    "Already installed? Check again or choose its path; otherwise install the recommended stable version.")
+                cliInstall.text = WorkbenchKit.text("安装稳定版", "Install stable version")
                 cliRecheck.isVisible = true; cliInstall.isVisible = true; cliSwitch.isVisible = false
                 cliNotice.isVisible = true
             }
             updateAvailable -> {
                 val explicit = cli?.get("source")?.asString == "explicit"
-                cliNoticeTitle.text = if (explicit) WorkbenchKit.text("手动指定的 DevEco CLI 不是最新版", "Manual DevEco CLI is not latest")
-                    else WorkbenchKit.text("DevEco CLI 有新版本", "DevEco CLI update available")
+                cliNoticeTitle.text = WorkbenchKit.text("DevEco CLI 有推荐更新", "Recommended DevEco CLI update")
                 cliNoticeText.text = WorkbenchKit.text(
-                    "当前 ${cli?.get("version")?.asString ?: "未知"}，最新 ${latest?.get("version")?.asString ?: "未知"}。" +
-                        if (explicit) "受管最新版安装后需切换才会生效。" else "",
-                    "Current ${cli?.get("version")?.asString ?: "unknown"}, latest ${latest?.get("version")?.asString ?: "unknown"}." +
+                    "当前 ${cli?.get("version")?.asString ?: "未知"}，推荐 ${latest?.get("version")?.asString ?: "未知"}。" +
+                        if (explicit) "受管稳定版安装后需切换才会生效。" else "",
+                    "Current ${cli?.get("version")?.asString ?: "unknown"}, recommended ${latest?.get("version")?.asString ?: "unknown"}." +
                         if (explicit) " The managed version takes effect only after switching." else "")
-                cliInstall.text = WorkbenchKit.text("升级到最新版", "Update to latest")
+                cliInstall.text = WorkbenchKit.text("升级到推荐版", "Update to recommended version")
                 cliRecheck.isVisible = false
                 cliInstall.isVisible = !explicit; cliSwitch.isVisible = explicit
                 cliNotice.isVisible = true

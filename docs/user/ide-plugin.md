@@ -1,6 +1,6 @@
 # QualLens IDE 插件使用指南
 
-适用于 DevEco Studio 261.* / 262.*（262 已声明兼容，实机验证待补）和 QualLens 0.4.1。
+适用于 DevEco Studio 261.* / 262.*（262 已声明兼容，实机验证待补）和 QualLens 0.7.0。
 
 ## 目录
 
@@ -21,7 +21,7 @@
 
 ## 1. 安装与升级
 
-当前请从 [AtomGit 0.4.1 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.4.1) 下载 `quallens-deveco-plugin-0.4.1.zip` 并按下面的本地 ZIP 步骤安装。
+发行后从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载 `quallens-deveco-plugin-0.7.0.zip` 并按下面的本地 ZIP 步骤安装。
 
 插件市场审核通过并上架后，可在 **Settings → Plugins → Marketplace** 搜索 **QualLens** 并安装，然后重启 DevEco Studio；若暂时搜索不到，请使用本地 ZIP。
 
@@ -29,7 +29,7 @@
 
 1. 打开 DevEco Studio。
 2. 进入 **Settings → Plugins → Install Plugin from Disk**。
-3. 选择发行文件 `quallens-deveco-plugin-0.4.1.zip`。
+3. 选择发行文件 `quallens-deveco-plugin-0.7.0.zip`。
 4. 重启 DevEco Studio。
 5. 打开一个 HarmonyOS 工程，在右侧或底部工具窗口中找到 **QualLens**。
 
@@ -43,8 +43,8 @@
 
 - 如果显示 **重新连接**，点击后等待 Core 就绪。
 - 如果首页提示“Core 不可用：需要 Node 22+”或连接持续失败，点击首页 **配置诊断环境**，选择本机 Node/DevEco CLI 路径，或使用“配置诊断环境”查看安装计划。
-- 如果首页提示“未检测到 DevEco CLI”或“DevEco CLI 有新版本”，可直接点击 **安装最新版** / **升级到最新版**；安装官方 npm 最新版前会展示版本、来源、目标目录和审批。已安装旧版不会静默替换。
-- 显式指定的 DevEco CLI 路径始终优先；如果希望改用受管最新版，使用提示条中的 **改用受管最新版**。
+- 如果首页提示“未检测到 DevEco CLI”或“DevEco CLI 有推荐更新”，可点击 **安装稳定版** / **升级到推荐版**；审批前会展示版本、来源和目标目录。已安装旧版不会静默替换。
+- 显式指定的 DevEco CLI 路径始终优先；如需切换，使用提示条中的 **改用受管稳定版**。
 - QualLens 不修改全局 PATH、npm、Studio 或 SDK；安装依赖前会展示计划和审批。
 
 ## 3. 首页
@@ -290,7 +290,7 @@ CLI 使用 `scan --archive` 或 `ci --archive` 写入的扫描报告可从同一
 | 记忆 | 手写工程记忆、工程约定摘要；经验与候选入口指向“改进候选” |
 | 规则 | 规则长度、全局默认规则、工程规则 |
 
-设置页未保存草稿在离开前会确认。模型、记忆和规则保存在 `.quallens/agent/config.json`，使用原子写入；配置损坏或冲突时不会自动覆盖。运行环境（Node/DevEco CLI、依赖诊断）从首页“配置诊断环境”弹窗进入；DevEco CLI 默认安装官方 npm 最新版，已有旧版只提示升级；构建模式与 Debug Kit 请求在“运行与调试”页。
+设置页未保存草稿在离开前会确认。模型、记忆和规则保存在 `.quallens/agent/config.json`，使用原子写入；配置损坏或冲突时不会自动覆盖。运行环境（Node/DevEco CLI、依赖诊断）从首页“配置诊断环境”弹窗进入；DevEco CLI 默认安装 QualLens 推荐的稳定版，已有旧版只提示升级；构建模式与 Debug Kit 请求在“运行与调试”页。
 
 ### 9.1 模型
 
@@ -339,7 +339,7 @@ quallens skills disable <技能ID>
 
 **显示“重新连接”？**
 
-点击“重新连接”。如果仍失败，点击首页 **配置诊断环境** 检查 Node 和 DevEco CLI 路径；缺少 DevEco CLI 时可直接安装最新版。
+点击“重新连接”。如果仍失败，点击首页 **配置诊断环境** 检查 Node 和 DevEco CLI 路径；缺少 DevEco CLI 时可安装推荐稳定版。
 
 **检查结果为空？**
 

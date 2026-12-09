@@ -25,6 +25,7 @@
 - PluginRegistry 最多32个模块、明确权限、3秒默认超时、16KiB输出；超时撤销上下文后等待钩子结束，注销释放资源，面板移除已注销选择。
 - 失败插件清理成功仍保留失败状态，只有显式 retry 恢复；清理失败继续释放其它模块并阻止重启，不承诺隔离同步死循环或进程崩溃。
 - 生命周期与初始化串行；未启用采集不查询 RuntimeInfo，首次启用读取，恢复复用快照，显式刷新重新读取，销毁后的迟到结果不发布。
+- 面板每次打开独立绑定运行时订阅和设计采集结果；关闭后已排队的刷新或迟到的采集结果不得写入重新打开的面板。
 - DesignProbe 只读取当前 UIAbilityContext、UIContext 与窗口：字体缩放、颜色模式、窗口/可绘制矩形、系统/挖孔/导航条/键盘避让区和横纵断点；不截图、不改宿主样式，不推断对比度、读屏顺序或真机视觉通过。
 - PlatformStorage 提供独立 Preferences、原子文件及登记的 RDB/V1/V2 适配器；作用域单运行时拥有，清理只处理自身未提交文件，异常向调用边界传播。
 - HAR 不声明网络权限，消费者负责 INTERNET 和功能所需权限；本工程 `entry` 显式声明 INTERNET 与 `GET_NETWORK_INFO`，并以 `networkInfoPermission: true` 传入 `createDebugKit`。缺少授权时 RuntimeInfo 明确标记网络类型未知，不猜测。`entry` 关闭系统备份（`allowToBackupRestore: false`），调试数据不进入备份或跨设备恢复。Native 能力按首次使用 lazy 加载，遵守当前 SDK API/版本边界。
@@ -93,7 +94,7 @@
 - `host-tools.mjs --live-host`配合`validationHostTools`自动启动隔离IDE，三轮执行设置/工具/依赖/分析器状态并核对真实Bridge终态；新取可见控件与标题动作上下文，不能代替物理点击或外部AX缓存验证。禁止附加个人IDE；退出关闭本次宿主，检查后清理输出目录。
 - 宿主工具回归覆盖页间读取取消与历史搜索；`--presentation`追加实际浮窗主题/字号矩阵，并恢复测试模型设置。自产工具归档按请求ID随线程一并清理。BridgeConfig验证工具归档重开、身份损坏拒绝与质量缓存/审批隔离；NativeComponents检查标题和页签文字宽度、按钮重叠及能力中心布局。
 - `distribution.mjs`使用已构建Core和dist中的插件，验证CLI TGZ的npm离线安装、quallens命令、知识检索及单份JAR资源；在隔离用户目录验证清理后安装和旧插件备份。Agent ZIP含npm元数据并搬移至含空格路径，验证资源hash。临时解包目录为普通FS，不能计为外部Agent真实加载。
-- `environment.mjs --live-install <已存在归档目录>`校验/下载官方 `latest` 解析结果，在临时用户目录核验安装、取消、互斥、失效进程锁、原版本保留与损坏拒绝；不修改个人环境。`distribution.mjs --offline-archives <目录>`追加打包时快照平台包、无Node的PATH、真实PTY批准安装、受管复用及文件哈希拒绝；只使用普通FS临时目录。
+- `environment.mjs --live-install <已存在归档目录>`校验/下载推荐稳定版固定清单的官方归档，在临时用户目录核验安装、取消、互斥、失效进程锁、原版本保留与损坏拒绝；不修改个人环境。`distribution.mjs --offline-archives <目录>`追加打包时快照平台包、无Node的PATH、真实PTY批准安装、受管复用及文件哈希拒绝；只使用普通FS临时目录。
 - `validateNodeBootstrap`使用`QUALLENS_TEST_ARCHIVES`验证原生离线Node引导、执行、复用和损坏拒绝。`validateBridgeConfig`需`QUALLENS_VALIDATION_NODE/BRIDGE`，验证真实JVM→Node及终态刷新。`validationHostEnvironment`仅附加到指定隔离配置和用户目录，验证设置入口、拒绝、离线批准安装及复用；运行参数见根AGENTS。
 - `memory.mjs`验证旧文迁移、隐私拒绝、来源/SDK/规则失效、关闭不注入、工程隔离及复核审批。`cli.mjs`覆盖memory show/review的真实命令和TTY确认；`bridge.mjs`覆盖来源文件绑定、拒绝/批准、Crash上下文及变化后失效。NativeComponents包含记忆页状态/动作及18组尺寸字号主题检查，仍不代替真实宿主交互。
 - `evolution.mjs`验证来源报告/hash链、重复抑制、拒绝、确定性工具真实回放、审批/环境过期、版本替换/撤回、来源损坏隔离及开发曝光门禁。来源任务中的模型为协议替身，回放使用产品source.read等真实实现；不能计为真实模型质量或独立准确率。CLI覆盖候选完整审批流程；Bridge覆盖开关拒绝/批准；NativeComponents覆盖候选操作资格及18组布局组合。

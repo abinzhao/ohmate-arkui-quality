@@ -14,6 +14,9 @@ export async function hostSoak({ java, jar, studio, host, output, config, projec
     const rssKb = Number(execFileSync('/bin/ps', ['-o', 'rss=', '-p', String(host.pid)], { encoding: 'utf8', timeout: 5000 }).trim());
     const threadText = execFileSync(path.join(studio, 'jbr/Contents/Home/bin/jcmd'), [String(host.pid), 'Thread.print'],
       { encoding: 'utf8', timeout: 15000, maxBuffer: 16 * 1024 * 1024 });
+    const edtStates = [...threadText.matchAll(
+      /^"AWT-EventQueue-[^"]*"[^\n]*\n[ \t]*java\.lang\.Thread\.State:[ \t]+([A-Z_]+)/gm
+    )].map(match => match[1]);
     let childPids = [];
     try { childPids = execFileSync('/usr/bin/pgrep', ['-P', String(host.pid)], { encoding: 'utf8', timeout: 5000 }).trim().split('\n').filter(Boolean).map(Number); }
     catch (e) { if (e.status !== 1) throw e; }
@@ -29,7 +32,7 @@ export async function hostSoak({ java, jar, studio, host, output, config, projec
     };
     collect(host.pid);
     childPids.forEach(pid => children.add(pid));
-    samples.push({ elapsedMs: Math.round(performance.now() - started), rssMb: Math.round(rssKb / 1024),
+    samples.push({ elapsedMs: Math.round(performance.now() - started), rssMb: Math.round(rssKb / 1024), edtStates,
       threads: threadText.split('\n').filter(line => line.startsWith('"')).length, children: childPids.length });
   };
   const write = async status => {
@@ -38,7 +41,7 @@ export async function hostSoak({ java, jar, studio, host, output, config, projec
     startedAt: new Date(Date.now() - (performance.now() - started)).toISOString(), requestedMs: durationMs,
     elapsedMs: Math.round(performance.now() - started), status, samples, rounds,
     acceptance: status === 'passed' && durationMs >= 7200000 && rounds.length >= 6,
-    boundary: 'One isolated DevEco process; repeated real Workbench tools/settings/docs/report UI regression, sampled RSS/threads/owned children. No real model, physical IME, screen reader or API20 claim.' }, null, 2) + '\n');
+    boundary: 'One isolated DevEco process; repeated real Workbench tools/settings/docs/report UI regression, sampled RSS/EDT states/threads/owned children. No real model, physical IME, screen reader or API20 claim.' }, null, 2) + '\n');
   };
   try {
     while (performance.now() - started < durationMs) {

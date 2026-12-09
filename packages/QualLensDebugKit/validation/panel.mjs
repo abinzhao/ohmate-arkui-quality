@@ -62,16 +62,17 @@ const { build } = createRequire(path.resolve('package.json'))('esbuild');
 const deviceStubs = {
   '@kit.ArkUI': 'export class FrameCallback {}\nexport const window = {};',
   '@kit.PerformanceAnalysisKit': 'export const hiAppEvent = globalThis.appEvents; export const hidebug = {};',
-  '@kit.ArkTS': 'export const taskpool = {};',
+  '@kit.ArkTS': 'export const taskpool = {}; export const util = {};',
   '@kit.BasicServicesKit': 'export const deviceInfo = {};',
-  '@kit.CoreFileKit': 'export const fileIo = {}; export const statfs = {};',
+  '@kit.CoreFileKit': `export const fileIo = globalThis.testFiles; export const statfs = {};
+    export const picker = { DocumentViewPicker: class { save(options) { return globalThis.testPicker(options); } } };`,
   './ProcessProbe': 'export const sampleProcess = () => [];',
-  './PanelFiles': 'export class PanelFiles {}',
   './ComponentInspector': 'export class ComponentTree { nodes = []; missing = []; }',
   './RuntimeInfo': 'export class RuntimeInfoSnapshot { fields = []; missing = []; }'
 };
 const bundle = await build({
   stdin: { contents: `export { DebugPanelModel } from './DebugPanelModel';
+    export { PanelFiles } from './PanelFiles';
     export { IssueArchive } from './IssueArchive';
     export { EventStore } from './EventStore';
     export { SystemFaultCollector } from './PlatformDiagnostics';
@@ -84,13 +85,14 @@ const bundle = await build({
     builder.onResolve({ filter: /.*/ }, args => Object.hasOwn(deviceStubs, args.path) ?
       { path: args.path, namespace: 'device-service' } : undefined);
     builder.onLoad({ filter: /.*/, namespace: 'device-service' }, args => ({ contents: deviceStubs[args.path] }));
-    builder.onLoad({ filter: /PlatformDiagnostics\.ets$/ }, async args => ({
+    builder.onLoad({ filter: /(?:PanelFiles|PlatformDiagnostics)\.ets$/ }, async args => ({
       loader: 'ts', contents: (await fs.readFile(args.path, 'utf8')).replace(/^import lazy /gm, 'import ')
     }));
   } }]
 });
 const sandbox = {
   module: { exports: {} }, console, setTimeout, clearTimeout,
+  testFiles: {},
   ObservedV2: value => value, Trace: () => {}, $r: name => name,
   appEvents: {
     domain: { OS: 'OS' }, event: { APP_FREEZE: 'APP_FREEZE', APP_CRASH: 'APP_CRASH' },
@@ -100,7 +102,48 @@ const sandbox = {
   Scroller: class { scrollTo() {} scrollBy() {} }
 };
 vm.runInNewContext(bundle.outputFiles[0].text, sandbox);
-const { DebugPanelModel, EventStore, SessionJournal, IssueArchive, SystemFaultCollector } = sandbox.module.exports;
+const { DebugPanelModel, EventStore, SessionJournal, IssueArchive, SystemFaultCollector, PanelFiles } = sandbox.module.exports;
+test('Save As preserves an existing destination and reports partial writes without consuming the source', async () => {
+  let source = Buffer.from('approved archive content');
+  const before = createHash('sha256').update(source).digest('hex');
+  let target = Buffer.from('user document'), offset = 0, interrupted = false, writes = 0;
+  const stat = (size, ino) => ({ size, ino, dev: 1, mtime: 1, ctime: 1, isFile: () => true, isSymbolicLink: () => false });
+  Object.assign(sandbox.testFiles, {
+    OpenMode: { READ_ONLY: 0, WRITE_ONLY: 1, TRUNC: 2 },
+    lstat: async () => stat(source.length, 1),
+    open: async (uri, mode) => {
+      if (uri === 'source.zip') { offset = 0; return { fd: 1 }; }
+      if (mode & 2) target = Buffer.alloc(0);
+      return { fd: 2 };
+    },
+    stat: async fd => fd === 1 ? stat(source.length, 1) : stat(target.length, 2),
+    read: async (_, buffer) => {
+      const bytes = source.subarray(offset, offset + buffer.byteLength);
+      new Uint8Array(buffer).set(bytes); offset += bytes.length; return bytes.length;
+    },
+    write: async (_, buffer) => {
+      if (interrupted && writes++) throw Error('ENOSPC');
+      const bytes = Buffer.from(new Uint8Array(buffer)).subarray(0, 4);
+      target = Buffer.concat([target, bytes]); return bytes.length;
+    },
+    fsync: async () => {}, close: async () => {}
+  });
+  const files = new PanelFiles({});
+  sandbox.testPicker = async () => [];
+  assert.equal(await files.save('source.zip'), false);
+  sandbox.testPicker = async () => ['provider://selected'];
+  await assert.rejects(files.save('source.zip'), /EXPORT_TARGET_NOT_EMPTY/);
+  assert.equal(target.toString(), 'user document');
+  target = Buffer.alloc(0); interrupted = true;
+  await assert.rejects(files.save('source.zip'), /EXPORT_TARGET_INCOMPLETE/);
+  assert.equal(target.length, 4);
+  assert.equal(createHash('sha256').update(source).digest('hex'), before);
+  target = Buffer.alloc(0); interrupted = false;
+  assert.equal(await files.save('source.zip'), true);
+  assert.equal(createHash('sha256').update(target).digest('hex'), before);
+  source = Buffer.alloc(0); target = Buffer.alloc(0);
+  assert.equal(await files.save('source.zip'), true, 'empty text exports are valid');
+});
 test('Freeze callback keeps incident identity ahead of truncation without borrowing current session fields', async () => {
   const events = new EventStore('live-session', () => 3000);
   const collector = new SystemFaultCollector({}, { async read() { return ''; } }, events,
@@ -164,6 +207,47 @@ function model(storage = {}) {
   value.refresh = () => {};
   return value;
 }
+test('30 panel reopen cycles detach listeners and discard queued updates from older openings', async () => {
+  const value = model();
+  value.opened = false;
+  const subscriptions = new Set();
+  const queue = [];
+  const captures = [];
+  let refreshes = 0, openings = 0;
+  value.runtime.subscribe = listener => {
+    subscriptions.add(listener);
+    return () => subscriptions.delete(listener);
+  };
+  value.runtime.panelOpened = () => { ++openings; };
+  value.runtime.panelClosed = () => { --openings; };
+  value.ui.runScopedTask = callback => queue.push(callback);
+  value.refresh = () => { ++refreshes; };
+  value.designProbe.capture = () => new Promise(resolve => captures.push(resolve));
+
+  for (let cycle = 0; cycle < 30; cycle++) {
+    value.open();
+    assert.equal(subscriptions.size, 1);
+    for (const listener of subscriptions) listener();
+    value.close();
+    assert.equal(subscriptions.size, 0);
+    assert.equal(openings, 0);
+  }
+  value.open();
+  for (const refresh of queue) refresh();
+  assert.equal(refreshes, 31, 'callbacks queued by closed panels must never refresh the current panel');
+  assert.equal(captures.length, 31, 'each reopened panel can capture current design evidence');
+  for (const finish of captures.slice(0, 30)) finish({ timestamp: 1 });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(value.design.timestamp, 0);
+  assert.equal(value.designLoading, true);
+  captures[30]({ timestamp: 31 });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(value.design.timestamp, 31);
+  assert.equal(value.designLoading, false);
+  value.dispose();
+  assert.equal(subscriptions.size, 0);
+  assert.equal(openings, 0);
+});
 test('switching module clears hidden details before Back is handled', async () => {
   const value = model();
   value.module = 'network'; value.requestEditor = true; value.selectedRequest = { id: 'old' };

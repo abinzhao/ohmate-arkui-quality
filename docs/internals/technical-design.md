@@ -195,7 +195,7 @@ IDE保持Factory装配、Controller编排、Panel展示的边界。首页提供�
 
 最终发行目录默认只包含三类产品：IDE 插件 ZIP、CLI 本地 npm TGZ、Debug Kit HAR；`pnpm build:dsh` 另生成可选 `dist/dsh/quallens-dsh-plugin-<version>.tgz`，不并入默认三件套校验清单。CLI `bin` 注册 `quallens`，无在线运行依赖、无安装生命周期脚本，包含完整 `runtime/` 和原始 manifest。Hvigor / Debug Kit 接入资源由 IDE 插件在工程接入流程中导出；完整离线包为可选补充；Agent 接入和接入 ZIP 不再作为默认发行物。
 
-所有渠道共用11份 Core 资源及 manifest，逐文件校验 hash、版本和 HAR 身份。CLI 压缩格式由 ZIP 改为 TGZ，但运行资源集合不变；已有受管安装、IDE 导出和离线包格式不变。标准包不分发 Node、DevEco CLI、SDK；完整离线包是可选产物。在线安装默认解析官方 npm `@deveco/deveco-cli@latest` 及其依赖闭包，实际版本、来源和哈希写入 receipt；离线包只代表打包时快照。
+所有渠道共用11份 Core 资源及 manifest，逐文件校验 hash、版本和 HAR 身份。CLI 压缩格式由 ZIP 改为 TGZ，但运行资源集合不变；已有受管安装、IDE 导出和离线包格式不变。标准包不分发 Node、DevEco CLI、SDK；完整离线包是可选产物。在线安装和离线包默认使用同一份已验证稳定版本和依赖归档清单；显式版本由官方 npm 解析准确版本，实际版本、选择方式、来源和哈希写入 receipt。
 
 清理只处理可再生缓存和生成产物。`pnpm clean --keep-dist` 保留发行文件、依赖、源码、知识、会话和正式文档；下一次源码运行需重新构建。根目录永久保留 README、本文、里程碑计划、产品设计、验收报告及 AGENTS，未提交时也不能被清理。FAQ 与故障排查位于用户文档；IDE、CLI、Debug Kit 与可选 DSH 插件的最终用户文档位于 `docs/user/`，由[文档索引](../README.md)统一链接；运行与构建不依赖工作区外产品分析目录。
 

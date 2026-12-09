@@ -65,8 +65,8 @@ export class ToolchainService {
     });
     return { resolver, config };
   }
-  async register(registry: ToolRegistry, id: string, signal: AbortSignal): Promise<void> {
-    const { descriptor, handler, binding } = await this.prepare(id, signal);
+  async register(registry: ToolRegistry, id: string, signal: AbortSignal, input?: Record<string, unknown>): Promise<void> {
+    const { descriptor, handler, binding } = await this.prepare(id, signal, input);
     registry.register(descriptor, handler, binding);
   }
   async configure(registry: ToolRegistry, signal: AbortSignal, snapshots: TextSnapshot[] = []): Promise<void> {
@@ -106,7 +106,7 @@ export class ToolchainService {
       }
     }
   }
-  async prepare(id: string, signal: AbortSignal): Promise<RegisteredTool> {
+  async prepare(id: string, signal: AbortSignal, input?: Record<string, unknown>): Promise<RegisteredTool> {
     if (id.startsWith('deep.')) return prepareDeepTool(id, this.root, this.analyze);
     if (id.startsWith('govern.')) return prepareGovernanceTool(id, this.root, this.analyze);
     if (id.startsWith('heavy.')) {
@@ -157,21 +157,25 @@ export class ToolchainService {
       }
     };
     if (id === 'toolchain.install') {
-      const plan = await this.environment.preview({}, signal), config = await new ConfigStore(this.root).read();
+      const offline = input?.offlineDirectory;
+      if (offline !== undefined && (typeof offline !== 'string' || !offline || offline.length > 4096))
+        throw Error('ENVIRONMENT_OFFLINE_DIRECTORY');
+      const plan = await this.environment.preview({ offline }, signal), config = await new ConfigStore(this.root).read();
       const verify = async () => {
-        if ((await this.environment.preview({ version: plan.cli.version }, signal)).identity !== plan.identity ||
+        if ((await this.environment.preview({ offline }, signal)).identity !== plan.identity ||
           (await new ConfigStore(this.root).read()).revision !== config.revision) throw Error('ENVIRONMENT_STALE');
       };
       return {
-        descriptor: { ...descriptor(id, 'install', `安装受管Node ${plan.node.version}、DevEco CLI ${plan.cli.version}${plan.knowledgebase ? ` / 文档 ${plan.knowledgebase.version}` : ''}和${plan.packages.length}个依赖。来源nodejs.org/registry.npmjs.org；至少2GiB空间；不执行安装脚本、不改PATH。目标${plan.target}；清单${plan.identity}。显式路径仍优先；仅影响后续工具调用。`),
+        descriptor: { ...descriptor(id, 'install', `安装受管Node ${plan.node.version}、DevEco CLI ${plan.cli.version}${plan.knowledgebase ? ` / 文档 ${plan.knowledgebase.version}` : ''}和${plan.packages.length}个依赖。${offline ? '来源：选定的离线归档' : '来源：推荐稳定版的官方归档'}；至少2GiB空间；不执行安装脚本、不改PATH。目标${plan.target}；清单${plan.identity}。显式路径仍优先；仅影响后续工具调用。`),
           resourceLocks: ['environment-install'], timeoutMs: 400000,
           inputSchema: { type: 'object', properties: { offlineDirectory: { type: 'string', minLength: 1, maxLength: 4096 } },
             additionalProperties: false } },
         binding: { projectRoot: this.root, targets: [plan.target], configRevision: config.revision,
           executableHash: stableHash(plan), verify },
         handler: async (args, signal) => {
+          if (args.offlineDirectory !== offline) throw Error('ENVIRONMENT_STALE');
           await verify();
-          const result = await this.environment.install(plan, signal, args.offlineDirectory as string | undefined);
+          const result = await this.environment.install(plan, signal, offline);
           return { data: { identity: result.identity, root: result.root, node: result.node, cli: result.cli,
             message: '依赖自检完成。后续IDE/CLI共享受管版本；SDK、设备、签名、模型及工程依赖分别检测。' } };
         }

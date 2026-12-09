@@ -1,6 +1,6 @@
 # 独立复核状态
 
-0.6.0 的验收矩阵、P4、产物与当前产品源码已一致，`release:check` 通过；`acceptance:gate` 仅剩 `independent-real-project: unverified`。
+已发布 0.6.0 的验证范围见[发行验收记录](../acceptance/0.6.0.md)。当前开发候选的源码、产物和各层证据以[当前能力矩阵](../acceptance/STATUS.md)为准。历史设备走查和本地发行一致性均不能替代独立评测。
 
 ## 当前缺口
 
@@ -15,4 +15,4 @@
 3. 运行 `pnpm review:audit <record>`，结构审计必须通过。
 4. 用同一记录运行 `node scripts/acceptance-status.mjs --record <record> --require-complete`，双 80/双 90 与 P0 出口通过后才可改写独立评测结论。
 
-在上述记录齐备前，`pnpm acceptance:gate` 按规则退出 1；这不影响已通过的发行一致性门禁 `pnpm release:check`。详见 [0.6.0 验收记录](../acceptance/0.6.0.md)。
+验收矩阵有效但课题证据未齐时，`pnpm acceptance:gate` 退出 2；矩阵或源码身份不一致时退出 1。`pnpm release:check` 只检查本地发行一致性。

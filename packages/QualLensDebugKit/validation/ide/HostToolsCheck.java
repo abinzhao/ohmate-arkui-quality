@@ -1348,6 +1348,14 @@ public class HostToolsCheck {
     }
 
     private static void verifyDockedOutput(Path projectPath) throws Exception {
+        var project = Arrays.stream(ProjectManager.getInstance().getOpenProjects())
+            .filter(p -> projectPath.toString().equals(p.getBasePath())).findFirst().orElseThrow();
+        var pluginLoader = ui(() -> root().getClass().getClassLoader());
+        var preview = pluginLoader.loadClass("io.quallens.service.NativePreview");
+        var companion = preview.getField("Companion").get(null);
+        check(companion.getClass().getMethod("connect", com.intellij.openapi.project.Project.class)
+            .invoke(companion, project) != null, "native Previewer is visible via the optional DevEco dependency");
+        passed.add("marketplace: real DevEco Previewer is reachable through the declared dependency");
         var docked = new CompletableFuture<Void>();
         ui(() -> {
             var frame = SwingUtilities.getWindowAncestor(root());
@@ -1360,9 +1368,29 @@ public class HostToolsCheck {
         });
         docked.get(15, TimeUnit.SECONDS);
         var controller = ui(() -> field(root(), "controller"));
+        ui(() -> { controller.getClass().getMethod("newTask").invoke(controller); return null; });
+        await("displayed home in docked tool window",
+            () -> named(root(), "quallens.home-check-current", true) != null);
+        int[] homeWidths = new int[4];
+        int[] requestedWidths = {320, 480, 640, 960};
+        for (int i = 0; i < requestedWidths.length; i++) {
+            homeWidths[i] = resizeDocked(requestedWidths[i], "home actions");
+            check(ui(() -> {
+                var scan = named(root(), "quallens.home-check-current", true);
+                var archive = named(root(), "quallens.home-import-issue", true);
+                return fullyVisibleAction(scan) && fullyVisibleAction(archive);
+            }), "both primary home actions fit the actual docked viewport");
+        }
+        screenshot("docked-home-actions");
+        passed.add("docked homepage primary actions: " + java.util.Arrays.toString(homeWidths) + " actual px");
         ui(() -> { controller.getClass().getMethod("showSettings").invoke(controller); return null; });
         await("settings ready in docked tool window", () -> named(root(), "quallens.settings-tabs", true) != null &&
             named(root(), "quallens.settings-loading", true) == null);
+        var version = ((com.intellij.ide.plugins.cl.PluginAwareClassLoader) pluginLoader).getPluginDescriptor().getVersion();
+        await("installed plugin version displayed", () ->
+            named(root(), "quallens.settings-general-version", true) instanceof javax.swing.text.JTextComponent label &&
+                label.getText().equals("QualLens " + version));
+        passed.add("marketplace: settings version comes from the installed plugin descriptor");
         int narrow = resizeDocked(320, "narrow");
         screenshot("docked-settings-narrow");
         int wide = resizeDocked(920, "wide");
@@ -1430,6 +1458,11 @@ public class HostToolsCheck {
         passed.add("docked settings and local Markdown fixture: " + narrow + " / " + wide + " actual px");
     }
 
+    private static boolean fullyVisibleAction(Component component) {
+        return component instanceof JButton button && button.getWidth() > 0 && button.getHeight() > 0 &&
+            button.getVisibleRect().contains(new Rectangle(0, 0, button.getWidth(), button.getHeight()));
+    }
+
     private static int resizeDocked(int requested, String label) throws Exception {
         int before = ui(() -> root().getWidth());
         ui(() -> {
@@ -1456,7 +1489,8 @@ public class HostToolsCheck {
         var task = ui(HostToolsCheck::newest);
         awaitFor("project scan result", 120, () -> !Set.of("queued", "running").contains(status(task)));
         var report = ui(() -> (com.google.gson.JsonObject) task.getClass().getMethod("getResult").invoke(task));
-        check(report != null, "project scan missing result: " + status(task));
+        check(report != null, "project scan missing result: " + status(task) + " · " +
+            ui(() -> task.getClass().getMethod("getMessage").invoke(task)));
         Files.writeString(outputPath.resolve("project-scan.json"), report.toString());
         await("project scan finding list", () -> named(root(), "quallens.check-findings", true) instanceof JList<?> list
             && list.getModel().getSize() > 0);
@@ -1474,8 +1508,9 @@ public class HostToolsCheck {
             }
             var row = list.getModel().getElementAt(chosen);
             var item = (com.google.gson.JsonObject) row.getClass().getMethod("getFinding").invoke(row);
-            if (list.getSelectedIndex() == chosen) openSelectedFinding(list);
-            else list.setSelectedIndex(chosen);
+            list.setSelectedIndex(chosen);
+            // Selection moves the highlight only. Activate the same action as Enter.
+            openSelectedFinding(list);
             return item;
         });
         await("project scan finding detail", () -> named(root(), "quallens.check-jump", true) != null);
@@ -1596,7 +1631,11 @@ public class HostToolsCheck {
      */
     private static String symbolOutcome(String action, com.intellij.openapi.fileEditor.FileEditorManager manager,
         String before, boolean lastChoice) throws Exception {
-        click(action);
+        // A stale report can show a modal before the handler returns. Let the
+        // verifier collect that outcome instead of waiting for doClick on EDT.
+        await("visible symbol control " + action, () -> named(root(), action, true) instanceof AbstractButton);
+        var button = ui(() -> (AbstractButton) named(root(), action, true));
+        SwingUtilities.invokeLater(() -> button.doClick(0));
         String outcome = "pending";
         boolean chooser = false;
         java.awt.Dialog handledChooser = null;

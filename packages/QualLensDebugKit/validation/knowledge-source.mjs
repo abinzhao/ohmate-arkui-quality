@@ -20,8 +20,9 @@ test('knowledge builds from repository sources without a sibling workspace', asy
     assert.equal(data.inventory.skills.length, catalog.skills.length,
       'the runtime corpus must cover exactly the fused skills');
     assert.ok(data.sources.length >= 500, 'official snapshots and skill text must both be present');
-    assert.ok(typeof data.issues === 'string' && data.issues.length > 0,
-      'the issue catalog must be packed once at build time');
+    assert.equal(data.issues.encoding, 'brotli-groups-v1');
+    assert.ok(data.issues.groups.length > 1 && data.issues.codes['14800014']?.length > 0,
+      'the built corpus must ship compressed issue groups and routes for actual error codes');
     for (const source of data.sources) {
       const text = source.text ?? gunzipSync(Buffer.from(source.body, 'base64')).toString('utf8');
       assert.equal(createHash('sha256').update(text).digest('hex'), source.hash);

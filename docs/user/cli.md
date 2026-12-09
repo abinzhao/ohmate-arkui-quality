@@ -1,6 +1,6 @@
 # QualLens CLI 使用指南
 
-适用于 QualLens 0.4.1。
+适用于 QualLens 0.7.0。
 
 ## 目录
 
@@ -32,22 +32,22 @@ npm install --global --ignore-scripts @quallens/cli
 quallens --version
 ```
 
-也可以从 [AtomGit 0.4.1 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.4.1) 下载 `quallens-cli-0.4.1.tgz`，在下载目录执行：
+也可以在发行后从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载 `quallens-cli-0.7.0.tgz`，在下载目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.4.1.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.7.0.tgz
 quallens --version
 quallens --help
 ```
 
-安装包包含 QualLens 自身运行资源，不需要检出源码。DevEco CLI 是外部依赖：依赖它的命令会自动检测，`quallens doctor` 可查看当前与最新版本；缺失时可用 `quallens environment install --apply` 安装官方 npm 最新版。安装仍会在真实 TTY 中展示版本、来源和目标目录并等待确认。确保 npm 全局 bin 目录在 `PATH` 中。
+安装包包含 QualLens 自身运行资源，不需要检出源码。DevEco CLI 是外部依赖：`quallens doctor` 可查看已安装版本和 QualLens 推荐的稳定版；缺失时可用 `quallens environment install --apply` 从官方 npm 安装推荐版。安装仍会在真实 TTY 中展示版本、来源和目标目录并等待确认。确保 npm 全局 bin 目录在 `PATH` 中。
 
 在 macOS 或 Linux 上试用本地 TGZ 时，可通过独立前缀保留现有安装：
 
 ```sh
 ql_prefix=$(mktemp -d)
 npm install --offline --ignore-scripts --no-audit --no-fund \
-  --global --prefix "$ql_prefix" ./quallens-cli-0.4.1.tgz
+  --global --prefix "$ql_prefix" ./quallens-cli-0.7.0.tgz
 "$ql_prefix/bin/quallens" --version
 ```
 
@@ -74,9 +74,9 @@ quallens diagnose --compact --project "/path/to/project"
 quallens docs search "ArkUI 状态管理"
 ```
 
-`quallens project` 只读取工程上下文（产品、模块、SDK），不执行扫描；`quallens doctor` 检查 Node、DevEco CLI、SDK 和工程识别状态，并显示当前版本与官方最新版本。缺少 DevEco CLI 时按提示执行一键安装；已安装旧版只提示升级，不静默替换。显式配置的 `QUALLENS_DEVECO_CLI` 始终优先。QualLens 不修改全局 PATH、npm、Studio 或 SDK。
+`quallens project` 只读取工程上下文（产品、模块、SDK），不执行扫描；`quallens doctor` 检查 Node、DevEco CLI、SDK 和工程识别状态，并显示当前版与推荐稳定版。缺少 DevEco CLI 时按提示执行一键安装；已安装旧版只提示升级，不静默替换。显式配置的 `QUALLENS_DEVECO_CLI` 始终优先。QualLens 不修改全局 PATH、npm、Studio 或 SDK。
 
-需要指定兼容版本时使用 `quallens environment install --version <版本> --apply`；不传 `--version` 时默认安装官方 latest。latest 不兼容时会明确报错，不会静默回退。
+需要试用指定版本（包括预发布版）时，可用 `quallens environment install --version <准确版本>` 预览；计划通过依赖检查后再加 `--apply` 审批安装。含生命周期安装脚本的依赖会被拒绝。默认安装和 `environment download` 使用 QualLens 随包固定的稳定版与依赖清单；npm 的 `latest`、`stable` 标签及版本范围都不是有效的显式版本。结构化状态保留 `latest` 字段供既有消费者读取，其值表示推荐的受管版本。
 
 `quallens check` 调用官方 DevEco CLI 的 Code Linter / ArkTS 检查，返回文件、行、列、规则和修复建议；`quallens check compat` 读取官方 API 兼容性记录并定位到 `codeLocation`。两者都不修改源码。
 
@@ -295,6 +295,8 @@ quallens deep trace --project "/path/to/project" --input "diagnostics/app.htrace
 ```
 
 输入文件必须是工程内的普通文件。二进制 `.rawheap` 先用 `quallens heavy rawheap --input diagnostics/heap.rawheap` 转为 `.heapsnapshot`。缺失符号、映射、采样或时间信息时，结果会明确标记为不完整。
+
+`deep trace` 按实际帧预算分别列出帧数和超预算帧数。部分帧预算未知时，不计算全局超预算比例；混合周期不再被表示为单一刷新周期。使用 `--baseline` 对比时，若实际周期与清单声明冲突，结果保持不完整；手动指定的帧预算只用于计算，不能验证设备刷新率。
 
 `deep freeze` 与故障补证均只比较事故前后 30 秒内、时间不同的目标线程栈。深度报告最多展示前 32 份明细；这个展示上限不影响比较。缺少有效事故时间时，深度分析保留可读取的栈供参考，但不判定同期变化。
 
@@ -630,7 +632,7 @@ quallens evolution list --project "/path/to/project"
 
 **找不到 DevEco CLI 或 SDK**
 
-执行 `quallens doctor`。缺少 DevEco CLI 时运行 `quallens environment install --apply` 安装官方最新版；也可以设置 `QUALLENS_DEVECO_CLI` 指定已有版本。SDK 仍通过 `DEVECO_HOME` 或 `DEVECO_SDK_HOME` 配置。
+执行 `quallens doctor`。缺少 DevEco CLI 时运行 `quallens environment install --apply` 安装推荐稳定版；也可以设置 `QUALLENS_DEVECO_CLI` 指定已有版本。SDK 仍通过 `DEVECO_HOME` 或 `DEVECO_SDK_HOME` 配置。
 
 **工程未被识别**
 
