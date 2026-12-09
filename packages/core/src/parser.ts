@@ -10,6 +10,7 @@ export type AstNode = any;
 export interface ArkParser {
   version: string;
   sdkVersion: string;
+  configWarnings: readonly string[];
   SyntaxKind: Record<string, number>;
   forEachChild(node: AstNode, visitor: (node: AstNode) => void): void;
   parse(file: string, text: string): AstNode;
@@ -28,32 +29,59 @@ export function discoverParser(explicit?: string): ArkParser {
   ].filter((s): s is string => !!s);
   for (const candidate of candidates) {
     if (!fs.existsSync(candidate)) continue;
-    const t = require(candidate);
+    let t;
+    try { t = require(candidate); }
+    catch { throw Error(`PARSER_LOAD: 无法加载 ETS 解析器 ${candidate}；请检查工具链安装或 QUALLENS_ARKTS_PARSER`); }
     if (t.ScriptKind?.ETS !== 8 || typeof t.SyntaxKind?.StructDeclaration !== 'number') continue;
-    const meta = JSON.parse(fs.readFileSync(path.join(candidate, 'package.json'), 'utf8'));
+    const metaPath = path.join(candidate, 'package.json');
+    let version: string;
+    try {
+      const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+      if (typeof meta?.version !== 'string' || !meta.version) throw Error('version');
+      version = meta.version;
+    } catch { throw Error(`PARSER_LOAD: 无法读取 ETS 解析器版本 ${metaPath}；请检查工具链安装`); }
     const loader = path.resolve(candidate, '../..');
     const configPath = path.join(loader, 'tsconfig.json');
+    const configWarnings: string[] = [];
+    const readEtsOptions = (file: string) => {
+      let reason = '';
+      try {
+        const text = fs.readFileSync(file, 'utf8');
+        const parsed = t.parseConfigFileTextToJson(file, text);
+        if (parsed.error) reason = `TS${parsed.error.code}`;
+        else {
+          const ets = parsed.config?.compilerOptions?.ets;
+          if (ets === undefined || (ets && typeof ets === 'object' && !Array.isArray(ets))) return ets;
+          reason = 'compilerOptions.ets 格式无效';
+        }
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+        reason = '读取或解析失败';
+      }
+      configWarnings.push(`PARSER_CONFIG: ${file}（${reason}）；已跳过该配置并继续分析，请检查 DevEco SDK 安装`);
+      return undefined;
+    };
     let options: any = { ets: { render: { method: ['build', 'pageTransition'], decorator: 'Builder' },
       styles: { decorator: 'Styles', component: { name: 'Common', type: 'T', instance: 'CommonInstance' } } } };
-    if (fs.existsSync(configPath)) {
-      const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-      if (config.compilerOptions?.ets) options = { ets: config.compilerOptions.ets };
-      const extension = path.resolve(loader, '../../../../hms/ets/build-tools/ets-loader/components/externalconfig.json');
-      if (fs.existsSync(extension)) {
-        const extra = JSON.parse(fs.readFileSync(extension, 'utf8')).compilerOptions?.ets;
-        if (Array.isArray(extra?.components)) options.ets.components = [...(options.ets.components ?? []), ...extra.components];
-        if (Array.isArray(extra?.extend?.components)) options.ets.extend.components.push(...extra.extend.components);
-      }
+    const configured = readEtsOptions(configPath);
+    if (configured) options = { ets: configured };
+    const extension = path.resolve(loader, '../../../../hms/ets/build-tools/ets-loader/components/externalconfig.json');
+    const extra = readEtsOptions(extension);
+    const combine = (base: unknown, overlay: unknown[]) => [...(Array.isArray(base) ? base : []), ...overlay];
+    if (Array.isArray(extra?.components)) options.ets.components = combine(options.ets.components, extra.components);
+    if (Array.isArray(extra?.extend?.components)) {
+      options.ets.extend = { ...options.ets.extend,
+        components: combine(options.ets.extend?.components, extra.extend.components) };
     }
     // ETS variants share a language version but differ in decorator option shape and component metadata.
     const optionHash = createHash('sha256').update(JSON.stringify(options)).digest('hex').slice(0, 16);
     return {
-      version: t.version, sdkVersion: `${meta.version}+${optionHash}`, SyntaxKind: t.SyntaxKind,
+      version: t.version, sdkVersion: `${version}+${optionHash}`, SyntaxKind: t.SyntaxKind, configWarnings,
       forEachChild: (node, fn) => { t.forEachChild(node, (child: AstNode) => { fn(child); }); },
       parse: (file, text) => t.createSourceFile(file, text, t.ScriptTarget.Latest, true,
         file.endsWith('.ets') ? t.ScriptKind.ETS : t.ScriptKind.TS,
         options)
     };
   }
-  throw Error('PARSER_MISSING: 需要工具链的 ETS TypeScript 解析器');
+  throw Error('PARSER_MISSING: 未找到兼容的 ETS TypeScript 解析器；请检查 DevEco Studio、DEVECO_SDK_HOME 或 QUALLENS_ARKTS_PARSER');
 }

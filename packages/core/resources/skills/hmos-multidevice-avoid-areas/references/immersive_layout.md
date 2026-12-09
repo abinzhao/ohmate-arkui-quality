@@ -7,8 +7,8 @@
 3. [方案一: 状态栏透明 + expandSafeArea 延伸背景](#方案一-状态栏透明--expandsafearea-延伸背景)
 4. [方案二: 全屏布局 + padding](#方案二-全屏布局--padding)
 5. [常见问题](#常见问题)
-6. [最佳实践](#最佳实践)
-   - [场景1：列表页滚动沉浸浏览](#场景1列表页滚动沉浸浏览上滑隐藏下滑恢复标题栏与底部导航栏)
+6. [沉浸式布局开发场景](./scenario-development-cases.md)
+   - [场景1：列表页滚动沉浸浏览](./scenario-development-cases.md#场景1列表页滚动沉浸浏览)
 
 ---
 
@@ -204,6 +204,6 @@ struct ImmersivePaddingPage {
 确保组件设置了 `backgroundColor` 或背景图，且父容器没有限制尺寸。
 
 ### Q: padding 应该加在外层容器还是标题栏容器上？
-如果标题栏有独立背景色，padding 应加在标题栏容器上，避免出现色差间隙（详见最佳实践场景2）。
+如果标题栏有独立背景色，padding 应加在标题栏容器上，避免出现色差间隙（详见[顶部与底部 padding 错位案例](./bug-fix-cases.md#场景4顶部与底部-padding-位置错误导致色差和列表遮挡)）。
 
 ---

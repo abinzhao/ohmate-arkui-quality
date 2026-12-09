@@ -105,12 +105,13 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
   catch (e) {
     run.status = 'incomplete'; run.missing.push(String(e));
     for (const id of ['arkts-contract', 'nesting', 'state-granularity', 'common-attributes', 'page-performance', 'component-spec', 'concurrency', 'api-deprecation'] as const)
-      quality.missing(id, '缺少 ETS 解析器', 'ETS parser is unavailable');
+      quality.missing(id, 'ETS 解析器不可用', 'ETS parser is unavailable');
     return finish();
   }
   timings.inputAndParserMs = performance.now() - phase; phase = performance.now();
   run.environment.parserVersion = parser.sdkVersion;
   run.environment.parserLanguageVersion = parser.version;
+  run.missing.push(...parser.configWarnings);
   try {
   const cache = input.cacheDirectory ? new ScanCache(input.cacheDirectory) : undefined;
   const cacheLoad = cache ? await cache.load() : undefined;

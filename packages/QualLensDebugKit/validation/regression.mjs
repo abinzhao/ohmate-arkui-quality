@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { contentHash, stableHash } from '../../contracts/src/index.ts';
 import * as evaluation from '../../core/src/evaluation.ts';
 import { scan } from '../../core/src/scan.ts';
+import { discoverParser } from '../../core/src/parser.ts';
+import { createRequire } from 'node:module';
 import { PerformanceMonitor } from '../debugkit/src/main/ets/Performance.ets';
 import { EventStore } from '../debugkit/src/main/ets/EventStore.ets';
 import { KnowledgeIndex } from '../../core/src/knowledge.ts';
@@ -427,6 +429,56 @@ async function rules(text) {
   assert.deepEqual(run.errors, []);
   return run.findings.map(f => f.ruleId);
 }
+test('ETS loader accepts JSONC and keeps AST scanning available when optional metadata is invalid', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-parser-config-'));
+  const loader = path.join(root, 'openharmony/ets/build-tools/ets-loader');
+  const parserPath = path.join(loader, 'node_modules/typescript');
+  const configPath = path.join(loader, 'tsconfig.json');
+  const extraPath = path.join(root, 'hms/ets/build-tools/ets-loader/components/externalconfig.json');
+  try {
+    const tsPath = createRequire(path.resolve('package.json')).resolve('typescript');
+    await fs.mkdir(parserPath, { recursive: true });
+    await fs.mkdir(path.dirname(extraPath), { recursive: true });
+    await fs.writeFile(path.join(parserPath, 'package.json'), '{"version":"0.0.0-fixture"}');
+    await fs.writeFile(path.join(parserPath, 'index.js'), `
+      const ts = require(${JSON.stringify(tsPath)});
+      module.exports = {
+        ...ts, ScriptKind: { ...ts.ScriptKind, ETS: 8 }, SyntaxKind: { ...ts.SyntaxKind, StructDeclaration: 9999 },
+        createSourceFile(file, text, target, parents, kind, options) {
+          return Object.assign(ts.createSourceFile(file, text, target, parents, kind), { loaderOptions: options.ets });
+        }
+      };`);
+    await fs.writeFile(configPath, `{
+      // ETS component metadata
+      "compilerOptions": { "ets": { "components": [{ "name": "Base" },], }, },
+    }`);
+    await fs.writeFile(extraPath, `{
+      "compilerOptions": { "ets": { "extend": { "components": ["Extra",], }, }, },
+    }`);
+    const parser = discoverParser(parserPath);
+    const text = 'export const example: number = 1;';
+    const ast = parser.parse('validation/Development.ts', text);
+    assert.deepEqual(ast.parseDiagnostics, []);
+    assert.deepEqual(ast.loaderOptions.components, [{ name: 'Base' }]);
+    assert.deepEqual(ast.loaderOptions.extend.components, ['Extra']);
+    assert.deepEqual(parser.configWarnings, []);
+
+    await fs.writeFile(extraPath, '{"compilerOptions": {');
+    const withoutExtension = discoverParser(parserPath);
+    assert.deepEqual(withoutExtension.parse('validation/Development.ts', text).loaderOptions.components, [{ name: 'Base' }]);
+    assert.match(withoutExtension.configWarnings[0], /externalconfig\.json/);
+    await fs.writeFile(configPath, '{"compilerOptions": {');
+    const run = await scan({ projectRoot: 'packages/QualLensDebugKit', parserPath, files: [
+      { file: 'validation/Development.ts', text, revision: 'development', contentHash: contentHash(text) }
+    ] });
+    assert.equal(run.status, 'incomplete');
+    assert.match(run.environment.parserVersion, /^0\.0\.0-fixture\+/);
+    assert.ok(run.missing.some(message => message.includes('PARSER_CONFIG') && message.includes(configPath)));
+    assert.ok(!run.missing.some(message => message.includes('PARSER_MISSING')));
+    assert.deepEqual(run.errors, []);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('scan distinguishes missing SDK declarations from an invalid project root', {
   skip: process.argv.includes('--portable') && 'Requires the real ETS parser'
 }, async () => {

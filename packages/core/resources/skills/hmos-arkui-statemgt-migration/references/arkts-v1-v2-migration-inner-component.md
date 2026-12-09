@@ -576,7 +576,7 @@ struct Index {
 
 ---
 
-## 双向绑定 $$→!!
+## 双向绑定迁移
 
 ```typescript
 // V1

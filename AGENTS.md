@@ -112,6 +112,7 @@ QualLens 的四项核心能力固定，适用于所有迭代、发行和验收�
 - ReleaseGuard 在标准 HAP/HSP 打包后、签名前核对有效依赖图、资源与反汇编；行为/体积证据必须绑定 contentHash、policyIdentity 和原件 hash，缺失时阻断。
 - Core 资源仅在发行 JAR 内保留一份，ZIP 不再附带重复 core 目录。BundledCore 校验 manifest/hash 后释放到宿主缓存，修复损坏文件并拒绝符号链接。设置页页脚不展示资源版本/逐资源hash；资源校验仍由BundledCore在Bridge启动与缓存释放时执行，失败时按原有错误路径阻断。
 - Node、SDK 与模型由本机提供。Node 需要22+；ArkTS 解析器来自当前工具链，版本与元数据 hash 进入缓存身份，不随插件分发。
+- ETS Loader 的 `tsconfig.json` 和 `externalconfig.json` 使用工具链 TypeScript 的 JSONC 读取能力。可选配置读取失败时继续执行 AST 扫描，标记结果不完整并指出配置文件；解析器不可加载与 SDK 声明缺失分别报告。
 - 默认本地模型只允许数字loopback；显式DeepSeek仅接受官方HTTPS或/v1。openai/anthropic接受无认证、查询或片段的HTTPS基础地址，所有请求禁止重定向。凭据引用仅为env变量名或keychain服务名（账号default），未配置引用时使用DEEPSEEK_API_KEY/OPENAI_API_KEY/ANTHROPIC_API_KEY；DeepSeek保留io.quallens.deepseek/default回退。实际密钥只在调用时读取，不进入项目设置、Bridge协议、身份哈希或日志。maxOutputTokens为1–1000000，缺省4096，服务实际限额另验。脱敏上下文会发送至所选服务。旧TRAE活动模型迁为无模型；知识使用仓库内固定快照。
 - 模型能力由适配器表提供，并允许 `provider.capabilities` 显式覆盖 `tools/reasoning/contextTokens`：DeepSeek 声明流式和原生工具调用，未知本地端点默认只声明流式；本地端点可用 `tools=true` 显式启用原生工具，未声明时保持 JSON 决策适配器。`provider.reasoning` 支持 `off/low/medium/high/max`，按适配器映射（DeepSeek 为 low/high/max）；不支持的档位在配置校验阶段明确失败，不静默忽略。DeepSeek 携带 tools 时必须在后续请求回传 `reasoning_content`。协议状态只存在于内存循环，不进入报告、记忆或普通日志，展示用推理增量有界输出。
 - OpenAI Chat/Anthropic Messages适配器默认支持流式文本与工具调用，不代表所选服务或模型已经实测。Anthropic将system独立投影、tool_result按tool_use_id回传，必须收到message_stop且所有工具块完整后才发布tool-call-end；max_tokens或截流不执行工具。签名推理续接未实现，显式reasoning能力启用被拒绝。OpenAI官方origin使用max_completion_tokens，其它兼容服务使用max_tokens。

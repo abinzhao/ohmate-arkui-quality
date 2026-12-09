@@ -1,7 +1,7 @@
 {
   "schemaVersion": "quallens.skills-sources/1.0",
   "source": "knowledge/skills.json.gz",
-  "revision": "967c5951165a81b5966684dcad2495b9fd9406f0466d67838764ba0fdbfac501",
+  "revision": "5703b9953a51347a518aa16b2ecc1db6fa502005c70f52c5858beca6b11f31a3",
   "skills": {
     "arkts-grammar-standards": {
       "files": {
@@ -448,9 +448,9 @@
       "files": {
         "SKILL.md": "f22580d0e98acf24ca94be5bd925b9af9b4beeb7064279396e80bc62fc616a90",
         "references/arkts-v1-v2-migration-animateTo.md": "76a80eefa45b706ebf5dfa2b8fd76982216f2c3a9e9b5e50b032a1382c1a1015",
-        "references/arkts-v1-v2-migration-application.md": "2116e0e4991d63db00d6b4caa5faa9bc81187f8d6503b86efc7bd9abfa4fe853",
+        "references/arkts-v1-v2-migration-application.md": "e49e21620ed0694038f127047dd3e9a21cae87a19f173cf999529c01220794bc",
         "references/arkts-v1-v2-migration-inner-class.md": "7334774bb07aeefa9e79172c17d035b21653b100d78c3ea7aeebbf446e61b01c",
-        "references/arkts-v1-v2-migration-inner-component.md": "1b8b2df682620d0a691316697a2f4816e864570036c4dc6ae3fed5e0f3f7b5d6",
+        "references/arkts-v1-v2-migration-inner-component.md": "e59764be3a3138ee0a12d30eb20e68bd253bf3d0ce6f6830b0ddd80b3883e0bd",
         "references/arkts-v1-v2-migration-inner-object.md": "5fad5a37919863a5d0b0860f38b884deac57c8122847cb32062464a4b3894e1c",
         "references/arkts-v1-v2-migration-rendering-control-repeat.md": "9cff59691d22173097c80a2b750d5ebbe3d01ed778b0c897ba830e8ab9d064b1",
         "references/arkts-v1-v2-migration-reusable.md": "4e00c2e55f909f759d0cffa064a7e521ade9762c3595bf4a78a39e75e3fd5f63",
@@ -517,7 +517,7 @@
         "assets/list-scroll-extension-avoid-truncation.ets": "04ee28be17b0cc8fdbe9eeb0431c8c3c49b35fa98d23c54fdea0727aff3780ae",
         "assets/row-displaypriority-truncation.ets": "be1626c01de735d8a660e366b8eb50e1ae317f0ca1811255caa9820f99068242",
         "assets/row-flexshrink-text-ellipsis.ets": "3853a25a62520387e359e10694ce2e5b7d17cb5a2610dbc253832c171b5b5a29",
-        "references/adaptation-specification.md": "3c6c78aba7995a0fab103313e3240401845cd25903be9a62a87999a2183f6ca3",
+        "references/adaptation-specification.md": "700388c9d442b5e40e3cb38964d9c4707ba0958756a79199ad630c6a523bfd6b",
         "references/adaptive_layout.md": "f658ba7fad73133028e617cb43c228783e1af778967196c6855b0b94f2a6bbde",
         "references/breakpoint_system.md": "47aea5649f0a5d257858cbea2a328db6b86775f9cd11ef3316ae5350716d1ee6",
         "references/bug-fix-cases.md": "e47c35568c6105db545a86c23cfb6aa7f186281dcb9eac2fbada5e5af86378ef",
@@ -562,9 +562,9 @@
         "references/avoid_area_types.md": "6af2db5dbd947d619facbc9cb90781127cb92bb5436542deb53bd7c6834f86b3",
         "references/bug-fix-cases.md": "4a7c914e20bf315cced994630eca43c9567535be3574c034f66b8bbbef0d2ca0",
         "references/hds-ui-design-kit.md": "c070eb96dab009186d5e9d0bc5c9a9218390383b91c7c0f770d26d902cd28db5",
-        "references/immersive_layout.md": "0ee793100cfe6e2a3df00684cd4f2867a00aa26e0bb203a3cfc30d4553526201",
+        "references/immersive_layout.md": "295571e89410183ac8da702369bcdce93557e4948e91298eaa51d72d422a1c33",
         "references/keyboard_handling.md": "2fd3f34c119e295718f33ff06ba04f3a3f9adfe8035df2eb9ad3324dc3dbd63b",
-        "references/safe_area_api.md": "8e87332236548792b98126c820ed6b2930adc9ba0861959f613af1580a769916",
+        "references/safe_area_api.md": "3f3f1a5a7b66f682801e553ad038d195f269cf838e3b0c709575bab7fae22248",
         "references/scenario-development-cases.md": "88940c19ff4ad2c074fb3892cf7e37cdeb27f81e411c9e7bad79131a38050ee7",
         "test-cases/test-promts.md": "074f62599460b987b933f061cfd20172561601dd4f71e090bd6bfd637e9f898c"
       },

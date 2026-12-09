@@ -2,15 +2,15 @@
 
 ## 目录
 
-- [LocalStorage → @ObservedV2/@Trace](#localstorage-observedv2trace)
+- [LocalStorage → @ObservedV2/@Trace](#localstorage--observedv2trace)
   - [基本场景](#基本场景)
   - [@LocalStorageProp效果实现](#localstorageprop效果实现)
   - [多实例场景](#多实例场景localstorage的迁移)
-- [AppStorage → AppStorageV2](#appstorage-appstoragev2)
+- [AppStorage → AppStorageV2](#appstorage--appstoragev2)
   - [@StorageLink迁移](#storagelink迁移)
   - [@StorageProp迁移](#storageprop迁移)
-- [Environment → UIAbilityContext.config](#environment-uiabilitycontextconfig)
-- [PersistentStorage → PersistenceV2](#persistentstorage-persistencev2)
+- [Environment → UIAbilityContext.config](#environment--uiabilitycontextconfig)
+- [PersistentStorage → PersistenceV2](#persistentstorage--persistencev2)
 
 ---
 

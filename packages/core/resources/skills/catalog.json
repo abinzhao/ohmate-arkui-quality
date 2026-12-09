@@ -1,6 +1,6 @@
 {
   "schemaVersion": "quallens.skills-catalog/1.0",
-  "sourceRevision": "967c5951165a81b5966684dcad2495b9fd9406f0466d67838764ba0fdbfac501",
+  "sourceRevision": "5703b9953a51347a518aa16b2ecc1db6fa502005c70f52c5858beca6b11f31a3",
   "skills": [
     {
       "id": "arkts-concurrency-taskpool-worker-skill",
