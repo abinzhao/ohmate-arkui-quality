@@ -3,7 +3,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 
 // Large tool results stay recoverable instead of being silently cut: the model
-// sees a bounded head/tail plus the spill path, and `evidence.read` can page
+// sees a bounded preview plus the spill path, and `evidence.read` can page
 // the original text back with a hash check. A failed save keeps the original
 // observation, never a path that cannot be read.
 
@@ -54,12 +54,17 @@ export async function spillObservation(context: SpillContext, callId: string, te
     await fs.rename(temporary, target);
     await pruneSpill(context);
     const budget = Math.max(2000, context.maxInlineChars ?? DEFAULT_INLINE_CHARS);
-    const head = Math.floor(budget / 2), tail = budget - head;
-    const omitted = Math.max(0, text.length - head - tail);
-    const notice = `\n\n[完整结果 ${bytes} 字节；模型仅保留头尾共 ${budget} 字符，省略 ${omitted} 字符。` +
-      `完整结果：${displayPath(context, callId)}；可用 evidence.read 带 callId/offset/length 读取；hash=${hash.slice(0, 16)}]\n\n`;
-    return { text: text.slice(0, head) + notice + text.slice(text.length - tail), spilled: true, bytes, hash,
-      path: displayPath(context, callId) };
+    const spillPath = displayPath(context, callId);
+    // The byte limit can trigger a spill even when all characters fit inline.
+    const truncated = text.length > budget;
+    const preview = truncated
+      ? `模型仅保留头尾共 ${budget} 字符，省略 ${text.length - budget} 字符。`
+      : '模型已保留全文。';
+    const notice = `\n\n[完整结果 ${bytes} 字节；${preview}` +
+      `完整结果：${spillPath}；可用 evidence.read 带 callId/offset/length 读取；hash=${hash.slice(0, 16)}]\n\n`;
+    const head = Math.floor(budget / 2);
+    const inline = truncated ? text.slice(0, head) + notice + text.slice(-(budget - head)) : text + notice;
+    return { text: inline, spilled: true, bytes, hash, path: spillPath };
   } catch {
     return { text, spilled: false, bytes, hash, missing: '完整结果保存失败；保留原始观察，不替换为不可读路径' };
   }

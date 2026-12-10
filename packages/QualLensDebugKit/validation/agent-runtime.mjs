@@ -5,6 +5,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import * as runtime from '../../agent-runtime/src/index.ts';
+import { EvidenceLedger } from '../../agent-runtime/src/context/evidence.ts';
+import { readSpill } from '../../agent-runtime/src/context/spill.ts';
 import { KnowledgeIndex } from '../../core/src/index.ts';
 import { contentHash } from '../../contracts/src/index.ts';
 import { spawn } from 'node:child_process';
@@ -70,6 +72,51 @@ test('shared Runtime preserves source observations and records the exact model s
   const other = await run([final()], {}, { modelSnapshot: runtime.modelSnapshot(snapshot.config, 8) });
   const same = await run([final()]);
   assert.notEqual(same.inputHash, other.inputHash, 'config revision belongs to actual input identity');
+});
+
+test('byte-triggered spill includes the complete CJK observation once and keeps it readable', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-cjk-spill-'));
+  try {
+    const context = { root, runId: 'cjk' };
+    const ledger = new EvidenceLedger('input', [], context);
+    // Include a unique marker in the part the old head and tail both retained.
+    const data = { output: `${'甲'.repeat(21000)}唯一标记${'乙'.repeat(1000)}` };
+    const full = JSON.stringify(data);
+    assert.ok(full.length < 50000 && Buffer.byteLength(full) > 64 * 1024);
+    const observation = await ledger.record({
+      callId: 'cjk', toolId: 'source.read', status: 'completed', data, artifacts: [], truncated: false, missing: []
+    }, {}, []);
+    assert.equal(observation.split('唯一标记').length - 1, 1, 'overlapping previews repeat the marker');
+    assert.ok(observation.includes(full), 'the inline observation should include the untouched JSON');
+    assert.ok(!/仅保留头尾|省略 0 字符/.test(observation), 'the notice must not claim truncation');
+    assert.match(observation, /evidence\.read/);
+    assert.equal(ledger.evidence[0].environment.spill.bytes, Buffer.byteLength(full));
+    assert.ok(await readSpill(context, 'cjk', 0, Buffer.byteLength(full)) === full, 'spill must preserve the original');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('spill at the character budget retains the full observation and reports actual omissions above it', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-spill-boundary-'));
+  try {
+    const context = { root, runId: 'boundary', maxInlineChars: 2001, maxBytes: 2000 };
+    const ledger = new EvidenceLedger('input', [], context);
+    for (const omitted of [0, 1]) {
+      const full = `"${'A'.repeat(999)}${'X'.repeat(omitted)}${'B'.repeat(1000)}"`;
+      assert.equal(full.length, 2001 + omitted);
+      const observation = await ledger.record({
+        callId: `boundary-${omitted}`, toolId: 'source.read', status: 'completed',
+        data: JSON.parse(full), artifacts: [], truncated: false, missing: []
+      }, {}, []);
+      if (omitted === 0) {
+        assert.ok(observation.includes(full), 'an exact fit must stay contiguous');
+        assert.doesNotMatch(observation, /仅保留头尾/);
+      } else {
+        assert.ok(observation.startsWith(`"${'A'.repeat(999)}\n\n`));
+        assert.ok(observation.endsWith(`\n\n${'B'.repeat(1000)}"`));
+        assert.match(observation, /仅保留头尾共 2001 字符，省略 1 字符/);
+      }
+    }
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
 test('UI design mode can ask for missing requirements or generate a structured HTML artifact', async () => {
