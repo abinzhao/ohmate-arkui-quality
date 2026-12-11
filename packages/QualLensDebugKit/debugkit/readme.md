@@ -11,7 +11,7 @@
 ```json5
 {
   "dependencies": {
-    "@quallens/debug-kit": "^0.7.0"
+    "@quallens/debug-kit": "^0.7.1"
   }
 }
 ```
@@ -22,7 +22,7 @@
 ohpm install @quallens/debug-kit
 ```
 
-中心仓出现该版本后，可以使用 `ohpm install @quallens/debug-kit@0.7.0` 固定版本。
+中心仓出现该版本后，可以使用 `ohpm install @quallens/debug-kit@0.7.1` 固定版本。
 
 ## 使用
 

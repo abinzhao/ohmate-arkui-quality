@@ -1,6 +1,6 @@
 # 当前验收出口
 
-当前候选见 [0.7.0 验收记录](0.7.0.md)；上一版范围见 [0.6.0 验收记录](0.6.0.md)。
+当前候选见 [0.7.1 验收记录](0.7.1.md)；上一版范围见 [0.7.0 验收记录](0.7.0.md)，更早见 [0.6.0 验收记录](0.6.0.md)。
 
 [当前能力矩阵](STATUS.md) 是当前状态入口，[capabilities.json](capabilities.json) 是机器可读事实源；[P4.json](P4.json) 与 [DISTRIBUTION.json](DISTRIBUTION.json) 分别绑定当前源码证明与发行回执。
 

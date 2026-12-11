@@ -66,7 +66,7 @@ test('local defineTool converts the parameter DSL without a host peer import', (
 });
 
 test('DSH CLI compatibility window accepts current releases and rejects stale or next minor', () => {
-  for (const version of ['0.2.0', '0.2.9', '0.5.0', '0.6.0', '0.7.0'])
+  for (const version of ['0.2.0', '0.2.9', '0.5.0', '0.6.0', '0.7.0', '0.7.1'])
     assert.equal(isSupportedCliVersion(version), true, `${version} should be supported`);
   for (const version of ['0.1.9', '0.8.0', '1.0.0', '0.6', 'bad'])
     assert.equal(isSupportedCliVersion(version), false, `${version} should be rejected`);

@@ -1,6 +1,6 @@
 # QualLens IDE 插件使用指南
 
-适用于 DevEco Studio 261.* / 262.*（262 已声明兼容，实机验证待补）和 QualLens 0.7.0。
+适用于 DevEco Studio 261.* / 262.*（262 已声明兼容，实机验证待补）和 QualLens 0.7.1。
 
 ## 目录
 
@@ -21,7 +21,7 @@
 
 ## 1. 安装与升级
 
-发行后从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载 `quallens-deveco-plugin-0.7.0.zip` 并按下面的本地 ZIP 步骤安装。
+发行后从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载 `quallens-deveco-plugin-0.7.1.zip` 并按下面的本地 ZIP 步骤安装。
 
 插件市场审核通过并上架后，可在 **Settings → Plugins → Marketplace** 搜索 **QualLens** 并安装，然后重启 DevEco Studio；若暂时搜索不到，请使用本地 ZIP。
 
@@ -29,7 +29,7 @@
 
 1. 打开 DevEco Studio。
 2. 进入 **Settings → Plugins → Install Plugin from Disk**。
-3. 选择发行文件 `quallens-deveco-plugin-0.7.0.zip`。
+3. 选择发行文件 `quallens-deveco-plugin-0.7.1.zip`。
 4. 重启 DevEco Studio。
 5. 打开一个 HarmonyOS 工程，在右侧或底部工具窗口中找到 **QualLens**。
 
