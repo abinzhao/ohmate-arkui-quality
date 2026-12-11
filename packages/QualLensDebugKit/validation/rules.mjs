@@ -31,6 +31,13 @@ test('image decode review honors explicit downsampling, vector sources and shado
     await has(page(body), id, false);
   await has('function Image(value: string): Object { return {}; }' + page('Image("large.jpg")'), id, false);
 });
+test('image quick fix never inserts an attribute before an existing autoResize', async () => {
+  const result = await inspect(page('Image("large.jpg").autoResize(false)'));
+  const finding = result.findings.find(item => item.ruleId === 'ARKUI-IMAGE-DECODE-SIZE');
+  assert.ok(finding);
+  assert.equal(finding.fixCapability, 'manual');
+  assert.equal(finding.fixPlan, undefined);
+});
 test('animated layout state requires the same local reactive field and actual UIContext', async () => {
   const id = 'ARKUI-ANIMATION-LAYOUT';
   await has(page('Text("x").width(this.w)', '@Local w: number = 80;',
@@ -286,7 +293,14 @@ test('ArkUI extra rules cover rendering, container, Param and watcher contracts'
   await has(page('Image("https://example.com/a.png").syncLoad(true)'), 'ARKUI-SYNC-LOAD-IMAGE');
   await has(page('Image("https://example.com/a.png").syncLoad(false)'), 'ARKUI-SYNC-LOAD-IMAGE', false);
   await has('import { hiAppEvent } from "@kit.PerformanceAnalysisKit"; @ComponentV2 struct Page { aboutToAppear() { hiAppEvent.addWatcher({ name: "x" }); } build() { Text("x") } }', 'ARKUI-HIAPP-WATCHER-LEAK');
-  await has('import { hiAppEvent } from "@kit.PerformanceAnalysisKit"; @ComponentV2 struct Page { aboutToAppear() { hiAppEvent.addWatcher({ name: "x" }); } aboutToDisappear() { hiAppEvent.removeWatcher(this.watcher); } build() { Text("x") } }', 'ARKUI-HIAPP-WATCHER-LEAK', false);
+  const watcherPrefix = 'import { hiAppEvent } from "@kit.PerformanceAnalysisKit"; ';
+  const first = 'hiAppEvent.addWatcher(this.first);';
+  await has(watcherPrefix + page('Text("x")', '', `aboutToAppear() { ${first} } aboutToDisappear() { hiAppEvent.removeWatcher(this.first); }`),
+    'ARKUI-HIAPP-WATCHER-LEAK', false);
+  const oneMissing = await inspect(watcherPrefix + page('Text("x")', '', `
+    aboutToAppear() { ${first} hiAppEvent.addWatcher(this.second); hiAppEvent.removeWatcher(this.second); }
+    aboutToDisappear() { this.cleanUp(); } cleanUp() { hiAppEvent.removeWatcher(this.first); }`));
+  assert.equal(oneMissing.findings.filter(item => item.ruleId === 'ARKUI-HIAPP-WATCHER-LEAK').length, 1);
   await has(page('Text("x").onTouch((event) => { const x = event.touches[0].screenX; })'), 'ARKUI-DEPRECATED-TOUCH-COORD');
   await has(page('Text("x").clip(true)'), 'ARKUI-DEPRECATED-CLIP-MASK');
 });

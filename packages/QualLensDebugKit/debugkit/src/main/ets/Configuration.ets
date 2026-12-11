@@ -1,7 +1,7 @@
 import {
   ConfigEntry, ConfigPersistence, ConfigSnapshot, ConfigValue, EnvironmentDefinition, EnvironmentOverride,
   FlagDefinition, ResetParticipant, bounded, copyEntries, copySnapshot, errorText,
-  validId, validValue
+  byteLength, validId, validValue
 } from './RuntimeTypes';
 
 const PANEL_PATTERN: RegExp =
@@ -83,7 +83,7 @@ export class Configuration {
       processInitialized = true;
       try {
         const raw = await this.persistence.load();
-        if (raw.length > MAX_SNAPSHOT_BYTES) { throw new Error('CONFIG_SIZE'); }
+        if (byteLength(raw) > MAX_SNAPSHOT_BYTES) { throw new Error('CONFIG_SIZE'); }
         if (raw) { this.restore(JSON.parse(raw) as ConfigSnapshot, processLaunch); }
       } catch (error) {
         this.current = new ConfigSnapshot(); this.current.environment = this.defaultId;
@@ -91,7 +91,10 @@ export class Configuration {
       }
     }
     this.current.values = this.resolve(this.current);
-    if (this.allowed) { await this.persistence.save(JSON.stringify(this.current)); }
+    if (this.allowed) {
+      try { await this.persistence.save(JSON.stringify(this.current)); }
+      catch (error) { this.notice('STARTUP_SAVE_FAILED: ' + errorText(error as Error)); }
+    }
   }
 
   private restore(saved: ConfigSnapshot, processLaunch: boolean): void {
@@ -128,7 +131,8 @@ export class Configuration {
           const base = environment.values.find((value: ConfigEntry) => value.key === entry.key);
           const expected: ConfigValue | undefined = flag?.defaultValue ?? base?.value;
           // 未知 key 或类型不一致不恢复；环境值必须仍属于当前注册定义。
-          if (expected === undefined || typeof expected !== typeof entry.value) {
+          if (expected === undefined || typeof expected !== typeof entry.value ||
+            (environment.editableKeys !== undefined && !environment.editableKeys.includes(entry.key))) {
             this.notice('RESTORE_ENVIRONMENT_VALUE_REJECTED'); continue;
           }
           seen.add(entry.key); values.push({ key: entry.key, value: entry.value });

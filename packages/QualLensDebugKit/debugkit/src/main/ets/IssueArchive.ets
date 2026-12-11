@@ -229,6 +229,7 @@ export class IssueArchive {
       if (!Array.isArray(crashes) || crashes.length > 1) { throw new Error('ISSUE_CRASH_SCHEMA'); }
       if (crashes.length) {
         const crash = crashes[0];
+        // Flush is observed when the callback arrives, which may be later than the fault.
         if (!crash || !validId(crash.id) || crash.session !== session.identity.session ||
           crash.bundle !== session.identity.bundle || crash.build !== session.identity.build ||
           !['JsError', 'NativeCrash'].includes(crash.type) || !boundedText(crash.stack, 2097152) ||
@@ -236,7 +237,7 @@ export class IssueArchive {
           (session.closedAt > 0 && crash.timestamp > session.closedAt) ||
           !Number.isSafeInteger(crash.receivedAt) || crash.receivedAt < crash.timestamp ||
           !Number.isSafeInteger(crash.lastFlushedAt) || crash.lastFlushedAt < session.identity.startedAt ||
-          crash.lastFlushedAt > session.flushedAt || crash.lastFlushedAt > crash.timestamp) {
+          crash.lastFlushedAt > session.flushedAt || crash.lastFlushedAt > crash.receivedAt) {
           throw new Error('ISSUE_CRASH_IDENTITY');
         }
         faultText = redact(crash.stack);

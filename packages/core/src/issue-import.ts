@@ -118,7 +118,7 @@ export function decodeIssue(files: { name: string; data: Buffer }[], source: Buf
       (!session.closedAt || fault.timestamp <= session.closedAt) &&
       time(fault.receivedAt) && fault.receivedAt >= fault.timestamp &&
       time(fault.lastFlushedAt) && fault.lastFlushedAt >= identity.startedAt &&
-      fault.lastFlushedAt <= session.flushedAt && fault.lastFlushedAt <= fault.timestamp &&
+      fault.lastFlushedAt <= session.flushedAt && fault.lastFlushedAt <= fault.receivedAt &&
       text(fault.stack, 2 * 1024 * 1024) && Buffer.byteLength(fault.stack) <= 2 * 1024 * 1024, 'ISSUE_CRASH_IDENTITY');
     notices(fault.missing);
   }

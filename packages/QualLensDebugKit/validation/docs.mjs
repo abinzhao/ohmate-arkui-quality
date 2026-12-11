@@ -31,6 +31,25 @@ test('component docs match a deep explicit root with standard relative path nota
   assert.equal(run.data.symbols[0]?.file, source);
   assert.ok(Object.values(run.data.site).some(page => page.includes('deepPathFixture')));
 });
+test('example synthesis preserves generic and callback constructor parameters and tries union alternatives', async () => {
+  const text = `export class Cache {
+    constructor(opts: Map<string, number> | string, size: number) {}
+  }
+  export class CallbackOwner {
+    constructor(opts: ((left: number, right: number) => void) | string, size: number) {}
+  }
+  export function useCache(value: Cache): void {}
+  export function useCallback(value: CallbackOwner): void {}
+  export function useUnion(value: UnknownType | string): void {}`;
+  const run = await docs({ projectRoot: project, files: [{
+    file: 'entry/src/main/ets/utils/IssueReview.ets', text, revision: 'review', contentHash: contentHash(text)
+  }] });
+  for (const [name, pattern] of [['useCache', /new Cache\('QualLens example', 1\)/],
+    ['useCallback', /new CallbackOwner\('QualLens example', 1\)/], ['useUnion', /Subject\('QualLens example'\)/]]) {
+    const symbol = run.data.symbols.find(item => item.name === name);
+    assert.match(run.data.examples.find(item => item.symbolId === symbol.id).text, pattern);
+  }
+});
 
 test('Markdown keeps the same source version and return contract as the machine manifest',
   { skip: projectAt >= 0 ? '内置 VersionedContract 夹具仅适用于唯一验证工程；外部工程只跑提取与实编' : false }, async () => {

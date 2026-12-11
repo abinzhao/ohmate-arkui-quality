@@ -3,7 +3,7 @@ import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import JSON5 from 'json5';
 import { CORE_VERSION, SCHEMA_VERSION, contentHash, stableHash, type QualityRun, type TextSnapshot } from '@quallens/contracts';
-import { discoverParser, type AstNode } from './parser.js';
+import { discoverParser, type ArkParser, type AstNode } from './parser.js';
 import { escapeHtml } from './reports.js';
 import { highlightArkTs } from './syntax.js';
 import { withinRoot } from './context.js';
@@ -418,20 +418,8 @@ function typeFields(body: string): DocsTypeField[] {
     .map(match => ({ name: match[1], type: match[2].trim(), optional: /\?\s*:/.test(match[0]) }));
 }
 
-function typeConstructor(body: string): DocsTypeField[] | undefined {
-  const clean = body.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-  const match = /constructor\s*\(([\s\S]*?)\)\s*\{/.exec(clean);
-  if (!match) return undefined;
-  const params: DocsTypeField[] = [];
-  for (const raw of match[1].split(',')) {
-    const value = /^\s*([A-Za-z_$][\w$]*)\??\s*:\s*(.+?)\s*$/.exec(raw);
-    if (value) params.push({ name: value[1], type: value[2], optional: raw.includes('?') });
-  }
-  return params;
-}
-
 /** Project-local types only build bounded preview data; they never infer runtime behavior. */
-function discoverTypeDefinitions(files: TextSnapshot[]): Map<string, DocsTypeDefinition> {
+function discoverTypeDefinitions(files: TextSnapshot[], parser: ArkParser): Map<string, DocsTypeDefinition> {
   const result = new Map<string, DocsTypeDefinition>();
   const implementations = new Map<string, DocsTypeDefinition>();
   for (const snapshot of files) {
@@ -449,19 +437,34 @@ function discoverTypeDefinitions(files: TextSnapshot[]): Map<string, DocsTypeDef
         unsafeSample: /\bextends\b/.test(match[0].slice(0, match[0].indexOf('{'))) || /^\s*[A-Za-z_$][\w$]*\??\s*\(/m.test(match[2]) });
     for (const match of text.matchAll(/export\s+type\s+([A-Za-z_$][\w$]*)\s*=\s*\{([\s\S]*?)\n\}/g))
       result.set(match[1], { file: snapshot.file, kind: 'type', fields: typeFields(match[2]) });
-    for (const match of text.matchAll(/export\s+class\s+([A-Za-z_$][\w$]*)\s*(?:extends\s+[^\{]+)?(?:implements\s+[^\{]+)?\{([\s\S]*?)\n\}/g)) {
-      const definition: DocsTypeDefinition = { file: snapshot.file, kind: 'class', fields: typeFields(match[2]),
-        ctor: typeConstructor(match[2]), unsafeSample: /\b(?:private|protected)\s+constructor\s*\(/.test(match[2]) };
-      result.set(match[1], definition);
-      const header = match[0].slice(0, match[0].indexOf('{'));
-      const implemented = /\bimplements\s+(.+)$/.exec(header)?.[1].split(',').map(name => name.trim()) ?? [];
-      for (const imported of text.matchAll(/import\s+(?:type\s+)?\{([^}]+)\}\s+from\s+['"]([^'"]+)['"]/g)) {
-        if (!imported[2].startsWith('.')) continue;
-        for (const binding of imported[1].split(',')) {
-          const [name, alias] = binding.trim().split(/\s+as\s+/);
-          if (name !== match[1] || !implemented.includes(alias ?? name)) continue;
-          const source = path.posix.normalize(path.posix.join(path.posix.dirname(snapshot.file), imported[2])).replace(/\.(ets|ts)$/, '');
-          implementations.set(`${source}:${name}`, definition);
+    if (/\bexport\s+(?:(?:default|abstract)\s+)*class\b/.test(text)) {
+      const ast = parser.parse(snapshot.file, text), k = parser.SyntaxKind;
+      for (const node of ast.parseDiagnostics.length ? [] : ast.statements ?? []) {
+        if (node.kind !== k.ClassDeclaration || !node.name ||
+          !node.modifiers?.some((m: AstNode) => m.kind === k.ExportKeyword)) continue;
+        const className = node.name.getText(ast);
+        const constructors = node.members.filter((member: AstNode) => member.kind === k.Constructor);
+        const ctor = constructors.find((member: AstNode) => member.body) ?? constructors[0];
+        const heritage: AstNode[] = node.heritageClauses ?? [];
+        const definition: DocsTypeDefinition = { file: snapshot.file, kind: 'class',
+          ctor: ctor?.parameters.map((param: AstNode): DocsTypeField => ({
+            name: param.name.getText(ast), type: param.type?.getText(ast) ?? '', optional: !!param.questionToken || !!param.initializer
+          })),
+          unsafeSample: !!node.typeParameters?.length || node.modifiers.some((m: AstNode) => m.kind === k.AbstractKeyword) ||
+            (!ctor && heritage.some(clause => clause.token === k.ExtendsKeyword)) ||
+            ctor?.modifiers?.some((m: AstNode) => [k.PrivateKeyword, k.ProtectedKeyword].includes(m.kind)) ||
+            ctor?.parameters.some((p: AstNode) => !!p.dotDotDotToken || p.name.kind !== k.Identifier) };
+        result.set(className, definition);
+        const implemented = heritage.filter(clause => clause.token === k.ImplementsKeyword)
+          .flatMap(clause => clause.types.map((item: AstNode) => item.getText(ast)));
+        for (const imported of text.matchAll(/import\s+(?:type\s+)?\{([^}]+)\}\s+from\s+['"]([^'"]+)['"]/g)) {
+          if (!imported[2].startsWith('.')) continue;
+          for (const binding of imported[1].split(',')) {
+            const [name, alias] = binding.trim().split(/\s+as\s+/);
+            if (name !== className || !implemented.includes(alias ?? name)) continue;
+            const source = path.posix.normalize(path.posix.join(path.posix.dirname(snapshot.file), imported[2])).replace(/\.(ets|ts)$/, '');
+            implementations.set(`${source}:${name}`, definition);
+          }
         }
       }
     }
@@ -487,11 +490,34 @@ function samplePrimitive(type: string): string | undefined {
   return undefined;
 }
 
+function splitUnion(type: string): string[] {
+  const parts: string[] = [];
+  let depth = 0, start = 0, quote = '';
+  for (let index = 0; index < type.length; index++) {
+    const ch = type[index];
+    if (quote) {
+      if (ch === '\\') index++;
+      else if (ch === quote) quote = '';
+    } else if (ch === '"' || ch === "'" || ch === '`') quote = ch;
+    else if ('(<[{'.includes(ch)) depth++;
+    else if (')]}'.includes(ch) || ch === '>' && type[index - 1] !== '=') depth--;
+    else if (ch === '|' && depth === 0) { parts.push(type.slice(start, index).trim()); start = index + 1; }
+  }
+  return [...parts, type.slice(start).trim()];
+}
+
 function sampleType(type: string, definitions: Map<string, DocsTypeDefinition>, seen = new Set<string>(), depth = 0): SampleValue | undefined {
   if (depth > 4) return undefined;
-  let value = type.trim().replace(/^readonly\s+/, '');
-  const union = value.split('|').map(part => part.trim()).filter(part => part && part !== 'null' && part !== 'undefined');
-  if (union.length > 1) value = union[0];
+  const value = type.trim().replace(/^readonly\s+/, '');
+  const union = splitUnion(value);
+  if (union.length > 1) {
+    for (const candidate of union) {
+      if (!candidate || candidate === 'null' || candidate === 'undefined') continue;
+      const sample = sampleType(candidate, definitions, seen, depth);
+      if (sample) return sample;
+    }
+    return undefined;
+  }
   const primitive = samplePrimitive(value);
   if (primitive !== undefined) return { expression: primitive, imports: new Set() };
   if (value.includes('=>')) return undefined; // A callback returning T[] is not an array parameter.
@@ -1137,8 +1163,10 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
     pages: project.pages, cards: project.cards, dependencies: project.dependencies }; run.data = data;
   run.missing.push(...project.missing);
   if (!files.length) run.missing.push('配置 components/utils 根中没有源码');
+  let typeDefinitions = new Map<string, DocsTypeDefinition>();
   try {
     const parser = discoverParser(input.parserPath), k = parser.SyntaxKind;
+    typeDefinitions = discoverTypeDefinitions(allFiles, parser);
     run.environment.parserVersion = parser.sdkVersion;
     for (const snapshot of files) {
       if (contentHash(snapshot.text) !== snapshot.contentHash) throw Error(`HASH: ${snapshot.file}`);
@@ -1259,7 +1287,6 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
         environment: run.environment, result: 'extracted', missing: [] });
     }
   } catch (error) { run.errors.push(error instanceof Error ? error.message : '文档提取失败'); }
-  const typeDefinitions = discoverTypeDefinitions(allFiles);
   data.examples = data.symbols.map(s => example(s, inputHash, typeDefinitions));
   for (const sample of data.examples.filter(e => e.status === 'unsupported')) run.missing.push(`${sample.symbolId}: ${sample.reason}`);
   // 页面使用关系只来自同次读取的源码 import，不根据命名或目录推断组件归属。

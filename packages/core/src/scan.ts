@@ -39,7 +39,7 @@ const reactive = new Set(['State', 'Local', 'Param', 'Prop', 'Link', 'ObjectLink
 /** Attributes whose literal argument can be repeated without changing the effective value. */
 const duplicateLiteralAttributes = new Set(['width', 'height', 'opacity', 'padding', 'margin', 'borderRadius',
   'fontSize', 'fontColor', 'backgroundColor', 'visibility', 'align', 'layoutWeight', 'aspectRatio', 'zIndex']);
-export const RULE_VERSION = '0.11.0';
+export const RULE_VERSION = '0.11.1';
 
 const englishRules: Record<string, [string, string]> = {
   'ARKUI-NESTING-DEPTH': ['Component nesting exceeds the configured review depth.',
@@ -417,7 +417,7 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
       contentHash: snapshot.contentHash, revision: snapshot.revision,
       names: [...sourceNames(parser, file).used].sort(),
       imports: importSummaries(parser, [file]),
-      // Captured before fix plans are attached; the post-loop planner re-derives them.
+      // Keep AST-derived edits with the finding; other plans are derived after the loop.
       findings: structuredClone(run.findings.slice(findingStart)),
       checked: quality.data.qualityDimensions.filter(dimension =>
         dimension.checkedFiles.length > (checkedBefore.get(dimension.id) ?? 0)).map(dimension => dimension.id),
@@ -444,11 +444,6 @@ export async function scan(input: ScanInput): Promise<QualityRun> {
       finding.fixPlan = { file: finding.file, revision: snapshot.revision, contentHash: snapshot.contentHash,
         edits: [{ start: finding.range.start, end: finding.range.end, expectedText: before, newText: '' }] };
       finding.suggestion += ' 预览：删除该无效赋值，不修改其它语句。';
-    } else if (finding.ruleId === 'ARKUI-IMAGE-DECODE-SIZE' && before.trim()) {
-      finding.fixCapability = 'safe-local';
-      finding.fixPlan = { file: finding.file, revision: snapshot.revision, contentHash: snapshot.contentHash,
-        edits: [{ start: finding.range.end, end: finding.range.end, expectedText: '', newText: '.autoResize(true)' }] };
-      finding.suggestion += ' 预览：在图片调用后追加 .autoResize(true)。';
     } else if (finding.ruleId === 'ARKUI-DUPLICATE-ATTRIBUTE' && before.trim()) {
       // 规则生成范围已排除注释，且两处字面量相同；删除后一处是确定性局部编辑。
       finding.fixCapability = 'safe-local';

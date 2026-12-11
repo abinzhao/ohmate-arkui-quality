@@ -212,19 +212,38 @@ export function analyzeArkuiExtraAst(analysis: QualityAnalysis, parser: ArkParse
   }
   visit(source);
   for (const [struct, calls] of watcher) {
-    const hasRemove = (struct?.members ?? []).some((member: AstNode) => {
-      let found = false;
+    const removed = new Set<string>(), visited = new Set<AstNode>();
+    const identity = (call: AstNode): string | undefined => {
+      const arg = call.arguments?.[0];
+      // Bare identifiers may refer to different local bindings across methods.
+      return arg?.kind === k.PropertyAccessExpression && arg.expression?.kind === k.ThisKeyword ?
+        JSON.stringify([text(call.expression.expression), text(arg.name)]) : undefined;
+    };
+    const inspectCleanup = (method: AstNode) => {
+      if (!method || visited.has(method)) return;
+      visited.add(method);
       const scan = (node: AstNode) => {
-        if (node.kind === k.CallExpression && node.expression?.kind === k.PropertyAccessExpression &&
-          text(node.expression.name) === 'removeWatcher') found = true;
+        if ([k.ArrowFunction, k.FunctionExpression, k.FunctionDeclaration].includes(node.kind)) return;
+        const expression = node.expression;
+        if (node.kind === k.CallExpression && expression?.kind === k.PropertyAccessExpression) {
+          if (text(expression.name) === 'removeWatcher') {
+            const key = identity(node);
+            if (key) removed.add(key);
+          } else if (expression.expression?.kind === k.ThisKeyword) {
+            inspectCleanup(methodNamed(struct, text(expression.name)));
+          }
+        }
         parser.forEachChild(node, scan);
       };
-      scan(member);
-      return found;
-    });
-    if (!hasRemove) for (const call of calls)
+      if (method.body) scan(method.body);
+    };
+    for (const name of ['aboutToDisappear', 'onPageHide', 'aboutToRecycle']) inspectCleanup(methodNamed(struct, name));
+    for (const call of calls) {
+      const key = identity(call);
+      if (key && removed.has(key)) continue;
       report('page-performance', call.expression.name, 'ARKUI-HIAPP-WATCHER-LEAK', 'hiAppEvent watcher 未见 removeWatcher',
         'hiAppEvent watcher has no removeWatcher', '在组件销毁时 removeWatcher 同一 watcher，避免回调保留组件。',
         'Remove the same watcher on component destruction to avoid retaining the component.', 0.85);
+    }
   }
 }

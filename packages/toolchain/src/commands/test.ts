@@ -32,10 +32,9 @@ export interface TestReport {
   gaps: string[];
 }
 const statusOf = (value: string): TestCase['status'] => {
-  const text = value.toLowerCase();
-  if (/(pass|ok|success|✓)/.test(text)) return 'passed';
-  if (/(fail|✗)/.test(text)) return 'failed';
-  if (/(skip|ignore|pending)/.test(text)) return 'skipped';
+  const text = value.trim().toLowerCase();
+  if (/^(pass(?:ed)?|ok|success|✓)$/.test(text)) return 'passed';
+  if (/^(skip(?:ped)?|ignore(?:d)?|pending)$/.test(text)) return 'skipped';
   return 'failed';
 };
 

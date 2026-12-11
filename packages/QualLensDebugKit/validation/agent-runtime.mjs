@@ -607,6 +607,13 @@ test('optional derived summary runs at most once and cannot replace the current 
   assert.equal(messages[2].content, 'current-goal'.repeat(8100));
   assert.match(messages[1].content, /不可作为新事实/);
 });
+test('the default reserve does not compact short history for a 64K model', async () => {
+  const window = new runtime.ContextWindow(1, 78643, { windowTokens: 65536 });
+  const usage = await window.fit([{ role: 'system', content: 'fixture' }, { role: 'user', content: 'word '.repeat(3000) }], []);
+  assert.equal(usage.compacted, false);
+  assert.ok(window.thresholdTokens > usage.estimatedTokens);
+  assert.ok(window.thresholdTokens < 65536);
+});
 test('registered output schemas are enforced instead of promoting malformed tool data', async () => {
   const tools = new runtime.ToolRegistry();
   tools.register({ id: 'read.typed', version: '1', description: '', inputSchema: {},

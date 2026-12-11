@@ -6,6 +6,19 @@ import path from 'node:path';
 import * as core from '../../core/src/index.ts';
 import { contentHash } from '../../contracts/src/index.ts';
 
+test('native triage identifies the missing stack between known fields', () => {
+  const result = core.triageCrash('CppCrash\nReason:Signal:SIGSEGV\nFault time: 2026-01-01 12:00:00');
+  assert.deepEqual(result.completeness.missing, ['故障线程栈']);
+});
+
+test('hstack refuses invalid line and column positions', () => {
+  const result = core.parseHstackOutput(JSON.stringify({ frames: ['L12', 0, -1, 1e20, null].map(column => ({
+    raw: 'at foo()', original: { file: 'entry/src/main/ets/p.ets', line: 10, column }
+  })) }));
+  assert.equal(result.status, 'incomplete');
+  assert.ok(result.frames.every(frame => !frame.original));
+});
+
 const jsLog = `Reason: TypeError
 Error name: TypeError
 Error message: Cannot read property title of undefined

@@ -154,7 +154,8 @@ function copyState(state: StateSample): StateSample {
   result.value = state.value; result.affectedComponents = state.affectedComponents.slice();
   result.updates = state.updates; result.layouts = state.layouts; result.draws = state.draws; result.timestamp = state.timestamp;
   result.history = state.history.map((entry: StateValue) => {
-    const copy = new StateValue(); copy.value = entry.value; copy.timestamp = entry.timestamp; return copy;
+    const copy = new StateValue(); copy.value = entry.value; copy.timestamp = entry.timestamp; copy.replayable = entry.replayable;
+    return copy;
   });
   result.canApply = state.canApply;
   return result;
@@ -176,6 +177,7 @@ export class StateRegistry {
     state.value = redact(definition.value); state.timestamp = Date.now();
     state.canApply = definition.apply !== undefined;
     const initial = new StateValue(); initial.value = state.value; initial.timestamp = state.timestamp;
+    initial.replayable = state.value === definition.value;
     state.history.push(initial);
     this.states.set(state.id, state);
     if (definition.apply) { this.appliers.set(state.id, definition.apply); }
@@ -189,14 +191,16 @@ export class StateRegistry {
     const state = this.states.get(id);
     if (!state) { throw new Error('STATE_UNKNOWN'); }
     const sanitized = redact(value);
-    if (sanitized !== state.value) {
+    const replayable = sanitized === value;
+    if (sanitized !== state.value || state.history[state.history.length - 1]?.replayable !== replayable) {
       state.value = sanitized; state.updates++; state.timestamp = Date.now();
-      this.record(state);
+      this.record(state, replayable);
       this.events.record('state', state.id + ' → ' + sanitized);
     }
   }
-  private record(state: StateSample): void {
+  private record(state: StateSample, replayable: boolean): void {
     const entry = new StateValue(); entry.value = state.value; entry.timestamp = state.timestamp;
+    entry.replayable = replayable;
     state.history.push(entry);
     if (state.history.length > StateRegistry.HISTORY_LIMIT) { state.history.shift(); }
   }
@@ -204,7 +208,8 @@ export class StateRegistry {
     const state = this.states.get(id);
     if (!state) { throw new Error('STATE_UNKNOWN'); }
     return state.history.map((entry: StateValue) => {
-      const copy = new StateValue(); copy.value = entry.value; copy.timestamp = entry.timestamp; return copy;
+      const copy = new StateValue(); copy.value = entry.value; copy.timestamp = entry.timestamp; copy.replayable = entry.replayable;
+      return copy;
     });
   }
   /** 时间旅行必须显式确认，并且只有宿主提供写回函数时才可用。 */
@@ -216,6 +221,7 @@ export class StateRegistry {
     if (!confirmed) { throw new Error('STATE_TRAVEL_CONFIRMATION_REQUIRED'); }
     if (!Number.isInteger(index) || index < 0 || index >= state.history.length) throw new Error('STATE_TRAVEL_INDEX');
     const target = state.history[index];
+    if (!target.replayable) { throw new Error('STATE_TRAVEL_REDACTED: 已脱敏或截断的状态不可写回'); }
     apply(target.value);
     this.update(id, target.value);
     this.events.record('state', 'travel ' + id + ' → ' + target.value);

@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { stableHash } from '@quallens/contracts';
 import { ProcessRunner, type ProcessResult } from '../process/runner.js';
 import { executableNames, pathEntries } from '../platform.js';
@@ -78,20 +79,16 @@ export async function discoverCodeScanner(snapshot: ToolchainSnapshot): Promise<
 
 function safeFile(root: string, uri: unknown): string | undefined {
   if (typeof uri !== 'string' || !uri || uri.length > 4096) return undefined;
-  let value = uri;
-  try { value = decodeURIComponent(value); } catch { return undefined; }
-  if (value.startsWith('file://')) {
-    const rest = value.slice('file://'.length);
-    if (rest.startsWith('/')) {
-      try { value = new URL(value).pathname; } catch { return undefined; }
-    } else {
-      // Cooddy emits file://src/main.cpp, where the remainder is project-relative.
-      value = rest;
-    }
-  }
+  let value: string;
+  const rest = uri.startsWith('file://') ? uri.slice('file://'.length) : undefined;
+  try {
+    // Cooddy uses file://src/main.cpp for a project-relative path.
+    value = rest?.startsWith('/') ? fileURLToPath(uri) : decodeURIComponent(rest ?? uri);
+  } catch { return undefined; }
   const relative = path.isAbsolute(value) ? path.relative(root, value) : value;
   const normalized = relative.replaceAll('\\', '/');
-  if (!normalized || normalized.startsWith('../') || normalized.split('/').includes('..')) return undefined;
+  if (!normalized || path.posix.isAbsolute(normalized) || path.win32.isAbsolute(normalized) ||
+    normalized.includes('\0') || normalized.split('/').includes('..')) return undefined;
   return normalized;
 }
 
@@ -167,6 +164,14 @@ async function readSarifFiles(directory: string, root: string): Promise<{ diagno
   return { diagnostics, sarif, missing };
 }
 
+async function cppAgentCompleted(logDir: string): Promise<boolean> {
+  const log = path.join(logDir, 'code-scanner-agent.log');
+  const stat = await fs.stat(log).catch(() => undefined);
+  if (!stat?.isFile() || stat.size > 512 * 1024) return false;
+  const text = await fs.readFile(log, 'utf8').catch(() => '');
+  return /^\[[\dT:.-]+\] \[INFO\]\s+\[cpp-agent\] Succeeded in \d+(?:\.\d+)?ms\r?$/m.test(text);
+}
+
 /**
  * Runs a fixed CodeScanner command in a private temporary directory. The user
  * project is only read; logs and SARIF are removed after parsing.
@@ -207,8 +212,8 @@ export async function runCodeScanner(runner: ProcessRunner, snapshot: ToolchainS
       missing.push(`CodeScanner 未完整完成：${(result.stderr || result.stdout).trim().replace(/\s+/g, ' ').slice(0, 300) || result.status}`);
     else if (!parsed.sarif.length)
       missing.push('CodeScanner 退出码 0 但没有可核对的 SARIF；退出码不代表通过');
-    if (discovery.source === 'deveco-plugin' && mode === 'both' && !parsed.sarif.some(item => /cpp/i.test(item.file)))
-      missing.push('CodeScanner 代理未产出 C++ SARIF；C++ 规则覆盖未完成，不能按 ArkTS 结果宣称全部通过');
+    if (discovery.source === 'deveco-plugin' && mode === 'both' && !await cppAgentCompleted(logDir))
+      missing.push('CodeScanner 代理没有可核对的 C++ 引擎成功记录；不能按 ArkTS 结果宣称全部通过');
     return { discovery, result, diagnostics: parsed.diagnostics, sarif: parsed.sarif, missing };
   } finally {
     await fs.rm(temporary, { recursive: true, force: true }).catch(() => undefined);

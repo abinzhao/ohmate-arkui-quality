@@ -33,7 +33,7 @@ export struct MockWorkbench {
   private ruleRow(rule: MockRule) {
     Row({ space: 8 }) {
       Toggle({ type: ToggleType.Switch, isOn: rule.enabled }).width(44).height(28)
-        .enabled(!this.model.busy)
+        .enabled(!this.model.busy && rule.source !== 'host')
         .onChange((value: boolean) => this.model.toggleMockRule(rule.id, value))
         .accessibilityText(rule.name + (rule.enabled ? '，已启用' : '，已停用'))
       Column({ space: 1 }) {
@@ -43,10 +43,12 @@ export struct MockWorkbench {
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       Text(rule.source === 'host' ? '宿主' : '面板').fontSize(9).fontColor($r('sys.color.font_tertiary'))
-      SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(12).fontColor([$r('sys.color.font_tertiary')])
+      if (rule.source !== 'host') {
+        SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(12).fontColor([$r('sys.color.font_tertiary')])
+      }
     }.width('100%').constraintSize({ minHeight: 56 }).padding({ left: 8, right: 8 })
-      .onClick(() => this.model.openMockRule(rule))
-      .accessibilityText(rule.name + '，' + this.model.mockRuleSummary(rule) + '，点击编辑')
+      .onClick(() => { if (rule.source !== 'host') { this.model.openMockRule(rule); } })
+      .accessibilityText(rule.name + '，' + this.model.mockRuleSummary(rule) + (rule.source === 'host' ? '，宿主规则只读' : '，点击编辑'))
   }
   @Builder
   private legacySection() {

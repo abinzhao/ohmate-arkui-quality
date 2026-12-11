@@ -20,8 +20,11 @@ const POSITION = /([A-Za-z0-9_@$./\\-]+\.(?:ets|ts|tsx|js|jsx)):(\d+):(\d+)/;
 
 function position(text: string) {
   const match = POSITION.exec(text);
-  return match ? { file: match[1].replace(/\\/g, '/'), line: Number(match[2]), column: Number(match[3]) } : undefined;
+  const line = Number(match?.[2]), column = Number(match?.[3]);
+  return match && validCoordinate(line) && validCoordinate(column) ?
+    { file: match[1].replace(/\\/g, '/'), line, column } : undefined;
 }
+const validCoordinate = (value: number) => Number.isSafeInteger(value) && value > 0;
 
 function rawFrame(text: string) {
   return /^\s*(?:#\d+|at\s+\S+|0x[0-9a-f]+|\d+\s+\d+\s+\S+)/i.test(text) || /\.so(?:\(|$)/.test(text);
@@ -49,9 +52,10 @@ export function parseHstackOutput(text: string): HstackRestoration {
         if (!item || typeof item !== 'object') continue;
         const raw = typeof item.raw === 'string' ? item.raw : typeof item.frame === 'string' ? item.frame : '';
         const original = item.original && typeof item.original === 'object' ?
-          { file: String(item.original.file ?? '').replace(/\\/g, '/'), line: Number(item.original.line), column: Number(item.original.column ?? 1) } : position(raw);
+          { file: typeof item.original.file === 'string' ? item.original.file.replace(/\\/g, '/') : '',
+            line: Number(item.original.line), column: item.original.column === undefined ? 1 : Number(item.original.column) } : position(raw);
         if (!raw.trim()) continue;
-        const valid = original && original.file && Number.isSafeInteger(original.line) && original.line > 0;
+        const valid = original && original.file && validCoordinate(original.line) && validCoordinate(original.column);
         frames.push({ raw: raw.trim().slice(0, 4000), generated: valid ? original! : { file: 'unknown', line: 0, column: 0 },
           ...(valid ? { original } : {}), verified: false, ...(valid ? {} : { reason: 'hstack 未返回可核对源码位置' }) });
       }

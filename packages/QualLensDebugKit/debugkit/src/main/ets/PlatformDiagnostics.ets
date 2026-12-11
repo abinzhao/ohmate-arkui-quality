@@ -144,6 +144,17 @@ export class CrashCase {
   lastFlushedAt: number = 0;
   missing: string[] = [];
 }
+function validStoredCrash(item: CrashCase, bundle: string): boolean {
+  return !!item && validId(item.id) && item.bundle === bundle &&
+    ['JsError', 'NativeCrash'].includes(item.type) && typeof item.stack === 'string' && item.stack.length <= 2097152 &&
+    Number.isSafeInteger(item.timestamp) && item.timestamp > 0 &&
+    Number.isSafeInteger(item.receivedAt) && item.receivedAt >= item.timestamp &&
+    typeof item.session === 'string' && (!item.session || validId(item.session)) &&
+    typeof item.build === 'string' && item.build.length <= 256 && !!item.session === !!item.build &&
+    Number.isSafeInteger(item.lastFlushedAt) && item.lastFlushedAt >= 0 && item.lastFlushedAt <= item.receivedAt &&
+    Array.isArray(item.missing) && item.missing.length <= 64 &&
+    item.missing.every((entry: string) => typeof entry === 'string' && entry.length <= 4096);
+}
 export class SystemFaultCollector {
   private journal: SessionJournal;
   private files: JournalStorage;
@@ -169,12 +180,11 @@ export class SystemFaultCollector {
       const saved = await this.files.read('crashes.json');
       if (saved) {
         const cases = JSON.parse(saved) as CrashCase[];
-        if (!Array.isArray(cases) || cases.length > 8 || cases.some((item: CrashCase) =>
-          !item || typeof item.id !== 'string' || typeof item.stack !== 'string' ||
-          !Number.isFinite(item.timestamp) || item.bundle !== this.identity.bundle)) {
+        if (!Array.isArray(cases) || cases.length > 8) {
           throw new Error('CRASH_STORE_SCHEMA');
         }
-        this.cases = cases;
+        this.cases = cases.filter((item: CrashCase) => validStoredCrash(item, this.identity.bundle));
+        if (this.cases.length !== cases.length) { this.events.log('warn', 'crash', 'CRASH_STORE_SCHEMA: 已跳过无效记录'); }
       }
     } catch (error) { this.events.log('warn', 'crash', errorText(error as Error)); }
     if (!this.active || generation !== this.generation) { return; }

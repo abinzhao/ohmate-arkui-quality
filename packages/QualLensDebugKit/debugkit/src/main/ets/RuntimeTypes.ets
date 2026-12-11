@@ -188,6 +188,7 @@ export interface StateDefinition {
 export class StateValue {
   value: string = '';
   timestamp: number = 0;
+  replayable: boolean = true;
 }
 export class StateSample implements StateDefinition {
   id: string = '';

@@ -26,6 +26,27 @@ function rule(overrides = {}) {
   return Object.assign(value, overrides);
 }
 
+test('a host rule cannot be toggled through the panel operation', () => {
+  const engine = new MockRuleEngine();
+  engine.upsert(rule({ source: 'host' }));
+  assert.throws(() => engine.setEnabled('mock-1', false), /MOCK_HOST_RULE_READONLY/);
+  assert.equal(engine.list()[0].enabled, true);
+});
+
+test('editing a rule keeps its exhausted hit budget and creation identity', () => {
+  const engine = new MockRuleEngine();
+  engine.upsert(rule({ maxHits: 1, createdAt: 123 }));
+  engine.hit(engine.match(request()));
+  const prior = engine.list()[0];
+  engine.upsert(rule({ maxHits: 1, name: 'Renamed' }));
+  const next = engine.list()[0];
+  assert.equal(next.name, 'Renamed');
+  assert.equal(next.hits, 1);
+  assert.equal(next.lastHitAt, prior.lastHitAt);
+  assert.equal(next.createdAt, 123);
+  assert.equal(engine.match(request()), undefined);
+});
+
 test('wildcard matching supports at most two stars and prefix/suffix', () => {
   assert.equal(wildcardMatch('*/api/*', 'https://example.com/api/items'), true);
   assert.equal(wildcardMatch('/api/items', '/api/items?x=1'), true);

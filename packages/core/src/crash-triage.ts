@@ -64,30 +64,30 @@ function requiredFields(type: CrashTriageType): string[] {
   }
 }
 
-function matchedFields(type: CrashTriageType, facts: CrashFacts | undefined, text: string, lines: string[]): number {
+function matchedFields(type: CrashTriageType, facts: CrashFacts | undefined, text: string): boolean[] {
   const header = (name: string) => new RegExp(`^\\s*${name}\\s*[:：]\\s*\\S`, 'im').test(text);
   switch (type) {
     case 'js-crash':
-      return Number(!!facts?.errorName || header('Reason') || header('Error name')) +
-        Number(!!facts?.message || JS_MESSAGE.test(text)) + Number(!!facts?.frames.length || JS_FRAME.test(text));
+      return [!!facts?.errorName || header('Reason') || header('Error name'),
+        !!facts?.message || JS_MESSAGE.test(text), !!facts?.frames.length || JS_FRAME.test(text)];
     case 'native-crash':
-      return Number(!!(facts?.signal || facts?.detector) || NATIVE_REASON.test(text) || NATIVE_MARKER.test(text)) +
-        Number(!!facts?.frames.length || NATIVE_FRAME.test(text)) +
-        Number(!!facts?.at || header('Fault time') || header('Timestamp'));
+      return [!!(facts?.signal || facts?.detector) || NATIVE_REASON.test(text) || NATIVE_MARKER.test(text),
+        !!facts?.frames.length || NATIVE_FRAME.test(text),
+        !!facts?.at || header('Fault time') || header('Timestamp')];
     case 'app-freeze':
-      return Number(!!facts?.freeze?.event || FREEZE_EVENT.test(text)) +
-        Number(!!facts?.freeze?.targetTid || /^\s*Tid\s*[:：]\s*\d+/im.test(text)) +
-        Number(!!facts?.freeze?.stacks.some(stack => stack.target && stack.frames.length) ||
-          SAMPLE_STACK.test(text) && NATIVE_FRAME.test(text)) +
-        Number(!!facts?.freeze?.at || header('Fault time') || header('Timestamp'));
+      return [!!facts?.freeze?.event || FREEZE_EVENT.test(text),
+        !!facts?.freeze?.targetTid || /^\s*Tid\s*[:：]\s*\d+/im.test(text),
+        !!facts?.freeze?.stacks.some(stack => stack.target && stack.frames.length) ||
+          SAMPLE_STACK.test(text) && NATIVE_FRAME.test(text),
+        !!facts?.freeze?.at || header('Fault time') || header('Timestamp')];
     case 'sample-stack':
-      return Number(SAMPLE_STACK.test(text) || !!facts?.frames.length) +
-        Number(!!facts?.frames.length || NATIVE_FRAME.test(text)) +
-        Number(!!facts?.at || header('Fault time') || header('Timestamp'));
+      return [SAMPLE_STACK.test(text) || !!facts?.frames.length,
+        !!facts?.frames.length || NATIVE_FRAME.test(text),
+        !!facts?.at || header('Fault time') || header('Timestamp')];
     case 'symptom':
-      return Number(SYMPTOM.test(text));
+      return [SYMPTOM.test(text)];
     default:
-      return 0;
+      return [];
   }
 }
 
@@ -165,8 +165,9 @@ export function triageCrash(text: string, facts?: CrashFacts): CrashTriage {
   }
 
   const required = requiredFields(type);
-  const matched = Math.min(required.length, matchedFields(type, facts, text, lines));
-  const missing = required.slice(matched);
+  const present = matchedFields(type, facts, text);
+  const missing = required.filter((_, index) => !present[index]);
+  const matched = required.length - missing.length;
   const emptyCompleteness = required.length === 0;
   const memoryCorruptionSuspect = type === 'native-crash' && MEMORY_CORRUPTION.test(text);
   const notes = [

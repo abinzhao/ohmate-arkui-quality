@@ -147,14 +147,18 @@ export class MockRuleEngine {
   upsert(rule: MockRule): void {
     validateRule(rule);
     const copy = copyMockRule(rule);
-    if (!copy.createdAt) { copy.createdAt = Date.now(); }
     copy.updatedAt = Date.now();
     const index = this.rules.findIndex((item: MockRule) => item.id === copy.id);
     if (index >= 0) {
-      if (this.rules[index].source === 'host' && copy.source !== 'host') { throw new Error('MOCK_HOST_RULE_READONLY'); }
+      const previous = this.rules[index];
+      if (previous.source === 'host' && copy.source !== 'host') { throw new Error('MOCK_HOST_RULE_READONLY'); }
+      copy.createdAt = previous.createdAt;
+      copy.hits = previous.hits;
+      copy.lastHitAt = previous.lastHitAt;
       this.rules[index] = copy;
     } else {
       if (this.rules.length >= 128) { throw new Error('MOCK_RULE_LIMIT'); }
+      if (!copy.createdAt) { copy.createdAt = copy.updatedAt; }
       this.rules.push(copy);
     }
   }
@@ -167,6 +171,7 @@ export class MockRuleEngine {
   setEnabled(id: string, enabled: boolean): void {
     const rule = this.rules.find((item: MockRule) => item.id === id);
     if (!rule) { throw new Error('MOCK_RULE_MISSING'); }
+    if (rule.source === 'host') { throw new Error('MOCK_HOST_RULE_READONLY'); }
     rule.enabled = enabled; rule.updatedAt = Date.now();
   }
   match(request: NetworkRequest): MockRule | undefined {

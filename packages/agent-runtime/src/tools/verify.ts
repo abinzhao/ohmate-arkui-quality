@@ -67,8 +67,10 @@ export async function prepareVerifyTool(root: string, resolver: ToolchainResolve
   return { descriptor, binding: { projectRoot, targets: [projectRoot],
     executableHash: snapshot.identity, configRevision: revision, verify },
   handler: async (args, runSignal) => {
-    await verify();
     const options = args as unknown as VerifyRunOptions;
+    if ((options.locationLatitude === undefined) !== (options.locationLongitude === undefined))
+      throw Error('VERIFY_LOCATION_PAIR: 模拟定位必须同时提供纬度与经度');
+    await verify();
     const capability = await resolver.capability(snapshot, 'verify.run', runSignal);
     if (!capability.available) throw Error('VERIFY_UNAVAILABLE: 当前 DevEco CLI 不支持 verify；请升级后重试');
     const bundleName = options.bundleName?.trim() || await projectBundleName(root);

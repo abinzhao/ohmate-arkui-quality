@@ -28,7 +28,8 @@ export class ContextWindow {
     options: ContextWindowOptions = {}) {
     this.windowTokens = Math.max(1024, options.windowTokens ?? Math.ceil(limitChars / 1.2));
     this.outputReserve = Math.max(256, options.outputReserve ?? Math.min(8192, Math.floor(this.windowTokens * 0.05)));
-    this.blockReserve = Math.max(0, options.blockReserve ?? DEFAULT_BLOCK_RESERVE);
+    this.blockReserve = Math.max(0, options.blockReserve ??
+      Math.min(DEFAULT_BLOCK_RESERVE, Math.floor(this.windowTokens * 0.2)));
     this.maxSummaryChars = Math.max(4000, options.maxSummaryChars ?? 65536);
   }
   /** `min(0.8W, W−O−B)` with a floor so tiny windows still compact deterministically. */

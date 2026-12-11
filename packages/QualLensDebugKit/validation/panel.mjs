@@ -76,6 +76,7 @@ const bundle = await build({
     export { IssueArchive } from './IssueArchive';
     export { EventStore } from './EventStore';
     export { SystemFaultCollector } from './PlatformDiagnostics';
+    export { StateRegistry } from './Registries';
     export { SessionJournal } from './SessionJournal';`,
     resolveDir: path.resolve('packages/QualLensDebugKit/debugkit/src/main/ets') },
   bundle: true, write: false, platform: 'node', format: 'cjs', target: 'node22',
@@ -103,6 +104,47 @@ const sandbox = {
 };
 vm.runInNewContext(bundle.outputFiles[0].text, sandbox);
 const { DebugPanelModel, EventStore, SessionJournal, IssueArchive, SystemFaultCollector, PanelFiles } = sandbox.module.exports;
+const { StateRegistry } = sandbox.module.exports;
+
+test('time travel never writes a redacted state value into the app', () => {
+  const registry = new StateRegistry(new EventStore('fixture', () => 1000));
+  const applied = [];
+  registry.register({ id: 'fixture', label: 'Fixture', model: 'V2', componentId: 'page', affectedComponents: [],
+    value: 'token=fixture-only', apply: value => applied.push(value) });
+  registry.update('fixture', 'safe');
+  assert.throws(() => registry.travel('fixture', 0, true), /STATE_TRAVEL_REDACTED/);
+  registry.travel('fixture', 1, true);
+  assert.deepEqual(applied, ['safe']);
+});
+
+test('invalid persisted crash rows do not break listing or hide valid rows', async () => {
+  const identity = { session: 'fixture', build: 'fixture', bundle: 'com.example.app', module: 'entry', startedAt: 100 };
+  const valid = { id: 'valid', session: '', build: '', bundle: identity.bundle, type: 'JsError', stack: 'fixture',
+    timestamp: 200, receivedAt: 210, lastFlushedAt: 0, missing: [] };
+  const collector = new SystemFaultCollector({}, { async read() { return JSON.stringify([
+    { ...valid, id: 'invalid', missing: null }, valid
+  ]); } }, new EventStore('fixture', () => 300), identity);
+  await collector.start();
+  try { assert.deepEqual(Array.from(collector.list(), item => item.id), ['valid']); }
+  finally { await collector.stop(); }
+});
+
+test('the same issue archive can be imported after a flush between fault and receipt', async () => {
+  const identity = { session: 'fixture', build: 'fixture', bundle: 'com.example.app', module: 'entry', startedAt: 100 };
+  const codec = { encode: s => Buffer.from(s), decode: b => Buffer.from(b).toString('utf8'),
+    digest: async b => createHash('sha256').update(b).digest('hex'),
+    compress: async b => deflateRawSync(b), decompress: async b => inflateRawSync(b) };
+  const archive = new IssueArchive(codec);
+  const journal = new SessionJournal({}, new EventStore('fixture', () => 300), identity, () => 300);
+  const session = journal.snapshot();
+  const crashes = [{ id: 'fault', session: identity.session, build: identity.build, bundle: identity.bundle,
+    type: 'NativeCrash', stack: 'Reason: Signal:SIGABRT', timestamp: 200, receivedAt: 250, lastFlushedAt: 225, missing: [] }];
+  const zip = await archive.create(session, [{ name: 'crashes.json', data: codec.encode(JSON.stringify(crashes)) }], []);
+  const opened = await archive.open(zip);
+  assert.match(opened.faultText, /SIGABRT/);
+  const files = [{ name: 'manifest.json', data: codec.encode(JSON.stringify(opened.manifest)) }, ...opened.files];
+  assert.match(decodeIssue(files, Buffer.from(zip), 'issue.zip').text, /SIGABRT/);
+});
 test('Save As preserves an existing destination and reports partial writes without consuming the source', async () => {
   let source = Buffer.from('approved archive content');
   const before = createHash('sha256').update(source).digest('hex');
@@ -538,6 +580,23 @@ const networkBundle = await build({
 const networkSandbox = { module: { exports: {} }, console, setTimeout, clearTimeout };
 vm.runInNewContext(networkBundle.outputFiles[0].text, networkSandbox);
 const { Network } = networkSandbox.module.exports;
+test('overlapping slow requests consume the same rule at most once', async () => {
+  const snapshot = { version: 1, environment: 'test', values: [{ key: 'mock.enabled', value: true }] };
+  const value = new Network({ get: () => true, freeze: () => snapshot, getCurrentConfig: () => snapshot },
+    { record() {}, log() {} });
+  value.setCollecting(true);
+  value.setCondition('slow');
+  value.registerAdapter({ id: 'fixture', allowedOrigins: ['https://example.test'], cancel() {},
+    async send() { return { status: 200, headers: [], body: 'adapter' }; } });
+  value.upsertMockRule({ id: 'fixture', name: 'Once', enabled: true, priority: 0, match: {},
+    response: { status: 200, headers: [], body: 'mock' }, fallbackErrors: [], source: 'panel', maxHits: 1, hits: 0 });
+  const request = { adapterId: 'fixture', interfaceId: 'fixture', method: 'GET', url: 'https://example.test/x',
+    headers: [], body: '', traceId: 'fixture' };
+  try {
+    const results = await Promise.all([value.request(request), value.request(request)]);
+    assert.deepEqual(results.map(item => item.response.body).sort(), ['adapter', 'mock']);
+  } finally { value.dispose(); }
+});
 test('Mock storage failure reaches the panel caller and a retry writes current rules', async () => {
   const snapshots = [];
   let fail = true;

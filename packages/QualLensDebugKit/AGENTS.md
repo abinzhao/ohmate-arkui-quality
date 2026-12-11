@@ -14,6 +14,10 @@
 
 ## 运行时契约
 
+- 配置快照按 UTF-8 字节限制；恢复时重新校验环境可编辑键。启动保存失败记入通知并保留当前内存配置，后续写入仍按原事务保障处理。
+- 面板不能编辑、删除或切换宿主 Mock 规则。编辑现有规则保留命中统计，慢速请求在实际采用规则时连续执行匹配和计数。
+- 状态历史只保留脱敏展示值；被脱敏或截断的历史项不可写回。崩溃缓存恢复跳过非法记录；关联崩溃的落盘时间可晚于故障发生时间，但不能晚于回调接收时间或导出会话的快照时间。
+
 - 新 UI 使用 V2/HDS。`RuntimeTypes` 定义契约，Configuration 负责串行事务、快照和重置补偿；超时拒绝新请求，迟到操作结束后再补偿。配置生效时机分三路：`hot` 立即写入 `overrides`，`restart` 写入独立 `restart` 队列并在同进程 Ability 重建后应用，`next-launch` 保留到进程下次冷启动；旧快照缺少 `restart` 字段时按空队列兼容，不拒绝整个快照。快照 schemaVersion=2，新增 `environmentOverrides`：解析顺序为 flag 默认值→环境注册值→环境覆盖→全局 overrides；环境 `editableKeys=[]` 表示只读，缺省表示不限制；快照上限 64KiB，全局 overrides/restart/pending 合计仍≤256 条。Demo 注册 `demo.restartLimit`（restart）与 `demo.limit`（next-launch），首页“重建调试运行时”在同一进程内释放并重建调试运行时，用于验证 restart 队列；该入口不替代系统 UIAbility 重建。
 - 服务卡片 `widget/pages/WidgetCard.ets` 的 `form_config.json` `src` 必须写成 `./ets/widget/pages/WidgetCard.ets`；缺少 `./` 时渲染器把 `ets/...` 当作非相对路径解析，仍输出 `InitializeForm` 但首帧为空（白屏）。`formrendererservice` 的 `NativeCustomSpan`/`NativeGestureStyle` ReferenceError 在模拟器上对正常渲染的卡片同样出现，不是本卡片白屏根因；V1/V2 在上述路径修复后均可渲染。API26 模拟器卡面渲染已通过，真机复验和非必需字段（如 `displayName`）仍未验证。
 - EventStore 默认1000条/1MiB/60秒；Network 默认200条/2MiB、16并发、15秒超时，通过显式适配器采集，旧配置请求结果标记 stale。面板可新增/覆盖/删除 Mock（同 interfaceId+scenario 覆盖，正文≤64KiB，延迟0–10000ms），并支持 normal/slow/offline 条件；条件只影响已注册适配器，不修改系统网络。面板经 `Network.listMockDefinitions()` 只读快照展示规则，修改仍走 upsertMock/removeMock；HAR 导出的 queryString/cookies/bodySize 只从真实 URL、头和正文推导，适配器契约未提供 httpVersion 时保持空，不补造。新增 `MockRuleEngine`：按 priority/updatedAt/id 排序，支持 interfaceId、method、URL 通配（最多2个*）、query/body/header 包含、maxHits；旧 scenario Mock 优先于新规则；`mocks.json` 仅保存面板规则（≤256KiB），宿主规则不落盘；所有进入 `Network.request` 的请求生效，ArkWeb 需宿主把 `onInterceptRequest` 转给 `WebDebug.intercept`，HAR 不全局 Hook 系统 HTTP。

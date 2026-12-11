@@ -5,6 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseTestCases, parseTestArtifacts, prepareTest } from '../../toolchain/src/commands/test.ts';
 
+test('JSON statuses containing a success substring do not pass', () => {
+  const result = parseTestCases(JSON.stringify(['BROKEN', 'Not OK', 'bypass', 'OK'].map(status => ({ name: status, status }))));
+  assert.deepEqual(result.cases.map(item => item.status), ['failed', 'failed', 'failed', 'passed']);
+});
+
 test('test result parser accepts PASS/FAIL lines and JSON documents', () => {
   const lines = parseTestCases('PASS suite#case\nFAIL suite#other\nSKIP suite#skip\n');
   assert.equal(lines.parsed, true);

@@ -8,12 +8,44 @@ import { ProcessRunner, ToolchainResolver, commandEnvironment, parseDeviceList, 
 import * as runtime from '../../agent-runtime/src/index.ts';
 import { contentHash } from '../../contracts/src/index.ts';
 import { randomUUID } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import * as toolchain from '../../toolchain/src/index.ts';
 import { prepareDeviceTool } from '../../agent-runtime/src/tools/devices.ts';
 import { prepareCrashInspectTool } from '../../agent-runtime/src/tools/crash.ts';
 
 const signal = () => new AbortController().signal;
 const projectRoot = path.resolve('packages/QualLensDebugKit');
+
+test('CodeScanner absolute file URIs preserve Unicode, spaces and literal percent signs', () => {
+  const root = path.resolve('中文 Project %20');
+  const file = 'src/图 %20.cpp';
+  const locations = [{ physicalLocation: { artifactLocation: { uri: pathToFileURL(path.join(root, file)).href },
+    region: { startLine: 2 } } }];
+  const results = toolchain.parseCodeScannerSarif(JSON.stringify({ runs: [{ results: [{ ruleId: 'fixture', locations }] }] }), root);
+  assert.equal(results[0]?.file, file);
+});
+test('combined CodeScanner coverage needs engine execution evidence, even with no findings', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-cpp-coverage-'));
+  const script = path.join(root, 'plugins/codescanner/code-scanner-agent/index.js');
+  await fs.mkdir(path.dirname(script), { recursive: true });
+  await fs.writeFile(script, '// fixture: discovery only');
+  try {
+    for (const succeeded of [true, false]) {
+      const runner = { async run({ args }) {
+        const output = args[args.indexOf('--outputDir') + 1], logs = args[args.indexOf('--logDir') + 1];
+        await fs.writeFile(path.join(output, 'merged.sarif'), JSON.stringify({ runs: [{ results: [] }] }));
+        if (succeeded) await fs.writeFile(path.join(logs, 'code-scanner-agent.log'),
+          '[2026-12-01T00:00:00.000] [INFO]  [cpp-agent] Succeeded in 10ms\n');
+        return { status: 'completed', exitCode: 0, stdout: '', stderr: '', truncated: false, durationMs: 10 };
+      } };
+      const snapshot = { home: root, tools: {} };
+      const result = await toolchain.runCodeScanner(runner, snapshot, root, signal(), 'both');
+      assert.equal(result.discovery.source, 'deveco-plugin');
+      assert.equal(result.missing.some(item => item.includes('C++')), !succeeded);
+      assert.deepEqual(result.diagnostics, []);
+    }
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
 
 test('process execution drains bounded output, preserves exit codes and never interprets shell arguments', async () => {
   const runner = new ProcessRunner();
@@ -1061,6 +1093,9 @@ test('verify preconditions enable weak network and location, then restore them a
   };
   try {
     const tool = await runtime.prepareVerifyTool(root, resolver, { identity: 'fixture' }, 1, async () => {}, signal());
+    for (const coordinate of [{ locationLatitude: 0 }, { locationLongitude: 0 }])
+      await assert.rejects(tool.handler({ testPlan: '打开首页', ...coordinate }, signal()), /VERIFY_LOCATION_PAIR/);
+    assert.deepEqual(commands, []);
     const result = await tool.handler({ testPlan: '打开首页', networkScenarioId: 3, locationLatitude: 39.9,
       locationLongitude: 116.4 }, signal());
     assert.ok(commands.includes('device network-sim start --device 127.0.0.1:5555 --id 3'));

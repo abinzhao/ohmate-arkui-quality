@@ -184,3 +184,28 @@ test('extension panel ids are accepted while unknown panels fall back', async ()
   await restored.initialize();
   assert.equal(restored.getCurrentConfig().panel, 'overview');
 });
+
+test('restored read-only environments keep the host value', async () => {
+  const store = persistence(JSON.stringify({ schemaVersion: 2, version: 1, environment: 'prod', overrides: [], pending: [],
+    environmentOverrides: [{ environmentId: 'prod', values: [{ key: 'endpoint', value: 'stale' }] }] }));
+  const value = new Configuration('prod', store, true, 500);
+  value.registerEnvironment({ id: 'prod', label: 'Prod', values: [{ key: 'endpoint', value: 'current' }], editableKeys: [] });
+  await value.initialize();
+  assert.equal(value.get('endpoint'), 'current');
+  assert.deepEqual(JSON.parse(store.current()).environmentOverrides, []);
+});
+
+test('configuration recovers from oversized UTF-8 snapshots and reports startup write failures', async () => {
+  const overrides = Array.from({ length: 40 }, (_, i) => ({ key: `fixture${i}`, value: '中'.repeat(900) }));
+  const raw = saved({ overrides });
+  assert.ok(raw.length < 65536 && Buffer.byteLength(raw) > 65536);
+  for (const [input, reason] of [[raw, 'CONFIG_SIZE'], ['', 'DISK_FULL']]) {
+    const value = config({
+      load: async () => input,
+      save: async () => { if (!input) throw Error('DISK_FULL'); }
+    });
+    await value.initialize();
+    assert.equal(value.get('demo.limit'), 3);
+    assert.ok(value.notices.some(message => message.includes(reason)));
+  }
+});

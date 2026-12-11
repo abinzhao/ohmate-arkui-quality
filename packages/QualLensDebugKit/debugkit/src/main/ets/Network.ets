@@ -314,7 +314,6 @@ export class Network {
     const fallback = collecting && snapshot.values.find((entry) => entry.key === 'mock.fallback')?.value === true;
     const mock = this.mocks.find((item: MockDefinition) =>
       item.interfaceId === request.interfaceId && item.scenario === this.scenarios.get(request.interfaceId));
-    const rule: MockRule | undefined = enabled && !mock ? this.rules.match(request) : undefined;
     const result = new NetworkRecord();
     result.id = 'request-' + ++this.sequence; result.parentId = parentId; result.timestamp = this.clock();
     result.configVersion = snapshot.version; result.environment = snapshot.environment;
@@ -326,11 +325,14 @@ export class Network {
       // 条件只作用于显式适配器链路；不修改系统网络或其它应用。
       if (condition === 'offline') { throw new Error('NETWORK_OFFLINE'); }
       if (condition === 'slow') { await new Promise<void>((resolve) => setTimeout(resolve, 800)); }
+      if (!slot.active || this.disposed || !this.active.has(result.id)) { throw new Error('NETWORK_CANCELLED'); }
       if (enabled && mock) {
         result.source = 'mock';
         return this.mockResponse(mock);
       }
-      if (enabled && rule) {
+      // Match and count in one synchronous turn, after the simulated delay.
+      const rule: MockRule | undefined = enabled && !mock ? this.rules.match(request) : undefined;
+      if (rule) {
         result.source = 'rule'; result.mockRuleId = rule.id; result.mockName = rule.name;
         this.rules.hit(rule);
         return this.ruleResponse(rule);

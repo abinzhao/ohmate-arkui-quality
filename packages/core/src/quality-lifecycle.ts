@@ -173,12 +173,20 @@ export function analyzeLifecycleAst(analysis: QualityAnalysis, parser: ArkParser
     const image = n.arguments?.[0], literal = image?.kind === k.StringLiteral ? image :
       image?.kind === k.CallExpression && text(image.expression) === '$rawfile' && !local.has('$rawfile') ? image.arguments?.[0] : undefined;
     if (literal?.kind === k.StringLiteral && /\.(?:png|jpe?g|webp|bmp|gif)(?:[?#].*)?$/i.test(literal.text) &&
-      !attrs.has('sourceSize') && attrs.get('autoResize')?.arguments?.[0]?.kind !== k.TrueKeyword)
-      report(n, 'ARKUI-IMAGE-DECODE-SIZE', '位图来源未显式设置解码缩放，需核对大图内存',
-        'A bitmap source has no explicit decode resizing',
+      !attrs.has('sourceSize') && attrs.get('autoResize')?.arguments?.[0]?.kind !== k.TrueKeyword) {
+      const finding = report(n, 'ARKUI-IMAGE-DECODE-SIZE', '位图未明确启用解码缩放，需核对大图内存',
+        'Decode resizing is not confirmed for this bitmap source',
         '根据真实尺寸与清晰度评估 sourceSize/autoResize；未读取图片尺寸，不认定已经超限。当前 SDK 属性名为 autoResize。',
         'Review sourceSize/autoResize against actual size and quality; image dimensions and excessive memory are not established.',
         apiSource, 'page-performance');
+      if (finding && !attrs.has('autoResize')) {
+        const end = n.getEnd();
+        finding.fixCapability = 'safe-local';
+        finding.fixPlan = { file: snapshot.file, revision: snapshot.revision, contentHash: snapshot.contentHash,
+          edits: [{ start: end, end, expectedText: '', newText: '.autoResize(true)' }] };
+        finding.suggestion += ' 预览：在图片调用后追加 .autoResize(true)。';
+      }
+    }
   });
   analysis.missing('page-performance', '资源释放检查仅覆盖当前组件、字面量事件及直接清理方法；配对出现不证明所有分支均释放',
     'Cleanup checks cover local components, literal event IDs and direct teardown calls only; a matching call does not prove all-path cleanup');
