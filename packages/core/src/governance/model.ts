@@ -81,6 +81,7 @@ export class GovernanceAnalysis {
   async parse() {
     try { this.parser = discoverParser(); } catch { this.missing('缺少当前工具链 ETS 解析器'); return; }
     this.result.parserVersion = this.parser.sdkVersion;
+    for (const warning of this.parser.configWarnings) this.missing(warning);
     for (const snapshot of this.files.filter(f => /\.(ets|ts)$/.test(f.file) && !/\.d\.ts$/.test(f.file))) {
       await new Promise<void>(resolve => setImmediate(resolve)); this.input.signal?.throwIfAborted();
       const ast = this.parser.parse(snapshot.file, snapshot.text);

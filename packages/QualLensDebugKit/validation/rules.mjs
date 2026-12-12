@@ -297,6 +297,15 @@ test('ArkUI extra rules cover rendering, container, Param and watcher contracts'
   const first = 'hiAppEvent.addWatcher(this.first);';
   await has(watcherPrefix + page('Text("x")', '', `aboutToAppear() { ${first} } aboutToDisappear() { hiAppEvent.removeWatcher(this.first); }`),
     'ARKUI-HIAPP-WATCHER-LEAK', false);
+  const literalPaired = await inspect(watcherPrefix + page('Text("x")', 'private watcherId: string = "";',
+    'aboutToAppear() { this.watcherId = hiAppEvent.addWatcher({ name: "x" }); } aboutToDisappear() { hiAppEvent.removeWatcher(this.watcherId); }'));
+  assert.equal(literalPaired.findings.filter(item => item.ruleId === 'ARKUI-HIAPP-WATCHER-LEAK').length, 0);
+  const literalPairedElsewhere = await inspect(watcherPrefix + page('Text("x")', 'private watcherId: string = "";',
+    `aboutToAppear() { this.watcherId = hiAppEvent.addWatcher({ name: "x" }); } aboutToDisappear() { this.cleanUp(); } cleanUp() { hiAppEvent.removeWatcher(this.watcherId); }`));
+  assert.equal(literalPairedElsewhere.findings.filter(item => item.ruleId === 'ARKUI-HIAPP-WATCHER-LEAK').length, 0);
+  const literalUnpaired = await inspect(watcherPrefix + page('Text("x")', 'private watcherId: string = "";',
+    'aboutToAppear() { this.watcherId = hiAppEvent.addWatcher({ name: "x" }); } aboutToDisappear() { hiAppEvent.removeWatcher(this.other); }'));
+  assert.equal(literalUnpaired.findings.filter(item => item.ruleId === 'ARKUI-HIAPP-WATCHER-LEAK').length, 1);
   const oneMissing = await inspect(watcherPrefix + page('Text("x")', '', `
     aboutToAppear() { ${first} hiAppEvent.addWatcher(this.second); hiAppEvent.removeWatcher(this.second); }
     aboutToDisappear() { this.cleanUp(); } cleanUp() { hiAppEvent.removeWatcher(this.first); }`));

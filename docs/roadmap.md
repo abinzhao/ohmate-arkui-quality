@@ -45,4 +45,4 @@
 
 ## 如何影响路线图
 
-需求与缺陷分别使用[功能请求模板](../.github/ISSUE_TEMPLATE/feature_request.md)与[缺陷报告模板](../.github/ISSUE_TEMPLATE/bug_report.md)提交；实现约束见[贡献指南](../CONTRIBUTING.md)。
+需求与缺陷分别使用[功能请求模板](../.github/ISSUE_TEMPLATE/feature_request.yml)与[缺陷报告模板](../.github/ISSUE_TEMPLATE/bug_report.yml)提交；空白 Issue 已关闭，缺少版本、入口或复现步骤的报告会被退回补充。实现约束见[贡献指南](../CONTRIBUTING.md)。

@@ -55,6 +55,7 @@ export function analyzeArkuiExtraAst(analysis: QualityAnalysis, parser: ArkParse
     [k.PrefixUnaryExpression, k.PostfixUnaryExpression].includes(node.kind) &&
       [k.PlusPlusToken, k.MinusMinusToken].includes(node.operator) ? node.operand : undefined;
   const watcher = new Map<AstNode, AstNode[]>();
+  const assignedTo = new Map<AstNode, AstNode>();
   const methodNamed = (struct: AstNode, name: string): AstNode => (struct?.members ?? [])
     .find((member: AstNode) => member.kind === k.MethodDeclaration && text(member.name) === name);
   const heavyCall = (node: AstNode): AstNode => {
@@ -141,6 +142,7 @@ export function analyzeArkuiExtraAst(analysis: QualityAnalysis, parser: ArkParse
       }
     }
     const target = assignmentTarget(node);
+    if (target && node.kind === k.BinaryExpression && node.right) assignedTo.set(node.right, target);
     if (target?.kind === k.PropertyAccessExpression && target.expression?.kind === k.ThisKeyword) {
       const struct = structOf(node);
       const field = struct?.members?.find((m: AstNode) => text(m.name) === text(target.name));
@@ -214,10 +216,17 @@ export function analyzeArkuiExtraAst(analysis: QualityAnalysis, parser: ArkParse
   for (const [struct, calls] of watcher) {
     const removed = new Set<string>(), visited = new Set<AstNode>();
     const identity = (call: AstNode): string | undefined => {
-      const arg = call.arguments?.[0];
+      const receiver = text(call.expression?.expression), arg = call.arguments?.[0];
+      let field: string | undefined;
       // Bare identifiers may refer to different local bindings across methods.
-      return arg?.kind === k.PropertyAccessExpression && arg.expression?.kind === k.ThisKeyword ?
-        JSON.stringify([text(call.expression.expression), text(arg.name)]) : undefined;
+      if (arg?.kind === k.PropertyAccessExpression && arg.expression?.kind === k.ThisKeyword) field = text(arg.name);
+      else {
+        // Official addWatcher({...}) returns an id; pair it through the field it is assigned to.
+        const assigned = assignedTo.get(call);
+        if (assigned?.kind === k.PropertyAccessExpression && assigned.expression?.kind === k.ThisKeyword)
+          field = text(assigned.name);
+      }
+      return field ? JSON.stringify([receiver, field]) : undefined;
     };
     const inspectCleanup = (method: AstNode) => {
       if (!method || visited.has(method)) return;

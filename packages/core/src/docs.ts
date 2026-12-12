@@ -1168,6 +1168,7 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
     const parser = discoverParser(input.parserPath), k = parser.SyntaxKind;
     typeDefinitions = discoverTypeDefinitions(allFiles, parser);
     run.environment.parserVersion = parser.sdkVersion;
+    run.missing.push(...parser.configWarnings);
     for (const snapshot of files) {
       if (contentHash(snapshot.text) !== snapshot.contentHash) throw Error(`HASH: ${snapshot.file}`);
       if (path.isAbsolute(snapshot.file) || snapshot.file.split(/[\\/]/).includes('..')) throw Error('PATH');

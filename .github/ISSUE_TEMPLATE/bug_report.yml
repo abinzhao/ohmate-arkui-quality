@@ -1,0 +1,126 @@
+name: 缺陷报告
+description: 报告可复现的功能、兼容性或验证问题。缺少版本、入口或复现步骤的报告无法定位，会被退回补充。
+title: "[缺陷] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请先检索[故障排查](https://atomgit.com/qq_44924880/ohmate-arkui-quality/blob/master/docs/troubleshooting.md)与既有 Issue。
+        **不要在 Issue 中粘贴凭据、设备序列号、真实用户数据或未脱敏日志**；安全问题请按[安全策略](https://atomgit.com/qq_44924880/ohmate-arkui-quality/blob/master/SECURITY.md)私下报告。
+
+  - type: input
+    id: version
+    attributes:
+      label: QualLens 版本或提交
+      description: 插件/CLI/HAR 的版本号，或 `git rev-parse --short HEAD` 的结果。
+      placeholder: 例如 0.7.1 / d3aa9c9
+    validations:
+      required: true
+
+  - type: dropdown
+    id: entry
+    attributes:
+      label: 出问题的入口
+      description: 选择最接近的一项，便于直接定位代码路径。
+      options:
+        - IDE 插件（DevEco Studio）
+        - CLI（quallens 命令）
+        - Debug Kit（应用内调试面板）
+        - DSH 插件
+        - hvigor 插件 / 构建接入
+        - 文档生成与示例编译
+        - 规则判断（某条 ARKUI-* 规则的误报或漏报）
+        - 其它
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: 环境
+      description: DevEco Studio 版本、HarmonyOS/API 版本、Node 与 pnpm 版本。
+      placeholder: 例如 DevEco 6.0 / API 20 / Node 22.22.0 / pnpm 10.9.4
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: 设备或模拟器
+      description: 机型与系统版本；未涉及设备时填写“无”。
+      placeholder: 例如 Mate 60 / HarmonyOS 6.0.0；或“无”
+    validations:
+      required: true
+
+  - type: textarea
+    id: behavior
+    attributes:
+      label: 实际行为与预期行为
+      description: 分别写清实际看到什么、期望是什么。涉及规则时请给出规则 ID 与置信度。
+      placeholder: |
+        实际：
+        预期：
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 从打开工程到看到问题的完整步骤；写明是必现还是偶现。
+      value: |
+        1.
+        2.
+        3.
+        复现概率：
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: 最小复现或命令
+      description: 可直接运行的最小工程片段、命令与参数；无法提供时说明原因。
+      render: bash
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 证据
+      description: 脱敏后的日志、报告 JSON、截图或 trace 路径。说明证据来自真实设备、模拟器还是合成输入。
+    validations:
+      required: true
+
+  - type: dropdown
+    id: impact
+    attributes:
+      label: 影响范围
+      options:
+        - 阻断构建或发布
+        - 阻断验收
+        - 结论错误（误报或漏报）
+        - 仅提示或体验问题
+        - 文档或示例问题
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: redaction
+    attributes:
+      label: 提交检查
+      options:
+        - label: 我已确认内容已脱敏，不含凭据、设备序列号或真实用户数据
+          required: true
+        - label: 我已检索既有 Issue，未发现重复
+          required: true
+        - label: 我已在当前版本复现，并保留可复核的命令或证据
+          required: true
+
+  - type: textarea
+    id: attempted
+    attributes:
+      label: 已尝试的排查
+      description: 例如 `pnpm check`、`pnpm test`、对应 validation 入口或平台日志；没有可写“无”。

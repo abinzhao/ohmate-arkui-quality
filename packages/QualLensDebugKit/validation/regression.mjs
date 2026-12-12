@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { contentHash, stableHash } from '../../contracts/src/index.ts';
 import * as evaluation from '../../core/src/evaluation.ts';
 import { scan } from '../../core/src/scan.ts';
+import { docs } from '../../core/src/docs.ts';
+import { analyzeGovernance } from '../../core/src/governance/index.ts';
 import { discoverParser } from '../../core/src/parser.ts';
 import { createRequire } from 'node:module';
 import { PerformanceMonitor } from '../debugkit/src/main/ets/Performance.ets';
@@ -476,6 +478,19 @@ test('ETS loader accepts JSONC and keeps AST scanning available when optional me
     assert.ok(run.missing.some(message => message.includes('PARSER_CONFIG') && message.includes(configPath)));
     assert.ok(!run.missing.some(message => message.includes('PARSER_MISSING')));
     assert.deepEqual(run.errors, []);
+    process.env.QUALLENS_ARKTS_PARSER = parserPath;
+    try {
+      const docsRun = await docs({ projectRoot: 'packages/QualLensDebugKit', files: [
+        { file: 'components/Demo.ets', text, revision: 'development', contentHash: contentHash(text) }
+      ], roots: ['./components/'] });
+      assert.ok(docsRun.missing.some(message => message.includes('PARSER_CONFIG') && message.includes(configPath)),
+        'docs 应透传解析配置告警');
+      const governanceRun = await analyzeGovernance({ operation: 'impact', files: [
+        { file: 'entry/src/main/ets/Demo.ets', text, revision: 'development', contentHash: contentHash(text) }
+      ], changedFiles: [] });
+      assert.ok(governanceRun.missing.some(message => message.includes('PARSER_CONFIG') && message.includes(configPath)),
+        'governance 应透传解析配置告警');
+    } finally { delete process.env.QUALLENS_ARKTS_PARSER; }
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 

@@ -37,4 +37,4 @@ quallens explain PROJECT_PATH
 
 ## 提交问题前
 
-请附最小复现，并按[缺陷报告模板](../.github/ISSUE_TEMPLATE/bug_report.md)提供环境、现象、复现步骤与脱敏证据。不要粘贴凭据、设备序列号或真实用户日志；安全问题的报告方式见[安全策略](../SECURITY.md)。
+请附最小复现，并按[缺陷报告模板](../.github/ISSUE_TEMPLATE/bug_report.yml)提供环境、现象、复现步骤与脱敏证据。不要粘贴凭据、设备序列号或真实用户日志；安全问题的报告方式见[安全策略](../SECURITY.md)。

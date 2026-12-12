@@ -1385,7 +1385,7 @@ export async function designReview(input: DesignReviewInput): Promise<QualityRun
     environment: { coreVersion: CORE_VERSION, rulesVersion: DESIGN_RULE_VERSION, product: product?.name ?? null,
       targetApi: product?.targetApi ?? null, compatibleApi: product?.compatibleApi ?? null, parserVersion: parser.sdkVersion,
       devices: resolvedDevices }, status: 'completed', startedAt, finishedAt: '', findings: [], evidence: [],
-    missing: [...project.reader.missing, ...context.missing, ...context.errors], errors: [] };
+    missing: [...project.reader.missing, ...context.missing, ...context.errors, ...parser.configWarnings], errors: [] };
   const evidencePath = input.evidence ??
     ((await fs.stat(path.join(root, DESIGN_EVIDENCE_RELATIVE_PATH)).catch(() => undefined))?.isFile()
       ? DESIGN_EVIDENCE_RELATIVE_PATH : undefined);
