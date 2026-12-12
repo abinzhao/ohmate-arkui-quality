@@ -161,7 +161,7 @@ Static risks, Heap growth, and frame timings cannot prove a business root cause 
 
 ## Contributing
 
-File bugs with a minimal reproduction; add positive and negative examples, applicable versions, and missing-evidence cases with new rules. See [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md), and the [code of conduct](CODE_OF_CONDUCT.md). Report security issues privately via [SECURITY.md](SECURITY.md); privacy and data handling are covered by [PRIVACY.md](PRIVACY.md) and the [data processing statement](docs/legal/DATA-PROCESSING.md).
+File bugs or suggestions through [Issues](https://atomgit.com/qq_44924880/ohmate-arkui-quality/issues) using the "缺陷报告" or "功能建议" template; blank issues are disabled and the templates require version, affected entry, reproduction steps, and redacted evidence. File bugs with a minimal reproduction; add positive and negative examples, applicable versions, and missing-evidence cases with new rules. See [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md), and the [code of conduct](CODE_OF_CONDUCT.md). Report security issues privately via [SECURITY.md](SECURITY.md); privacy and data handling are covered by [PRIVACY.md](PRIVACY.md) and the [data processing statement](docs/legal/DATA-PROCESSING.md).
 
 ## License
 

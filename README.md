@@ -183,7 +183,7 @@ QualLens 长期保留四项核心功能：ArkUI 性能风险静态扫描、组�
 
 ## 参与
 
-提交缺陷请附最小复现；新增规则请附正反例、适用版本与证据不足场景。详见 [CONTRIBUTING.md](CONTRIBUTING.md)、[AGENTS.md](AGENTS.md) 与[行为规范](CODE_OF_CONDUCT.md)。安全问题请按 [SECURITY.md](SECURITY.md) 私下报告；隐私与数据处理见 [PRIVACY.md](PRIVACY.md) 与[数据处理声明](docs/legal/DATA-PROCESSING.md)。
+提交缺陷或建议请通过 [Issues](https://atomgit.com/qq_44924880/ohmate-arkui-quality/issues) 选择「缺陷报告」或「功能建议」模板；空白 Issue 已关闭，模板要求填写版本、出问题入口、复现步骤与脱敏证据。提交缺陷请附最小复现；新增规则请附正反例、适用版本与证据不足场景。详见 [CONTRIBUTING.md](CONTRIBUTING.md)、[AGENTS.md](AGENTS.md) 与[行为规范](CODE_OF_CONDUCT.md)。安全问题请按 [SECURITY.md](SECURITY.md) 私下报告；隐私与数据处理见 [PRIVACY.md](PRIVACY.md) 与[数据处理声明](docs/legal/DATA-PROCESSING.md)。
 
 ## 许可
 
