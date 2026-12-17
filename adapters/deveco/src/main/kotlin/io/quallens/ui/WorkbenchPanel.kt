@@ -16,55 +16,81 @@ import javax.swing.*
  * 主任务结果进入各自页面，历史与设置作为只读/配置页；高级能力仍从更多菜单进入。
  */
 class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(BorderLayout()) {
+    private val deferredPages = LinkedHashMap<String, Lazy<JComponent>>()
     val composer: ComposerPanel = ComposerPanel(controller::submit, controller::findFiles, controller::referenceFile,
         controller::clearReference, controller::selectModel, controller::cancelTask,
         controller::projectMenu, controller::moreMenu, controller::importAttachment)
     val home = TaskHomePanel(controller::homeTask, controller::selectTask, controller::reconnectCore, controller::showHistory,
         controller::openDiagnostics, controller::installCliLatest, controller::dismissCliNotice, controller::switchToManagedCli,
         controller::recheckCli)
-    val checkForm = CheckFormPanel(controller::startCheck, ::back)
-    val appGalleryForm = AppGalleryFormPanel(controller::startAppGallery, ::back, controller.projectPath,
-        controller::captureScreenshots)
-    val appGalleryRunning = RunProgressPanel("appgallery", controller::stopCurrent, ::back)
-    val appGalleryResult = AppGalleryResultPanel(controller::openFinding, controller::exportReport,
-        controller::openAppGalleryForm, controller::showFullReport, ::back, controller::openAssetsFormFromAppGallery)
-    val designReviewRunning = RunProgressPanel("design-review", controller::stopCurrent, ::back)
-    val designReviewResult = DesignReviewPanel(controller::exportDesignReview, controller::previewDesignReview, ::back,
-        controller::navigateFinding, controller::repeatDesignPreview)
-    val assetsForm: AssetsFormPanel = AssetsFormPanel(controller::startAssets, controller::captureAssets, ::back)
-    val assetsRunning = RunProgressPanel("assets", controller::stopCurrent, ::back)
-    val assetsResult = AssetsResultPanel(controller::exportAssets, ::back, controller.projectPath)
-    val checkRunning = RunProgressPanel("check", controller::stopCurrent, ::back)
-    val checkResult = CheckResultPanel(controller::openFinding, controller::exportReport, controller::recheck, ::back,
-        controller::showFullReport, controller::openImpact, controller::compareScan)
-    val checkDetail = FindingDetailPanel(::back, controller::navigateFinding, controller::copyFinding,
-        controller::addFindingContext, controller::explainFinding, controller::openFindingSource,
-        controller::applyFindingFix, controller::symbolLocate)
-    val faultForm = FaultFormPanel(controller::chooseFaultFile, controller::startFault, ::back, controller::faultSelected,
-        { value -> controller.updateSetting("aiAssist", value) })
-    val faultRunning = RunProgressPanel("fault", controller::stopCurrent, ::back)
-    val faultResult = FaultResultPanel(controller::openHarHint, controller::crashSource, controller::exportReport,
-        controller::supplementFault, ::back, controller::showFullReport, controller::retryFault, controller::associateCrashSource,
-        controller::crashOpenPosition, controller::crashSymbols, controller::showModelSettings, controller::deviceLogs,
-        controller::openTool, controller::reviewFaultWithSkill, controller::supplementFreezeProof,
-        { controller.openFaultForm(); controller.chooseFaultFile() })
-    val docs = DocsPanel(controller::startDocs, controller::exportDocuments, controller::previewComponentFromReport,
-        controller::previewDocument, controller::copyText, controller::verifyDocumentExample) { updateTitle(controller.state.selectedTask) }
-    val docsRunning = RunProgressPanel("docs", controller::stopCurrent, ::back)
-    val runtime = RuntimePanel(controller::openHarHint, controller::buildProjectAction, controller::deviceLogs,
-        controller::refreshRuntimeDevices, controller::updateBuildMode, controller::updateDebugKitRequest)
-    val history = HistoryPanel(controller::selectTask, controller::refreshHistory)
+    val checkForm by deferredPage("check-form") { CheckFormPanel(controller::startCheck, ::back) }
+    val appGalleryForm by deferredPage("appgallery-form") {
+        AppGalleryFormPanel(controller::startAppGallery, ::back, controller.projectPath, controller::captureScreenshots)
+    }
+    val appGalleryRunning by deferredPage("appgallery-running") { RunProgressPanel("appgallery", controller::stopCurrent, ::back) }
+    val appGalleryResult by deferredPage("appgallery-result") {
+        AppGalleryResultPanel(controller::openFinding, controller::exportReport, controller::openAppGalleryForm,
+            controller::showFullReport, ::back, controller::openAssetsFormFromAppGallery)
+    }
+    val designReviewRunning by deferredPage("design-review-running") { RunProgressPanel("design-review", controller::stopCurrent, ::back) }
+    val designReviewResult by deferredPage("design-review-result") {
+        DesignReviewPanel(controller::exportDesignReview, controller::previewDesignReview, ::back,
+            controller::navigateFinding, controller::repeatDesignPreview)
+    }
+    val assetsForm: AssetsFormPanel by deferredPage("assets-form") {
+        AssetsFormPanel(controller::startAssets, controller::captureAssets, ::back)
+    }
+    val assetsRunning by deferredPage("assets-running") { RunProgressPanel("assets", controller::stopCurrent, ::back) }
+    val assetsResult by deferredPage("assets-result") { AssetsResultPanel(controller::exportAssets, ::back, controller.projectPath) }
+    val checkRunning by deferredPage("check-running") { RunProgressPanel("check", controller::stopCurrent, ::back) }
+    val checkResult: CheckResultPanel by deferredPage("check-result") {
+        CheckResultPanel(controller::openFinding, controller::exportReport, controller::recheck, ::back,
+            controller::showFullReport, controller::openImpact, controller::compareScan)
+    }
+    val checkDetail by deferredPage("check-detail") {
+        FindingDetailPanel(::back, controller::navigateFinding, controller::copyFinding,
+            controller::addFindingContext, controller::explainFinding, controller::openFindingSource,
+            controller::applyFindingFix, controller::symbolLocate)
+    }
+    val faultForm by deferredPage("fault-form") {
+        FaultFormPanel(controller::chooseFaultFile, controller::startFault, ::back, controller::faultSelected,
+            { value -> controller.updateSetting("aiAssist", value) })
+    }
+    val faultRunning by deferredPage("fault-running") { RunProgressPanel("fault", controller::stopCurrent, ::back) }
+    val faultResult by deferredPage("fault-result") {
+        FaultResultPanel(controller::openHarHint, controller::crashSource, controller::exportReport,
+            controller::supplementFault, ::back, controller::showFullReport, controller::retryFault, controller::associateCrashSource,
+            controller::crashOpenPosition, controller::crashSymbols, controller::showModelSettings, controller::deviceLogs,
+            controller::openTool, controller::reviewFaultWithSkill, controller::supplementFreezeProof,
+            { controller.openFaultForm(); controller.chooseFaultFile() })
+    }
+    val docs: DocsPanel by deferredPage("docs") {
+        DocsPanel(controller::startDocs, controller::exportDocuments, controller::previewComponentFromReport,
+            controller::previewDocument, controller::copyText, controller::verifyDocumentExample) { updateTitle(controller.state.selectedTask) }
+    }
+    val docsRunning by deferredPage("docs-running") { RunProgressPanel("docs", controller::stopCurrent, ::back) }
+    val runtime: RuntimePanel by deferredPage("runtime") {
+        RuntimePanel(controller::openHarHint, controller::buildProjectAction, controller::deviceLogs,
+            controller::refreshRuntimeDevices, controller::updateBuildMode, controller::updateDebugKitRequest)
+    }
+    val history by deferredPage("history") { HistoryPanel(controller::selectTask, controller::refreshHistory) }
     /** 高级结果页：对话、工程配置、接入、构建与工具任务继续复用完整报告与审批能力。 */
-    val result = TaskResultPanel(controller::navigateFinding, controller::retryTask, controller::exportReport,
-        controller::applyPlan, controller::crashSource, controller::decide, controller::referenceEvidence,
-        controller::associateCrashSource, controller::reportEligible, controller::showModelSettings,
-        controller::previewDesignArtifact, controller::continueDesign, controller::exportDesignArtifact,
-        controller::openNativeComponent, controller::reviewDesignContract, controller::symbolLocate)
-    val preferences = PreferencesPanel(controller::saveSettings, controller::settingsTool,
-        controller::probeModel, controller::updateSetting, controller::setDefaultScope, controller::setReportRetention,
-        controller::clearLocalRecords, controller::resetUiSettings, controller::skills, controller::applySkills, controller::undoMemory)
-    val runtimeTools = RuntimeToolsPanel(controller::runtimeQuery, controller.projectPath)
-    val evolution = EvolutionPanel(controller::runtimeQuery)
+    val result: TaskResultPanel by deferredPage("result") {
+        TaskResultPanel(controller::navigateFinding, controller::retryTask, controller::exportReport,
+            controller::applyPlan, controller::crashSource, controller::decide, controller::referenceEvidence,
+            controller::associateCrashSource, controller::reportEligible, controller::showModelSettings,
+            controller::previewDesignArtifact, controller::continueDesign, controller::exportDesignArtifact,
+            controller::openNativeComponent, controller::reviewDesignContract, controller::symbolLocate)
+    }
+    val preferences: PreferencesPanel by deferredPage("settings") {
+        PreferencesPanel(controller::saveSettings, controller::settingsTool, controller::probeModel,
+            controller::updateSetting, controller::setDefaultScope, controller::setReportRetention, controller::clearLocalRecords,
+            controller::resetUiSettings, controller::skills, controller::applySkills, controller::undoMemory).apply {
+            onViewDefaultRules = controller::viewDefaultRules
+        }
+    }
+    val runtimeTools: RuntimeToolsPanel by deferredPage("runtime-tools") { RuntimeToolsPanel(controller::runtimeQuery, controller.projectPath) }
+    val evolution: EvolutionPanel by deferredPage("evolution") { EvolutionPanel(controller::runtimeQuery) }
     val bridge = WorkbenchStyles.label(WorkbenchText.localize("Core 未启动"), -4).apply {
         name = "quallens.bridge"; foreground = WorkbenchStyles.tertiary
     }
@@ -99,20 +125,6 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         name = "quallens.workbench"; background = WorkbenchStyles.canvas
         minimumSize = JBUI.size(WorkbenchTokens.minimumWidth, 360)
         pages.add(home, "home")
-        pages.add(checkForm, "check-form"); pages.add(checkRunning, "check-running")
-        pages.add(appGalleryForm, "appgallery-form"); pages.add(appGalleryRunning, "appgallery-running")
-        pages.add(appGalleryResult, "appgallery-result")
-        pages.add(designReviewRunning, "design-review-running"); pages.add(designReviewResult, "design-review-result")
-        pages.add(assetsForm, "assets-form"); pages.add(assetsRunning, "assets-running")
-        pages.add(assetsResult, "assets-result")
-        pages.add(checkResult, "check-result"); pages.add(checkDetail, "check-detail")
-        pages.add(faultForm, "fault-form"); pages.add(faultRunning, "fault-running")
-        pages.add(faultResult, "fault-result")
-        pages.add(docs, "docs"); pages.add(docsRunning, "docs-running")
-        pages.add(runtime, "runtime"); pages.add(history, "history")
-        pages.add(result, "result")
-        pages.add(preferences, "settings")
-        pages.add(runtimeTools, "runtime-tools"); pages.add(evolution, "evolution")
         add(backgroundBanner, BorderLayout.NORTH)
         add(pages, BorderLayout.CENTER)
         add(composerHost, BorderLayout.SOUTH)
@@ -125,6 +137,14 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         })
         navigate("home", false)
     }
+
+    // 首次进入或收到该页的显式输入时才创建；留在卡片容器中保留表单与页面状态。
+    private fun <T : JComponent> deferredPage(route: String, create: () -> T): Lazy<T> {
+        val component = lazy { create().also { pages.add(it, route) } }
+        check(deferredPages.put(route, component) == null) { "重复工作台页面：$route" }
+        return component
+    }
+    internal fun hasPage(route: String): Boolean = route == "home" || deferredPages[route]?.isInitialized() == true
 
     fun toggleHistory() {
         if (page == "history") back() else showPage("history")
@@ -178,22 +198,19 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         if (clearStack) stack.clear()
         if (page != next) controller.pageChanging(page)
         composer.dispose()
+        val firstEntry = !hasPage(next)
+        deferredPages[next]?.value
         page = next
         (pages.layout as CardLayout).show(pages, next)
         composerHost.isVisible = next in setOf("home", "check-result", "fault-result", "appgallery-result", "design-review-result", "assets-result", "history", "result")
-        if (next == "history") historyScrolled()
+        if (firstEntry) controller.pageCreated(next)
         updateTitle(controller.state.selectedTask)
         refreshLayout()
-    }
-
-    private fun historyScrolled() {
-        // 页面首屏显示最新报告；保留用户在页内的滚动位置。
     }
 
     fun updateHome(projectName: String, module: String, sdk: String, bridgeState: String, tasks: List<QualityTask>,
                    detail: String = "", cliStatus: JsonObject? = null, archiveReady: Boolean = true) {
         home.update(projectName, module, sdk, bridgeState, tasks, detail, cliStatus, archiveReady)
-        history.update(tasks)
     }
 
     fun updateCheckForm(scope: String, unsaved: Int, changed: Int) {
@@ -222,17 +239,20 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     fun showFinding(row: FindingRow, task: QualityTask?) = checkDetail.show(row, task)
 
     fun historyTasks(tasks: List<QualityTask>) {
-        history.update(tasks)
+        if (hasPage("history")) history.update(tasks)
         val active = tasks.firstOrNull { !it.automatic && it.status in setOf("queued", "running") }
         backgroundBanner.isVisible = active != null && active !== controller.state.selectedTask
         backgroundText.text = WorkbenchText.text("后台任务正在执行", "A task is running in the background")
         backgroundTask.toolTipText = active?.label
     }
-    fun historyWarning(message: String) = history.warning(message)
+    fun historyWarning(message: String) { if (hasPage("history")) history.warning(message) }
     fun historyTrend(report: JsonObject?, loading: Boolean = false) = history.updateTrend(report, loading)
     fun historyTrendUnavailable(message: String) = history.trendUnavailable(message)
     fun themeChanged() {
-        result.themeChanged(); docs.themeChanged(); designReviewResult.themeChanged(); assetsResult.themeChanged()
+        if (hasPage("result")) result.themeChanged()
+        if (hasPage("docs")) docs.themeChanged()
+        if (hasPage("design-review-result")) designReviewResult.themeChanged()
+        if (hasPage("assets-result")) assetsResult.themeChanged()
         pages.components.forEach { it.repaint() }
         pages.revalidate(); pages.repaint(); repaint()
     }
@@ -277,7 +297,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     }
 
     private fun publish() {
-        val state = listOf(title, page, canGoBack(), historyVisible(), docs.detailName)
+        val state = listOf(title, page, canGoBack(), historyVisible(), if (page == "docs") docs.detailName else null)
         if (state == published) return
         published = state; navigationListener?.invoke(title)
     }

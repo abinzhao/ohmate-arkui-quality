@@ -5,8 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { contentHash } from '../../contracts/src/index.ts';
 import { scan } from '../../core/src/index.ts';
-import { compareApiLevels, formatApiLevel, meetsApi, parseApiLevel, parseApiVersion } from '../../core/src/api-version.ts';
+import { compareApiLevels, comparePlatformVersions, formatApiLevel, meetsApi, meetsPlatformVersion,
+  parseApiLevel, parseApiVersion, parsePlatformVersion } from '../../core/src/api-version.ts';
 import { projectContext } from '../../core/src/context.ts';
+import { qualitySdkRoot } from '../../core/src/quality-sdk.ts';
 
 test('API 版本同时接受数字、语义化与括号声明，只使用已核对映射', () => {
   assert.deepEqual(parseApiVersion(20), { level: 20, raw: '20' });
@@ -57,6 +59,82 @@ test('工程配置接受 targetSdkVersion/compatibleSdkVersion 的语义化 API 
     assert.equal(numeric.products[0].compatibleApi, 20);
   } finally {
     await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test('API Level 相同仍按真实 SDK 声明的 platformVersion 判定补丁成员差异，未知版本不判违规', async () => {
+  // 26.0.0 与 26.0.1 的 Level 都是 26，但补丁声明可能不同；未知版本不猜测。
+  assert.deepEqual(parseApiVersion('26.0.1'), { level: 26, raw: '26.0.1', platform: '26.0.1' });
+  assert.equal(compareApiLevels('26.0.0', '26.0.1'), 0);
+  assert.equal(comparePlatformVersions('26.0.0', '26.0.1'), -1);
+  assert.equal(meetsPlatformVersion('26.0.0', '26.0.0'), true);
+  assert.equal(meetsPlatformVersion('26.0.0', '26.0.1'), false);
+  assert.equal(parsePlatformVersion('unknown'), undefined);
+  assert.equal(meetsPlatformVersion('unknown', '26.0.1'), undefined);
+
+  const work = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-sdk-patch-'));
+  const sdk = path.join(work, 'sdk');
+  const component = path.join(sdk, 'ets/component');
+  const real = qualitySdkRoot();
+  const text = `
+@ComponentV2
+struct Demo {
+  build() {
+    Text('x').systemMaterial(new uiMaterial.ImmersiveMaterial())
+  }
+}
+`;
+  const scanWith = async (targetApi = 26) => scan({ projectRoot: work,
+    files: [{ file: 'entry/src/main/ets/pages/Index.ets', text, revision: 'patch', contentHash: contentHash(text) }],
+    scanScope: 'current-file', targetApi, maxDepth: 5, maxBuildComponents: 80,
+    configurationHash: 'sdk-patch', sdkDeclarationsPath: component });
+  try {
+    await fs.mkdir(component, { recursive: true });
+    // 从本机真实的 26.0.0 SDK 复制声明，保证正反例基于真实成员与注释格式。
+    await fs.copyFile(path.join(real, 'common.d.ts'), path.join(component, 'common.d.ts'));
+    await fs.copyFile(path.join(real, 'text.d.ts'), path.join(component, 'text.d.ts'));
+    const metadata = async platformVersion => fs.writeFile(path.join(sdk, 'ets/oh-uni-package.json'),
+      JSON.stringify({ apiVersion: '26', platformVersion, version: '26.0.0.105' }));
+    await metadata('26.0.0');
+    const available = await scanWith();
+    assert.ok(!available.findings.some(f => f.ruleId === 'ARKUI-SDK-DECLARATION-VERSION'),
+      '真实 26.0.0 声明在当前 SDK 可用，不得误报');
+
+    const commonFile = path.join(component, 'common.d.ts');
+    const common = await fs.readFile(commonFile, 'utf8');
+    const patched = common.replace(/(@since )26\.0\.0(\s*\*\/\s*systemMaterial\(material: SystemUiMaterial)/,
+      '$126.0.1$2');
+    assert.notEqual(patched, common, '真实 systemMaterial 声明应包含可替换的 @since 26.0.0 注释');
+    await fs.writeFile(commonFile, patched);
+    await metadata('26.0.0');
+    const missing = await scanWith();
+    const finding = missing.findings.find(f => f.ruleId === 'ARKUI-SDK-DECLARATION-VERSION');
+    assert.ok(finding, '编译 SDK 补丁版本缺少 26.0.1 声明时必须报出');
+    assert.equal(finding.severity, 'high');
+    assert.equal(finding.confidence, 1);
+    assert.match(finding.message, /26\.0\.1/);
+    assert.match(finding.suggestion, /运行时/);
+    assert.ok(finding.evidence.some(id => id.includes('common.d.ts')), '证据应包含实际 SDK 声明');
+    assert.ok(!missing.findings.some(f => f.ruleId === 'ARKUI-API-VERSION'), 'API Level 为 26 不命中旧 API26 规则');
+
+    await metadata('26.0.1');
+    const patchedSdk = await scanWith();
+    assert.ok(!patchedSdk.findings.some(f => f.ruleId === 'ARKUI-SDK-DECLARATION-VERSION'),
+      '升级到包含该声明的 26.0.1 SDK 后不应报缺声明');
+
+    await metadata('unknown');
+    const unknown = await scanWith();
+    assert.ok(!unknown.findings.some(f => f.ruleId === 'ARKUI-SDK-DECLARATION-VERSION'),
+      '未知 SDK 平台版本不得判违规');
+
+    await fs.writeFile(commonFile, common);
+    await metadata('26.0.0');
+    const api20 = await scanWith(20);
+    assert.ok(api20.findings.some(f => f.ruleId === 'ARKUI-API-VERSION'), 'API20 底线仍命中既有 API26 规则');
+    assert.ok(!api20.findings.some(f => f.ruleId === 'ARKUI-SDK-DECLARATION-VERSION'),
+      'API20 与补丁声明规则分开：声明存在时不重复报缺声明');
+  } finally {
+    await fs.rm(work, { recursive: true, force: true });
   }
 });
 

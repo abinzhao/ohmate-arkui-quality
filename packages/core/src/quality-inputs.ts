@@ -74,6 +74,7 @@ export class QualityReader {
   private stopped = false;
   private actualRoot = '';
   private seen = new Set<string>();
+  get attemptedFiles(): readonly string[] { return [...this.seen]; }
   constructor(readonly root: string, readonly limits: QualityLimits, readonly overrides: TextSnapshot[] = [],
     readonly signal?: AbortSignal) {}
   missingInput(relative: string, reason: string, reasonEn: string) {

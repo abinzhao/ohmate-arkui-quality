@@ -2,7 +2,7 @@ import org.gradle.api.tasks.testing.Test
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins { kotlin("jvm") version "2.2.0" }
-version = "0.7.1"
+version = "0.8.0"
 group = "io.quallens"
 repositories { mavenCentral() }
 val devecoHome = providers.environmentVariable("DEVECO_HOME").orElse("/Applications/DevEco-Studio.app/Contents")
@@ -48,6 +48,7 @@ tasks.register<JavaExec>("validateBridgeConfig") {
     dependsOn(tasks.named(validation.classesTaskName), tasks.processResources)
     classpath = validation.runtimeClasspath + sourceSets.main.get().output
     mainClass.set("BridgeConfigCheck")
+    args(file("../../packages/QualLensDebugKit/validation/bridge-v21-cases.json").absolutePath)
     environment("QUALLENS_VALIDATION_NODE", providers.environmentVariable("QUALLENS_VALIDATION_NODE")
         .orElse("${devecoHome.get()}/tools/node/bin/node").get())
     environment("QUALLENS_VALIDATION_BRIDGE", providers.environmentVariable("QUALLENS_VALIDATION_BRIDGE")

@@ -10,6 +10,8 @@ import { decodeIssue } from '../../core/src/issue-import.ts';
 import { zipBuffer } from '../../../scripts/zip-archive.mjs';
 import { PerformanceMonitor } from '../debugkit/src/main/ets/Performance.ets';
 import { webPageAuthorized } from '../debugkit/src/main/ets/WebPageScope.ets';
+import { capabilityMatrix, canUseLeakWatcher, normalizeApiLevel } from '../debugkit/src/main/ets/RuntimeCapabilities.ets';
+import { ResourceEventRecorder } from '../debugkit/src/main/ets/ResourceEventRecorder.ets';
 
 test('WebDebug reads require an active, mounted and authorized page', () => {
   const page = 'https://demo.example/';
@@ -698,4 +700,48 @@ test('process memory limits reject unrepresentable and nonpositive values withou
   const before = calls;
   assert.equal((await sampleProcess(0))[15], -1);
   assert.equal(calls, before, 'light samples must not query heavy memory limits');
+});
+
+
+test('Debug Kit capability matrix gates new APIs and shows missing values as —', () => {
+  const api20 = capabilityMatrix(20, {});
+  const byId = id => api20.find(row => row.id === id);
+  assert.equal(byId('leak-watcher').status, 'available');
+  assert.equal(byId('hidbg-trace').status, 'available');
+  assert.equal(byId('faultlog-extension').value, '—');
+  assert.match(byId('faultlog-extension').note, /API 21/);
+  const api19 = capabilityMatrix(19, {});
+  assert.equal(api19.find(row => row.id === 'leak-watcher').value, '—');
+  assert.equal(canUseLeakWatcher(19), false);
+  assert.equal(canUseLeakWatcher(20), true);
+  assert.equal(normalizeApiLevel('bad'), 0);
+  const denied = capabilityMatrix(26, { memory: false });
+  assert.equal(denied.find(row => row.id === 'hidbg-memory').value, '—');
+  assert.match(denied.find(row => row.id === 'hidbg-memory').note, /未接入/);
+  assert.equal(capabilityMatrix(0, {}).every(row => row.value === '—' && row.status === 'unavailable'), true);
+});
+
+test('Debug Kit resource event recorder stays bounded and keeps verifiable event identity', () => {
+  const recorder = new ResourceEventRecorder(2);
+  const site = { file: 'entry/src/main/ets/pages/Index.ets', line: 42, column: 3 };
+  const at = Date.parse('2026-12-18T00:00:00.000Z');
+  const first = recorder.record('allocate', 'alloc-1', 'resource-1', 'image', site, at);
+  const second = recorder.record('release', 'alloc-1', 'resource-1', 'image', site, at + 1000);
+  const third = recorder.record('observe', 'alloc-2', 'resource-2', 'fd', site, at + 2000);
+  assert.equal(first.sequence, 1);
+  assert.equal(first.at, '2026-12-18T00:00:00.000Z');
+  assert.equal(second.sequence, 2);
+  assert.equal(third, undefined, '超出上限后拒绝新事件而不是静默覆盖');
+  assert.equal(recorder.record('release', 'alloc-1', 'resource-1', 'image', { ...site, line: 0 }), undefined);
+  assert.equal(recorder.record('release', 'alloc-1', 'resource-1', 'image', { ...site, file: '../outside.ets' }), undefined);
+  const snapshot = recorder.snapshot('a'.repeat(64));
+  assert.equal(snapshot.schema, 'quallens.resource-events/1');
+  assert.equal(snapshot.events.length, 2);
+  assert.equal(snapshot.dropped, 1);
+  assert.equal(snapshot.events[0].sequence < snapshot.events[1].sequence, true);
+  const summary = recorder.summary();
+  assert.equal(summary.allocated, 1);
+  assert.equal(summary.released, 1);
+  assert.equal(summary.activeAllocations, 0);
+  assert.match(summary.boundary, /不能单独证明泄漏/);
 });

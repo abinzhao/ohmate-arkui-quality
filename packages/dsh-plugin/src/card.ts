@@ -313,10 +313,12 @@ export function cardIntent(result: DshResult): CardIntent {
   }
   if (result.operation === 'assets' || result.operation === 'ui_design') return 'preview';
   if (result.operation === 'deep' || result.operation === 'heavy') return 'tree';
-  if (result.operation === 'design_review' || result.operation === 'appgallery' || result.operation === 'scan' ||
+  if (result.operation === 'design_review' || result.operation === 'design_evidence' ||
+    result.operation === 'appgallery' || result.operation === 'scan' || result.operation === 'preflight' ||
+    result.operation === 'skill_preflight' || result.operation === 'fault_preflight' ||
     result.operation === 'diagnose' || result.operation === 'govern' || result.operation === 'check')
     return findings || gaps ? 'findings' : 'empty';
-  if (result.operation === 'query') return 'text';
+  if (result.operation === 'query' || result.operation === 'task') return 'text';
   if (result.operation === 'status') return findings || gaps || artifacts ? 'metrics' : 'text';
   if (findings || gaps) return 'findings';
   if (result.timeline?.length) return 'timeline';
@@ -349,7 +351,7 @@ export function cardMeta(result: DshResult): CardMeta {
   let device: DeviceBlock | undefined;
   let excluded: ExcludedBlock | undefined;
   try {
-    if (result.operation === 'design_review') design = designBlock(result.details ?? {});
+    if (result.operation === 'design_review' || result.operation === 'design_evidence') design = designBlock(result.details ?? {});
     if (result.operation === 'assets') assets = assetsBlock(result.details ?? {}, result.counts);
     if (result.operation === 'ui_design') ui = uiBlock(result.details ?? {});
     excluded = excludedBlock(result.details ?? {});

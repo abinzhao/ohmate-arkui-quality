@@ -1,12 +1,60 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { contentHash } from '../../contracts/src/index.ts';
 import { KnowledgeIndex } from '../../core/src/knowledge.ts';
 import { packKnowledgeIssues } from '../../core/src/knowledge-issues.ts';
+import { encodeIndexedKnowledge } from '../../core/src/knowledge-pack.ts';
 import * as core from '../../core/src/index.ts';
 
 const source = (name, text) => ({ paths: [`reference/${name}.md`], hash: contentHash(text), text, kind: 'bundled-reference' });
+test('indexed pack serves the same queries and validates bodies only when read', async () => {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-indexed-pack-'));
+  const sources = [source('list', '# LazyForEach\n## 错误码 2300006\n优化列表'), source('freeze', '# APPFREEZE\n线程阻塞')];
+  const file = path.join(folder, 'knowledge.json.gz');
+  const baseline = new KnowledgeIndex({ schemaVersion: '1.0', sources });
+  const corpus = { schemaVersion: '1.0', sources: sources.map(({ text, ...meta }) =>
+    ({ ...meta, body: gzipSync(text).toString('base64') })), search: core.packKnowledgeSearch(core.buildKnowledgeSearch(sources)),
+    issues: packKnowledgeIssues(baseline.issueCatalog()) };
+  try {
+    const bytes = encodeIndexedKnowledge(corpus);
+    await fs.writeFile(file, bytes);
+    const index = await KnowledgeIndex.load(file);
+    assert.equal(index.identity, createHash('sha256').update(bytes).digest('hex'));
+    assert.deepEqual(index.catalog(), baseline.catalog());
+    assert.deepEqual(index.coverage(), baseline.coverage());
+    assert.deepEqual(index.issueCatalog(), baseline.issueCatalog());
+    assert.deepEqual(index.search('LazyForEach'), baseline.search('LazyForEach'));
+    const hit = baseline.search('APPFREEZE')[0];
+    assert.deepEqual(index.read(hit.id, hit.sourceHash), baseline.read(hit.id, hit.sourceHash));
+    assert.deepEqual(KnowledgeIndex.loadSync(file).search('APPFREEZE'), baseline.search('APPFREEZE'));
+
+    const changed = structuredClone(corpus);
+    changed.sources[1].body = gzipSync('different content').toString('base64');
+    await fs.writeFile(file, encodeIndexedKnowledge(changed));
+    const suspect = await KnowledgeIndex.load(file);
+    assert.equal(suspect.searchStats().decodedDocuments, 0);
+    assert.deepEqual(suspect.search('LazyForEach'), baseline.search('LazyForEach'));
+    assert.throws(() => suspect.read(hit.id, hit.sourceHash), /KNOWLEDGE_HASH/);
+
+    const broken = Buffer.from(bytes.subarray(0, bytes.length - 1));
+    await fs.writeFile(file, broken);
+    await assert.rejects(KnowledgeIndex.load(file), /KNOWLEDGE_PACK/);
+
+    const badIndex = Buffer.from(bytes);
+    const indexOffset = 12 + badIndex.readUInt32LE(8);
+    badIndex[indexOffset] ^= 1;
+    await fs.writeFile(file, badIndex);
+    assert.throws(() => KnowledgeIndex.loadSync(file), /KNOWLEDGE_PACK_HASH/);
+
+    await fs.writeFile(file, gzipSync(JSON.stringify(corpus)));
+    assert.deepEqual((await KnowledgeIndex.load(file)).search('LazyForEach'), baseline.search('LazyForEach'));
+  } finally { await fs.rm(folder, { recursive: true, force: true }); }
+});
 test('indexed search decodes only matching documents and provides a hash-bound catalog/read roundtrip', () => {
   const sources = Array.from({ length: 120 }, (_, i) => source(`unrelated${i}`, `# topic${i}\ntext${i}`));
   sources.push(source('arkui', '# Grid 性能\n## 错误 2300006\n滑动列表 LazyForEach 减少耗时'));
@@ -106,6 +154,54 @@ test('exact titles and error codes retain source scope without substring code ma
   assert.equal(index.search('BUSINESS_THREAD_BLOCK_6S')[0].source, sources[4].paths[0]);
 });
 
+test('版本适用性、符号精确命中与片段回读排序增强，冻结查询集首条/无匹配/回读不退步', () => {
+  const sources = [
+    { ...source('old', '# 旧版材质\nAPI 20 systemMaterial 需要降级处理'), versionScope: 'API 20' },
+    { ...source('new', '# 新版材质\nAPI 26 systemMaterial 支持新材质'), versionScope: 'HarmonyOS 7.0.0 (API 26)' },
+    source('symbol', '# LazyForEach 列表\nLazyForEach 需要稳定 key'),
+    source('mention', '# 列表优化\n使用懒加载和稳定 key，不提及完整符号拆分')
+  ];
+  const index = new KnowledgeIndex({ schemaVersion: '1.0', sources });
+  const versionHits = index.search('API 26 systemMaterial');
+  assert.equal(versionHits[0].source, sources[1].paths[0], '显式 API 26 查询应优先适用版本');
+  assert.equal(versionHits.find(hit => hit.source === sources[0].paths[0])?.applicable, false);
+  assert.equal(versionHits.find(hit => hit.source === sources[1].paths[0])?.applicable, true);
+  const optionHits = index.search('systemMaterial', 5, { api: '26.0.1' });
+  assert.equal(optionHits[0].source, sources[1].paths[0], '26.0.1 与 API 26 同 Level，选项应提升适用文档');
+  assert.equal(optionHits[0].applicable, true);
+  const symbolHits = index.search('LazyForEach');
+  assert.equal(symbolHits[0].source, sources[2].paths[0], '符号查询应优先精确标题/路径命中');
+  assert.equal(symbolHits[0].symbolMatch, true);
+  assert.equal(index.search('不存在物种XYZ').length, 0, '无匹配查询保持空结果');
+
+  const frozenQueries = [
+    { query: 'API 26 systemMaterial', expect: sources[1].paths[0] },
+    { query: 'LazyForEach', expect: sources[2].paths[0] },
+    { query: '  ', expect: undefined }
+  ];
+  for (const item of frozenQueries) {
+    const hits = index.search(item.query);
+    assert.equal(hits[0]?.source, item.expect, `冻结查询集不退步: ${item.query}`);
+    if (hits[0]) {
+      const body = index.read(hits[0].id, hits[0].sourceHash, undefined, undefined, item.query);
+      assert.ok(body.text.trim().length > 0);
+      assert.equal(body.sourceHash, hits[0].sourceHash);
+      if (item.query === 'LazyForEach') {
+        assert.match(body.text, /LazyForEach/);
+        assert.equal(body.focusLine, hits[0].startLine);
+      }
+    }
+  }
+  const multi = source('long', '# 长文档\n' + Array.from({ length: 80 }, (_, i) => `line-${i}`).join('\n') +
+    '\nLazyForEach target\n' + Array.from({ length: 80 }, (_, i) => `tail-${i}`).join('\n'));
+  const longIndex = new KnowledgeIndex({ schemaVersion: '1.0', sources: [multi] });
+  const hit = longIndex.search('LazyForEach')[0];
+  const focused = longIndex.read(hit.id, hit.sourceHash, undefined, undefined, 'LazyForEach');
+  assert.match(focused.text, /LazyForEach target/);
+  assert.ok(focused.focusLine > focused.startLine && focused.focusLine <= focused.endLine);
+  assert.throws(() => longIndex.read(hit.id, hit.sourceHash, 1, 10, ' '), /KNOWLEDGE_FOCUS/);
+});
+
 test('explicit platform queries do not substitute another platform and rank direct error entries first', () => {
   const oh = {
     ...source('oh', '# 数据管理错误码\n## 14800014 目标实例已关闭\n连接对象已关闭\n## UIAbility\n只提及能力名称'),
@@ -137,6 +233,36 @@ test('paginated search reports the true total and structured fault rules are sea
   const rules = await core.searchFaultRules(process.cwd(), { query: '主线程', limit: 10 });
   assert.ok(rules.total > 0);
   assert.ok(rules.items.some(item => item.type === 'fault-rule' && item.matchedFields.length));
+});
+
+test('paginated search beyond the bounded top-K window preserves totals and ordering', () => {
+  const sources = Array.from({ length: 1100 }, (_, i) => source(`permission-${i}`, `# 权限 ${i}\n申请权限前说明用途`));
+  const index = new KnowledgeIndex({ schemaVersion: '1.0', sources,
+    search: core.packKnowledgeSearch(core.buildKnowledgeSearch(sources)) });
+  const first = index.searchPage('权限', 0, 5);
+  assert.equal(first.total, 1100);
+  const deep = index.searchPage('权限', 1025, 50);
+  assert.equal(deep.total, 1100);
+  assert.equal(deep.items.length, 50);
+  assert.deepEqual(deep, index.searchPage('权限', 1025, 50));
+  assert.equal(deep.items[0].documentId, index.catalog(1025, 1).items[0].id);
+});
+
+test('cached excerpts and issue groups keep returned values isolated', () => {
+  const sources = [source('list', '# LazyForEach\n## 错误码 2300006\n优化列表')];
+  const baseline = new KnowledgeIndex({ schemaVersion: '1.0', sources });
+  const corpus = { schemaVersion: '1.0', sources: sources.map(({ text, ...meta }) => ({ ...meta, body: gzipSync(text).toString('base64') })),
+    search: core.packKnowledgeSearch(core.buildKnowledgeSearch(sources)), issues: packKnowledgeIssues(baseline.issueCatalog()) };
+  const index = new KnowledgeIndex(corpus);
+  const hit = index.search('LazyForEach')[0];
+  const expectedHit = structuredClone(hit);
+  hit.aliases.push('mutated'); hit.versions.push('mutated');
+  assert.deepEqual(index.search('LazyForEach')[0], expectedHit);
+  const issue = index.issues('2300006')[0];
+  assert.ok(issue);
+  const expectedIssue = structuredClone(issue);
+  issue.codes.push('mutated'); issue.versions.push('mutated'); issue.requiredEvidence.push('mutated');
+  assert.deepEqual(index.issues('2300006')[0], expectedIssue);
 });
 
 if (process.argv.includes('--corpus')) test('fixed development queries report cold/hot timings, memory and source identities', async () => {

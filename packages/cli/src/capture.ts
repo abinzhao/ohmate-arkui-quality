@@ -98,3 +98,31 @@ export async function captureShots(host: CliHost, io: CliIO, options: CaptureCli
     ...(typeof data.directory === 'string' ? { directory: data.directory } : {}),
     ...(data.device === undefined ? {} : { device: data.device }), themes, deviceNotes };
 }
+
+export interface CaptureFailure {
+  status: 'requiresApproval' | 'failed' | 'incomplete';
+  code: string;
+  missing: string[];
+}
+
+/**
+ * 统一抓图失败的可见原因与恢复建议。调用方保留设备返回的原始缺口，
+ * 并明确给出可执行的替代入口（已有截图）或修正方向，不静默生成空系列。
+ */
+export function captureFailure(result: ToolResult, options: { files?: number; replacement: string }): CaptureFailure | undefined {
+  if (result.status === 'requiresApproval')
+    return { status: 'requiresApproval', code: 'REQUIRES_APPROVAL',
+      missing: [`抓图需要真实 TTY 批准；在终端重试，或使用 ${options.replacement} 提供已有截图`, ...result.missing] };
+  if (result.status === 'failed')
+    return { status: 'failed', code: result.error?.code ?? 'DEVICE_CAPTURE_FAILED',
+      missing: [...(result.missing.length ? result.missing : ['设备抓图失败；确认模拟器已启动或真机已连接']),
+        `确认设备连接后重试抓图，或使用 ${options.replacement} 提供已有截图`] };
+  if ((options.files ?? 0) === 0)
+    return { status: 'incomplete', code: 'DEVICE_CAPTURE_EMPTY',
+      missing: ['没有抓到截图；确认模拟器已启动或真机已连接，并用 --labels 指定页面入口',
+        `或使用 ${options.replacement} 提供已有截图`] };
+  if (result.missing.some(text => /应用启动后崩溃|应用启动未完成|空白屏/.test(text)))
+    return { status: 'incomplete', code: 'DEVICE_CAPTURE_BLOCKED',
+      missing: ['抓图未通过启动检查；请先在设备上处理隐私/权限弹窗或修复启动问题，再用 --no-launch 重试', ...result.missing] };
+  return undefined;
+}

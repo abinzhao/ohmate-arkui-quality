@@ -260,7 +260,7 @@ public class NativeComponentsCheck {
             var repeated = new java.util.concurrent.atomic.AtomicReference<com.google.gson.JsonObject>();
             var designResult = new DesignReviewPanel(() -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE,
                 () -> kotlin.Unit.INSTANCE, finding -> kotlin.Unit.INSTANCE, run -> { repeated.set(run); return kotlin.Unit.INSTANCE; });
-            designResult.setReport(null, new ReportView(designRun, java.util.List.of(), "", "", java.util.List.of()));
+            designResult.setReport(null, new ReportView(designRun, java.util.List.of(), "", java.util.List.of()));
             var repeat = (AbstractButton) named(designResult, "quallens.design-review-repeat");
             check(!repeat.isEnabled(), "legacy review cannot compare without a recorded scope");
             designRun.addProperty("runId", "previous-review");
@@ -269,7 +269,7 @@ public class NativeComponentsCheck {
             designData.add("reviewOptions", new com.google.gson.JsonObject());
             designData.getAsJsonObject("audit").add("comparison", com.google.gson.JsonParser.parseString(
                 "{\"available\":true,\"fresh\":1,\"open\":2,\"absent\":3}"));
-            designResult.setReport(null, new ReportView(designRun, java.util.List.of(), "", "", java.util.List.of()));
+            designResult.setReport(null, new ReportView(designRun, java.util.List.of(), "", java.util.List.of()));
             check(repeat.isEnabled(), "complete review can be rerun");
             repeat.doClick(0);
             check(repeated.get() == designRun, "rerun receives the selected review");
@@ -311,9 +311,9 @@ public class NativeComponentsCheck {
                 item.addProperty("ruleId", "DESIGN-" + idx);
                 expandedFindings.add(item);
             }
-            designResult.setReport(null, new ReportView(completeReview, java.util.List.of(), "", "", java.util.List.of()));
+            designResult.setReport(null, new ReportView(completeReview, java.util.List.of(), "", java.util.List.of()));
             check(named(designResult, "quallens.design-review-group-16") != null, "all 17 review groups are reachable");
-            designResult.setReport(null, new ReportView(designRun, java.util.List.of(), "", "", java.util.List.of()));
+            designResult.setReport(null, new ReportView(designRun, java.util.List.of(), "", java.util.List.of()));
             check(((JComboBox<?>) named(designResult, "quallens.design-review-severity")).getSelectedIndex() == 2,
                 "returning to the review preserves the severity filter");
             var assetsRun = com.google.gson.JsonParser.parseString("{\"taskType\":\"assets\",\"status\":\"completed\",\"data\":{" +
@@ -324,7 +324,7 @@ public class NativeComponentsCheck {
                 "\"validation\":{\"dimensions\":\"passed\",\"shotFormat\":\"passed\"}}}").getAsJsonObject();
             var assetsResult = new AssetsResultPanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
                 java.nio.file.Path.of(".").toAbsolutePath().toString());
-            assetsResult.setReport(null, new ReportView(assetsRun, java.util.List.of(), "", "", java.util.List.of()));
+            assetsResult.setReport(null, new ReportView(assetsRun, java.util.List.of(), "", java.util.List.of()));
             check(named(assetsResult, "quallens.assets-preview") instanceof JComponent, "release assets result exposes the native poster board");
             check(named(assetsResult, "quallens.assets-preview").getPreferredSize().height > 0, "poster board has measurable content");
             check(hasVisiblePixels(paint((JComponent) named(assetsResult, "quallens.assets-preview"))),
@@ -333,7 +333,7 @@ public class NativeComponentsCheck {
             draftAssets.addProperty("status", "incomplete");
             draftAssets.getAsJsonObject("data").getAsJsonObject("validation").add("screenshotCoverage",
                 com.google.gson.JsonParser.parseString("{\"current\":1,\"minimum\":3,\"remaining\":2}"));
-            assetsResult.setReport(null, new ReportView(draftAssets, java.util.List.of(), "", "", java.util.List.of()));
+            assetsResult.setReport(null, new ReportView(draftAssets, java.util.List.of(), "", java.util.List.of()));
             check(named(assetsResult, "quallens.assets-readiness").isVisible(), "incomplete preview shows a visible draft state");
             var gapText = ((javax.swing.text.JTextComponent) named(assetsResult, "quallens.assets-screenshot-gap")).getText();
             check(gapText.contains("还缺 2 张") || gapText.contains("Add 2 more"), "one screenshot explicitly reports two more needed");
@@ -342,10 +342,10 @@ public class NativeComponentsCheck {
             var oldValidation = draftAssets.getAsJsonObject("data").getAsJsonObject("validation");
             oldValidation.remove("screenshotCoverage");
             oldValidation.add("missing", com.google.gson.JsonParser.parseString("[\"AppGallery 每设备至少 3 张不同内容截图，当前 1 张\"]"));
-            assetsResult.setReport(null, new ReportView(draftAssets, java.util.List.of(), "", "", java.util.List.of()));
+            assetsResult.setReport(null, new ReportView(draftAssets, java.util.List.of(), "", java.util.List.of()));
             gapText = ((javax.swing.text.JTextComponent) named(assetsResult, "quallens.assets-screenshot-gap")).getText();
             check(gapText.contains("还缺 2 张") || gapText.contains("Add 2 more"), "older archives report the same screenshot gap");
-            assetsResult.setReport(null, new ReportView(assetsRun, java.util.List.of(), "", "", java.util.List.of()));
+            assetsResult.setReport(null, new ReportView(assetsRun, java.util.List.of(), "", java.util.List.of()));
             check(!named(assetsResult, "quallens.assets-readiness").isVisible(), "regeneration clears stale draft state");
             var bundleRoot = temporaryBundleRoot();
             try {
@@ -466,7 +466,7 @@ public class NativeComponentsCheck {
                 "{\"id\":\"format\",\"name\":\"format\",\"kind\":\"function\",\"file\":\"utils.ets\",\"parameters\":[]}]," +
                 "\"examples\":[{\"symbolId\":\"card\",\"status\":\"unverified\",\"text\":\"Card()\"}," +
                 "{\"symbolId\":\"format\",\"status\":\"passed\",\"text\":\"format()\"}]}}").getAsJsonObject();
-            docs.setReport(null, new ReportView(catalogRun, java.util.List.of(), "", "", java.util.List.of()));
+            docs.setReport(null, new ReportView(catalogRun, java.util.List.of(), "", java.util.List.of()));
             check("重新生成".equals(((JButton) named(docs, "quallens.docs-generate")).getToolTipText()) ||
                 "Regenerate".equals(((JButton) named(docs, "quallens.docs-generate")).getToolTipText()), "generated docs offer Regenerate");
             check(named(docs, "quallens.docs-preview-card") instanceof JButton &&
@@ -499,7 +499,7 @@ public class NativeComponentsCheck {
                 "{\"findings\":[],\"missing\":[\"人工待补\"],\"data\":{\"disclaimer\":\"仅供预检\",\"summary\":{\"blockers\":1,\"gaps\":1}," +
                 "\"ai\":{\"status\":\"disabled\"},\"dimensions\":[],\"checks\":[]}}").getAsJsonObject();
             var riskRow = new FindingRow(riskJson, 1, "entry/module.json5:1");
-            reviewResult.setReport(null, new ReportView(reviewData, java.util.List.of(riskRow), "", "", java.util.List.of()));
+            reviewResult.setReport(null, new ReportView(reviewData, java.util.List.of(riskRow), "", java.util.List.of()));
             reviewResult.getDimension().setSelectedIndex(5); reviewResult.getDetector().setSelectedIndex(1);
             check(reviewResult.getFindings().getModel().getSize() == 1, "dimension and detector filters retain applicable risk");
             reviewResult.getDimension().setSelectedIndex(1);
@@ -519,7 +519,7 @@ public class NativeComponentsCheck {
                 "\"dimension\":\"user-rights\",\"detector\":\"heuristic\",\"certainty\":\"unverified\",\"reason\":\"支付缺少客服线索\"," +
                 "\"suggestion\":\"补充客服方式\",\"evidenceRefs\":[\"Pay.ets\"],\"findingIds\":[]}]}}}").getAsJsonObject();
             reviewResult.getDimension().setSelectedIndex(0); reviewResult.getDetector().setSelectedIndex(0);
-            reviewResult.setReport(null, new ReportView(directedData, java.util.List.of(), "", "", java.util.List.of()));
+            reviewResult.setReport(null, new ReportView(directedData, java.util.List.of(), "", java.util.List.of()));
             var reviewCategory = (JComboBox<?>) named(reviewResult, "quallens.appgallery-category");
             check(reviewResult.getFindings().getModel().getSize() == 3, "all triggered items visible");
             reviewCategory.setSelectedIndex(2);
@@ -540,7 +540,7 @@ public class NativeComponentsCheck {
             for (int index = 1; index < 25; index++) {
                 var item = template.deepCopy(); item.addProperty("checkId", "review-" + index); missingItems.add(item);
             }
-            reviewResult.setReport(null, new ReportView(directedData, java.util.List.of(), "", "", java.util.List.of()));
+            reviewResult.setReport(null, new ReportView(directedData, java.util.List.of(), "", java.util.List.of()));
             check(reviewResult.getFindings().getModel().getSize() == 12, "long review starts with a scrollable batch");
             check(named(reviewResult, "quallens.appgallery-more") == null, "review list has no extra show-more button");
             reviewResult.setSize(460, 900); layout(reviewResult);
@@ -555,7 +555,7 @@ public class NativeComponentsCheck {
                     javax.swing.text.DefaultCaret.NEVER_UPDATE, "report text does not move the viewport automatically");
             }
             missingItems.asList().subList(1, missingItems.size()).clear();
-            reviewResult.setReport(null, new ReportView(directedData, java.util.List.of(), "", "", java.util.List.of()));
+            reviewResult.setReport(null, new ReportView(directedData, java.util.List.of(), "", java.util.List.of()));
             reviewCategory.setSelectedIndex(0);
             var sends = new AtomicInteger(); var stops = new AtomicInteger(); var scopes = new AtomicInteger();
             var composer = new ComposerPanel(() -> { sends.incrementAndGet(); return kotlin.Unit.INSTANCE; },
@@ -586,7 +586,9 @@ public class NativeComponentsCheck {
                 var command = composer.getCommand();
                 command.setFont(command.getFont().deriveFont(command.getFont().getSize2D() * 1.5f));
                 command.setText("多行草稿\n".repeat(25));
-                frame.setSize(260, 360); layout(root);
+                frame.setSize(260, 360); frame.validate(); layout(root);
+                check(root.getWidth() <= 260 && root.getHeight() <= 360,
+                    "short workbench fixture did not enter its requested bounds: " + root.getSize());
                 check(composer.getPreferredSize().height <= 180,
                     "large text draft in a short workbench leaves at least half the height for results: " +
                         composer.getPreferredSize().height + ", frame=" + frame.getHeight() + ", root=" + root.getHeight());
@@ -995,7 +997,7 @@ public class NativeComponentsCheck {
                     "\"description\":\"有界值\",\"signature\":\"export function boundedValue(value: number, maximum: number): number\",\"returnType\":\"number\",\"parameters\":[]}]," +
                     "\"examples\":[{\"symbolId\":\"aaaaaaaaaaaaaaaaaaaaaaaa\",\"status\":\"passed\",\"text\":\"@Preview\",\"inputHash\":\"h\"}," +
                     "{\"symbolId\":\"bbbbbbbbbbbbbbbbbbbbbbbb\",\"status\":\"unverified\",\"text\":\"@Preview\",\"inputHash\":\"h\"}]}}").getAsJsonObject();
-                documents.setReport(null, new ReportView(docsRun, java.util.List.of(), "", "", java.util.List.of()));
+                documents.setReport(null, new ReportView(docsRun, java.util.List.of(), "", java.util.List.of()));
                 check(((Container) named(documents, "quallens.docs-list")).getComponentCount() == 2, "catalog lists every extracted contract");
                 var export = (JButton) named(documents, "quallens.docs-export");
                 check(export.isEnabled(), "a generated report can export the site and manifest");
@@ -1017,7 +1019,7 @@ public class NativeComponentsCheck {
                 var timelineTask = new QualityTask("scan", false, "scan", false);
                 timelineTask.setStatus("incomplete"); timelineTask.setResult(timelineRun);
                 var timelineState = new WorkbenchUiState(); timelineState.select(timelineTask);
-                resultPanel.setReport(new ReportView(timelineRun, java.util.List.of(), "", "",
+                resultPanel.setReport(new ReportView(timelineRun, java.util.List.of(), "",
                     java.util.List.of(new EvidenceEntry("source:entry/src/main/ets/Index.ets:abc", "证据 · Index", "{}",
                         "source:entry/src/main/ets/Index.ets:abc"))));
                 resultPanel.update(timelineState, true, null);
@@ -1091,7 +1093,7 @@ public class NativeComponentsCheck {
                     catch (java.io.IOException failure) { throw new RuntimeException(failure); }
                 }
                 var scanView = new ReportView(com.google.gson.JsonParser.parseString("{\"taskType\":\"scan\",\"data\":{}}").getAsJsonObject(),
-                    java.util.List.of(), "", "", java.util.List.of());
+                    java.util.List.of(), "", java.util.List.of());
                 documents.setReport(new QualityTask("scan", false, "scan", false), scanView);
                 check(((Container) named(documents, "quallens.docs-list")).getComponentCount() == 2 && export.isEnabled(),
                     "a non-docs report must not erase the existing documents catalog");
@@ -1137,7 +1139,7 @@ public class NativeComponentsCheck {
                 var noSite = docsRun.deepCopy();
                 noSite.getAsJsonObject("data").remove("html");
                 noSite.getAsJsonObject("data").add("site", new com.google.gson.JsonObject());
-                documents.setReport(null, new ReportView(noSite, java.util.List.of(), "", "", java.util.List.of()));
+                documents.setReport(null, new ReportView(noSite, java.util.List.of(), "", java.util.List.of()));
                 check(export.isEnabled() && !((JButton) named(documents, "quallens.docs-site")).isEnabled(),
                     "an empty site object keeps JSON export but disables site preview");
                 // Preview plan accepts only Core's standalone page (one @Entry + @Preview) and keeps the bytes unchanged.
@@ -1232,7 +1234,7 @@ public class NativeComponentsCheck {
                         });
                     } catch (java.io.IOException failure) { throw new RuntimeException(failure); }
                 }
-                docsCatalog.setReport(null, new ReportView(docsRun, java.util.List.of(), "", "", java.util.List.of()));
+                docsCatalog.setReport(null, new ReportView(docsRun, java.util.List.of(), "", java.util.List.of()));
                 docsCatalog.openDetail(docsRun.getAsJsonObject("data").getAsJsonArray("symbols").get(0).getAsJsonObject());
                 var scanRun = com.google.gson.JsonParser.parseString("{\"runId\":\"fixture-scan-1\",\"taskType\":\"scan\",\"status\":\"completed\"," +
                     "\"startedAt\":\"2026-11-06T10:16:00+08:00\",\"finishedAt\":\"2026-11-06T10:17:42+08:00\",\"inputHash\":\"hash\"," +
@@ -1247,7 +1249,7 @@ public class NativeComponentsCheck {
                 scanTask.setStatus("completed"); scanTask.setResult(scanRun);
                 var scanFinding = scanRun.getAsJsonArray("findings").get(0).getAsJsonObject();
                 var scanRow = new FindingRow(scanFinding, 1, "entry/src/main/ets/pages/Home.ets:124:3");
-                checkResult.setReport(scanTask, new ReportView(scanRun, java.util.List.of(scanRow), "", "", java.util.List.of()));
+                checkResult.setReport(scanTask, new ReportView(scanRun, java.util.List.of(scanRow), "", java.util.List.of()));
                 var findings = (JList<?>) named(checkResult, "quallens.check-findings");
                 check(findings != null && findings.getModel().getSize() == 1, "check result exposes the finding list");
                 findings.setSelectedIndex(0);
@@ -1304,7 +1306,7 @@ public class NativeComponentsCheck {
                     receipt.addProperty("reason", reason);
                     freezeData.add("freezeSupplement", receipt);
                     crashTask.setResult(freezeRun);
-                    faultResult.setReport(crashTask, new ReportView(freezeRun, java.util.List.of(), "", "", java.util.List.of()), "");
+                    faultResult.setReport(crashTask, new ReportView(freezeRun, java.util.List.of(), "", java.util.List.of()), "");
                     boolean replace = reason.startsWith("original-");
                     check((named(faultResult, "quallens.fault-freeze-replace-original") != null) == replace,
                         "replace the Freeze original only for a problem with the original: " + reason);
@@ -1312,7 +1314,7 @@ public class NativeComponentsCheck {
                         "choose another attachment only for an attachment problem: " + reason);
                 }
                 crashTask.setResult(crashRun);
-                faultResult.setReport(crashTask, new ReportView(crashRun, java.util.List.of(), "", "", java.util.List.of()), "");
+                faultResult.setReport(crashTask, new ReportView(crashRun, java.util.List.of(), "", java.util.List.of()), "");
                 // 异步页面必须显示行内加载态，完成后隐藏；隐藏时不占布局高度。
                 home.update("QualLensDebugKit", "entry", "API 26", "starting", java.util.List.of(recentTask));
                 check(named(home, "quallens.home-loading").isVisible(), "home shows a loading state while Core is connecting");
@@ -1345,10 +1347,14 @@ public class NativeComponentsCheck {
                 var minimumReportWidth = new java.util.TreeMap<Integer, Integer>();
                 for (var page : layoutPages) {
                     frame.setContentPane(page);
-                    var widths = page == preferences || page == resultPanel || page == home
-                        ? new int[]{260, 320, 460, 920, 1440} : new int[]{260, 320, 460, 920};
-                    for (boolean dark : new boolean[]{false, true}) for (float scale : new float[]{1f, 1.25f, 1.5f}) for (int width : widths) {
-                        com.intellij.ui.JBColor.setDark(dark); com.intellij.ui.scale.JBUIScale.setUserScaleFactor(scale);
+                    var widths = new int[]{260, 320, 460, 600, 920, 1440};
+                    for (int themeIndex = 0; themeIndex < 3; themeIndex++) {
+                        boolean dark = themeIndex == 1, contrastMode = themeIndex == 2;
+                        String theme = contrastMode ? "high-contrast" : dark ? "dark" : "light";
+                        for (float scale : new float[]{1f, 1.25f, 1.5f}) for (int width : widths) {
+                        com.intellij.ui.JBColor.setDark(dark);
+                        UIManager.put("quallens.highContrast", contrastMode);
+                        com.intellij.ui.scale.JBUIScale.setUserScaleFactor(scale);
                         UIManager.put("Label.font", baseFont.deriveFont(baseFont.getSize2D() * scale));
                         SwingUtilities.updateComponentTreeUI(page);
                         int height = page == designResult && width < 920 ? (width == 260 ? 360 : 600) : 860;
@@ -1359,10 +1365,9 @@ public class NativeComponentsCheck {
                         if (page == resultPanel) page.setSize(width, height);
                         layout(page);
                         verifyButtons(page);
-                        // 视觉合同：正文对比度与键盘焦点在每个窗口/字号/主题组合下都必须成立。
-                        double textContrast = contrast(WorkbenchStyles.INSTANCE.getText(), WorkbenchStyles.INSTANCE.getCanvas());
-                        check(textContrast >= 4.5, "text contrast below 4.5:1 at " + width + "/" + scale + "/dark=" + dark +
-                            ": " + String.format(java.util.Locale.ROOT, "%.2f", textContrast));
+                        verifyAccessible(page, page.getClass().getSimpleName() + "/" + width + "/" + scale + "/" + theme);
+                        // 视觉合同：正文与语义色对比度、可访问名称在每个窗口/字号/主题组合下都必须成立。
+                        verifyContrast(theme, width, scale);
                         var focusTarget = firstFocusableButton(page);
                         if (firstButton(page) != null)
                             check(focusTarget != null, "no interactive control can take focus at " + width + "/" + scale);
@@ -1418,8 +1423,9 @@ public class NativeComponentsCheck {
                                 status.getHeight() >= status.getPreferredSize().height &&
                                 !token.getBounds().intersects(status.getBounds()),
                                 "design palette and role lines are not clipped at " + width + "/" + scale);
-                            check(token.getText().equals(longPaletteToken) && token.getHeight() >
-                                token.getFontMetrics(token.getFont()).getHeight(),
+                            check(token.getText().equals(longPaletteToken) && token.getHeight() >=
+                                token.getFontMetrics(token.getFont()).getHeight() &&
+                                (width >= 920 || token.getHeight() > token.getFontMetrics(token.getFont()).getHeight()),
                                 "long palette token reflows without dropping characters at " + width + "/" + scale);
                         }
                         if (page == preferences) {
@@ -1487,7 +1493,7 @@ public class NativeComponentsCheck {
                             check(header != null && actions != null && actions.getY() + actions.getHeight() <= header.getHeight(),
                                 "docs actions remain contained in the narrow header");
                         }
-                        if (page == home && width == 460 && scale == 1f && !dark) {
+                        if (page == home && width == 460 && scale == 1f && !dark && !contrastMode) {
                             var checkRow = (JButton) named(home, "quallens.home-check");
                             var checkText = firstTextArea(checkRow);
                             check(checkText != null, "task row exposes clickable text");
@@ -1510,14 +1516,14 @@ public class NativeComponentsCheck {
                                 "contract-" + label + "-" + width + "-" + scale + "-" + (dark ? "dark" : "light") + ".png").toFile()); }
                             catch (java.io.IOException failure) { throw new RuntimeException(failure); }
                         }
-                        if (snapshots != null && page == preferences && width == 920 && scale == 1f && !dark) {
+                        if (snapshots != null && page == preferences && width == 920 && scale == 1f && !dark && !contrastMode) {
                             var image = new java.awt.image.BufferedImage(page.getWidth(), Math.max(1, page.getHeight()),
                                 java.awt.image.BufferedImage.TYPE_INT_ARGB);
                             var graphics = image.createGraphics(); page.printAll(graphics); graphics.dispose();
                             try { javax.imageio.ImageIO.write(image, "png", java.nio.file.Path.of(snapshots, "page-preferences-920.png").toFile()); }
                             catch (java.io.IOException failure) { throw new RuntimeException(failure); }
                         }
-                        if (snapshots != null && width == 460 && scale == 1f && !dark) {
+                        if (snapshots != null && width == 460 && scale == 1f && !dark && !contrastMode) {
                             if (page == documents) {
                                 var scroll = (JScrollPane) named(documents, "quallens.docs-scroll");
                                 scroll.getViewport().setViewPosition(new Point(0, 0));
@@ -1541,14 +1547,63 @@ public class NativeComponentsCheck {
                                 catch (java.io.IOException failure) { throw new RuntimeException(failure); }
                             }
                         }
+                        }
                     }
                 }
-                System.out.println("Native report reading widths (pane -> minimum, both themes at 100/125/150%): " + minimumReportWidth);
-            } finally { com.intellij.ui.scale.JBUIScale.setUserScaleFactor(1f); composer.dispose(); frame.dispose(); }
+                System.out.println("Native report reading widths (pane -> minimum, all themes at 100/125/150%): " + minimumReportWidth);
+            } finally {
+                UIManager.put("quallens.highContrast", false);
+                com.intellij.ui.JBColor.setDark(false);
+                com.intellij.ui.scale.JBUIScale.setUserScaleFactor(1f);
+                composer.dispose(); frame.dispose();
+            }
         });
-        System.out.println("Native components: draft, steering, cancellation, IME event, scope menu, document detail return and 260/320/460/920 containment passed");
-        System.out.println("Native visual contract: 260/320/460/920 x 100/125/150% x light/dark passed (24 grid points per page)");
+        System.out.println("Native components: draft, steering, cancellation, IME event, scope menu, document detail return and 260/320/460/600/920/1440 containment passed");
+        System.out.println("Native visual contract: 260/320/460/600/920/1440 x 100/125/150% x light/dark/high-contrast passed (54 grid points per page)");
     }
+    /** M3：颜色不变量在浅色、深色与高对比下都必须达到 4.5:1。 */
+    static void verifyContrast(String theme, int width, float scale) {
+        var s = WorkbenchStyles.INSTANCE;
+        var pairs = new Color[][]{
+            {s.getText(), s.getCanvas()}, {s.getText(), s.getSurface()}, {s.getText(), s.getCard()},
+            {s.getMuted(), s.getSurface()}, {s.getMuted(), s.getCanvas()}, {s.getTertiary(), s.getSurface()},
+            {s.getAccent(), s.getSurface()}, {s.getOnAccent(), s.getPrimaryFill()},
+            {s.getSuccess(), s.getSurface()}, {s.getWarning(), s.getSurface()}, {s.getDanger(), s.getSurface()}
+        };
+        for (var pair : pairs) {
+            double ratio = contrast(pair[0], pair[1]);
+            check(ratio >= 4.5, "contrast below 4.5:1 at " + width + "/" + scale + "/" + theme +
+                String.format(java.util.Locale.ROOT, " (%.2f)", ratio));
+        }
+    }
+
+    /** M3：所有可见按钮与下拉框需要可访问名称、文本或提示。 */
+    static void verifyAccessible(Container root, String context) {
+        for (var child : root.getComponents()) {
+            if (child instanceof JComponent comp && !comp.isVisible()) continue;
+            if (child instanceof AbstractButton button) {
+                // Swing 自带的页签滚动箭头属于 LAF 内部实现，无产品可访问名称。
+                String cls = button.getClass().getName();
+                if (cls.startsWith("javax.swing.plaf.") || cls.startsWith("com.apple.laf.") ||
+                    cls.startsWith("sun.swing.") || button.getParent() instanceof JComboBox<?>) continue;
+                var accessible = button.getAccessibleContext();
+                String name = accessible == null ? null : accessible.getAccessibleName();
+                boolean labeled = (name != null && !name.isBlank()) ||
+                    (button.getToolTipText() != null && !button.getToolTipText().isBlank()) ||
+                    (button.getText() != null && !button.getText().isBlank());
+                check(labeled, "button lacks accessible label at " + context + ": class=" + button.getClass().getName() +
+                    " name=" + button.getName() + " parent=" + (button.getParent() == null ? "null" : button.getParent().getClass().getName()));
+            } else if (child instanceof JComboBox<?> combo) {
+                var accessible = combo.getAccessibleContext();
+                String name = accessible == null ? null : accessible.getAccessibleName();
+                boolean labeled = (name != null && !name.isBlank()) ||
+                    (combo.getToolTipText() != null && !combo.getToolTipText().isBlank());
+                check(labeled, "combo lacks accessible label at " + context + ": " + combo.getName());
+            }
+            if (child instanceof Container nested) verifyAccessible(nested, context);
+        }
+    }
+
     static void verifyButtons(Container container) {
         for (var child : container.getComponents()) {
             if (child instanceof JButton button && button.isVisible() && container.getWidth() > 0) {

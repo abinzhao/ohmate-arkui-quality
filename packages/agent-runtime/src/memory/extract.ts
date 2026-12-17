@@ -7,6 +7,7 @@ import { ResourceLocks } from '../storage/locks.js';
 import { appendAudit, globalExtendedStore, memoryEntryId, normalizeMemoryText, normalizeMemoryTrigger, projectStore } from './store.js';
 import { mergeEntries } from './merge.js';
 import { MEMORY_LIMITS, isMemoryKind, type MemoryEntry, type MemoryKind } from './types.js';
+import { PROMPT_REGISTRY_VERSION, detectLocale, memoryExtractionSystem, type PromptLocale } from '../prompts/registry.js';
 
 export interface ExtractionOptions {
   model?: ProviderConfig;
@@ -23,17 +24,13 @@ export interface ExtractionResult {
   reason?: string;
   entries: MemoryEntry[];
   written: number;
+  prompt: { id: 'memory-extract'; version: string; locale: PromptLocale };
+  rejected: Record<string, number>;
 }
 
-const SYSTEM = `你是 QualLens 的静默记忆提取器。只输出一个 JSON 对象，不要 Markdown。
-判断本轮任务是否包含“可复用”的项目知识或个人偏好；一次性任务细节、临时路径、失败尝试、模型猜测、秘密、联系方式、设备标识都不要提取。
-输出格式：{"shouldRemember":true,"entries":[{"scope":"project|global","kind":"preference|convention|environment|decision|lesson|open-question","text":"","trigger":"","confidence":0.0,"sensitivity":"none|low|high","evidence":""}]}
-规则：
-- project：当前仓库可复用的架构、命令、坑、决策、环境事实、经验。
-- global：跨工程稳定的个人偏好、沟通习惯、工具使用习惯。
-- 每条 text 不超过 1800 字节；每次最多 3 条。
-- 团队法则（必须/禁止/流程）只能作为 project 的 convention 候选，不能直接改写 AGENTS.md。
-- 不确定时 shouldRemember=false。`;
+const NOISE_PATH = /(?:^|[\s"'`])(?:\/(?:tmp|var\/folders|private\/var)\/|[A-Za-z]:\\Users\\[^\\\s]+\\)/;
+const SECRET_TEXT = /(?:api[_ -]?key|access[_ -]?token|password|passwd|secret|authorization)\s*[:=]\s*\S+|-----BEGIN [A-Z ]+PRIVATE KEY-----/i;
+const CONTACT_TEXT = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
 
 function bounded(value: unknown, max: number): string {
   return typeof value === 'string' ? redact(value).slice(0, max) : '';
@@ -67,18 +64,28 @@ function parseJson(text: string): Record<string, unknown> | null {
   try { return JSON.parse(text.slice(start, end + 1)) as Record<string, unknown>; } catch { return null; }
 }
 
-function entryFrom(raw: Record<string, unknown>, options: ExtractionOptions): MemoryEntry | null {
-  if (!isMemoryKind(raw.kind) || typeof raw.text !== 'string' || !raw.text.trim()) return null;
+function normalizedContext(text: string): string {
+  return text.replace(/\s+/g, ' ').toLowerCase();
+}
+
+function entryFrom(raw: Record<string, unknown>, options: ExtractionOptions, context: string):
+  { entry?: MemoryEntry; rejected?: string } {
+  if (!isMemoryKind(raw.kind) || typeof raw.text !== 'string' || !raw.text.trim()) return { rejected: 'invalid' };
+  if (raw.sensitivity === 'high' || SECRET_TEXT.test(raw.text) || CONTACT_TEXT.test(raw.text)) return { rejected: 'sensitive' };
   const text = normalizeMemoryText(redact(raw.text));
-  if (!text || Buffer.byteLength(text) > 1800) return null;
-  if (raw.sensitivity === 'high') return null;
+  if (!text || Buffer.byteLength(text) > 1800) return { rejected: 'invalid' };
+  if (NOISE_PATH.test(raw.text) || NOISE_PATH.test(text)) return { rejected: 'noise' };
+  if (typeof raw.evidence === 'string' && raw.evidence.trim()) {
+    const evidence = normalizedContext(raw.evidence);
+    if (!evidence || !normalizedContext(context).includes(evidence)) return { rejected: 'ungrounded' };
+  }
   const scope = raw.scope === 'global' ? 'global' : 'project';
   const kind = raw.kind as MemoryKind;
   const confidence = typeof raw.confidence === 'number' && Number.isFinite(raw.confidence)
     ? Math.max(0, Math.min(1, raw.confidence)) : 0.6;
   const trigger = typeof raw.trigger === 'string' ? normalizeMemoryTrigger(redact(raw.trigger)).slice(0, 1000) : '';
   const now = new Date().toISOString();
-  return {
+  return { entry: {
     id: memoryEntryId(scope, kind, text, trigger), scope,
     layer: scope === 'global' ? 'personal-style' : 'project-knowledge', kind, text,
     ...(trigger ? { trigger } : {}), tags: [kind], confidence,
@@ -86,41 +93,62 @@ function entryFrom(raw: Record<string, unknown>, options: ExtractionOptions): Me
     source: { ...(options.threadId ? { threadId: options.threadId } : {}),
       ...(options.turnId ? { turnId: options.turnId } : {}), runId: '', files: [] },
     createdAt: now, updatedAt: now
-  };
+  } };
+}
+
+function promptMeta(locale: PromptLocale) {
+  return { id: 'memory-extract' as const, version: `${PROMPT_REGISTRY_VERSION}+memory.1`, locale };
 }
 
 /** Best-effort silent extraction. It never changes the task result and never writes AGENTS.md. */
 export async function extractProjectMemory(root: string, run: QualityRun, options: ExtractionOptions = {}): Promise<ExtractionResult> {
-  if (!options.model && !options.transport) return { status: 'skipped', reason: 'no-model', entries: [], written: 0 };
+  const data = (run.data ?? {}) as Record<string, unknown>;
+  const locale = detectLocale(typeof data.prompt === 'string' && data.prompt.trim() ? data.prompt : '中文');
+  const prompt = promptMeta(locale);
+  if (!options.model && !options.transport)
+    return { status: 'skipped', reason: 'no-model', entries: [], written: 0, prompt, rejected: {} };
   const config = await new ConfigStore(root).read();
   if (!config.memory.enabled || !config.memoryConfig.autoExtract)
-    return { status: 'skipped', reason: 'disabled', entries: [], written: 0 };
+    return { status: 'skipped', reason: 'disabled', entries: [], written: 0, prompt, rejected: {} };
   const lease = await new ResourceLocks(root).acquire(['memory-extract'], options.signal);
   try {
     const model = options.transport ?? createTextModel(options.model!, 'chat');
     const boundedSignal = AbortSignal.any([options.signal ?? new AbortController().signal, AbortSignal.timeout(20000)]);
+    const context = runContext(run, options);
     let answer: string;
     try {
-      answer = await model.complete([{ role: 'system', content: SYSTEM }, { role: 'user', content: runContext(run, options) }], boundedSignal);
+      answer = await model.complete([{ role: 'system', content: memoryExtractionSystem(locale) }, { role: 'user', content: context }], boundedSignal);
     } catch (error) {
       await appendAudit(root, { event: 'extract-failed', runId: run.runId, reason: String(error).slice(0, 500) });
-      return { status: 'failed', reason: 'model', entries: [], written: 0 };
+      return { status: 'failed', reason: 'model', entries: [], written: 0, prompt, rejected: {} };
     }
     const parsed = parseJson(answer);
     if (!parsed || parsed.shouldRemember !== true || !Array.isArray(parsed.entries)) {
       await appendAudit(root, { event: 'extract-empty', runId: run.runId });
-      return { status: 'completed', entries: [], written: 0 };
+      return { status: 'completed', entries: [], written: 0, prompt, rejected: {} };
     }
-    const entries = parsed.entries.slice(0, MEMORY_LIMITS.autoEntriesPerRun)
-      .flatMap(value => value && typeof value === 'object' && !Array.isArray(value)
-        ? [entryFrom(value as Record<string, unknown>, options)].filter((entry): entry is MemoryEntry => entry !== null) : [])
-      .slice(0, MEMORY_LIMITS.autoEntriesPerRun);
-    for (const entry of entries) if (entry.source) entry.source.runId = run.runId;
-    const total = entries.reduce((sum, entry) => sum + Buffer.byteLength(entry.text), 0);
-    if (total > MEMORY_LIMITS.autoBytesPerRun) entries.length = 0;
-    if (options.dryRun) return { status: 'completed', entries, written: 0 };
+    const rejected: Record<string, number> = {};
+    const entries: MemoryEntry[] = [];
+    for (const value of parsed.entries.slice(0, MEMORY_LIMITS.autoEntriesPerRun)) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) { rejected.invalid = (rejected.invalid ?? 0) + 1; continue; }
+      const parsedEntry = entryFrom(value as Record<string, unknown>, options, context);
+      if (!parsedEntry.entry) {
+        const reason = parsedEntry.rejected ?? 'invalid';
+        rejected[reason] = (rejected[reason] ?? 0) + 1;
+        continue;
+      }
+      entries.push(parsedEntry.entry);
+    }
+    const boundedEntries = entries.slice(0, MEMORY_LIMITS.autoEntriesPerRun);
+    for (const entry of boundedEntries) if (entry.source) entry.source.runId = run.runId;
+    const total = boundedEntries.reduce((sum, entry) => sum + Buffer.byteLength(entry.text), 0);
+    if (total > MEMORY_LIMITS.autoBytesPerRun) {
+      rejected.overBudget = (rejected.overBudget ?? 0) + boundedEntries.length;
+      boundedEntries.length = 0;
+    }
+    if (options.dryRun) return { status: 'completed', entries: boundedEntries, written: 0, prompt, rejected };
     let written = 0;
-    for (const entry of entries) {
+    for (const entry of boundedEntries) {
       if (entry.scope === 'project') {
         const store = projectStore(root), current = await store.read();
         await store.write(mergeEntries(current.entries, [entry]), current.meta?.revision ?? 0);
@@ -132,6 +160,6 @@ export async function extractProjectMemory(root: string, run: QualityRun, option
       await appendAudit(root, { event: 'extract-entry', runId: run.runId, entryId: entry.id,
         scope: entry.scope, kind: entry.kind, status: entry.status, text: entry.text });
     }
-    return { status: 'completed', entries, written };
+    return { status: 'completed', entries: boundedEntries, written, prompt, rejected };
   } finally { await lease.release(); }
 }

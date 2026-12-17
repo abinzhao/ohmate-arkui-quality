@@ -193,8 +193,11 @@ public class HostUiCheck {
         });
     }
     private static Object newest() {
-        var history = (JList<?>) named(root, "quallens.history");
-        return history.getModel().getSize() == 0 ? null : history.getModel().getElementAt(0);
+        try {
+            var service = field(field(root, "controller"), "service");
+            var tasks = (List<?>) service.getClass().getMethod("getTasks").invoke(service);
+            return tasks.isEmpty() ? null : tasks.getLast();
+        } catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
     }
     private static String status(Object task) {
         try { return (String) task.getClass().getMethod("getStatus").invoke(task); }
@@ -376,7 +379,11 @@ public class HostUiCheck {
         check(result(docs).getAsJsonObject("data").has("symbols"), "docs must retain real symbol catalog");
         await("document catalog", () -> ((Container) named(root, "quallens.docs-list")).getComponentCount() > 0);
         var symbol = result(docs).getAsJsonObject("data").getAsJsonArray("symbols").get(0).getAsJsonObject();
-        ui(() -> { field(root, "docs").getClass().getMethod("openDetail", JsonObject.class).invoke(field(root, "docs"), symbol); return null; });
+        ui(() -> {
+            var docsPanel = root.getClass().getMethod("getDocs").invoke(root);
+            docsPanel.getClass().getMethod("openDetail", JsonObject.class).invoke(docsPanel, symbol);
+            return null;
+        });
         await("document detail", () -> named(root, "quallens.docs-detail-reader").isShowing());
         check(ui(() -> ((JEditorPane) named(root, "quallens.docs-detail-reader")).getText().contains(symbol.get("name").getAsString())),
             "document contract missing");

@@ -1,0 +1,1162 @@
+{
+  "preparationOnly": true,
+  "nativeHostVerified": false,
+  "boardCount": 127,
+  "passedCases": 4782,
+  "failures": 0,
+  "journeys": [
+    {
+      "name": "scan-preview-cancel-confirm-recheck-undo",
+      "passed": true,
+      "observations": [
+        {
+          "board": "fix-preview",
+          "clipped": [],
+          "composerInside": true,
+          "contentOverflow": false,
+          "dialog": false,
+          "docOverflow": false,
+          "documentHeight": 1024,
+          "fields": [],
+          "font": "1",
+          "frameOverflow": false,
+          "lang": "en",
+          "state": "cancelled",
+          "status": "Cancelled · Task cancelled. Unconfirmed actions were not applied. Input and filters are preserved.",
+          "theme": "light",
+          "title": "Fix preview",
+          "unnamed": 0,
+          "usableRatio": 1,
+          "width": 460
+        },
+        {
+          "board": "check-result",
+          "clipped": [],
+          "composerInside": true,
+          "contentOverflow": false,
+          "dialog": false,
+          "docOverflow": false,
+          "documentHeight": 1024,
+          "fields": [],
+          "font": "1",
+          "frameOverflow": false,
+          "lang": "en",
+          "state": "completed",
+          "status": "Completed · The reviewed fix was simulated. Recheck results and undo remain available.",
+          "theme": "light",
+          "title": "Check results",
+          "unnamed": 0,
+          "usableRatio": 1,
+          "width": 460
+        },
+        {
+          "board": "check-result",
+          "clipped": [],
+          "composerInside": true,
+          "contentOverflow": false,
+          "dialog": false,
+          "docOverflow": false,
+          "documentHeight": 1024,
+          "fields": [],
+          "font": "1",
+          "frameOverflow": false,
+          "lang": "en",
+          "state": "completed",
+          "status": "Completed · Task complete. Review the outcome, coverage and primary evidence.",
+          "theme": "light",
+          "title": "Check results",
+          "unnamed": 0,
+          "usableRatio": 1,
+          "width": 460
+        }
+      ],
+      "checks": {
+        "blocked": {
+          "dialog": false,
+          "status": "cancelled",
+          "toast": "Application is blocked; reload the input"
+        },
+        "secondUndoToast": "No simulated fix is applied"
+      }
+    },
+    {
+      "name": "fault-supplement-cancel-draft-recheck",
+      "passed": true,
+      "observations": [
+        {
+          "board": "fault-supplement",
+          "clipped": [],
+          "composerInside": true,
+          "contentOverflow": false,
+          "dialog": false,
+          "docOverflow": false,
+          "documentHeight": 1040,
+          "fields": [
+            {
+              "id": "fault-supplement-event",
+              "value": "illustrative-event-01"
+            },
+            {
+              "id": "fault-supplement-source",
+              "value": "entry/src/main/ets/pages/Gallery.ets"
+            },
+            {
+              "id": "fault-supplement-faultlog",
+              "value": "faults/illustrative-jscrash-full.txt"
+            },
+            {
+              "id": "fault-supplement-steps",
+              "value": "Keep this draft on cancel."
+            }
+          ],
+          "font": "1",
+          "frameOverflow": false,
+          "lang": "en",
+          "state": "cancelled",
+          "status": "Cancelled · Task cancelled. Unconfirmed actions were not applied. Input and filters are preserved.",
+          "theme": "light",
+          "title": "Supplement the same event",
+          "unnamed": 0,
+          "usableRatio": 1,
+          "width": 460
+        },
+        {
+          "board": "fault-supplement",
+          "clipped": [],
+          "composerInside": true,
+          "contentOverflow": false,
+          "dialog": false,
+          "docOverflow": false,
+          "documentHeight": 1040,
+          "fields": [
+            {
+              "id": "fault-supplement-event",
+              "value": "illustrative-event-01"
+            },
+            {
+              "id": "fault-supplement-source",
+              "value": "entry/src/main/ets/pages/Gallery.ets"
+            },
+            {
+              "id": "fault-supplement-faultlog",
+              "value": "faults/illustrative-jscrash-full.txt"
+            },
+            {
+              "id": "fault-supplement-steps",
+              "value": "Keep this draft on cancel."
+            }
+          ],
+          "font": "1",
+          "frameOverflow": false,
+          "lang": "en",
+          "state": "ready",
+          "status": "Ready · Current inputs remain available; sample data is illustrative only.",
+          "theme": "light",
+          "title": "Supplement the same event",
+          "unnamed": 0,
+          "usableRatio": 1,
+          "width": 460
+        },
+        {
+          "board": "fault-result",
+          "clipped": [],
+          "composerInside": true,
+          "contentOverflow": false,
+          "dialog": false,
+          "docOverflow": false,
+          "documentHeight": 1024,
+          "fields": [],
+          "font": "1",
+          "frameOverflow": false,
+          "lang": "en",
+          "state": "completed",
+          "status": "Completed · Task complete. Review the outcome, coverage and primary evidence.",
+          "theme": "light",
+          "title": "Fault report",
+          "unnamed": 0,
+          "usableRatio": 1,
+          "width": 460
+        }
+      ]
+    },
+    {
+      "name": "docs-generate-preview-output-result",
+      "passed": true,
+      "observations": [
+        {
+          "board": "docs-detail",
+          "clipped": [],
+          "composerInside": true,
+          "contentOverflow": false,
+          "dialog": false,
+          "docOverflow": false,
+          "documentHeight": 1024,
+          "fields": [],
+          "font": "1",
+          "frameOverflow": false,
+          "lang": "en",
+          "state": "completed",
+          "status": "Completed · Task complete. Review the outcome, coverage and primary evidence.",
+          "theme": "light",
+          "title": "PhotoCard documentation",
+          "unnamed": 0,
+          "usableRatio": 1,
+          "width": 460
+        },
+        {
+          "board": "docs-preview",
+          "clipped": [],
+          "composerInside": true,
+          "contentOverflow": false,
+          "dialog": false,
+          "docOverflow": false,
+          "documentHeight": 1024,
+          "fields": [],
+          "font": "1",
+          "frameOverflow": false,
+          "lang": "en",
+          "state": "ready",
+          "status": "Ready · Current inputs remain available; sample data is illustrative only.",
+          "theme": "light",
+          "title": "Docs & example preview",
+          "unnamed": 0,
+          "usableRatio": 1,
+          "width": 460
+        },
+        {
+          "board": "docs-export",
+          "clipped": [],
+          "composerInside": true,
+          "contentOverflow": false,
+          "dialog": false,
+          "docOverflow": false,
+          "documentHeight": 1024,
+          "fields": [
+            {
+              "id": "docs-export-target",
+              "value": ".quallens/exports/docs"
+            },
+            {
+              "id": "docs-export-format",
+              "value": "离线 HTML"
+            }
+          ],
+          "font": "1",
+          "frameOverflow": false,
+          "lang": "en",
+          "state": "ready",
+          "status": "Ready · Current inputs remain available; sample data is illustrative only.",
+          "theme": "light",
+          "title": "Export docs",
+          "unnamed": 0,
+          "usableRatio": 1,
+          "width": 460
+        }
+      ]
+    },
+    {
+      "name": "stale-fix-blocked",
+      "passed": true,
+      "observations": [
+        {
+          "board": "fix-preview",
+          "clipped": [],
+          "composerInside": true,
+          "contentOverflow": false,
+          "dialog": false,
+          "docOverflow": false,
+          "documentHeight": 1024,
+          "fields": [],
+          "font": "1",
+          "frameOverflow": false,
+          "lang": "en",
+          "state": "stale",
+          "status": "Outdated · Input changed. This preview cannot be applied. Reload and regenerate the preview.",
+          "theme": "light",
+          "title": "Fix preview",
+          "unnamed": 0,
+          "usableRatio": 1,
+          "width": 460
+        }
+      ],
+      "checks": {
+        "toast": "Application is blocked; reload the input"
+      }
+    },
+    {
+      "name": "approval-keyboard-escape",
+      "passed": true,
+      "observations": [
+        {
+          "board": "fix-preview",
+          "clipped": [],
+          "composerInside": true,
+          "contentOverflow": false,
+          "dialog": false,
+          "docOverflow": false,
+          "documentHeight": 1024,
+          "fields": [],
+          "font": "1",
+          "frameOverflow": false,
+          "lang": "en",
+          "state": "cancelled",
+          "status": "Cancelled · Task cancelled. Unconfirmed actions were not applied. Input and filters are preserved.",
+          "theme": "light",
+          "title": "Fix preview",
+          "unnamed": 0,
+          "usableRatio": 1,
+          "width": 460
+        }
+      ]
+    },
+    {
+      "name": "prompt-send-feedback-and-shell-i18n",
+      "passed": true,
+      "observations": [
+        {
+          "board": "conversation",
+          "clipped": [],
+          "composerInside": true,
+          "contentOverflow": false,
+          "dialog": false,
+          "docOverflow": false,
+          "documentHeight": 1024,
+          "fields": [],
+          "font": "1",
+          "frameOverflow": false,
+          "lang": "zh",
+          "state": "incomplete",
+          "status": "缺证 · 现有证据不足，结论保持不完整；下方列出补证入口。",
+          "theme": "light",
+          "title": "对话",
+          "unnamed": 0,
+          "usableRatio": 1,
+          "width": 460
+        }
+      ],
+      "checks": {
+        "stateZh": {
+          "board": "conversation",
+          "prompt": "",
+          "status": "incomplete",
+          "submitted": "本次补充\n\n首屏图片内存为何升高？"
+        },
+        "shellEn": {
+          "composerHint": "Enter to send · Shift+Enter for a new line",
+          "composerLabel": "Continue this task",
+          "gallery": "Components & states",
+          "labels": [
+            "Board",
+            "State",
+            "Width",
+            "Font size",
+            "Theme",
+            "Language",
+            "Compare legacy"
+          ],
+          "lang": "en",
+          "placeholder": "Describe the issue or add evidence…",
+          "stageFoot": "Boards switch directly. Samples are for review and do not create product acceptance. DSH width and tokens still require real-host verification.",
+          "submitted": "Added input\n\n首屏图片内存为何升高？",
+          "title": "QualLens 0.8.0 · Dual-host design review"
+        }
+      }
+    },
+    {
+      "name": "background-run-no-navigation-hijack",
+      "passed": true,
+      "observations": [
+        {
+          "board": "check-result",
+          "clipped": [],
+          "composerInside": true,
+          "contentOverflow": false,
+          "dialog": false,
+          "docOverflow": false,
+          "documentHeight": 1024,
+          "fields": [],
+          "font": "1",
+          "frameOverflow": false,
+          "lang": "en",
+          "state": "completed",
+          "status": "Completed · Task complete. Review the outcome, coverage and primary evidence.",
+          "theme": "light",
+          "title": "Check results",
+          "unnamed": 0,
+          "usableRatio": 1,
+          "width": 460
+        }
+      ],
+      "checks": {
+        "background": {
+          "board": "home",
+          "pendingDone": true,
+          "status": "ready",
+          "toast": "Review task completed in the background; return to the task to view it"
+        }
+      }
+    },
+    {
+      "name": "row-entry-enter-submit-back-draft",
+      "passed": true,
+      "observations": [
+        {
+          "board": "check-form",
+          "clipped": [],
+          "composerInside": true,
+          "contentOverflow": false,
+          "dialog": false,
+          "docOverflow": false,
+          "documentHeight": 1024,
+          "fields": [
+            {
+              "id": "check-form-scope",
+              "value": "当前文件"
+            },
+            {
+              "id": "check-form-file",
+              "value": "entry/src/main/ets/pages/Other.ets"
+            },
+            {
+              "id": "check-form-api",
+              "value": "26"
+            },
+            {
+              "id": "check-form-excluded",
+              "value": "build/**"
+            }
+          ],
+          "font": "1",
+          "frameOverflow": false,
+          "lang": "zh",
+          "state": "ready",
+          "status": "就绪 · 当前输入可继续核对；示例数据仅用于评审。",
+          "theme": "light",
+          "title": "检查代码",
+          "unnamed": 0,
+          "usableRatio": 1,
+          "width": 460
+        }
+      ]
+    },
+    {
+      "name": "desktop-viewport-fixed-composer",
+      "passed": true,
+      "observations": [],
+      "checks": {
+        "desktop": {
+          "captionHeight": 28,
+          "composerBottom": 699,
+          "composerInViewport": true,
+          "composerInside": true,
+          "docOverflow": false,
+          "frameBottom": 700,
+          "frameHeight": 485,
+          "frameTop": 215,
+          "vh": 720
+        }
+      }
+    },
+    {
+      "name": "mobile-compact-controls-and-composer",
+      "passed": true,
+      "observations": [],
+      "checks": {
+        "mobile": {
+          "composerInViewport": true,
+          "composerInside": true,
+          "controlRows": 3,
+          "controls": [
+            {
+              "bottom": 178,
+              "left": 12,
+              "right": 253,
+              "text": "画板IDE · 工作台I",
+              "top": 121,
+              "width": 241
+            },
+            {
+              "bottom": 242,
+              "left": 12,
+              "right": 129,
+              "text": "状态就绪进行中成功失败缺",
+              "top": 185,
+              "width": 117
+            },
+            {
+              "bottom": 242,
+              "left": 137,
+              "right": 253,
+              "text": "宽度2603204606",
+              "top": 185,
+              "width": 117
+            },
+            {
+              "bottom": 242,
+              "left": 261,
+              "right": 378,
+              "text": "字号100%125%15",
+              "top": 185,
+              "width": 117
+            },
+            {
+              "bottom": 306,
+              "left": 12,
+              "right": 129,
+              "text": "主题浅色深色高对比",
+              "top": 249,
+              "width": 117
+            },
+            {
+              "bottom": 306,
+              "left": 137,
+              "right": 253,
+              "text": "语言中文English",
+              "top": 249,
+              "width": 117
+            },
+            {
+              "bottom": 306,
+              "left": 261,
+              "right": 378,
+              "text": "新旧对照",
+              "top": 270,
+              "width": 117
+            },
+            {
+              "bottom": 178,
+              "left": 261,
+              "right": 378,
+              "text": "组件与状态",
+              "top": 142,
+              "width": 117
+            }
+          ],
+          "controlsOverflow": false,
+          "docOverflow": false,
+          "frameBottom": 824,
+          "vh": 844,
+          "vw": 390
+        },
+        "narrow": {
+          "composerInside": true,
+          "controlsRight": 308,
+          "docOverflow": false,
+          "frameBottom": 790,
+          "frameWidth": 300,
+          "vh": 568,
+          "vw": 320
+        }
+      }
+    }
+  ],
+  "scope": {
+    "allBoards": 127,
+    "widths": [
+      260,
+      320,
+      460,
+      600,
+      920,
+      1440
+    ],
+    "allBoardFontScale": "1.5",
+    "themes": [
+      "light",
+      "dark",
+      "contrast"
+    ],
+    "languages": [
+      "zh",
+      "en"
+    ],
+    "allFontScalesRepresentativeBoards": [
+      "check-result",
+      "dsh-overview"
+    ],
+    "representativeFontScales": [
+      "1",
+      "1.25"
+    ],
+    "statesRepresentativeBoards": [
+      "check-result",
+      "fix-preview",
+      "dsh-overview"
+    ],
+    "stateCount": 11,
+    "fullAllFontsCrossProduct": false,
+    "sweepViewport": [
+      1920,
+      1080
+    ],
+    "additionalViewports": [
+      [
+        1024,
+        720
+      ],
+      [
+        390,
+        844
+      ],
+      [
+        320,
+        568
+      ]
+    ]
+  },
+  "minWideUsableRatio": 1,
+  "contrast": {
+    "samples": [
+      {
+        "board": "home",
+        "theme": "light",
+        "lang": "zh",
+        "min": 6.15,
+        "checked": 45,
+        "failed": [],
+        "expected": {
+          "board": "home",
+          "theme": "light",
+          "lang": "zh"
+        }
+      },
+      {
+        "board": "home",
+        "theme": "light",
+        "lang": "en",
+        "min": 6.15,
+        "checked": 45,
+        "failed": [],
+        "expected": {
+          "board": "home",
+          "theme": "light",
+          "lang": "en"
+        }
+      },
+      {
+        "board": "home",
+        "theme": "dark",
+        "lang": "zh",
+        "min": 7.64,
+        "checked": 45,
+        "failed": [],
+        "expected": {
+          "board": "home",
+          "theme": "dark",
+          "lang": "zh"
+        }
+      },
+      {
+        "board": "home",
+        "theme": "dark",
+        "lang": "en",
+        "min": 7.64,
+        "checked": 45,
+        "failed": [],
+        "expected": {
+          "board": "home",
+          "theme": "dark",
+          "lang": "en"
+        }
+      },
+      {
+        "board": "home",
+        "theme": "contrast",
+        "lang": "zh",
+        "min": 13.41,
+        "checked": 45,
+        "failed": [],
+        "expected": {
+          "board": "home",
+          "theme": "contrast",
+          "lang": "zh"
+        }
+      },
+      {
+        "board": "home",
+        "theme": "contrast",
+        "lang": "en",
+        "min": 13.41,
+        "checked": 45,
+        "failed": [],
+        "expected": {
+          "board": "home",
+          "theme": "contrast",
+          "lang": "en"
+        }
+      },
+      {
+        "board": "check-result",
+        "theme": "light",
+        "lang": "zh",
+        "min": 6.15,
+        "checked": 67,
+        "failed": [],
+        "expected": {
+          "board": "check-result",
+          "theme": "light",
+          "lang": "zh"
+        }
+      },
+      {
+        "board": "check-result",
+        "theme": "light",
+        "lang": "en",
+        "min": 6.15,
+        "checked": 67,
+        "failed": [],
+        "expected": {
+          "board": "check-result",
+          "theme": "light",
+          "lang": "en"
+        }
+      },
+      {
+        "board": "check-result",
+        "theme": "dark",
+        "lang": "zh",
+        "min": 7.64,
+        "checked": 67,
+        "failed": [],
+        "expected": {
+          "board": "check-result",
+          "theme": "dark",
+          "lang": "zh"
+        }
+      },
+      {
+        "board": "check-result",
+        "theme": "dark",
+        "lang": "en",
+        "min": 7.64,
+        "checked": 67,
+        "failed": [],
+        "expected": {
+          "board": "check-result",
+          "theme": "dark",
+          "lang": "en"
+        }
+      },
+      {
+        "board": "check-result",
+        "theme": "contrast",
+        "lang": "zh",
+        "min": 13.41,
+        "checked": 67,
+        "failed": [],
+        "expected": {
+          "board": "check-result",
+          "theme": "contrast",
+          "lang": "zh"
+        }
+      },
+      {
+        "board": "check-result",
+        "theme": "contrast",
+        "lang": "en",
+        "min": 13.41,
+        "checked": 67,
+        "failed": [],
+        "expected": {
+          "board": "check-result",
+          "theme": "contrast",
+          "lang": "en"
+        }
+      },
+      {
+        "board": "fix-preview",
+        "theme": "light",
+        "lang": "zh",
+        "min": 6.15,
+        "checked": 18,
+        "failed": [],
+        "expected": {
+          "board": "fix-preview",
+          "theme": "light",
+          "lang": "zh"
+        }
+      },
+      {
+        "board": "fix-preview",
+        "theme": "light",
+        "lang": "en",
+        "min": 6.15,
+        "checked": 18,
+        "failed": [],
+        "expected": {
+          "board": "fix-preview",
+          "theme": "light",
+          "lang": "en"
+        }
+      },
+      {
+        "board": "fix-preview",
+        "theme": "dark",
+        "lang": "zh",
+        "min": 7.64,
+        "checked": 18,
+        "failed": [],
+        "expected": {
+          "board": "fix-preview",
+          "theme": "dark",
+          "lang": "zh"
+        }
+      },
+      {
+        "board": "fix-preview",
+        "theme": "dark",
+        "lang": "en",
+        "min": 7.64,
+        "checked": 18,
+        "failed": [],
+        "expected": {
+          "board": "fix-preview",
+          "theme": "dark",
+          "lang": "en"
+        }
+      },
+      {
+        "board": "fix-preview",
+        "theme": "contrast",
+        "lang": "zh",
+        "min": 13.41,
+        "checked": 18,
+        "failed": [],
+        "expected": {
+          "board": "fix-preview",
+          "theme": "contrast",
+          "lang": "zh"
+        }
+      },
+      {
+        "board": "fix-preview",
+        "theme": "contrast",
+        "lang": "en",
+        "min": 13.41,
+        "checked": 18,
+        "failed": [],
+        "expected": {
+          "board": "fix-preview",
+          "theme": "contrast",
+          "lang": "en"
+        }
+      },
+      {
+        "board": "docs-detail",
+        "theme": "light",
+        "lang": "zh",
+        "min": 6.15,
+        "checked": 34,
+        "failed": [],
+        "expected": {
+          "board": "docs-detail",
+          "theme": "light",
+          "lang": "zh"
+        }
+      },
+      {
+        "board": "docs-detail",
+        "theme": "light",
+        "lang": "en",
+        "min": 6.15,
+        "checked": 34,
+        "failed": [],
+        "expected": {
+          "board": "docs-detail",
+          "theme": "light",
+          "lang": "en"
+        }
+      },
+      {
+        "board": "docs-detail",
+        "theme": "dark",
+        "lang": "zh",
+        "min": 7.64,
+        "checked": 34,
+        "failed": [],
+        "expected": {
+          "board": "docs-detail",
+          "theme": "dark",
+          "lang": "zh"
+        }
+      },
+      {
+        "board": "docs-detail",
+        "theme": "dark",
+        "lang": "en",
+        "min": 7.64,
+        "checked": 34,
+        "failed": [],
+        "expected": {
+          "board": "docs-detail",
+          "theme": "dark",
+          "lang": "en"
+        }
+      },
+      {
+        "board": "docs-detail",
+        "theme": "contrast",
+        "lang": "zh",
+        "min": 13.41,
+        "checked": 34,
+        "failed": [],
+        "expected": {
+          "board": "docs-detail",
+          "theme": "contrast",
+          "lang": "zh"
+        }
+      },
+      {
+        "board": "docs-detail",
+        "theme": "contrast",
+        "lang": "en",
+        "min": 13.41,
+        "checked": 34,
+        "failed": [],
+        "expected": {
+          "board": "docs-detail",
+          "theme": "contrast",
+          "lang": "en"
+        }
+      },
+      {
+        "board": "dsh-overview",
+        "theme": "light",
+        "lang": "zh",
+        "min": 6.15,
+        "checked": 118,
+        "failed": [],
+        "expected": {
+          "board": "dsh-overview",
+          "theme": "light",
+          "lang": "zh"
+        }
+      },
+      {
+        "board": "dsh-overview",
+        "theme": "light",
+        "lang": "en",
+        "min": 6.15,
+        "checked": 118,
+        "failed": [],
+        "expected": {
+          "board": "dsh-overview",
+          "theme": "light",
+          "lang": "en"
+        }
+      },
+      {
+        "board": "dsh-overview",
+        "theme": "dark",
+        "lang": "zh",
+        "min": 7.64,
+        "checked": 118,
+        "failed": [],
+        "expected": {
+          "board": "dsh-overview",
+          "theme": "dark",
+          "lang": "zh"
+        }
+      },
+      {
+        "board": "dsh-overview",
+        "theme": "dark",
+        "lang": "en",
+        "min": 7.64,
+        "checked": 118,
+        "failed": [],
+        "expected": {
+          "board": "dsh-overview",
+          "theme": "dark",
+          "lang": "en"
+        }
+      },
+      {
+        "board": "dsh-overview",
+        "theme": "contrast",
+        "lang": "zh",
+        "min": 13.41,
+        "checked": 118,
+        "failed": [],
+        "expected": {
+          "board": "dsh-overview",
+          "theme": "contrast",
+          "lang": "zh"
+        }
+      },
+      {
+        "board": "dsh-overview",
+        "theme": "contrast",
+        "lang": "en",
+        "min": 13.41,
+        "checked": 118,
+        "failed": [],
+        "expected": {
+          "board": "dsh-overview",
+          "theme": "contrast",
+          "lang": "en"
+        }
+      },
+      {
+        "board": "dsh-approval",
+        "theme": "light",
+        "lang": "zh",
+        "min": 6.15,
+        "checked": 69,
+        "failed": [],
+        "expected": {
+          "board": "dsh-approval",
+          "theme": "light",
+          "lang": "zh"
+        }
+      },
+      {
+        "board": "dsh-approval",
+        "theme": "light",
+        "lang": "en",
+        "min": 6.15,
+        "checked": 69,
+        "failed": [],
+        "expected": {
+          "board": "dsh-approval",
+          "theme": "light",
+          "lang": "en"
+        }
+      },
+      {
+        "board": "dsh-approval",
+        "theme": "dark",
+        "lang": "zh",
+        "min": 7.64,
+        "checked": 69,
+        "failed": [],
+        "expected": {
+          "board": "dsh-approval",
+          "theme": "dark",
+          "lang": "zh"
+        }
+      },
+      {
+        "board": "dsh-approval",
+        "theme": "dark",
+        "lang": "en",
+        "min": 7.64,
+        "checked": 69,
+        "failed": [],
+        "expected": {
+          "board": "dsh-approval",
+          "theme": "dark",
+          "lang": "en"
+        }
+      },
+      {
+        "board": "dsh-approval",
+        "theme": "contrast",
+        "lang": "zh",
+        "min": 13.41,
+        "checked": 69,
+        "failed": [],
+        "expected": {
+          "board": "dsh-approval",
+          "theme": "contrast",
+          "lang": "zh"
+        }
+      },
+      {
+        "board": "dsh-approval",
+        "theme": "contrast",
+        "lang": "en",
+        "min": 13.41,
+        "checked": 69,
+        "failed": [],
+        "expected": {
+          "board": "dsh-approval",
+          "theme": "contrast",
+          "lang": "en"
+        }
+      },
+      {
+        "board": "settings-general",
+        "theme": "light",
+        "lang": "zh",
+        "min": 6.15,
+        "checked": 34,
+        "failed": [],
+        "expected": {
+          "board": "settings-general",
+          "theme": "light",
+          "lang": "zh"
+        }
+      },
+      {
+        "board": "settings-general",
+        "theme": "light",
+        "lang": "en",
+        "min": 6.15,
+        "checked": 34,
+        "failed": [],
+        "expected": {
+          "board": "settings-general",
+          "theme": "light",
+          "lang": "en"
+        }
+      },
+      {
+        "board": "settings-general",
+        "theme": "dark",
+        "lang": "zh",
+        "min": 7.64,
+        "checked": 34,
+        "failed": [],
+        "expected": {
+          "board": "settings-general",
+          "theme": "dark",
+          "lang": "zh"
+        }
+      },
+      {
+        "board": "settings-general",
+        "theme": "dark",
+        "lang": "en",
+        "min": 7.64,
+        "checked": 34,
+        "failed": [],
+        "expected": {
+          "board": "settings-general",
+          "theme": "dark",
+          "lang": "en"
+        }
+      },
+      {
+        "board": "settings-general",
+        "theme": "contrast",
+        "lang": "zh",
+        "min": 13.41,
+        "checked": 34,
+        "failed": [],
+        "expected": {
+          "board": "settings-general",
+          "theme": "contrast",
+          "lang": "zh"
+        }
+      },
+      {
+        "board": "settings-general",
+        "theme": "contrast",
+        "lang": "en",
+        "min": 13.41,
+        "checked": 34,
+        "failed": [],
+        "expected": {
+          "board": "settings-general",
+          "theme": "contrast",
+          "lang": "en"
+        }
+      }
+    ],
+    "min": 6.15
+  },
+  "historicalFailures": [],
+  "samplesSha256": "f9bbbfc8e766c1fcf93bb500d92a322f44ab6807b4f6e83204c4ad0385353870",
+  "compressedSamplesSha256": "7844305bc1d69808cc5a55de3a9fd75fae3eb32ce2cf4b926b739d3c4a7e2b0e"
+}

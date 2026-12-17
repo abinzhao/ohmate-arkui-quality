@@ -20,7 +20,8 @@ import {
   asString, envelopeFromTerminal, failureEnvelope, normalizeAppGallery, normalizeAssets, normalizeCheck, normalizeDeep,
   normalizeDesignReview, normalizeDevice, normalizeDiagnose, normalizeGovern, normalizeHeavy, normalizeQuery, normalizeScan,
   normalizeStatus, normalizeUiDesign, parseEnvelope, payloadOf, redactText, stripAnsi, truncate,
-  type CliEnvelope, type DshResult,
+  normalizePreflight, normalizeDesignEvidence, normalizeSkillPreflight, normalizeFaultPreflight, normalizeTask,
+  type CliEnvelope, type DshResult, type TaskProgressView,
 } from './normalize.js';
 import { findProjectRoot } from './project.js';
 import { buildCommand } from './shell.js';
@@ -87,6 +88,10 @@ export default class QuallensService extends Service {
   private version?: CliEnvelope;
   /** Most recent project root a tool call resolved; the read-only route falls back to it. */
   private lastProjectRoot?: string;
+  /** Active read-only CLI calls for progress/cancel scoped to the current project. */
+  private activeTasks = new Map<string, { taskId: string; operation: string; projectRoot: string;
+    startedAt: number; controller: AbortController }>();
+  private taskCounter = 0;
 
   constructor(ctx: Context, config: Config = {}) {
     super(ctx, 'quallens');
@@ -285,6 +290,85 @@ export default class QuallensService extends Service {
     const envelope = await this.run(argv, exec, 180000, root);
     const result = normalizeDeep(envelope, { root, operation, maxFindings: this.settings.maxFindings });
     return this.withArtifactAndLines(result, exec, root);
+  }
+
+  /** Read-only preflight summary over code, design, AppGallery and fault evidence. */
+  async preflight(args: { product?: string; appanalyzer?: string }, exec: ToolRunContext): Promise<DshResult> {
+    const root = await this.resolveProjectRoot(exec, true);
+    if (!root) throw new QuallensError('未找到 HarmonyOS 工程根', 'QUALLENS_PROJECT');
+    const argv = ['preflight', '--project', root, '--format', 'json'];
+    if (args.product?.trim()) argv.push('--product', args.product.trim());
+    if (args.appanalyzer?.trim()) argv.push('--appanalyzer', await this.validateRelative(root, args.appanalyzer, exec));
+    const envelope = await this.run(argv, exec, 300000, root);
+    const result = normalizePreflight(envelope, { root, maxFindings: this.settings.maxFindings,
+      ...(args.product?.trim() ? { product: args.product.trim() } : {}) });
+    return this.withArtifactAndLines(result, exec, root);
+  }
+
+  /** Design device evidence merge: read-only; never calls a device or fabricates coverage. */
+  async designEvidence(args: { evidence: string; contract?: string; product?: string; pages?: string[];
+    devices?: string[] }, exec: ToolRunContext): Promise<DshResult> {
+    const root = await this.resolveProjectRoot(exec, true);
+    if (!root) throw new QuallensError('未找到 HarmonyOS 工程根', 'QUALLENS_PROJECT');
+    const evidence = await this.validateRelative(root, args.evidence, exec);
+    const contract = args.contract ? await this.validateRelative(root, args.contract, exec) : undefined;
+    const argv = ['design', 'preview', '--project', root, '--evidence', evidence, '--format', 'json'];
+    if (contract) argv.push('--contract', contract);
+    if (args.product?.trim()) argv.push('--product', args.product.trim());
+    const pages = this.validateTextList(args.pages, 'pages', 64, 200);
+    if (pages.length) argv.push('--pages', pages.join(','));
+    const devices = this.validateEnumList(args.devices, 'devices', DESIGN_DEVICES);
+    if (devices.length) argv.push('--devices', devices.join(','));
+    const envelope = await this.run(argv, exec, 180000, root);
+    const result = normalizeDesignEvidence(envelope, { root, maxFindings: this.settings.maxFindings, evidence,
+      ...(contract ? { contract } : {}) });
+    return this.withArtifactAndLines(result, exec, root);
+  }
+
+  /** Skill and AgentCard material preflight: static checklist only, no skill execution. */
+  async skillPreflight(args: { path?: string }, exec: ToolRunContext): Promise<DshResult> {
+    const root = await this.resolveProjectRoot(exec, true);
+    if (!root) throw new QuallensError('未找到 HarmonyOS 工程根', 'QUALLENS_PROJECT');
+    const relative = args.path?.trim() || '.';
+    await this.validateRelative(root, relative, exec);
+    const target = path.resolve(root, relative);
+    const envelope = await this.run(['skill', 'inspect', target, '--format', 'json'], exec, 120000, root);
+    const result = normalizeSkillPreflight(envelope, { root, path: relative, maxFindings: this.settings.maxFindings });
+    return this.withArtifactAndLines(result, exec, root);
+  }
+
+  /** Built-in fault rule catalog preflight; never diagnoses or picks a root cause. */
+  async faultPreflight(args: { query?: string; classification?: 'mechanism' | 'signal' | 'faultClassification' | 'staticRisk' | 'procedure' },
+    exec: ToolRunContext): Promise<DshResult> {
+    const root = await this.resolveProjectRoot(exec, true);
+    if (!root) throw new QuallensError('未找到 HarmonyOS 工程根', 'QUALLENS_PROJECT');
+    const query = args.query?.trim().slice(0, 120);
+    const envelope = await this.run(['rules', 'catalog', '--offset', '0', '--limit', '100', '--format', 'json'],
+      exec, 60000, root);
+    const result = normalizeFaultPreflight(envelope, { root, maxFindings: this.settings.maxFindings,
+      ...(query ? { query } : {}), ...(args.classification ? { classification: args.classification } : {}) });
+    return this.withArtifactAndLines(result, exec, root);
+  }
+
+  /** Read-only progress and task-scoped cancel for active read-only CLI calls in the current project. */
+  async taskControl(args: { action: 'progress' | 'cancel'; taskId?: string }, exec: ToolRunContext): Promise<DshResult> {
+    const root = await this.resolveProjectRoot(exec, true);
+    if (!root) throw new QuallensError('未找到 HarmonyOS 工程根', 'QUALLENS_PROJECT');
+    const projectRoot = path.resolve(root);
+    const visible = (): TaskProgressView[] => [...this.activeTasks.values()]
+      .filter(task => path.resolve(task.projectRoot) === projectRoot)
+      .map(task => ({ taskId: task.taskId, operation: task.operation, projectRoot: task.projectRoot,
+        startedAt: new Date(task.startedAt).toISOString(), elapsedMs: Math.max(0, Date.now() - task.startedAt),
+        status: 'running' }));
+    if (args.action === 'progress') return normalizeTask({ action: 'progress', root, tasks: visible() });
+    const taskId = args.taskId?.trim();
+    if (!taskId) throw new ToolArgsError(['taskId is required when action=cancel']);
+    const task = this.activeTasks.get(taskId);
+    if (!task || path.resolve(task.projectRoot) !== projectRoot) {
+      return normalizeTask({ action: 'cancel', root, tasks: visible(), taskId, reason: 'TASK_NOT_FOUND' });
+    }
+    task.controller.abort(Error('CANCELLED_BY_USER'));
+    return normalizeTask({ action: 'cancel', root, tasks: visible(), taskId, cancelled: true });
   }
 
   /** H7 design review over the current product; artifacts stay in the managed QualLens store. */
@@ -1010,6 +1094,12 @@ export default class QuallensService extends Service {
     return this.runRaw(args, exec, timeoutMs, cwd, options);
   }
 
+  private trackableTask(args: string[]): boolean {
+    const operation = args[0];
+    if (['scan', 'diagnose', 'preflight', 'govern', 'deep', 'heavy', 'check'].includes(operation)) return true;
+    return operation === 'design' && ['preview', 'brief', 'generate'].includes(args[1] ?? '');
+  }
+
   private async runRaw(args: string[], exec: ToolRunContext, timeoutMs: number, cwd: string,
     options: { stdin?: string; env?: Record<string, string>; fullAccess?: boolean } = {}): Promise<CliEnvelope> {
     const target = await this.cli;
@@ -1019,36 +1109,49 @@ export default class QuallensService extends Service {
     const sandboxPolicy = options.fullAccess
       ? { mode: 'danger-full-access' as const, workspaceRoot: cwd }
       : this.resolveSandboxPolicy(exec);
-    const spec = this.ctx.shell.resolve({
-      command,
-      workdir: cwd,
-      timeoutMs,
-      stdoutMaxBytes: 8 * 1024 * 1024,
-      signal: exec.signal,
-      dshEnv,
-      env: { ELECTRON_RUN_AS_NODE: '1', ...(options.env ?? {}) },
-      ...(options.stdin !== undefined ? { stdin: options.stdin } : {}),
-      ...(sandboxPolicy ? { sandboxPolicy } : {}),
-    });
-    const execution = await this.ctx.shell.execute(spec);
-    const result = await execution.result();
-    if (result.aborted) throw exec.signal.reason ?? new Error('QualLens call aborted');
-    if (result.timedOut) return failureEnvelope('QUALLENS_TIMEOUT', `QualLens 超过 ${timeoutMs}ms`);
-    if (result.sandbox?.denied) return failureEnvelope('QUALLENS_SANDBOX', 'QualLens 被 DSH 文件沙箱拒绝');
-    if (result.sandbox?.runnerFailed) return failureEnvelope('QUALLENS_SANDBOX', 'DSH 沙箱运行器失败');
-    if (result.stdout.truncated) {
-      return failureEnvelope('QUALLENS_OUTPUT_LIMIT',
-        `QualLens 输出被截断${result.stdout.spillPath ? `：${result.stdout.spillPath}` : ''}`);
+    const tracked = this.trackableTask(args);
+    const controller = tracked ? new AbortController() : undefined;
+    const taskId = tracked ? `task-${++this.taskCounter}` : undefined;
+    if (taskId && controller) {
+      this.activeTasks.set(taskId, { taskId, operation: args[0] === 'design' ? `design ${args[1]}` : args[0]!,
+        projectRoot: path.resolve(cwd), startedAt: Date.now(), controller });
     }
-    const stdout = result.stdout.text.trim();
-    if (!stdout) {
-      return failureEnvelope('QUALLENS_OUTPUT',
-        result.stderr.text.trim().slice(0, 2000) || 'QualLens 未返回输出');
-    }
-    try { return parseEnvelope(stdout); }
-    catch (error) {
-      return failureEnvelope('QUALLENS_OUTPUT',
-        `${String(error)}${result.stderr.text.trim() ? `；stderr: ${result.stderr.text.trim().slice(0, 1000)}` : ''}`);
+    const signal = controller ? AbortSignal.any([exec.signal, controller.signal]) : exec.signal;
+    try {
+      const spec = this.ctx.shell.resolve({
+        command,
+        workdir: cwd,
+        timeoutMs,
+        stdoutMaxBytes: 8 * 1024 * 1024,
+        signal,
+        dshEnv,
+        env: { ELECTRON_RUN_AS_NODE: '1', ...(options.env ?? {}) },
+        ...(options.stdin !== undefined ? { stdin: options.stdin } : {}),
+        ...(sandboxPolicy ? { sandboxPolicy } : {}),
+      });
+      const execution = await this.ctx.shell.execute(spec);
+      const result = await execution.result();
+      if (controller?.signal.aborted) return failureEnvelope('TASK_CANCELLED', '当前工程的只读任务已取消');
+      if (result.aborted) throw exec.signal.reason ?? new Error('QualLens call aborted');
+      if (result.timedOut) return failureEnvelope('QUALLENS_TIMEOUT', `QualLens 超过 ${timeoutMs}ms`);
+      if (result.sandbox?.denied) return failureEnvelope('QUALLENS_SANDBOX', 'QualLens 被 DSH 文件沙箱拒绝');
+      if (result.sandbox?.runnerFailed) return failureEnvelope('QUALLENS_SANDBOX', 'DSH 沙箱运行器失败');
+      if (result.stdout.truncated) {
+        return failureEnvelope('QUALLENS_OUTPUT_LIMIT',
+          `QualLens 输出被截断${result.stdout.spillPath ? `：${result.stdout.spillPath}` : ''}`);
+      }
+      const stdout = result.stdout.text.trim();
+      if (!stdout) {
+        return failureEnvelope('QUALLENS_OUTPUT',
+          result.stderr.text.trim().slice(0, 2000) || 'QualLens 未返回输出');
+      }
+      try { return parseEnvelope(stdout); }
+      catch (error) {
+        return failureEnvelope('QUALLENS_OUTPUT',
+          `${String(error)}${result.stderr.text.trim() ? `；stderr: ${result.stderr.text.trim().slice(0, 1000)}` : ''}`);
+      }
+    } finally {
+      if (taskId) this.activeTasks.delete(taskId);
     }
   }
 

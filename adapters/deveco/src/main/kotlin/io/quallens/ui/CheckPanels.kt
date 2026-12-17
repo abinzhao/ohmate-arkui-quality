@@ -408,6 +408,7 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
     private val comparisonControls = WorkbenchKit.horizontal()
     private var comparisonMode = "all"
     private var comparisonIds: Set<String>? = null
+    private val pager = ReportPager("quallens.check-findings-page") { applyFilter() }
     private val list = JBList(DefaultListModel<FindingRow>()).apply {
         name = "quallens.check-findings"; selectionMode = ListSelectionModel.SINGLE_SELECTION
         isOpaque = false; background = WorkbenchStyles.canvas; foreground = WorkbenchStyles.text
@@ -448,6 +449,7 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
             add(comparisonStatus)
             add(filters)
             add(WorkbenchKit.gap(6))
+            add(pager)
             add(empty)
             add(JBScrollPane(list).apply {
                 name = "quallens.check-findings-scroll"; border = WorkbenchMetrics.inset()
@@ -469,6 +471,7 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
     fun setReport(task: QualityTask?, report: ReportView?) {
         if (this.view?.report !== report?.report) {
             comparisonMode = "all"; comparisonIds = null; comparisonStatus.text = ""
+            pager.update(0, reset = true)
         }
         this.task = task; this.view = report
         comparisonControls.isVisible = report != null && task?.archived == false
@@ -544,7 +547,7 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
                 "low" -> WorkbenchKit.text("可稍后 ${counts[key]}", "Later ${counts[key]}")
                 else -> WorkbenchKit.text("了解 ${counts[key]}", "Info ${counts[key]}")
             }
-            filters.add(FilterChip(label, key == filter, "quallens.check-filter-$key") { filter = key; applyFilter() })
+            filters.add(FilterChip(label, key == filter, "quallens.check-filter-$key") { filter = key; applyFilter(reset = true) })
         }
         applyFilter()
         revalidate(); repaint()
@@ -562,7 +565,7 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
                 comparisonIds = null
                 comparisonStatus.isVisible = key != "all"
                 comparisonStatus.text = if (key == "all") "" else WorkbenchKit.text("正在读取对比…", "Loading comparison…")
-                renderComparisonControls(); applyFilter(); compare(key)
+                renderComparisonControls(); applyFilter(reset = true); compare(key)
             })
         }
         comparisonControls.revalidate(); comparisonControls.repaint()
@@ -588,18 +591,19 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
             WorkbenchKit.text("对照 $previous：新增 $fresh · 仍在 $open · 本次未检出 $absent",
                 "Compared with $previous: $fresh new · $open remaining · $absent not observed")
         }
-        applyFilter()
+        applyFilter(reset = true)
     }
 
-    private fun applyFilter() {
+    private fun applyFilter(reset: Boolean = false) {
         val ids = comparisonIds
-        val rows = view?.rows?.filter {
-            (ids == null || it.finding.get("id")?.asString in ids) &&
-                (filter == "all" || it.finding.get("severity")?.asString == filter)
-        }.orEmpty()
+        val all = view?.rows.orEmpty()
+        val rows = if (ids == null && filter == "all") all else all.filter {
+            (ids == null || it.id in ids) && (filter == "all" || it.finding.get("severity")?.asString == filter)
+        }
+        pager.update(rows.size, reset)
         val model = list.model as DefaultListModel<FindingRow>
         changing = true
-        model.clear(); model.addAll(rows); list.clearSelection()
+        model.clear(); model.addAll(pager.visible(rows)); list.clearSelection()
         changing = false
         empty.isVisible = rows.isEmpty()
         (empty.getComponent(1) as? QualityText)?.text = if (rows.isEmpty()) WorkbenchKit.text(

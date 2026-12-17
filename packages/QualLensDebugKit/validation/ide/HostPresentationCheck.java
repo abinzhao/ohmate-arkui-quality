@@ -218,9 +218,11 @@ public class HostPresentationCheck {
             if (!(Boolean) root.getClass().getMethod("historyVisible").invoke(root)) invoke(controller, "showHistory");
         }
         else if (page.startsWith("result")) {
-            var history = (JList<?>) named(root, "quallens.history");
-            check(history.getModel().getSize() > 0, "real task result required");
-            var task = history.getModel().getElementAt(0);
+            var serviceField = controller.getClass().getDeclaredField("service"); serviceField.setAccessible(true);
+            var service = serviceField.get(controller);
+            var tasks = (java.util.List<?>) service.getClass().getMethod("getTasks").invoke(service);
+            check(!tasks.isEmpty(), "real task result required");
+            var task = tasks.getLast();
             controller.getClass().getMethod("selectTask", task.getClass()).invoke(controller, task);
             invoke(controller, "showFullReport");
             ((AbstractButton) named(root, page.equals("result-details") ? "quallens.show-evidence" : "quallens.show-result")).doClick(0);

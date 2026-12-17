@@ -28,6 +28,9 @@ export interface ColumnarKnowledgeSearch {
   hash: string;
 }
 export const COLUMNAR_ENCODING = 'columnar-delta-v1';
+export type ColumnarSearchBytes = Omit<ColumnarKnowledgeSearch, 'termOffsets' | 'postingOffsets' | 'body' | 'hash'> & {
+  termOffsets: Buffer; postingOffsets: Buffer; body: Buffer;
+};
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const sourceIdentity = (sources: Pick<KnowledgeSource, 'paths' | 'hash' | 'kind'>[]) =>
   hash(sources.map(s => [s.paths, s.hash, s.kind]));
@@ -139,6 +142,8 @@ export function packKnowledgeSearch(data: KnowledgeSearchData): ColumnarKnowledg
 export interface PostingLookup {
   has(term: string): boolean;
   values(term: string): number[];
+  count(term: string): number;
+  forEach(term: string, visit: (id: number) => void): void;
   readonly size: number;
 }
 
@@ -150,26 +155,62 @@ export class RecordPostings implements PostingLookup {
   values(term: string) {
     return Object.hasOwn(this.postings, term) ? [...postingValues(this.postings[term])] : [];
   }
+  count(term: string) {
+    if (!Object.hasOwn(this.postings, term)) return 0;
+    let count = 0;
+    for (const _ of postingValues(this.postings[term])) count++;
+    return count;
+  }
+  forEach(term: string, visit: (id: number) => void) {
+    if (Object.hasOwn(this.postings, term)) for (const id of postingValues(this.postings[term])) visit(id);
+  }
 }
 
 /** 词表按 '
 ' 排序存放；查找用二分且不分配子串。 */
 export class ColumnarPostings implements PostingLookup {
+  private readonly counts = new Map<string, number>();
   constructor(private readonly terms: string, private readonly termOffsets: Uint32Array,
     private readonly body: Buffer, private readonly postingOffsets: Uint32Array) {}
   get size() { return this.termOffsets.length; }
   has(term: string) { return this.index(term) >= 0; }
   values(term: string): number[] {
-    const index = this.index(term);
-    if (index < 0) return [];
-    const start = this.postingOffsets[index], end = this.postingOffsets[index + 1];
     const values: number[] = [];
-    let previous = -1;
-    for (const id of postingValues(this.body.subarray(start, end))) {
-      if (!Number.isInteger(id) || id <= previous) throw Error('KNOWLEDGE_INDEX_POSTING');
-      previous = id; values.push(id);
-    }
+    this.forEach(term, id => values.push(id));
     return values;
+  }
+  count(term: string): number {
+    const index = this.index(term);
+    if (index < 0) return 0;
+    const cached = this.counts.get(term);
+    if (cached !== undefined) return cached;
+    const count = this.scan(this.postingOffsets[index], this.postingOffsets[index + 1]);
+    if (this.counts.size >= 256) this.counts.delete(this.counts.keys().next().value!);
+    this.counts.set(term, count);
+    return count;
+  }
+  forEach(term: string, visit: (id: number) => void): void {
+    const index = this.index(term);
+    if (index >= 0) this.scan(this.postingOffsets[index], this.postingOffsets[index + 1], visit);
+  }
+  private scan(start: number, end: number, visit?: (id: number) => void): number {
+    let previous = 0, delta = 0, shift = 0, last = -1, count = 0;
+    for (let i = start; i < end; i++) {
+      const byte = this.body[i];
+      delta |= (byte & 127) << shift;
+      if (byte & 128) {
+        shift += 7;
+        if (shift > 21) throw Error('KNOWLEDGE_INDEX_POSTING');
+      } else {
+        previous += delta;
+        if (!Number.isInteger(previous) || previous <= last) throw Error('KNOWLEDGE_INDEX_POSTING');
+        last = previous; count++;
+        if (visit) visit(previous);
+        delta = 0; shift = 0;
+      }
+    }
+    if (shift) throw Error('KNOWLEDGE_INDEX_POSTING');
+    return count;
   }
   private index(term: string): number {
     if (typeof term !== 'string' || !term) return -1;
@@ -194,22 +235,29 @@ export class ColumnarPostings implements PostingLookup {
   }
 }
 
-function uint32(base64: string, limit: number): Uint32Array {
-  if (typeof base64 !== 'string' || base64.length > 24 * 1024 * 1024) throw Error('KNOWLEDGE_INDEX_PACKED');
-  const buffer = Buffer.from(base64, 'base64');
+function uint32(value: string | Buffer, limit: number): Uint32Array {
+  if (!Buffer.isBuffer(value) && (typeof value !== 'string' || value.length > 24 * 1024 * 1024))
+    throw Error('KNOWLEDGE_INDEX_PACKED');
+  const buffer = Buffer.isBuffer(value) ? value : Buffer.from(value, 'base64');
   if (buffer.length % 4 || buffer.length / 4 > limit) throw Error('KNOWLEDGE_INDEX_PACKED');
-  const view = new Uint32Array(buffer.buffer, buffer.byteOffset, buffer.length / 4);
-  return new Uint32Array(view);
+  const values = new Uint32Array(buffer.length / 4);
+  for (let i = 0; i < values.length; i++) values[i] = buffer.readUInt32LE(i * 4);
+  return values;
 }
 
 /**
  * 打开列式索引：只解头部与偏移表，posting 字节保持一份 Buffer。
  * 逐词解码时校验单调与越界，损坏不会被静默当成“没有命中”。
  */
-export function openColumnarSearch(packed: ColumnarKnowledgeSearch): { data: KnowledgeSearchData; postings: PostingLookup } {
-  if (!packed || packed.encoding !== COLUMNAR_ENCODING || typeof packed.hash !== 'string') throw Error('KNOWLEDGE_INDEX_PACKED');
-  const { hash: identity, ...body } = packed;
-  if (identity !== hash(body)) throw Error('KNOWLEDGE_INDEX_PACKED');
+export function openColumnarSearch(packed: ColumnarKnowledgeSearch | ColumnarSearchBytes): { data: KnowledgeSearchData; postings: PostingLookup } {
+  if (!packed || packed.encoding !== COLUMNAR_ENCODING || typeof packed.identity !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(packed.identity)) throw Error('KNOWLEDGE_INDEX_PACKED');
+  if ('hash' in packed) {
+    const { hash: identity, ...body } = packed;
+    if (identity !== hash(body)) throw Error('KNOWLEDGE_INDEX_PACKED');
+  } else if (!Buffer.isBuffer(packed.body) || !Buffer.isBuffer(packed.termOffsets) || !Buffer.isBuffer(packed.postingOffsets)) {
+    throw Error('KNOWLEDGE_INDEX_PACKED');
+  }
   const headings = packed.headings, rawChunks = packed.chunks;
   if (!Array.isArray(headings) || headings.some(item => typeof item !== 'string' || item.length > 1024) ||
     !Array.isArray(rawChunks) || rawChunks.length > 250000) throw Error('KNOWLEDGE_INDEX_PACKED');
@@ -217,14 +265,15 @@ export function openColumnarSearch(packed: ColumnarKnowledgeSearch): { data: Kno
     if (!Array.isArray(c) || c.length !== 4 || !headings[c[3]]) throw Error('KNOWLEDGE_INDEX_CHUNK');
     return { document: c[0], start: c[1], end: c[2], heading: headings[c[3]] };
   });
-  if (typeof packed.terms !== 'string' || typeof packed.body !== 'string' || packed.body.length > 24 * 1024 * 1024)
+  if (typeof packed.terms !== 'string' || (typeof packed.body !== 'string' && !Buffer.isBuffer(packed.body)) ||
+      packed.body.length > 24 * 1024 * 1024)
     throw Error('KNOWLEDGE_INDEX_PACKED');
   const termOffsets = uint32(packed.termOffsets, 2000000);
   const postingOffsets = uint32(packed.postingOffsets, 2000001);
   if (!termOffsets.length || postingOffsets.length !== termOffsets.length + 1) throw Error('KNOWLEDGE_INDEX_PACKED');
   for (let i = 1; i < termOffsets.length; i++) if (termOffsets[i] <= termOffsets[i - 1]) throw Error('KNOWLEDGE_INDEX_PACKED');
   if (termOffsets[0] !== 0 || termOffsets[termOffsets.length - 1] >= packed.terms.length + 1) throw Error('KNOWLEDGE_INDEX_PACKED');
-  const buffer = Buffer.from(packed.body, 'base64');
+  const buffer = Buffer.isBuffer(packed.body) ? packed.body : Buffer.from(packed.body, 'base64');
   if (postingOffsets[0] !== 0 || postingOffsets[postingOffsets.length - 1] !== buffer.length) throw Error('KNOWLEDGE_INDEX_PACKED');
   for (let i = 1; i < postingOffsets.length; i++) if (postingOffsets[i] < postingOffsets[i - 1]) throw Error('KNOWLEDGE_INDEX_PACKED');
   const data: KnowledgeSearchData = { schemaVersion: 1, sourceIdentity: packed.sourceIdentity, chunks,

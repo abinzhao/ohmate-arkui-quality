@@ -41,3 +41,13 @@ test('import graph detects deep imports, reverse edges, relative escapes and pac
     { file: '/repo/packages/core/src/a.ts', text: "import {} from '@quallens/contracts';" }
   ]).some(e => e.includes('CYCLE')));
 });
+
+test('Core rendering and rules may read input types but cannot load their task entry points', () => {
+  const core = { directory: '/repo/packages/core', name: '@quallens/core', exports: './src/index.ts', dependencies: {} };
+  for (const [module, entry] of [['crash-report', 'crash'], ['docs-report', 'docs'], ['scan-arkui-rules', 'scan']]) {
+    const check = text => boundaries.checkImportGraph([core], [{ file: `${core.directory}/src/${module}.ts`, text }]);
+    assert.deepEqual(check(`import type { Input } from './${entry}.js';`), []);
+    assert.match(check(`import { task } from './${entry}.js';`).join('\n'), /CORE_DOMAIN_DIRECTION/);
+    assert.match(check(`const task = import('./${entry}.js');`).join('\n'), /CORE_DOMAIN_DIRECTION/);
+  }
+});

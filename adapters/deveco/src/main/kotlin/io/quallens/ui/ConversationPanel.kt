@@ -98,6 +98,8 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
     private var expanded = false
     private var current: QualityTask? = null
     private var report: JsonObject? = null
+    // 宿主重绘会重建卡片，当前轮的选页应跟随页面身份，而不是下拉框位置。
+    private val designSelection = mutableMapOf<String, String>()
     private var eventCount = -1L
     private var streamCount = -1L
     private var renderedStream = 0
@@ -137,7 +139,10 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
             return
         }
         val renderStartedAt = System.nanoTime()
-        if (task !== current) expanded = false
+        if (task !== current) {
+            expanded = false
+            designSelection.clear()
+        }
         current = task; report = task?.result; eventCount = revision; streamCount = streamRevision; currentStatus = task?.status ?: ""
         val data = report?.getAsJsonObject("data") ?: task?.conversation
         val messages = data?.getAsJsonArray("history")
@@ -207,6 +212,7 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
     private fun renderDesigns(data: JsonObject?) {
         designGallery.removeAll()
         val values = data?.getAsJsonArray("designs")?.toList()?.takeLast(6).orEmpty()
+        designSelection.keys.retainAll(values.mapNotNull { it.asJsonObject.get("designId")?.asString }.toSet())
         designGallery.isVisible = values.isNotEmpty()
         values.forEach { element ->
             val design = element.asJsonObject
@@ -231,6 +237,14 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
             val picker = javax.swing.JComboBox(pages.toTypedArray()).apply {
                 name = "quallens.design-pages-$designId"
                 accessibleContext.accessibleName = WorkbenchText.text("选择要修订的页面", "Choose a page to revise")
+                if (designId != null) {
+                    val selected = pages.firstOrNull { it.id == designSelection[designId] }
+                    if (selected != null) selectedItem = selected
+                    else designSelection.remove(designId)
+                    addActionListener {
+                        (selectedItem as? DesignPageChoice)?.let { designSelection[designId] = it.id }
+                    }
+                }
             }
             val compliance = design.getAsJsonArray("compliance")
             val covered = compliance?.count { it.asJsonObject.get("status")?.asString == "covered" } ?: 0

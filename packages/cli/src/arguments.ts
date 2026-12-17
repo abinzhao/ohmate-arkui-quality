@@ -276,9 +276,9 @@ export function parseArguments(argv: string[]): Command {
   if (exportable && options.output === '-' && options.format !== undefined)
     argument('--output - 不能与 --format 同用；用 --report-format 选择报告格式');
   if (exportable && name === 'ci' && options.output === '-' && report === undefined)
-    argument('ci --output - 需要 --report-format json|sarif|junit');
+    argument('ci --output - 需要 --report-format json|sarif|junit|markdown|html');
   if (report !== undefined && (options.output === undefined || (name === 'ci' && options.output !== '-') ||
-    !(name === 'ci' ? ['json', 'sarif', 'junit'] : name === 'scan' ? ['json', 'sarif'] : ['json']).includes(String(report))))
+    !(name === 'ci' ? ['json', 'sarif', 'junit', 'markdown', 'md', 'html'] : name === 'scan' ? ['json', 'sarif', 'markdown', 'md', 'html'] : ['json', 'markdown', 'md', 'html']).includes(String(report))))
     argument('--report-format 与命令或 --output 不匹配');
   return { name: options.version === true ? 'version' : name, options, args: words };
 }

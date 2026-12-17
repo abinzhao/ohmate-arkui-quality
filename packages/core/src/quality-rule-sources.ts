@@ -92,3 +92,7 @@ export function qualityRuleSource(ruleId: string): QualityRuleSource | undefined
 export function qualityRuleSources(): Record<string, QualityRuleSource> {
   return structuredClone(sources);
 }
+
+export function qualityRuleSourceIds(): string[] {
+  return Object.keys(sources);
+}

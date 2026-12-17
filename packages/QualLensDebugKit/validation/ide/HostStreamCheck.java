@@ -274,10 +274,12 @@ public class HostStreamCheck {
         // DevEco 261 新 UI 下 show(null) 可能保留折叠状态；显式激活并选中内容，
         // 与 HostPresentationCheck 使用同一稳定入口，截图才能看到真实工作台。
         await("tool content", () -> window.getContentManager().getContentCount() > 0);
-        // This suite drives a synthetic conversation in the real workbench. It
-        // does not resolve symbols or access indices, so the global SDK index
-        // is not a readiness condition for the controls being tested.
+        // 工具不依赖索引，但 DevEco 的工具窗容器会在索引期隐藏内容；先等宿主可展示。
+        awaitFor("workbench host ready", 150, () -> !com.intellij.openapi.project.DumbService.isDumb(project) &&
+            com.intellij.openapi.wm.WindowManager.getInstance().getFrame(project) != null);
         ui(() -> {
+            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.APP_REQUEST_FOREGROUND))
+                Desktop.getDesktop().requestForeground(true);
             window.show(null); window.activate(null, true);
             var contents = window.getContentManager();
             contents.setSelectedContent(contents.getContent(0), true);
@@ -295,7 +297,8 @@ public class HostStreamCheck {
                     diagnostic.append(current.getClass().getName()).append(" name=").append(current.getName())
                         .append(" visible=").append(current.isVisible()).append(" showing=").append(current.isShowing()).append("\n");
                 for (var item : Window.getWindows()) diagnostic.append("window=").append(item.getClass().getName())
-                    .append(" showing=").append(item.isShowing()).append(" size=").append(item.getSize()).append("\n");
+                    .append(" showing=").append(item.isShowing()).append(" size=").append(item.getSize())
+                    .append(item instanceof Dialog dialog ? " title=" + dialog.getTitle() : "").append("\n");
                 Files.writeString(output.resolve("visibility.txt"), diagnostic.toString()); return null;
             });
             throw failure;

@@ -16,6 +16,8 @@ import { WindowProbe } from './WindowProbe';
 import { WebDebug, WebResourceSample } from './WebDebug';
 import { IssueExport } from './IssueExport';
 import { LeakWatch } from './LeakWatch';
+import { ResourceEventRecorder } from './ResourceEventRecorder';
+import { SystemTrace, SystemTraceStartResult, SystemTraceStopResult } from './SystemTrace';
 import { RuntimeLifecycle, RuntimeWork } from './RuntimeLifecycle';
 import { attachConsole } from './ConsoleHook';
 import { PanelExtensionRegistry, ExtensionDataSources } from './PanelExtensions';
@@ -106,6 +108,8 @@ export class DebugRuntime {
   private context: common.UIAbilityContext;
   private files: SandboxFiles;
   private windows: Map<string, RuntimeWindow> = new Map();
+  /** 有界资源事件缓存；仅调试构建采集，不自行判定泄漏。 */
+  readonly resourceEvents: ResourceEventRecorder = new ResourceEventRecorder(500);
   private foreground: boolean = true;
   private disposed: boolean = false;
   private ready: boolean = false;
@@ -299,6 +303,14 @@ export class DebugRuntime {
     slot.surface.visible(available && this.configuration.getCurrentConfig().enabled, available);
   }
   /** 系统内存压力只记录回调事实，不自动触发 Heap dump 或泄漏判断。 */
+  /** 按需启动/停止 HiDebug Trace；API 12 以下或缺少权限时明确返回不可用。 */
+  startSystemTrace(limitBytes: number = 8 * 1024 * 1024): SystemTraceStartResult {
+    if (this.disposed) { return { status: 'unavailable', note: '运行时已释放，不能启动 Trace' }; }
+    return SystemTrace.start(limitBytes);
+  }
+  stopSystemTrace(): SystemTraceStopResult {
+    return SystemTrace.stop();
+  }
   recordMemoryLevel(level: number): void {
     if (this.disposed) { return; }
     const names: string[] = ['MODERATE', 'LOW', 'CRITICAL', 'UI_HIDDEN'];
@@ -328,6 +340,7 @@ export class DebugRuntime {
   async dispose(): Promise<void> {
     if (this.disposed) { return; }
     this.disposed = true;
+    SystemTrace.stop();
     this.unsubscribe?.(); this.unsubscribe = undefined;
     try { this.context.getApplicationContext().off('applicationStateChange', this.appProbe); } catch (error) { this.report(error as Error); }
     if (this.timer >= 0) { clearInterval(this.timer); this.timer = -1; }

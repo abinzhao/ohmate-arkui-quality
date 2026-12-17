@@ -61,6 +61,7 @@ async function designGenerate(command: Command, host: CliHost, io: CliIO): Promi
     options: payload.options as never,
     ...(typeof payload.parentDesignId === 'string' ? { parentDesignId: payload.parentDesignId } : {}),
     targetPageId: payload.targetPageId as string | undefined,
+    ...(typeof payload.evidence === 'string' ? { evidence: payload.evidence } : {}),
     signal: io.signal,
   });
   return outcome({
@@ -68,7 +69,7 @@ async function designGenerate(command: Command, host: CliHost, io: CliIO): Promi
     ...(result.parentDesignId ? { parentDesignId: result.parentDesignId } : {}),
     ...(result.previousPreview ? { previousPreview: result.previousPreview } : {}),
     title: result.title, summary: result.summary, options: result.options, assumptions: result.assumptions,
-    compliance: result.compliance,
+    compliance: result.compliance, contractHash: result.contractHash,
     pages: result.pages.map(page => ({ id: page.id, title: page.title, pageType: page.pageType,
       primaryTask: page.primaryTask ?? '', states: page.states ?? [] })),
     artifactsRoot: result.artifactsRoot, artifacts: result.artifacts,

@@ -111,6 +111,14 @@ export interface ReportTimeline {
   schemaVersion: 'quallens.report-timeline/1';
   steps: TimelineStep[];
 }
+/** 统一阶段投影：规划、执行、验证，供 IDE、CLI 与 DSH 消费同一状态。 */
+export type TaskStageId = 'plan' | 'execute' | 'verify';
+export type TaskStageStatus = 'pending' | 'active' | 'done' | 'failed' | 'skipped';
+export interface TaskStage {
+  id: TaskStageId;
+  status: TaskStageStatus;
+  detail?: string;
+}
 export interface TaskReport {
   schemaVersion: 'quallens.task-report/1.0';
   taskId: string;
@@ -127,4 +135,6 @@ export interface TaskReport {
   summary?: string;
   /** Reading path with evidence badges; absent on reports projected before this field existed. */
   timeline?: ReportTimeline;
+  /** 规划/执行/验证阶段；旧报告缺省时可从 status 与 verification 推导。 */
+  stages?: TaskStage[];
 }

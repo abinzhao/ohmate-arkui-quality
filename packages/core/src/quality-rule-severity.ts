@@ -11,6 +11,7 @@ const blocking = new Set([
   'ARKUI-LIST-CHILD', 'ARKUI-GRID-CHILD', 'ARKUI-WATERFLOW-CHILD', 'ARKUI-SINGLE-CHILD',
   'ARKUI-PARAM-MUTATION', 'ARKUI-REPEAT-V1', 'ARKUI-V2-V1-DECORATOR', 'ARKUI-STATE-RENDER-WRITE',
   'ARKUI-STATE-SELF-ASSIGN', 'ARKUI-API26-CONTAINER', 'ARKUI-API26-DECORATOR', 'ARKUI-API-VERSION',
+  'ARKUI-SDK-DECLARATION-VERSION',
   'CONFIG-BUNDLE-NAME', 'CONFIG-MODULE-TYPE', 'CONFIG-MAIN-ELEMENT', 'CONFIG-ABILITY-SRC'
 ]);
 
@@ -43,9 +44,14 @@ const estimatedConfidence: Record<string, number> = {
   'ARKUI-NESTING-DEPTH': 0.8,
   'ARKUI-STATE-COPY-ONLY': 0.85,
   'ARKUI-SYSTEM-MATERIAL-CONFLICT': 0.9,
+  'ARKUI-CROSS-FILE-REQUIRED-PARAM': 0.9,
   'ARKUI-MATERIAL-TABCONTENT': 0.9
 };
 
 export function qualityRuleConfidence(ruleId: string): number {
   return estimatedConfidence[ruleId] ?? 1;
+}
+
+export function qualityRulePolicyIds(): string[] {
+  return [...new Set([...blocking, ...advisory, ...Object.keys(estimatedConfidence)])];
 }

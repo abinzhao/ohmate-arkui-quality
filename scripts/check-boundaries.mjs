@@ -11,18 +11,27 @@ const allowed = {
   'hvigor-plugin': ['contracts', 'core']
 };
 const shortName = name => name.replace('@quallens/', '');
-function imports(text, file) {
+const coreRuntimeInputs = new Map([
+  ['src/crash-report.ts', new Set(['./reports.js'])],
+  ['src/docs-report.ts', new Set(['node:crypto', './reports.js', './syntax.js', './docs-site-browser.js'])],
+  ['src/docs-project.ts', new Set(['node:fs/promises', 'node:path', '@quallens/contracts', 'json5', './context.js'])],
+  ['src/scan-arkui-rules.ts', new Set(['@quallens/contracts', './quality-rule-registry.js'])],
+  ['src/quality-rule-registry.ts', new Set(['./quality-rule-sources.js', './quality-rule-severity.js'])]
+]);
+function imports(text, file, runtimeOnly = false) {
   const result = [];
   const ast = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   function visit(node) {
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
-      node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) result.push(node.moduleSpecifier.text);
-    if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference) &&
+      node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier) &&
+      (!runtimeOnly || !(ts.isImportDeclaration(node) ? node.importClause?.isTypeOnly : node.isTypeOnly)))
+      result.push(node.moduleSpecifier.text);
+    if (ts.isImportEqualsDeclaration(node) && (!runtimeOnly || !node.isTypeOnly) && ts.isExternalModuleReference(node.moduleReference) &&
       ts.isStringLiteralLike(node.moduleReference.expression)) result.push(node.moduleReference.expression.text);
     if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
       ts.isIdentifier(node.expression) && node.expression.text === 'require') &&
       node.arguments.length === 1 && ts.isStringLiteralLike(node.arguments[0])) result.push(node.arguments[0].text);
-    if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) &&
+    if (!runtimeOnly && ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) &&
       ts.isStringLiteralLike(node.argument.literal)) result.push(node.argument.literal.text);
     ts.forEachChild(node, visit);
   }
@@ -52,6 +61,10 @@ export function checkImportGraph(packages, files) {
   for (const { file, text } of files) {
     const owner = packages.find(p => file.startsWith(p.directory + path.sep));
     if (!owner) { errors.push(`OWNER ${file}`); continue; }
+    const coreInputs = shortName(owner.name) === 'core'
+      ? coreRuntimeInputs.get(path.relative(owner.directory, file).split(path.sep).join('/')) : undefined;
+    if (coreInputs) for (const specifier of imports(text, file, true))
+      if (!coreInputs.has(specifier)) errors.push(`CORE_DOMAIN_DIRECTION ${file} → ${specifier}`);
     for (const specifier of imports(text, file)) {
       if (specifier.startsWith('.')) {
         const target = path.resolve(path.dirname(file), specifier);

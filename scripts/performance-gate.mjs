@@ -1,25 +1,157 @@
 #!/usr/bin/env node
-// 性能门禁：读取 benchmark:large / soak:large 的预算报告。
+// 性能门禁：读取预算报告，专项模式从同条件原始样本重算。
 // 退出码：0 全部完成且在预算内；1 超预算或失败；2 缺少报告或仍有缺口。
 import fs from 'node:fs';
 import path from 'node:path';
+import { evaluateHostSoak } from './host-soak-budget.mjs';
+import { releasePerformance } from './release-performance.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
-const strict = args.includes('--require-complete');
-const files = (args.filter(arg => !arg.startsWith('--')).length ? args.filter(arg => !arg.startsWith('--'))
-  : ['build/performance-large.json', 'build/performance-cli-soak.json']).map(file => path.resolve(root, file));
+if (args[0] === '--release') {
+  if (args.length !== 2 || args[1].startsWith('--')) {
+    console.error('REL01_INPUT: 需要一份发行性能清单');
+    process.exit(2);
+  }
+  process.exit(releasePerformance(path.resolve(args[1]), import.meta.filename));
+}
+const startup = args.includes('--startup');
+const knowledge = args.includes('--knowledge');
+const scanPressure = args.includes('--scan-pressure');
+const hostSoak = args.includes('--host-soak');
+const modes = [startup, knowledge, scanPressure, hostSoak].filter(Boolean).length;
+const strict = modes !== 0 || args.includes('--require-complete');
+const explicit = args.filter(arg => !arg.startsWith('--'));
+if (modes > 1 || modes === 1 && explicit.length !== 1 ||
+    args.some(arg => arg.startsWith('--') && !['--startup', '--knowledge', '--scan-pressure', '--host-soak', '--require-complete'].includes(arg))) {
+  console.error('PERFORMANCE_GATE_MISSING: 专项模式各要求一份同条件对照报告');
+  process.exit(2);
+}
+const files = (explicit.length ? explicit : ['build/performance-large.json', 'build/performance-cli-soak.json'])
+  .map(file => path.resolve(root, file));
+
+const validHash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+const conditionHashes = ['fixtureSha256', 'sdkSha256', 'machineSha256', 'validationSha256'];
+const measurements = [
+  ['first-screen-p95', 'firstScreenNs', .95, 600],
+  ['bridge-cold-max', 'bridgeColdNs', 1, 8000],
+  ['bridge-warm-p50', 'bridgeWarmNs', .50, 1500],
+  ['bridge-warm-p95', 'bridgeWarmNs', .95, 3000]
+];
+const positiveInt = value => Number.isSafeInteger(value) && value > 0;
+const positiveTime = value => typeof value === 'number' && Number.isFinite(value) && value > 0;
+const quantile = (values, q) => [...values].sort((a, b) => a - b)[Math.ceil(values.length * q) - 1];
+function startupBudget(report) {
+  const baseline = report?.baseline, candidate = report?.candidate;
+  const valid = run => validHash(run?.pluginSha256) && typeof run.conditions?.hostBuild === 'string' &&
+    run.conditions.hostBuild.trim() !== '' && conditionHashes.every(key => validHash(run.conditions[key])) &&
+    Array.isArray(run.samples) && run.samples.length >= 30 && run.samples.every(sample =>
+      positiveInt(sample?.attachedPages) && measurements.every(([, key]) => positiveInt(sample[key])));
+  if (report?.schemaVersion !== 'quallens.startup-performance/1' || !valid(baseline) || !valid(candidate) ||
+      baseline.pluginSha256 === candidate.pluginSha256 || ['hostBuild', ...conditionHashes].some(key =>
+        baseline.conditions[key] !== candidate.conditions[key])) return null;
+  return measurements.map(([metric, key, percentile, absoluteMs]) => {
+    const beforeMs = quantile(baseline.samples.map(sample => sample[key]), percentile) / 1_000_000;
+    const observedMs = quantile(candidate.samples.map(sample => sample[key]), percentile) / 1_000_000;
+    return { metric, beforeMs, observedMs, absoluteMs, relativeMs: beforeMs * 1.1 };
+  });
+}
+
+function knowledgeBudget(report) {
+  const valid = pack => validHash(pack?.packSha256) && Array.isArray(pack.samples) && pack.samples.length === 5 &&
+    new Set(pack.samples.map(sample => sample?.process)).size === 5 && pack.samples.every(sample =>
+      positiveInt(sample?.process) && sample.process <= 5 && positiveTime(sample.coldLoadMs) && validHash(sample.resultHash) &&
+      Array.isArray(sample.mixedMs) && sample.mixedMs.length === 6 && sample.mixedMs.every(positiveTime) &&
+      Number.isSafeInteger(sample.rssDeltaBytes) && sample.rssDeltaBytes >= 0);
+  if (report?.schemaVersion !== 'quallens.knowledge-performance/1' || !validHash(report.machineSha256) ||
+      !validHash(report.workloadSha256) || !validHash(report.loaderSha256) || !valid(report.baseline) || !valid(report.candidate)) return null;
+  const summarize = ({ samples }) => {
+    const queries = samples.flatMap(sample => sample.mixedMs).sort((a, b) => a - b);
+    return [Math.max(...samples.map(sample => sample.coldLoadMs)), queries[Math.ceil(queries.length * .95) - 1],
+      Math.max(...samples.map(sample => sample.rssDeltaBytes)) / 2 ** 20];
+  };
+  const before = summarize(report.baseline), after = summarize(report.candidate);
+  const comparable = new Set([...report.baseline.samples, ...report.candidate.samples].map(sample => sample.resultHash)).size === 1;
+  return { comparable, metrics: [['cold-load', 800, 'ms'], ['mixed-query-p95', 120, 'ms'], ['rss-delta', 60, 'MiB']].map(
+    ([metric, absolute, unit], i) => ({ metric, absolute, unit, observed: after[i], before: before[i] })) };
+}
+
+function scanPressureBudget(report) {
+  const keys = [...conditionHashes, 'inputSha256'];
+  const { baseline, candidate } = report ?? {};
+  const valid = run => validHash(run?.bundleSha256) && run.mode === 'production' && run.warmup === 1 &&
+    run.fileCount === 5000 && keys.every(key => validHash(run.conditions?.[key])) &&
+    validHash(run.reportSha256) && positiveInt(run.idleRssBytes) && typeof run.coverage?.status === 'string' &&
+    typeof run.coverage.findingLimitReached === 'boolean' && positiveInt(run.coverage.scopeCount) &&
+    Array.isArray(run.samples) && run.samples.length === 30 && run.samples.every(sample =>
+      positiveTime(sample?.elapsedMs) && positiveInt(sample.peakRssBytes));
+  if (report?.schemaVersion !== 'quallens.scan-pressure-performance/1' || !valid(baseline) || !valid(candidate) ||
+      baseline.bundleSha256 === candidate.bundleSha256 || keys.some(key => baseline.conditions[key] !== candidate.conditions[key])) return null;
+  const expectedCoverage = run => run.coverage.status === 'incomplete' && run.coverage.findingLimitReached && run.coverage.scopeCount === 5000;
+  const summarize = ({ samples }) => {
+    const times = samples.map(sample => sample.elapsedMs);
+    return [quantile(times, .5), quantile(times, .95), Math.max(...samples.map(sample => sample.peakRssBytes)) / 1e6];
+  };
+  const before = summarize(baseline), after = summarize(candidate);
+  return { comparable: baseline.reportSha256 === candidate.reportSha256 && [baseline, candidate].every(expectedCoverage),
+    metrics: [['scan-cold-p50', 1000, 'ms'], ['scan-cold-p95', 1500, 'ms'], ['scan-peak-rss', 320, 'MB']].map(
+      ([metric, absolute, unit], i) => ({ metric, absolute, unit, observed: after[i], before: before[i] })) };
+}
+
 let missing = 0, incomplete = 0, failed = 0;
 for (const file of files) {
   const label = path.relative(root, file);
   if (!fs.existsSync(file)) {
-    console.error(`PERFORMANCE_GATE_MISSING: ${label}（先运行 benchmark:large 或 soak:large）`);
+    const hint = startup ? '先采集并合并宿主启动样本' : knowledge ? '先运行 benchmark-knowledge.mjs' :
+      scanPressure ? '先运行 benchmark:large --pressure' : '先运行 benchmark:large 或 soak:large';
+    console.error(`PERFORMANCE_GATE_MISSING: ${label}（${hint}）`);
     missing += 1;
     continue;
   }
   let report;
   try { report = JSON.parse(fs.readFileSync(file, 'utf8')); }
   catch { console.error(`PERFORMANCE_GATE_JSON: ${label}`); failed += 1; continue; }
+  if (hostSoak || modes === 0 && report?.schemaVersion?.startsWith?.('quallens.host-soak/')) {
+    const { code, detail } = evaluateHostSoak(report);
+    if (code === 0) console.log(`PERFORMANCE_GATE_PASS: ${detail}`);
+    else if (code === 1) { console.error(`PERFORMANCE_GATE_FAILED: ${detail}`); failed += 1; }
+    else { console.error(`PERFORMANCE_GATE_INCOMPLETE: ${detail}`); incomplete += 1; }
+    continue;
+  }
+  if (startup) {
+    const metrics = startupBudget(report);
+    if (!metrics) {
+      console.error(`PERFORMANCE_GATE_INCOMPLETE: ${label}（启动样本或同条件包身份不完整）`);
+      incomplete += 1;
+      continue;
+    }
+    for (const { metric, beforeMs, observedMs, absoluteMs, relativeMs } of metrics) {
+      const detail = `${metric}: ${observedMs.toFixed(2)}ms; absolute=${absoluteMs}ms; baseline=${beforeMs.toFixed(2)}ms × 110%`;
+      if (observedMs > absoluteMs || observedMs > relativeMs) {
+        console.error(`PERFORMANCE_GATE_FAILED: ${detail}`);
+        failed += 1;
+      } else console.log(`PERFORMANCE_GATE_PASS: ${detail}`);
+    }
+    continue;
+  }
+  if (knowledge || scanPressure) {
+    const result = knowledge ? knowledgeBudget(report) : scanPressureBudget(report);
+    if (!result) {
+      console.error(`PERFORMANCE_GATE_INCOMPLETE: ${label}（${knowledge ? '知识包、加载器或样本身份不完整' : '生产扫描样本或同条件身份不完整'}）`);
+      incomplete += 1;
+      continue;
+    }
+    if (!result.comparable) {
+      console.error(`PERFORMANCE_GATE_FAILED: ${label}（${knowledge ? '知识查询或回读结果不一致' : '扫描覆盖或报告结果不一致'}）`);
+      failed += 1;
+    } else if (scanPressure) console.log('PERFORMANCE_GATE_COVERAGE: coverage=incomplete（压力夹具达到发现上限；完整覆盖另验）');
+    for (const { metric, absolute, unit, observed, before } of result.metrics) {
+      const detail = `${metric}: ${observed.toFixed(2)} ${unit}; absolute=${absolute}; baseline=${before.toFixed(2)} × 110%`;
+      if (observed > absolute || observed > before * 1.1) { console.error(`PERFORMANCE_GATE_FAILED: ${detail}`); failed += 1; }
+      else console.log(`PERFORMANCE_GATE_PASS: ${detail}`);
+    }
+    continue;
+  }
   const violations = Array.isArray(report.violations) ? report.violations : [];
   if (report.budgetStatus === 'failed' || report.status === 'failed' || violations.length) {
     console.error(`PERFORMANCE_GATE_FAILED: ${label}${violations.length ? ` — ${violations.join('; ')}` : ''}`);

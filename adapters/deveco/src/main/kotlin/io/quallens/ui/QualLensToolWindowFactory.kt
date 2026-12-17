@@ -41,20 +41,13 @@ class QualLensToolWindowFactory : ToolWindowFactory {
         // DevEco's new UI hides title actions when inactive; keep this workbench's entry points discoverable.
         toolWindow.component.putClientProperty(
             com.intellij.openapi.wm.impl.content.ToolWindowContentUi.DONT_HIDE_TOOLBAR_IN_HEADER, true)
-        controller.panel.navigationListener = { title ->
-            // 首页标题与工具窗名称相同；重复展示会被宿主渲染成两次“QualLens”。
-            val display = if (title == "QualLens") "" else title
-            if (content.displayName != display) { content.displayName = display; content.description = display.ifEmpty { null } }
-            // Title actions read the navigation state in update(); refresh them with the page.
-            ActivityTracker.getInstance().inc()
-        }
         val panel = controller.panel
         fun action(id: String, zh: String, en: String, icon: String, visible: () -> Boolean = { true },
                    selected: () -> Boolean = { false }, run: () -> Unit) =
             WorkbenchTitleAction(id, zh, en, icon, visible = visible, selected = selected) { run() }
         // 窄窗把低频入口收进宿主选项菜单，避免标题栏动作撑大工具窗最小宽度。
         val narrow = { panel.width > 0 && panel.width < JBUI.scale(420) }
-        toolWindow.setTitleActions(listOf(
+        val titleActions = listOf(
             WorkbenchTitleAction("quallens.back", "返回 · Esc", "Back · Esc", "arrow-left", panel::canGoBack) { panel.back() },
             action("quallens.open-history", "历史报告", "History", "panel",
                 { !narrow() || panel.historyVisible() }, panel::historyVisible, controller::showHistory),
@@ -65,7 +58,16 @@ class QualLensToolWindowFactory : ToolWindowFactory {
                 { !narrow() }, run = { controller.settingsTool("knowledge") }),
             action("quallens.open-settings", "设置", "Settings", "settings",
                 { true }, { panel.page == "settings" }, controller::showSettings)
-        ))
+        )
+        toolWindow.setTitleActions(titleActions)
+        panel.navigationListener = { title ->
+            // 首页标题与工具窗名称相同；重复展示会被宿主渲染成两次“QualLens”。
+            val display = if (title == "QualLens") "" else title
+            if (content.displayName != display) { content.displayName = display; content.description = display.ifEmpty { null } }
+            // 非活动宿主不一定消费 ActivityTracker 通知；公开入口为本工具窗显式请求动作刷新。
+            toolWindow.setTitleActions(titleActions)
+            ActivityTracker.getInstance().inc()
+        }
         toolWindow.setAdditionalGearActions(controller.supportActions())
         controller.initialize()
     }

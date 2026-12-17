@@ -12,7 +12,7 @@ data class FindingRow(val finding: JsonObject, val ordinal: Int, val location: S
     val id: String get() = finding.get("id").asString
     val category: String get() = finding.get("category").asString
 }
-data class ReportView(val report: JsonObject, val rows: List<FindingRow>, val markdown: String, val evidence: String,
+data class ReportView(val report: JsonObject, val rows: List<FindingRow>, val markdown: String,
                       val evidenceEntries: List<EvidenceEntry> = emptyList())
 
 class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> Unit,
@@ -49,6 +49,11 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         name = "quallens.finding-detail"; isEditable = false; background = WorkbenchStyles.card
         putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, true)
         putClientProperty(JEditorPane.W3C_LENGTH_UNITS, true)
+    }
+    private val findingsPager = ReportPager("quallens.report-findings-page") { filter(keepSelection = false) }
+    private val readerPager = ReportPager("quallens.report-reader-page", 15) { renderReader() }
+    private val readerCard = JPanel(BorderLayout(0, WorkbenchMetrics.px(6))).apply {
+        isOpaque = false; add(readerPager, BorderLayout.NORTH); add(reader, BorderLayout.CENTER)
     }
     private val content = object : VisibleCardPanel() {
         override fun getPreferredSize(): Dimension {
@@ -196,13 +201,30 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
             filters.add(WorkbenchStyles.toggle(label, key == "all").apply {
                 name = "quallens.filter-$key"; group.add(this)
                 toolTipText = label; accessibleContext.accessibleName = label
-                addActionListener { category = key; filter() }
+                addActionListener { category = key; filter(reset = true) }
             })
         }
         var selectedFinding = false
-        val findingLabel = object : WorkbenchHtmlPane() {
-            // 问题列表行：行间分隔线；选中项浅蓝底并带左侧强调线，文字绘制在其上。
+        val rowMessage = QualityText("", 11.5f, true)
+        val rowSeverity = WorkbenchKit.label("", 10f)
+        val rowCategory = WorkbenchKit.label("", 10f)
+        val rowRule = WorkbenchKit.label("", 10f)
+        val rowLocation = QualityText("", 10f)
+        val rowMeta = JPanel(WrapLayout()).apply {
+            isOpaque = false
+            add(rowSeverity); add(rowCategory); add(rowRule)
+        }
+        val findingLabel = object : JPanel(BorderLayout()) {
+            // 渲染器会被列表反复用于测量和绘制；用纯文本保留换行，避免每次重新解析 HTML。
+            override fun getPreferredSize(): Dimension {
+                val span = (width - insets.left - insets.right).coerceAtLeast(1)
+                rowMeta.setSize(span, 0)
+                val height = rowMessage.preferredHeightAt(span) + rowMeta.preferredSize.height +
+                    rowLocation.preferredHeightAt(span) + insets.top + insets.bottom
+                return Dimension(width, height)
+            }
             override fun paintComponent(g: Graphics) {
+                super.paintComponent(g)
                 val copy = g.create() as Graphics2D
                 copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
                 if (selectedFinding) {
@@ -210,28 +232,33 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
                     copy.color = WorkbenchStyles.accent; copy.fillRect(0, WorkbenchMetrics.px(4), WorkbenchMetrics.px(2), height - WorkbenchMetrics.px(9))
                 }
                 copy.color = WorkbenchStyles.line; copy.fillRect(0, height - 1, width, 1); copy.dispose()
-                super.paintComponent(g)
             }
-        }.apply { isOpaque = false }
+        }.apply {
+            isOpaque = false
+            add(rowMessage, BorderLayout.NORTH); add(rowMeta, BorderLayout.CENTER); add(rowLocation, BorderLayout.SOUTH)
+        }
+        val rowInset = WorkbenchMetrics.inset(5, 7)
+        val rowFocus = BorderFactory.createCompoundBorder(
+            JBUI.Borders.customLine(WorkbenchStyles.accent, 1), WorkbenchMetrics.inset(4, 6))
         findings.cellRenderer = ListCellRenderer { list, row, index, selected, focused ->
             val f = row.finding
             val severity = QualityPresentation.severity(f.get("severity").asString)
             val color = QualityPresentation.color(f.get("severity").asString)
             val message = WorkbenchText.finding(f, "message")
-            val muted = WorkbenchStyles.rgb(WorkbenchStyles.tertiary)
-            findingLabel.text = QualityPresentation.html(
-                "<p><span style='color:$muted'>${"%02d".format(row.ordinal)}</span>&nbsp; <b>${TaskCommand.escape(message)}</b></p>" +
-                "<p>${QualityPresentation.tag(severity, color)} · ${QualityPresentation.tag(QualityPresentation.type(row.category))}" +
-                " &nbsp;<span style='color:$muted'>${TaskCommand.escape(f.get("ruleId").asString)}</span></p>" +
-                "<p><code>${TaskCommand.escape(WorkbenchText.localize(row.location))}</code></p>")
+            val categoryText = QualityPresentation.type(row.category)
+            val location = WorkbenchText.localize(row.location)
+            rowMessage.text = "${row.ordinal.toString().padStart(2, '0')}  $message"; rowMessage.foreground = WorkbenchStyles.text
+            rowSeverity.text = severity; rowSeverity.foreground = color
+            rowCategory.text = categoryText; rowCategory.foreground = WorkbenchStyles.muted
+            rowRule.text = f.get("ruleId").asString; rowRule.foreground = WorkbenchStyles.tertiary
+            rowLocation.text = location; rowLocation.foreground = WorkbenchStyles.muted
             selectedFinding = selected
             findingLabel.apply {
-                setSize(list.width.coerceAtLeast(1), height)
-                border = if (focused) JBUI.Borders.customLine(WorkbenchStyles.accent, 1) else WorkbenchMetrics.inset(1)
-                foreground = WorkbenchStyles.text
-                accessibleContext.accessibleName = "${row.ordinal} $message $severity ${QualityPresentation.type(row.category)} ${WorkbenchText.localize(row.location)}"
+                setSize(list.width.takeIf { it > 0 } ?: WorkbenchStyles.viewportSpan(list) ?: WorkbenchMetrics.px(240), height)
+                border = if (focused) rowFocus else rowInset
+                accessibleContext.accessibleName = "${row.ordinal} $message $severity $categoryText $location"
                 toolTipText = if (index >= 0) WorkbenchText.text("双击或按 Enter 定位：", "Double-click or press Enter to locate: ") +
-                    WorkbenchText.localize(row.location) else null
+                    location else null
             }
         }
         findings.addComponentListener(object : ComponentAdapter() {
@@ -253,7 +280,8 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         val scan = WorkbenchScrollPanel().apply {
             name = "quallens.scan-content"; isOpaque = false; layout = BorderLayout(0, 10)
             add(JPanel(BorderLayout(0, WorkbenchMetrics.px(6))).apply {
-                isOpaque = false; add(findings, BorderLayout.NORTH); add(noMatches, BorderLayout.SOUTH)
+                isOpaque = false; add(findingsPager, BorderLayout.NORTH)
+                add(findings, BorderLayout.CENTER); add(noMatches, BorderLayout.SOUTH)
             }, BorderLayout.NORTH)
             add(JPanel(BorderLayout(0, 8)).apply {
                 isOpaque = false
@@ -265,7 +293,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
                     add(navigateButton); add(definitionButton); add(referencesButton); add(callersButton) }, BorderLayout.SOUTH)
             }, BorderLayout.CENTER)
         }
-        content.add(scan, "scan"); content.add(reader, "reader"); content.add(conversation, "conversation"); content.add(evidenceBrowser, "evidence")
+        content.add(scan, "scan"); content.add(readerCard, "reader"); content.add(conversation, "conversation"); content.add(evidenceBrowser, "evidence")
         resultCard.add(JPanel(BorderLayout(0, WorkbenchMetrics.px(12))).apply {
             isOpaque = false; add(approval, BorderLayout.NORTH); add(content, BorderLayout.CENTER)
         }, BorderLayout.CENTER)
@@ -371,6 +399,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         filters.isVisible = run?.get("taskType")?.asString == "scan"
         if (run == null) {
             view = null; (findings.model as DefaultListModel).clear()
+            readerPager.update(0, reset = true)
             val text = if (task == null) WorkbenchText.text("等待任务结果", "Waiting for results")
                 else if (!WorkbenchText.isChinese) englishSummary(task.type, task.status, null)
                 else WorkbenchText.localize(task.message)
@@ -410,17 +439,33 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
             }).filterNotNull().joinToString("\n")
     }
     fun setReport(next: ReportView) {
-        val changed = view?.report !== next.report
-        pendingText = null; view = next; filter(); evidenceBrowser.showEntries(next.evidenceEntries, canReferenceEvidence)
-        if (changed) { reading = "report"; renderReader(); showReport() }
+        if (view?.report === next.report) return
+        pendingText = null; view = next
+        filter(reset = true)
+        readerPager.update(0, reset = true)
+        reading = "report"; showReport()
+        SwingUtilities.invokeLater {
+            if (view === next && resultTab.isSelected) {
+                val viewport = reportViewport()
+                viewport?.viewPosition = Point(0, 0)
+                // 停靠窗口较矮时页头可能占满可视区，最小滚动量让首条发现可见。
+                if (findingsPager.isShowing) {
+                    findings.topLevelAncestor?.validate()
+                    findings.getCellBounds(0, 0)?.let(findings::scrollRectToVisible)
+                }
+            }
+        }
     }
-    private fun filter() {
-        val selected = findings.selectedValue?.id
+    private fun reportViewport() = SwingUtilities.getAncestorOfClass(JViewport::class.java, content) as? JViewport
+    private fun filter(reset: Boolean = false, keepSelection: Boolean = true) {
+        val selected = findings.selectedValue?.id?.takeIf { !reset && keepSelection }
         val scroll = SwingUtilities.getAncestorOfClass(JViewport::class.java, findings) as? JViewport
-        val position = scroll?.viewPosition
+        val position = scroll?.viewPosition?.takeIf { !reset }
         changing = true
         val model = findings.model as DefaultListModel<FindingRow>
-        model.clear(); model.addAll(view?.rows?.filter { category == "all" || it.category == category } ?: emptyList())
+        val rows = view?.rows.orEmpty().let { all -> if (category == "all") all else all.filter { it.category == category } }
+        findingsPager.update(rows.size, reset)
+        model.clear(); model.addAll(findingsPager.visible(rows))
         noMatches.isVisible = model.isEmpty() && !view?.rows.isNullOrEmpty()
         findings.selectedIndex = (0 until model.size).firstOrNull { model[it].id == selected } ?: -1
         changing = false
@@ -447,6 +492,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     fun showEvidence() {
         reading = "evidence"; evidenceTab.isSelected = true
         if (runtimeReport != null) { renderReader(); showReader(); return }
+        evidenceBrowser.showEntries(view?.evidenceEntries.orEmpty(), canReferenceEvidence)
         (content.layout as CardLayout).show(content, "evidence"); revalidate()
     }
     /** Open one evidence entry from a timeline badge, keeping the reader on the same report. */
@@ -456,6 +502,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     }
     private fun renderReader() {
         val run = view?.report
+        readerPager.update(if (reading == "report" && run?.get("taskType")?.asString == "scan") (view?.rows?.size ?: 0) else 0)
         reader.accessibleContext.accessibleName = if (reading == "evidence")
             WorkbenchText.text("Evidence 原文", "Source Evidence") else WorkbenchText.text("任务报告", "Task report")
         reader.text = if (runtimeReport != null) {
@@ -478,7 +525,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         fun field(label: String, value: String) = if (value.isBlank()) "" else
             QualityPresentation.paragraph("$label: $value")
         val body = when (run.get("taskType").asString) {
-            "scan" -> view?.rows?.joinToString("") { row ->
+            "scan" -> view?.rows?.let(readerPager::visible)?.joinToString("") { row ->
                 val finding = row.finding
                 QualityPresentation.section("${row.ordinal}. ${WorkbenchText.finding(finding, "message")}",
                     "<p>${QualityPresentation.tag(QualityPresentation.severity(QualityPresentation.value(finding, "severity")),
@@ -628,7 +675,11 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         referencesButton.isEnabled = row != null
         callersButton.isEnabled = row != null
         detail.accessibleContext.accessibleName = WorkbenchText.text("风险详情", "Finding details")
-        detail.text = if (row == null) "" else {
+        if (row == null) {
+            if (detail.document.length > 0) detail.text = ""
+            return
+        }
+        detail.text = run {
             val f = row.finding
             WorkbenchStyles.html(TaskCommand.markdown(
                 "${WorkbenchText.finding(f, "message")}\n\n${WorkbenchText.text("建议", "Suggestion")}：${WorkbenchText.finding(f, "suggestion")}\n\n${WorkbenchText.localize(row.location)}\n\n" +

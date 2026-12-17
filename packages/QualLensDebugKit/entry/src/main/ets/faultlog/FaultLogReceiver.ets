@@ -1,9 +1,12 @@
 import { FaultLogExtensionAbility, hiAppEvent } from '@kit.PerformanceAnalysisKit';
 import { fileIo } from '@kit.CoreFileKit';
+import { deviceInfo } from '@kit.BasicServicesKit';
 
 /** API21+ delayed fault receiver. It only persists bounded system event fields for the next launch. */
 export default class FaultLogReceiver extends FaultLogExtensionAbility {
   onFaultReportReady(): void {
+    // FaultLogExtensionAbility 自 API 21 起提供；低版本明确跳过，不补造故障事件。
+    if (!(deviceInfo.sdkApiVersion >= 21)) { return; }
     const watcher: hiAppEvent.Watcher = {
       name: 'quallens-faultlog',
       appEventFilters: [{ domain: hiAppEvent.domain.OS,

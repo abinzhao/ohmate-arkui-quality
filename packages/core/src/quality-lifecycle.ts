@@ -2,20 +2,19 @@ import type { TextSnapshot } from '@quallens/contracts';
 import type { ArkParser, AstNode } from './parser.js';
 import type { QualityAnalysis } from './quality-analysis.js';
 import type { QualitySdk } from './quality-sdk.js';
-import { sourceNames } from './quality-sdk.js';
 
 /** Local ownership evidence only: no inferred call graph, heap retention or frame duration. */
 export function analyzeLifecycleAst(analysis: QualityAnalysis, parser: ArkParser, source: AstNode,
-  snapshot: TextSnapshot, sdk: QualitySdk, uiRoot: (n: AstNode) => AstNode, structOf: (n: AstNode) => AstNode) {
+  snapshot: TextSnapshot, sdk: QualitySdk, uiRoot: (n: AstNode) => AstNode, structOf: (n: AstNode) => AstNode,
+  local: ReadonlySet<string>, preorder: readonly AstNode[]) {
   const k = parser.SyntaxKind, text = (n: AstNode): string => n?.getText(source) ?? '';
   const decorators = (n: AstNode): string[] => [...(n?.modifiers ?? []), ...(n?.decorators ?? []), ...(n?.illegalDecorators ?? [])]
     .filter(m => m.kind === k.Decorator).map(m => text(m.expression).split('(')[0]);
   const reactive = new Set(['Local', 'Param', 'Provider', 'Consumer', 'State', 'Prop', 'Link', 'ObjectLink',
     'StorageLink', 'StorageProp', 'Provide', 'Consume']);
-  const { local } = sourceNames(parser, source);
   const walk = (n: AstNode, fn: (n: AstNode) => void) => {
-    if (!n) return;
-    fn(n); parser.forEachChild(n, c => walk(c, fn));
+    const visit = (child: AstNode) => { if (child) { fn(child); parser.forEachChild(child, visit); } };
+    visit(n);
   };
   const component = (n: AstNode) => decorators(n).some(d => d === 'Component' || d === 'ComponentV2');
   const field = (owner: AstNode, name: string): AstNode =>
@@ -83,10 +82,10 @@ export function analyzeLifecycleAst(analysis: QualityAnalysis, parser: ArkParser
     return calls;
   };
   const teardown = new Map<AstNode, AstNode[]>(), layoutFields = new Map<AstNode, Set<string>>();
-  walk(source, n => {
-    const root = uiRoot(n), owner = structOf(n);
-    if (root && n.kind === k.CallExpression && n.expression?.kind === k.PropertyAccessExpression &&
-      ['width', 'height', 'size', 'padding', 'margin', 'position', 'offset'].includes(text(n.expression.name))) {
+  preorder.forEach(n => {
+    if (n.kind === k.CallExpression && n.expression?.kind === k.PropertyAccessExpression &&
+      ['width', 'height', 'size', 'padding', 'margin', 'position', 'offset'].includes(text(n.expression.name)) && uiRoot(n)) {
+      const owner = structOf(n);
       const fields = layoutFields.get(owner) ?? new Set<string>();
       for (const arg of n.arguments) walk(arg, child => { const name = thisField(child); if (name) fields.add(name); });
       layoutFields.set(owner, fields);
@@ -99,9 +98,13 @@ export function analyzeLifecycleAst(analysis: QualityAnalysis, parser: ArkParser
     if (n?.kind === k.ObjectLiteralExpression) n = n.properties.find((p: AstNode) => text(p.name) === 'eventId')?.initializer;
     return n && [k.StringLiteral, k.NumericLiteral].includes(n.kind) ? `${n.kind}:${n.text}` : '';
   };
-  walk(source, n => {
+  preorder.forEach(n => {
+    // 遍历保留原顺序；只有可能命中本规则的语法节点才查询组件归属。
+    if (n.kind !== k.MethodDeclaration && n.kind !== k.BinaryExpression &&
+      n.kind !== k.PrefixUnaryExpression && n.kind !== k.PostfixUnaryExpression &&
+      n.kind !== k.CallExpression && n.kind !== k.EtsComponentExpression) return;
     const owner = structOf(n);
-    if (n.kind === k.MethodDeclaration && component(owner) && text(n.name) === 'aboutToDisappear' &&
+    if (n.kind === k.MethodDeclaration && text(n.name) === 'aboutToDisappear' && component(owner) &&
       n.modifiers?.some((m: AstNode) => m.kind === k.AsyncKeyword))
       report(n.name, 'ARKUI-DISAPPEAR-ASYNC', '销毁生命周期使用 async，闭包可能延长组件存活',
         'Async teardown may extend component lifetime', '将异步业务移到有明确取消和所有权的服务，销毁时同步解除引用。',

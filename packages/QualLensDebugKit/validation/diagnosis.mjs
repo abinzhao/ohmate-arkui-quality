@@ -851,6 +851,36 @@ test('Freeze supplement compares only timed samples from the same incident and k
   assert.equal(local.data.ai.status, 'not-configured');
 });
 
+test('故障样例分层显式透传，八字段复现报告完整且 Freeze 补证缺证保持不完整', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-fault-b1-'));
+  const text = 'Pid: 123\nTid: 123\nReason: THREAD_BLOCK_6S\nFault time: 2026-01-01 00:00:00\n' +
+    'MemAvailable: 1024 MB\nEventHandler queue: blocked\nTid: 123, Name: main\n#00 at com.example.demo (Index.ets:10)\n';
+  try {
+    const run = await crash({ projectRoot: root, text, sampleClass: 'synthetic' });
+    const reproduction = run.data.reproduction;
+    assert.equal(reproduction.sampleClass, 'synthetic');
+    for (const field of ['environment', 'build', 'session', 'triggerPath', 'expected', 'actual', 'evidence', 'next'])
+      assert.equal(typeof reproduction[field], 'string', `${field} 必须存在`);
+    assert.match(run.data.markdown, /- 环境：/);
+    assert.match(run.data.markdown, /- 下一步：/);
+    assert.match(run.data.markdown, /- 样例类别：synthetic/);
+    assert.equal(reproduction.captureSource, 'inline');
+    await assert.rejects(crash({ projectRoot: root, text, sampleClass: 'invented' }), /CRASH_SAMPLE_CLASS/);
+    const missing = await crash({ projectRoot: root, text });
+    assert.equal(missing.data.freezeSupplement?.status, 'missing');
+    assert.ok(missing.data.freezeSupplement, 'Freeze 补证入口返回缺证而非跳过');
+    assert.equal(missing.data.reproduction.sampleClass, undefined, '未声明样例类别时不猜测');
+    const model = await crash({ projectRoot: root, text, modelTransport: {
+      identity: { endpoint: 'fixture', model: 'fixture' },
+      complete: async () => JSON.stringify({ patternId: 'THREAD_BLOCK_6S', confidence: 0.9,
+        evidenceIds: ['invented-evidence'], explanation: '伪造引用', suggestions: ['修复'] })
+    } });
+    assert.equal(model.data.ai.status, 'invalid');
+    assert.equal(model.data.top1Source, 'rule');
+    assert.equal(model.status, 'incomplete', '引用不足或模型失败不得升级为完成');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('Freeze compares only the paired AAFWK watchdog captures of one main-thread incident', async () => {
   const snapshot = (event, second, eventTid, frame) => [
     'DOMAIN = AAFWK', `EVENTNAME = THREAD_BLOCK_${event}S`,

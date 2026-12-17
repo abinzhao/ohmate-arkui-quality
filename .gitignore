@@ -99,8 +99,13 @@ packages/QualLensDebugKit/validation/acceptance/dataset/report.md
 !/scripts/probe-deveco-cli.mjs
 !/scripts/generate-large-fixture.mjs
 !/scripts/benchmark-large.mjs
+!/scripts/benchmark-scan-pressure.mjs
 !/scripts/soak-large.mjs
 !/scripts/performance-gate.mjs
+!/scripts/release-performance.mjs
+!/scripts/release-readiness.mjs
+!/scripts/benchmark-release-node.mjs
+!/scripts/startup-performance-report.mjs
 !/scripts/prepare-independent-review.mjs
 !/scripts/audit-independent-review.mjs
 !/scripts/ci-gate.mjs
@@ -129,4 +134,5 @@ packages/QualLensDebugKit/validation/acceptance/dataset/report.md
 !/scripts/validation-evidence.mjs
 
 !/scripts/host-soak.mjs
+!/scripts/host-soak-budget.mjs
 /.ci/

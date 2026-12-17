@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { redactSecretsValue } from '@quallens/agent-runtime';
-import { sarif, qualityJunit, type QualityGatePolicy } from '@quallens/core';
+import { sarif, htmlReport, markdownReport, qualityJunit, type QualityGatePolicy } from '@quallens/core';
 import type { QualityRun } from '@quallens/contracts';
 import { outcome, type CliResult } from './io.js';
 import { findDiagnosis, findRun } from './report.js';
@@ -45,6 +45,8 @@ export async function writeReportFile(target: string, text: string, replace = fa
 export function reportDocument(source: unknown, format = 'json', policy?: QualityGatePolicy): string {
   const safe = redactSecretsValue(source);
   if (format === 'junit') return qualityJunit(safe as QualityRun, policy) + '\n';
+  if (format === 'markdown' || format === 'md') return markdownReport(safe as QualityRun);
+  if (format === 'html') return htmlReport(safe as QualityRun);
   return JSON.stringify(format === 'sarif' ? sarif(safe as QualityRun, []) : safe, null, 2) + '\n';
 }
 

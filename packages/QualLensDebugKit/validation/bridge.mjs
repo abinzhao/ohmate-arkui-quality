@@ -9,9 +9,125 @@ import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { gzipSync } from 'node:zlib';
-import { contentHash, validateRuntimeMessage, EventCursor } from '../../contracts/src/index.ts';
+import { contentHash, stableHash, validateRuntimeMessage, EventCursor, MAX_MESSAGE_BYTES } from '../../contracts/src/index.ts';
 import { faultRuleLibrary } from '../../core/src/fault-rules.ts';
+import { executeTask } from '../../core/src/tasks.ts';
+import { scanPressure } from './scan-pressure.mjs';
 const { build } = createRequire(path.resolve('package.json'))('esbuild');
+
+if (process.argv.includes('--live-large-report')) test('Bridge delivers the 5,000-file report in bounded parts and preserves legacy clients', { timeout: 60000 }, async () => {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-scan-parts-'));
+  let child, closed;
+  try {
+    const payload = await scanPressure(process.cwd(), folder);
+    const { projectRoot, files } = payload;
+    const entry = path.join(folder, 'bridge.mjs');
+    await build({entryPoints:['packages/core-bridge/src/main.ts'],outfile:entry,bundle:true,platform:'node',format:'esm',target:'node22',
+      banner:{js:'import {createRequire as __require} from "node:module"; const require=__require(import.meta.url);'}});
+    const paced = path.join(folder,'paced.mjs');
+    await fs.writeFile(paced, `
+      const write=process.stdout.write.bind(process.stdout);
+      process.stdout.write=(frame,callback)=>write(frame,failure=>{
+        // 接收方有处理延迟时仍须能在传输途中取消；管道实际内容不变。
+        if(Buffer.isBuffer(frame)&&frame.subarray(0,512).includes('"messageType":"result-part"'))
+          setTimeout(()=>callback(failure),4);
+        else callback(failure);
+      });
+    `);
+    child = spawn(process.execPath,['--import',paced,entry], {cwd:projectRoot,stdio:['pipe','pipe','pipe'],
+      env:{...process.env,QUALLENS_HOME:path.join(folder,'home'),QUALLENS_MEMORY_EXTRACTION:'off',DEVECO_CLI_DISABLE_TELEMETRY:'1',DEVECO_CLI_DISABLE_UPDATE:'all'}});
+    closed=once(child,'close');
+    let stderr=''; child.stderr.on('data', data => { stderr=(stderr+data).slice(-8192); });
+    const lines=createInterface({input:child.stdout})[Symbol.asyncIterator]();
+    const next=async()=>{const {value,done}=await lines.next(); assert.ok(!done,stderr); return validateRuntimeMessage(value);};
+    const hello=await next(); assert.equal(hello.messageType,'hello');
+    const write=message=>child.stdin.write(JSON.stringify({schemaVersion:'2.1',...message})+'\n');
+    const send=(id, resultParts, input=payload)=>write({requestId:id,messageType:'request',taskType:'scan',
+      identity:{threadId:'large-report',turnId:id,generation:0,inputHash:contentHash(JSON.stringify(input))},payload:input,...(resultParts?{resultParts:true}:{})});
+    async function terminal(id){
+      for(;;){const msg=await next();assert.equal(msg.requestId,id);if(msg.messageType!=='event')return msg;}
+    }
+    send('legacy',false);
+    assert.equal((await terminal('legacy')).error?.code,'RESULT_TOO_LARGE');
+    send('chunked',true);
+    const blocks=[]; let bytes=0, declared, ended=false;
+    for (;;) {
+      const msg=await next();assert.equal(msg.requestId,'chunked');
+      if(msg.messageType==='event'){ ended=msg.status!=='running'; continue; }
+      assert.ok(['result-part','result'].includes(msg.messageType), JSON.stringify(msg.error));
+      if(msg.messageType==='result-part') {
+        assert.equal(ended,false); assert.equal(msg.payload.index,blocks.length);
+        const part=Buffer.from(msg.payload.data,'base64'); blocks.push(part); bytes+=part.length;
+        declared??=msg.payload.bytes; assert.equal(msg.payload.bytes,declared);
+        continue;
+      }
+      assert.equal(hello.payload.scanResultParts,true);
+      assert.equal(ended,true); assert.equal(bytes,declared); assert.ok(bytes>MAX_MESSAGE_BYTES);
+      const json=Buffer.concat(blocks,bytes).toString('utf8');
+      assert.deepEqual(msg.payload,{bytes,sha256:contentHash(json)});
+      const result=JSON.parse(json), reference=await executeTask('scan',payload);
+      const comparable=run=>({inputHash:run.inputHash,scope:run.scope,status:run.status,findings:run.findings,
+        evidence:run.evidence.map(({id,source,sourceVersion,contentHash,result})=>({id,source,sourceVersion,contentHash,result})),
+        missing:run.missing,errors:run.errors});
+      assert.equal(stableHash(comparable(result)),stableHash(comparable(reference)));
+      assert.equal(result.findings.length,2000); assert.equal(result.status,'incomplete');
+      break;
+    }
+    send('stop-parts',true);
+    const running=await next(); assert.equal(running.status,'running');
+    const part=await next(); assert.equal(part.messageType,'result-part');
+    write({requestId:'stop-parts',messageType:'cancel'});
+    for (;;) {
+      const msg=await next(); assert.equal(msg.requestId,'stop-parts');
+      if(msg.messageType==='cancelled') break;
+      assert.ok(msg.messageType==='result-part'||(msg.messageType==='event'&&msg.status==='cancelled'), `${msg.messageType}/${msg.status}`);
+    }
+    send('after',true,{...payload,files:files.slice(0,1)});
+    assert.equal((await terminal('after')).messageType,'result');
+    child.stdin.end(); assert.deepEqual(await closed,[0,null]);
+  } finally {
+    if (child && child.exitCode===null && child.signalCode===null) child.kill();
+    if (closed) await closed;
+    await fs.rm(folder,{recursive:true,force:true});
+  }
+});
+
+test('Bridge waits for stdout drain and preserves pipelined message order at EOF', { timeout: 20000 }, async () => {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-bridge-drain-'));
+  try {
+    const entry = path.join(folder, 'bridge.mjs'), preload = path.join(folder, 'slow-stdout.mjs');
+    await build({ entryPoints: ['packages/core-bridge/src/main.ts'], outfile: entry, bundle: true,
+      platform: 'node', format: 'esm', target: 'node22' });
+    // 强制每帧遇到背压；只有宿主实际收到该帧后才允许继续提交下一帧。
+    await fs.writeFile(preload, `
+      const stdout = process.stdout, original = stdout.write.bind(stdout);
+      let held = false;
+      stdout.write = (line, callback) => {
+        if (held) throw Error('WRITE_BEFORE_DRAIN');
+        held = true;
+        setTimeout(() => original(line, failure => {
+          if (typeof callback === 'function') callback(failure);
+          held = false;
+          stdout.emit('drain');
+        }), 2);
+        return false;
+      };
+    `);
+    const child = spawn(process.execPath, ['--import', preload, entry], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const closed = once(child, 'close');
+    let stdout = '', stderr = '';
+    child.stdout.setEncoding('utf8').on('data', value => { stdout += value; });
+    child.stderr.setEncoding('utf8').on('data', value => { stderr += value; });
+    child.stdin.on('error', () => {});
+    const ids = Array.from({ length: 90 }, (_, i) => `drain-${i}`);
+    child.stdin.end(ids.map(requestId => JSON.stringify({ schemaVersion: '2.1', requestId, messageType: 'cancel' })).join('\n') + '\n');
+    const [code] = await closed;
+    assert.equal(code, 0, stderr);
+    const lines = stdout.trimEnd().split('\n').map(validateRuntimeMessage);
+    assert.equal(lines[0].messageType, 'hello');
+    assert.deepEqual(lines.slice(1).map(({ requestId, messageType }) => [requestId, messageType]), ids.map(id => [id, 'cancelled']));
+  } finally { await fs.rm(folder, { recursive: true, force: true }); }
+});
 
 if (process.argv.includes('--live-doc-sdk')) test('example compilation is bound to the original docs parser and project configuration', { timeout: 110000 }, async () => {
   const root = path.resolve('packages/QualLensDebugKit');

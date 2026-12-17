@@ -1,10 +1,12 @@
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
+import asyncFs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { studioRoots } from './studio.js';
 
 const require = createRequire(import.meta.url);
+const loadedFingerprints = new WeakMap<object, string>();
 // ETS 的新增 AST kind 不在 npm TypeScript 声明内；动态边界仅限此适配模块。
 export type AstNode = any;
 export interface ArkParser {
@@ -13,7 +15,8 @@ export interface ArkParser {
   configWarnings: readonly string[];
   SyntaxKind: Record<string, number>;
   forEachChild(node: AstNode, visitor: (node: AstNode) => void): void;
-  parse(file: string, text: string): AstNode;
+  parse(file: string, text: string, setParentNodes?: boolean): AstNode;
+  cacheFingerprint?(): Promise<string | undefined>;
 }
 /** 读取工具链实际解析器；不复制 SDK，也不以普通 TS 解析降级成成功。 */
 export function discoverParser(explicit?: string): ArkParser {
@@ -77,8 +80,18 @@ export function discoverParser(explicit?: string): ArkParser {
     const optionHash = createHash('sha256').update(JSON.stringify(options)).digest('hex').slice(0, 16);
     return {
       version: t.version, sdkVersion: `${version}+${optionHash}`, SyntaxKind: t.SyntaxKind, configWarnings,
+      async cacheFingerprint() {
+        try {
+          const entry = require.resolve(candidate);
+          const hash = createHash('sha256').update(await asyncFs.readFile(entry)).digest('hex');
+          const previous = loadedFingerprints.get(t);
+          if (previous !== undefined && previous !== hash) return;
+          loadedFingerprints.set(t, hash);
+          return `${entry}:${version}:${t.version}:${optionHash}:${hash}`;
+        } catch { return undefined; }
+      },
       forEachChild: (node, fn) => { t.forEachChild(node, (child: AstNode) => { fn(child); }); },
-      parse: (file, text) => t.createSourceFile(file, text, t.ScriptTarget.Latest, true,
+      parse: (file, text, setParentNodes = true) => t.createSourceFile(file, text, t.ScriptTarget.Latest, setParentNodes,
         file.endsWith('.ets') ? t.ScriptKind.ETS : t.ScriptKind.TS,
         options)
     };

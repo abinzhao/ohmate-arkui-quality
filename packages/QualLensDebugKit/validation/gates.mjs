@@ -4,7 +4,283 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { evaluateReleasePair, subjectIdentity, subjectArtifacts } from '../../../scripts/release-performance.mjs';
+import * as releasePerformanceTools from '../../../scripts/release-performance.mjs';
+import { entries, sdkEntries, readSuiteResult } from '../../../scripts/test-entries.mjs';
+import { overallStatus, classifySourceVersion, classifyReleaseCheck, classifyPerformanceGate, classifyAcceptanceReport,
+  classifyHostEvidence, assessCiReceipts, classifyIndependent, RELEASE_READINESS_SCHEMA,
+  DEFAULT_TARGET_VERSION } from '../../../scripts/release-readiness.mjs';
 import { qualityGate } from '../../core/src/index.ts';
+
+test('M2 显式宿主包拒绝相对路径和冲突选包，不进入宿主启动', () => {
+  const invoke = args => spawnSync(process.execPath,
+    ['packages/QualLensDebugKit/validation/host-tools.mjs', '--live-host', ...args],
+    {encoding: 'utf8', timeout: 10_000});
+  const relative = invoke(['--startup-perf=release', '--plugin-zip=relative.zip']);
+  assert.notEqual(relative.status, 0);
+  assert.match(relative.stderr, /HOST_PLUGIN_ABSOLUTE/);
+  const conflict = invoke(['--startup-perf=release', '--plugin-zip=/missing.zip']);
+  assert.notEqual(conflict.status, 0);
+  assert.match(conflict.stderr, /HOST_PLUGIN_SELECTION_CONFLICT/);
+});
+
+test('M2 压力采集冻结源码必须是完整 Git 根且不能与外部 bundle 混用', () => {
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import {benchmarkScanPressure} from ${JSON.stringify(path.resolve('scripts/benchmark-scan-pressure.mjs'))};
+    await assert.rejects(benchmarkScanPressure(['--source=/missing']), /BENCHMARK_SOURCE_ROOT/);
+    await assert.rejects(benchmarkScanPressure(['--source=' + process.cwd(), '--bundle', '/missing.mjs']),
+      /BENCHMARK_SOURCE_BUNDLE_CONFLICT/);
+  `], {encoding: 'utf8', timeout: 10_000});
+  assert.equal(run.status, 0, run.stderr);
+});
+
+test('M2 Node prepare 保存真实测量 bundle 和源码摘要，不产生计分样本', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-node-prepare-'));
+  try {
+    const output = path.join(dir, 'prepared.json');
+    const run = spawnSync(process.execPath, ['scripts/benchmark-release-node.mjs', '--prepare',
+      process.cwd(), '/unused-sdk', output], {encoding: 'utf8', timeout: 30_000});
+    assert.equal(run.status, 0, run.stderr);
+    const prepared = JSON.parse(await fs.readFile(output, 'utf8'));
+    assert.equal(prepared.schemaVersion, 'quallens.release-node-preparation/1');
+    assert.equal(Object.hasOwn(prepared, 'reports'), false);
+    assert.equal(prepared.bundleSha256, createHash('sha256').update(await fs.readFile(output + '.bundle.mjs')).digest('hex'));
+    assert.match(prepared.sourceProductSha256, /^[a-f0-9]{64}$/);
+  } finally { await fs.rm(dir, {recursive: true, force: true}); }
+});
+
+test('M2 Agent 分段诊断不能绑定为正式发行样本', () => {
+  const run = spawnSync(process.execPath, ['scripts/benchmark-release-node.mjs', '--agent-diagnostics',
+    process.cwd(), '/unused-sdk', '/unused-output', '/unused-manifest', 'candidate'], {encoding: 'utf8'});
+  assert.notEqual(run.status, 0);
+  assert.match(run.stderr, /NODE_DIAGNOSTICS_NOT_COMPARABLE/);
+});
+
+test('REL-04 完整作业缺 SDK、API 不匹配或缺 ETS 解析器时在安装依赖前失败', async () => {
+  const source = path.resolve('scripts/ci-verify.mjs');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-ci-required-sdk-'));
+  try {
+    const scripts = path.join(dir, 'scripts'), sdk = path.join(dir, 'sdk');
+    const ets = path.join(sdk, 'default/openharmony/ets');
+    await fs.mkdir(scripts);
+    await fs.mkdir(ets, {recursive: true});
+    await fs.copyFile(source, path.join(scripts, 'ci-verify.mjs'));
+    await fs.copyFile('scripts/test-entries.mjs', path.join(scripts, 'test-entries.mjs'));
+    await fs.writeFile(path.join(scripts, 'acceptance-status.mjs'),
+      "import {createHash} from 'node:crypto'; export const productIdentity = null, sha256 = value => createHash('sha256').update(value).digest('hex');");
+    for (const [location, api, code] of [[undefined, undefined, 'CI_SDK_REQUIRED'], [sdk, '25', 'CI_SDK_API26_REQUIRED'],
+      [sdk, '26', 'CI_SDK_PARSER_REQUIRED']]) {
+      if (api) await fs.writeFile(path.join(ets, 'oh-uni-package.json'), JSON.stringify({apiVersion: api}));
+      const env = {...process.env, PATH: dir};
+      delete env.DEVECO_SDK_HOME;
+      if (location) env.DEVECO_SDK_HOME = location;
+      const run = spawnSync(process.execPath, [path.join(scripts, 'ci-verify.mjs'), '--require-sdk'],
+        {env, cwd: dir, encoding: 'utf8'});
+      assert.equal(run.status, 1, run.stderr);
+      assert.match(run.stderr, new RegExp(code));
+      assert.doesNotMatch(run.stdout + run.stderr, /CI_FAILED:install|using portable/);
+    }
+  } finally { await fs.rm(dir, {recursive: true, force: true}); }
+});
+
+test('REL-04 总数正确但入口被替换、重复或错跳不能签发，同步登记条件性测试', () => {
+  const report = entries.map(name => sdkEntries.has(name) ? `SKIP  ${name}  0ms  requires actual ETS parser / SDK`
+    : `PASS  ${name}  1ms`).join('\n');
+  const conditional = '>>> model-stream.mjs\nok 20 - live model # SKIP no local authorization\n\n';
+  const result = readSuiteResult(conditional + report, 'portable');
+  assert.equal(result.passed, entries.length - sdkEntries.size);
+  assert.deepEqual(result.skippedSuiteNames, entries.filter(name => sdkEntries.has(name)));
+  assert.deepEqual(result.skippedSubtests, [{suite: 'model-stream.mjs', name: 'live model', reason: 'no local authorization'}]);
+  assert.throws(() => readSuiteResult(report.replace('PASS  bridge.mjs', 'PASS  replaced.mjs'), 'portable'), /CI_SUITE_RESULT/);
+  assert.throws(() => readSuiteResult(report.replace('PASS  bridge.mjs', 'PASS  panel.mjs'), 'portable'), /CI_SUITE_RESULT/);
+  assert.throws(() => readSuiteResult(report.replace('PASS  bridge.mjs', 'SKIP  bridge.mjs')
+    .replace(/SKIP  appgallery.mjs  .*$/m, 'PASS  appgallery.mjs  1ms'), 'portable'), /CI_SUITE_RESULT/);
+  assert.throws(() => readSuiteResult(report, 'sdk'), /CI_SUITE_RESULT/);
+});
+
+test('REL-01 拒绝旧 passed 报告和不完整的候选清单', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-release-perf-'));
+  try {
+    const file = path.join(dir, 'release.json');
+    for (const report of [{status: 'passed'}, {schemaVersion: 'quallens.release-performance/1', reports: {}}]) {
+      await fs.writeFile(file, JSON.stringify(report));
+      const result = spawnSync(process.execPath, ['scripts/performance-gate.mjs', '--release', file], { encoding: 'utf8' });
+      assert.equal(result.status, 2);
+      assert.match(result.stderr, /REL01_/, result.stderr);
+    }
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test('两小时宿主门禁不信任旧通过标记，且从同一进程的原始样本重算', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-host-soak-gate-'));
+  const file = path.join(dir, 'soak.json');
+  const h = c => c.repeat(64);
+  const identity = h('8');
+  const sample = (elapsedMs, rssBytes = 600_000_000, heapUsedBytes = 200_000_000) =>
+    ({ elapsedMs, hostToken: identity, rssBytes, treeRssBytes: rssBytes + 1, threads: 55,
+      pluginThreads: ['QualLens-background'], descendants: [{ pid: 55, token: h('6') }],
+      pluginDescendants: [{ pid: 55, token: h('6') }], heapUsedBytes });
+  const checkpoint = (at, rss, heap) => ({
+    idleFromMs: at - 60_000, gcAtMs: at, samples: [0, 5_000, 10_000].map(i => sample(at + i, rss, heap))
+  });
+  const good = { schemaVersion: 'quallens.host-soak/2', status: 'passed', requestedMs: 7_200_000,
+    workload: 'workbench', host: { token: identity, build: '261.1', pid: 42 },
+    conditions: { pluginSha256: h('1'), fixtureSha256: h('2'), sdkSha256: h('3'), machineSha256: h('4'), validationSha256: h('5') },
+    checkpoints: { baseline: checkpoint(60_000, 600_000_000, 200_000_000),
+      hour1: checkpoint(3_660_000, 690_000_000, 225_000_000), hour2: checkpoint(7_260_000, 650_000_000, 220_000_000) },
+    samples: Array.from({length: 241}, (_, i) => sample(70_000 + i * 30_000)),
+    rounds: Array.from({length: 60}, (_, i) => ({ round: i + 1, startedMs: 80_000 + i * 120_000,
+      finishedMs: 85_000 + i * 120_000, status: 'passed' })),
+    disposal: { hostToken: identity, projectClosed: true, pluginThreads: [], survivingDescendants: [], elapsedMs: 7_290_000 },
+    cleanup: { hostToken: identity, hostExited: true, remaining: 0, sameInputs: true, status: 'passed' } };
+  const run = async (data, ...options) => {
+    await fs.writeFile(file, JSON.stringify(data));
+    return spawnSync(process.execPath, ['scripts/performance-gate.mjs', ...options, file], { encoding: 'utf8' });
+  };
+  try {
+    assert.equal((await run({ schemaVersion: 'quallens.host-soak/1', status: 'passed', acceptance: true }, '--require-complete')).status, 2);
+    assert.equal((await run(good, '--host-soak')).status, 0);
+    const modify = fn => { const value = structuredClone(good); fn(value); return value; };
+    assert.equal((await run(modify(r => { delete r.cleanup; }), '--host-soak')).status, 2);
+    assert.equal((await run(modify(r => { r.cleanup.sameInputs = false; }), '--host-soak')).status, 2);
+    assert.equal((await run(modify(r => { r.checkpoints.baseline.samples.forEach(s => { s.pluginDescendants = []; }); }), '--host-soak')).status, 2);
+    assert.equal((await run(modify(r => { r.checkpoints.hour2.samples[0].hostToken = h('9'); }), '--host-soak')).status, 2);
+    assert.equal((await run(modify(r => { r.samples.splice(20, 12); }), '--host-soak')).status, 2);
+    assert.equal((await run(modify(r => { r.checkpoints.hour1.samples.forEach(s => { s.rssBytes = 720_000_001; s.treeRssBytes = 720_000_001; }); }), '--host-soak')).status, 1);
+    assert.equal((await run(modify(r => { r.checkpoints.hour2.samples.forEach(s => { s.heapUsedBytes = 230_000_000; }); }), '--host-soak')).status, 1);
+    assert.equal((await run(modify(r => { r.disposal.pluginThreads.push('QualLens-stdio'); }), '--host-soak')).status, 1);
+    assert.equal((await run(modify(r => { r.disposal.survivingDescendants.push({ pid: 99, token: h('a') }); }), '--host-soak')).status, 1);
+
+    const ref = async (name, data) => {
+      const raw = JSON.stringify(data);
+      await fs.writeFile(path.join(dir, name), raw);
+      return {path: name, sha256: createHash('sha256').update(raw).digest('hex')};
+    };
+    const sides = ['baseline', 'candidate'];
+    const release = {schemaVersion: 'quallens.release-performance/1', hostBuild: good.host.build,
+      machineSha256: h('4'), sdkSha256: h('3'), reports: {}};
+    const subjects = {};
+    const conditions = {...good.conditions, hostBuild: release.hostBuild};
+    for (const [i, side] of sides.entries()) {
+      const artifacts = {};
+      for (const id of subjectArtifacts) artifacts[id] = await ref(side + id, [side, id]);
+      release[side] = {version: i ? '0.8.0' : '0.7.1', sourceSha256: h(i ? 'b' : 'a'), artifacts};
+      subjects[side] = subjectIdentity(release[side]);
+    }
+    const record = async (metric, files) => {
+      release.reports[metric] = await ref(metric + '-receipt.json', {
+        schemaVersion: 'quallens.release-performance-receipt/1', metric,
+        machineSha256: release.machineSha256, sdkSha256: release.sdkSha256,
+        baselineSubjectSha256: subjects.baseline, candidateSubjectSha256: subjects.candidate, ...files});
+    };
+    const coverage = scopeCount => ({status: 'completed', scopeCount, missingCount: 0, errorCount: 0, findingLimitReached: false});
+    const data = {
+      singleCold: {...coverage(1), ms: 5, cacheEnabled: false}, singleWarm: {...coverage(1), ms: 4, hits: 1, misses: 0},
+      incremental: {...coverage(5000), ms: 8, hits: 4999, misses: 1}, fullCoverage: {...coverage(5000), cacheEnabled: false},
+      snapshot: {...coverage(1), ms: 15, bytes: 2 ** 21},
+      sourceLimits: {discoveryAtBytes: 2 ** 20, discoveryOverBytes: 2 ** 20 + 1, discoveryGap: true,
+        agentAtBytes: 2 ** 19, agentOverBytes: 2 ** 19 + 1, agentError: 'SOURCE_SIZE'},
+      agent: {localMs: 20, dispatchMs: 10, toolCalls: 1, resultMatched: true, offline: true},
+      hvigor: {taskMs: 8, ms: 2, inputCollectionMs: 5, parserCalls: 0, reportReused: true}
+    };
+    const rawNode = async (side, slow = false) => ref(side + '-node.json', {
+      schemaVersion: 'quallens.release-node-collection/1', sourceProductSha256: release[side].sourceSha256,
+      bundleSha256: release[side].artifacts.nodeBenchmark.sha256, subjectSha256: subjects[side],
+      reports: Object.fromEntries(Object.entries(data).map(([metric, row]) => [metric, {
+        schemaVersion: 'quallens.release-performance-run/1', metric, subjectSha256: subjects[side],
+        resultSha256: h('d'), conditions, warmup: 1,
+        samples: Array.from({length: 30}, (_, i) => ({round: i + 1, ...row,
+          ...(side === 'baseline' && metric === 'hvigor' ? {taskMs: 30, ms: null, inputCollectionMs: null, parserCalls: 2} : {}),
+          ...(slow && metric === 'singleCold' ? {ms: 301} : {})}))}]))});
+    const baselineNode = await rawNode('baseline');
+    for (const metric of Object.keys(data)) await record(metric, {baseline: baselineNode, candidate: await rawNode('candidate')});
+    const pair = {};
+    for (const side of sides) pair[side] = await ref(side + '-host-report.json', {
+      schemaVersion: 'quallens.host-report-performance/1', projectFixtureSha256: h('2'),
+      conditions: {...conditions, pluginSha256: release[side].artifacts.plugin.sha256}, warmup: 1,
+      samples: Array.from({length: 30}, (_, i) => ({round: i + 1, reportBytes: 5 * 2 ** 20, edtPulses: 20,
+        cancelled: true, lateResults: 0, realHost: true, realBridge: true, firstProjectionMs: 50, maxEdtPulseGapMs: 20, cancelMs: 2}))});
+    await record('hostReport', pair);
+    for (const side of sides) pair[side] = await ref(side + '-soak.json',
+      modify(r => { r.conditions.pluginSha256 = release[side].artifacts.plugin.sha256; }));
+    await record('host-soak', pair);
+    const native = {
+      startup: ['quallens.startup-performance/1', side => ({conditions, pluginSha256: release[side].artifacts.plugin.sha256,
+        samples: Array.from({length: 30}, () => ({attachedPages: 1, firstScreenNs: 5_000_000, bridgeColdNs: 10_000_000, bridgeWarmNs: 5_000_000}))})],
+      knowledge: ['quallens.knowledge-performance/1', side => ({packSha256: release[side].artifacts.knowledge.sha256,
+        samples: Array.from({length: 5}, (_, i) => ({process: i + 1, coldLoadMs: 50, mixedMs: [1, 1, 1, 1, 1, 1], rssDeltaBytes: 5, resultHash: h('d')}))})],
+      'scan-pressure': ['quallens.scan-pressure-performance/1', side => ({bundleSha256: release[side].artifacts.core.sha256,
+        releaseConditions: conditions, sourceProductSha256: release[side].sourceSha256, exclusiveFixture: true,
+        mode: 'production', warmup: 1, fileCount: 5000, conditions: {...conditions, inputSha256: h('e')},
+        reportSha256: h('d'), idleRssBytes: 10, coverage: {status: 'incomplete', findingLimitReached: true, scopeCount: 5000},
+        samples: Array.from({length: 30}, () => ({elapsedMs: 500, peakRssBytes: 100_000_000}))})]
+    };
+    for (const [metric, [schemaVersion, getSide]] of Object.entries(native)) {
+      const report = await ref(metric + '-native.json', {schemaVersion, releaseConditions: conditions, machineSha256: h('4'),
+        workloadSha256: h('e'), loaderSha256: h('d'), baseline: getSide('baseline'), candidate: getSide('candidate')});
+      await record(metric, {report});
+    }
+    await fs.writeFile(file, JSON.stringify(release));
+    assert.equal(typeof releasePerformanceTools.assembleReleaseReceipt, 'function', '缺少本地收据装配入口');
+    const assembleReleaseReceipt = releasePerformanceTools.assembleReleaseReceipt;
+    const assembled = path.join(dir, 'assembled-single.json');
+    assert.equal(assembleReleaseReceipt(file, 'singleCold',
+      [path.join(dir, baselineNode.path), path.join(dir, release.reports.singleCold.path)].slice(0, 1), assembled), 2);
+    assert.equal(await fs.stat(assembled).then(() => true, () => false), false);
+    const candidateNode = await rawNode('candidate');
+    assert.equal(assembleReleaseReceipt(file, 'singleCold',
+      [path.join(dir, baselineNode.path), path.join(dir, candidateNode.path)], assembled), 0);
+    assert.equal(JSON.parse(await fs.readFile(assembled, 'utf8')).candidateSubjectSha256, subjects.candidate);
+    const full = await run(release, '--release');
+    assert.equal(full.status, 0, full.stderr);
+    const slowNode = await rawNode('candidate', true);
+    await record('singleCold', {baseline: baselineNode, candidate: slowNode});
+    // 同一收集文件被其它收据引用；保留原件以免把预算失败变成摘要失配。
+    for (const metric of Object.keys(data).filter(key => key !== 'singleCold'))
+      await record(metric, {baseline: baselineNode, candidate: slowNode});
+    assert.equal((await run(release, '--release')).status, 1);
+    delete release.reports.fullCoverage;
+    assert.equal((await run(release, '--release')).status, 2);
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test('REL-01 使用同一 Hvigor 任务边界，但只有候选必须完全跳过解析', () => {
+  const h = char => char.repeat(64);
+  const run = (char, row) => ({
+    schemaVersion: 'quallens.release-performance-run/1', metric: 'hvigor', warmup: 1,
+    resultSha256: h('a'), subjectSha256: h(char),
+    conditions: {machineSha256: h('1'), sdkSha256: h('2'), fixtureSha256: h('3'), validationSha256: h('4')},
+    samples: Array.from({length: 30}, (_, i) => ({round: i + 1, ...row}))
+  });
+  const baseline = run('b', {taskMs: 30, ms: null, inputCollectionMs: null, parserCalls: 2, reportReused: true});
+  const candidate = run('c', {taskMs: 10, ms: 2, inputCollectionMs: 7, parserCalls: 0, reportReused: true});
+  assert.equal(evaluateReleasePair('hvigor', baseline, candidate)?.code, 0);
+  candidate.samples[0].parserCalls = 1;
+  assert.equal(evaluateReleasePair('hvigor', baseline, candidate)?.code, 1);
+  candidate.samples[0].taskMs = null;
+  assert.equal(evaluateReleasePair('hvigor', baseline, candidate), null);
+});
+
+test('REL-01 区分缺测、身份失配、覆盖截断和预算超限', () => {
+  const h = char => char.repeat(64);
+  const conditions = {machineSha256: h('1'), sdkSha256: h('2'), fixtureSha256: h('3'), validationSha256: h('4')};
+  const pair = (char, ms = 10) => ({schemaVersion: 'quallens.release-performance-run/1', metric: 'incremental',
+    warmup: 1, resultSha256: h('5'), subjectSha256: h(char), conditions: {...conditions},
+    samples: Array.from({length: 30}, (_, i) => ({round: i + 1, ms, status: 'completed', scopeCount: 5000,
+      missingCount: 0, errorCount: 0, findingLimitReached: false, hits: 4999, misses: 1}))});
+  const before = pair('6'), after = pair('7');
+  assert.equal(evaluateReleasePair('incremental', before, after).code, 0);
+  assert.equal(evaluateReleasePair('incremental', before, pair('7', 11.1)).code, 1);
+  after.samples[0].findingLimitReached = true;
+  assert.equal(evaluateReleasePair('incremental', before, after).code, 1);
+  delete after.samples[0].hits;
+  assert.equal(evaluateReleasePair('incremental', before, after), null);
+  const different = pair('7');
+  different.conditions.sdkSha256 = h('8');
+  assert.equal(evaluateReleasePair('incremental', before, different), null);
+});
 
 function run(findings, extra = {}) {
   return { schemaVersion: '1.1', runId: 'r', taskType: 'scan', producer: 'test', projectId: 'p', scope: [],
@@ -64,4 +340,218 @@ test('性能门禁区分失败、缺证与通过', async () => {
     assert.equal(execute(passed).status, 0);
     assert.match(execute(passed).stdout, /PERFORMANCE_GATE_PASS/);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('宿主启动预算同时核对样本、身份、绝对预算和同条件基线', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-startup-gate-'));
+  const report = path.join(root, 'startup.json');
+  const run = (packageId, factor = 1) => ({
+    pluginSha256: packageId.repeat(64),
+    conditions: { hostBuild: '261.1', fixtureSha256: 'a'.repeat(64), sdkSha256: 'b'.repeat(64),
+      machineSha256: 'c'.repeat(64), validationSha256: 'd'.repeat(64) },
+    samples: Array.from({ length: 30 }, () => ({ firstScreenNs: 320_000_000 * factor, attachedPages: 24,
+      bridgeColdNs: 450_000_000 * factor, bridgeWarmNs: 270_000_000 * factor }))
+  });
+  const evaluate = async (baseline, candidate) => {
+    await fs.writeFile(report, JSON.stringify({ schemaVersion: 'quallens.startup-performance/1', baseline, candidate }));
+    return spawnSync(process.execPath, ['scripts/performance-gate.mjs', '--startup', report], { encoding: 'utf8' });
+  };
+  try {
+    assert.equal((await evaluate(run('1'), run('2'))).status, 0);
+    const regressed = await evaluate(run('1'), run('2', 1.25));
+    assert.equal(regressed.status, 1, '低于绝对预算也不能超过基线 110%');
+    assert.match(regressed.stderr, /baseline/);
+    assert.equal((await evaluate(run('1', 2), run('2', 2))).status, 1, '相对预算通过不能掩盖绝对超标');
+    const missing = run('2'); missing.samples.pop();
+    assert.equal((await evaluate(run('1'), missing)).status, 2, '29 个样本不能报通过');
+    const otherSdk = run('2'); otherSdk.conditions.sdkSha256 = 'e'.repeat(64);
+    assert.equal((await evaluate(run('1'), otherSdk)).status, 2, '不同 SDK 不能进行相对验收');
+    assert.equal((await evaluate(run('1'), run('1'))).status, 2, '重复使用同一个包不能构成 A/B');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('压力扫描单列预期覆盖截断，拒绝诊断、异机和结果漂移样本', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-scan-gate-'));
+  const file = path.join(root, 'pressure.json');
+  const hash = digit => digit.repeat(64);
+  const run = (bundleSha256, peakRssBytes = 260_000_000) => ({
+    bundleSha256, mode: 'production', warmup: 1, fileCount: 5000,
+    conditions: { fixtureSha256: hash('a'), sdkSha256: hash('b'), machineSha256: hash('c'),
+      validationSha256: hash('d'), inputSha256: hash('e') },
+    coverage: { status: 'incomplete', findingLimitReached: true, scopeCount: 5000 },
+    reportSha256: hash('8'), idleRssBytes: 245_000_000,
+    samples: Array.from({ length: 30 }, () => ({ elapsedMs: 850, peakRssBytes }))
+  });
+  const evaluate = async change => {
+    const baseline = run(hash('1'), 676_000_000), candidate = run(hash('2'));
+    change?.(candidate);
+    await fs.writeFile(file, JSON.stringify({ schemaVersion: 'quallens.scan-pressure-performance/1', baseline, candidate }));
+    return spawnSync(process.execPath, ['scripts/performance-gate.mjs', '--scan-pressure', file], { encoding: 'utf8' });
+  };
+  try {
+    const passed = await evaluate();
+    assert.equal(passed.status, 0);
+    assert.match(passed.stdout, /coverage.*incomplete/);
+    assert.equal((await evaluate(run => run.samples.pop())).status, 2);
+    assert.equal((await evaluate(run => { run.mode = 'diagnostic'; })).status, 2);
+    assert.equal((await evaluate(run => { run.conditions.sdkSha256 = hash('7'); })).status, 2);
+    assert.equal((await evaluate(run => { run.reportSha256 = hash('7'); })).status, 1);
+    assert.equal((await evaluate(run => { run.coverage.findingLimitReached = false; })).status, 1);
+    assert.equal((await evaluate(run => { for (const s of run.samples) s.peakRssBytes = 319_000_000; })).status, 0,
+      '2026-12-17 授权后 320 MB 绝对预算应通过旧 300 MB 边界内的候选');
+    assert.equal((await evaluate(run => { run.samples[29].peakRssBytes = 321_000_000; })).status, 1,
+      '超过 320 MB 仍应失败');
+    assert.equal((await evaluate(run => { for (const s of run.samples) s.elapsedMs = 950; })).status, 1,
+      '低于绝对预算仍需满足同条件基线 110%');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('知识门禁从五个独立进程原始样本重算，不把缺身份或缺查询当通过', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-knowledge-gate-'));
+  const file = path.join(root, 'knowledge.json');
+  const hash = digit => digit.repeat(64);
+  const pack = packSha256 => ({ packSha256, samples: Array.from({ length: 5 }, (_, i) => ({
+    process: i + 1, coldLoadMs: 180, mixedMs: Array(6).fill(20), rssDeltaBytes: 48 * 2 ** 20,
+    resultHash: hash('5') })) });
+  const report = { schemaVersion: 'quallens.knowledge-performance/1', machineSha256: hash('1'), workloadSha256: hash('2'),
+    candidate: pack(hash('3')), baseline: pack(hash('4')), loaderSha256: hash('7') };
+  const evaluate = async value => {
+    await fs.writeFile(file, JSON.stringify(value));
+    return spawnSync(process.execPath, ['scripts/performance-gate.mjs', '--knowledge', file], { encoding: 'utf8' });
+  };
+  try {
+    assert.equal((await evaluate(report)).status, 0);
+    const missing = structuredClone(report); missing.candidate.samples[0].mixedMs.pop();
+    assert.equal((await evaluate(missing)).status, 2);
+    const duplicate = structuredClone(report); duplicate.candidate.samples[1].process = 1;
+    assert.equal((await evaluate(duplicate)).status, 2);
+    assert.equal((await evaluate({ ...report, loaderSha256: undefined })).status, 2);
+    const regress = structuredClone(report); regress.candidate.samples[0].rssDeltaBytes = 61 * 2 ** 20;
+    assert.equal((await evaluate(regress)).status, 1);
+    const relative = structuredClone(report); relative.candidate.samples[4].coldLoadMs = 210;
+    assert.equal((await evaluate(relative)).status, 1);
+    const changed = structuredClone(report); changed.baseline.samples[3].resultHash = hash('6');
+    assert.equal((await evaluate(changed)).status, 1);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('M6 C-REL 准备检查区分 ready、pending 与 failed，不把缺证当通过', () => {
+  assert.deepEqual(overallStatus([{ status: 'ready' }, { status: 'ready' }]), { status: 'ready', exitCode: 0 });
+  assert.deepEqual(overallStatus([{ status: 'ready' }, { status: 'pending' }]), { status: 'pending', exitCode: 2 });
+  assert.deepEqual(overallStatus([{ status: 'pending' }, { status: 'failed' }]), { status: 'failed', exitCode: 1 });
+  assert.throws(() => overallStatus([]), /READINESS_CHECKS_INVALID/);
+  assert.equal(classifySourceVersion({ version: '0.8.0', target: '0.8.0', lockstepOk: true }).status, 'ready');
+  assert.equal(classifySourceVersion({ version: '0.7.1', target: '0.8.0', lockstepOk: true }).reason, 'VERSION_NOT_FROZEN');
+  assert.equal(classifySourceVersion({ version: '0.8.0', target: '0.8.0', lockstepOk: false }).status, 'failed');
+  assert.equal(classifySourceVersion({ version: 'bad', target: '0.8.0', lockstepOk: true }).status, 'failed');
+  assert.equal(classifyPerformanceGate({ manifestExists: false }).status, 'pending');
+  assert.equal(classifyPerformanceGate({ manifestExists: true, exitCode: 2, openItems: ['长测缺测'] }).reason,
+    'REL01_RECEIPTS_INCOMPLETE');
+  assert.equal(classifyPerformanceGate({ manifestExists: true, exitCode: 1 }).status, 'failed');
+  assert.equal(classifyPerformanceGate({ manifestExists: true, exitCode: 0 }).status, 'ready');
+  const releaseBase = { status: 'passed', errors: [], version: '0.8.0', artifacts: [{}, {}, {}, {}] };
+  assert.equal(classifyReleaseCheck({ result: releaseBase, targetVersion: '0.8.0', currentVersion: '0.8.0',
+    notesReady: true, acceptanceReady: true }).status, 'ready');
+  assert.equal(classifyReleaseCheck({ result: { ...releaseBase, status: 'failed',
+    errors: ['RECEIPT_SOURCE', 'P4_SOURCE_STALE', 'MATRIX_ARTIFACT_MISSING:cli-runtime'] },
+  targetVersion: '0.8.0', currentVersion: '0.8.0', notesReady: true, acceptanceReady: true }).status, 'pending');
+  assert.equal(classifyReleaseCheck({ result: { ...releaseBase, status: 'failed',
+    errors: ['RECEIPT_SOURCE', 'DIST_CHECKSUM_MISMATCH:plugin'] },
+  targetVersion: '0.8.0', currentVersion: '0.8.0', notesReady: true, acceptanceReady: true }).status, 'failed');
+  assert.equal(classifyReleaseCheck({ result: releaseBase, targetVersion: '0.8.0', currentVersion: '0.8.0',
+    notesReady: false, acceptanceReady: true }).reason, 'RELEASE_DOCS_MISSING');
+  assert.equal(classifyReleaseCheck({ result: null }).status, 'failed');
+});
+
+test('M6 验收矩阵检查区分源码刷新缺口、能力缺口与真实不一致', () => {
+  const levels = value => Object.fromEntries(['logic', 'host', 'device', 'independent'].map(level => [level, value]));
+  const capabilities = [{ id: 'scan', levels: levels('verified') }, { id: 'dsh', levels: levels('verified') }];
+  const ready = { schemaVersion: 'quallens.acceptance-status/1', matrixValid: true, errors: [],
+    exits: { capabilityMatrix: 'passed', overall: 'passed' }, capabilities,
+    topic4: { requirements: [{ id: 'independentAccuracy', status: 'verified' }] } };
+  const readyClass = classifyAcceptanceReport(ready);
+  assert.equal(readyClass.acceptance.status, 'ready');
+  assert.equal(readyClass.hostDevice.status, 'ready');
+  const stale = classifyAcceptanceReport({ ...ready, matrixValid: false,
+    errors: ['PRODUCT_SOURCE_CHANGED', 'SAVED_MATRIX_STALE_OR_MISSING'] });
+  assert.equal(stale.acceptance.reason, 'MATRIX_REFRESH_REQUIRED');
+  assert.equal(stale.hostDevice.reason, 'HOST_DEVICE_MATRIX_STALE');
+  const hard = classifyAcceptanceReport({ ...ready, matrixValid: false, errors: ['EVIDENCE_HASH:old'] });
+  assert.equal(hard.acceptance.status, 'failed');
+  assert.equal(hard.hostDevice.status, 'failed');
+  const missing = classifyAcceptanceReport({ ...ready, matrixValid: true, exits: { capabilityMatrix: 'passed', overall: 'incomplete' },
+    capabilities: [{ id: 'scan', levels: { ...levels('verified'), host: 'unverified' } }, { id: 'dsh', levels: levels('unverified') }] });
+  assert.equal(missing.acceptance.reason, 'ACCEPTANCE_GATE_INCOMPLETE');
+  assert.equal(missing.hostDevice.reason, 'HOST_DEVICE_MATRIX_INCOMPLETE');
+  assert.deepEqual(missing.hostDevice.details.missingHost, ['scan', 'dsh']);
+  assert.deepEqual(missing.hostDevice.details.missingDevice, ['dsh']);
+  assert.equal(classifyAcceptanceReport(null).acceptance.reason, 'ACCEPTANCE_REPORT_INVALID');
+  assert.equal(classifyAcceptanceReport({ ...ready, capabilities: [] }).acceptance.reason, 'CAPABILITY_MATRIX_EMPTY');
+});
+
+test('M6 宿主/模型证据与两条 CI 回执按当前源码和分层结果校验', () => {
+  assert.equal(classifyHostEvidence({ exitCode: 0, stdout: 'host: verified\nlive: verified\n' }).status, 'ready');
+  const pending = classifyHostEvidence({ exitCode: 2, stdout: 'host: unverified (stale)\nlive: verified\n' });
+  assert.equal(pending.status, 'pending');
+  assert.equal(pending.details.host, 'unverified (stale)');
+  assert.equal(classifyHostEvidence({ exitCode: 1, stderr: 'BOOM' }).status, 'failed');
+  const source = { sha256: 'a'.repeat(64), files: 12 }, head = 'b'.repeat(40);
+  const make = (lane, patch = {}) => ({ file: `.ci/evidence/${lane}-1/result.json`, value: {
+    schemaVersion: 'quallens.ci-evidence/1', lane, status: 'passed', commit: head, productSource: source,
+    regression: { failed: 0, passed: 17 }, full: { entries: entries.length, passed: entries.length - (lane === 'portable' ? sdkEntries.size : 0),
+      failed: 0, skippedSuites: lane === 'portable' ? sdkEntries.size : 0 },
+    sdk: lane === 'portable' ? { status: 'not-requested' } : { status: 'verified-environment', verification: 'passed' },
+    ...patch } });
+  const both = assessCiReceipts({ receipts: [make('portable'), make('sdk')], currentSource: source, head });
+  assert.equal(both.status, 'ready');
+  assert.equal(assessCiReceipts({ receipts: [make('portable')], currentSource: source, head }).reason, 'CI_LANES_MISSING');
+  assert.equal(assessCiReceipts({ receipts: [], currentSource: source, head }).status, 'pending');
+  assert.equal(assessCiReceipts({ receipts: [make('portable'), make('sdk', { productSource: { ...source, sha256: 'c'.repeat(64) } })],
+    currentSource: source, head }).status, 'failed');
+  assert.equal(assessCiReceipts({ receipts: [make('portable'), make('sdk', { commit: 'd'.repeat(40) })],
+    currentSource: source, head }).status, 'failed');
+  assert.equal(assessCiReceipts({ receipts: [make('portable', { full: { entries: entries.length, passed: 1, failed: 3, skippedSuites: 0 } }), make('sdk')],
+    currentSource: source, head }).status, 'failed');
+  assert.equal(assessCiReceipts({ receipts: [make('portable'), make('sdk', { sdk: { status: 'not-requested' } })],
+    currentSource: source, head }).status, 'failed');
+  assert.equal(assessCiReceipts({ receipts: [make('portable'), { file: 'bad.json', error: 'invalid json' }],
+    currentSource: source, head }).status, 'failed');
+  assert.equal(assessCiReceipts({ receipts: [make('portable'), make('sdk')], currentSource: source, head: 'bad' }).reason,
+    'CI_HEAD_UNKNOWN');
+});
+
+test('M6 独立复核记录缺失保持待补，失败记录不能被当作通过', () => {
+  assert.equal(classifyIndependent({}).reason, 'REVIEW_RECORD_NOT_PROVIDED');
+  assert.equal(classifyIndependent({ recordPath: '/tmp/missing.json', recordExists: false }).reason, 'REVIEW_RECORD_MISSING');
+  const report = status => ({ schemaVersion: 'quallens.acceptance-status/1', independent: status });
+  assert.equal(classifyIndependent({ recordPath: '/tmp/r.json', recordExists: true, report: report({ status: 'passed', gates: { double80: true } }) }).status, 'ready');
+  const failed = classifyIndependent({ recordPath: '/tmp/r.json', recordExists: true,
+    report: report({ status: 'failed', issues: ['HUMAN_NON_AUTHOR_REQUIRED'] }) });
+  assert.equal(failed.status, 'failed');
+  assert.deepEqual(failed.details.issues, ['HUMAN_NON_AUTHOR_REQUIRED']);
+  assert.equal(classifyIndependent({ recordPath: '/tmp/r.json', recordExists: true,
+    report: report({ status: 'unverified', issues: ['REAL_PROJECT_REVIEW_AND_FAULT_LOGS_REQUIRED'] }) }).status, 'pending');
+  assert.equal(classifyIndependent({ recordPath: '/tmp/r.json', recordExists: true, report: null, error: 'bad' }).status, 'failed');
+});
+
+test('M6 C-REL 准备检查在仓库上只读运行并报告未完成项', () => {
+  const run = spawnSync(process.execPath, ['scripts/release-readiness.mjs', '--json'],
+    { encoding: 'utf8', timeout: 60000, maxBuffer: 4 * 1024 * 1024 });
+  assert.equal(run.status, 2, run.stderr);
+  const report = JSON.parse(run.stdout);
+  assert.equal(report.schemaVersion, RELEASE_READINESS_SCHEMA);
+  assert.equal(report.targetVersion, DEFAULT_TARGET_VERSION);
+  assert.equal(report.status, 'pending');
+  assert.match(report.source.sha256, /^[a-f0-9]{64}$/);
+  assert.deepEqual(report.checks.map(item => item.id), ['source-version', 'release-consistency', 'performance-receipts',
+    'acceptance-matrix', 'host-device-matrix', 'host-evidence', 'ci-receipts', 'independent-review']);
+  assert.ok(report.checks.every(item => ['ready', 'pending', 'failed'].includes(item.status) && typeof item.reason === 'string'));
+  assert.equal(report.checks.find(item => item.id === 'performance-receipts').status, 'pending');
+  assert.equal(report.checks.find(item => item.id === 'ci-receipts').status, 'pending');
+  assert.equal(report.checks.find(item => item.id === 'independent-review').status, 'pending');
+  assert.match(report.boundary, /只读/);
+  const invalid = spawnSync(process.execPath, ['scripts/release-readiness.mjs', '--version'],
+    { encoding: 'utf8', timeout: 10000 });
+  assert.equal(invalid.status, 1);
+  assert.match(invalid.stderr, /用法/);
 });

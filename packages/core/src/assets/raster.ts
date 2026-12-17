@@ -34,6 +34,8 @@ async function validPng(png: string, expected?: { width: number; height: number 
 }
 /** 浏览器优先保证中文、透明度和字体一致；原生转换器保留为回退。 */
 export async function rasterizeSvg(svg: string, png: string, signal: AbortSignal): Promise<boolean> {
+  // 显式禁用用于验证缺少栅格器时的不完整报告与 SVG/HTML 保留；不影响默认转换链。
+  if (process.env.QUALLENS_SVG_RASTERIZER === 'disabled') return false;
   const source = await fs.readFile(svg, 'utf8'), size = svgSize(source);
   const commands: { name: string; file: string; args: string[]; cleanup?: string }[] = [];
   const preferred = process.env.QUALLENS_SVG_RASTERIZER;

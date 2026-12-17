@@ -1,4 +1,5 @@
 export { scan, RULE_VERSION, type ScanInput } from './scan.js';
+export { buildCrossFileIndex, analyzeCrossFile, type CrossFileIndex, type CrossFileExport, type CrossFileStateConsumer } from './cross-file.js';
 export { ScanCache, SCAN_CACHE_MAX_BYTES, SCAN_CACHE_MAX_ENTRIES, type CachedFileAnalysis, type ScanCacheLoad } from './scan-cache.js';
 export { planScanBatches, mergeScanRuns, scanBatched, type ScanBatchLimits, type ScanBatchMeta } from './scan-batch.js';
 export { verifyFix, fixPlanHash, type FixVerificationInput, type FixVerificationReceipt, type FindingRef } from './fix-verification.js';
@@ -9,7 +10,7 @@ export { projectContext, discoverFiles, withinRoot, type ProjectContext } from '
 export { parseApiVersion, parseApiLevel, formatApiLevel, compareApiLevels, meetsApi, type ApiVersionInfo } from './api-version.js';
 export { resolveQualityScope, selectModulePaths, type ModuleScope, type ModuleScopeModule, type ModuleScopeMode,
   type ModuleScopeOptions, type ExcludedModule, type UnresolvedDependency, type ModuleDependencyEdge } from './module-scope.js';
-export { sarif, markdownReport, escapeHtml } from './reports.js';
+export { sarif, markdownReport, htmlReport, reportSummary, escapeHtml, type ReportSummary } from './reports.js';
 export { SymbolCache, normalizeSymbolResult, resolveSymbolFile, symbolKindName,
   type SymbolCall, type SymbolLocation, type SymbolNode, type SymbolNormalized, type SymbolPosition,
   type SymbolRange } from './symbols/index.js';
@@ -85,6 +86,7 @@ export { integrationPlan, integrationPlanHash, integrationPath, integrationBytes
 export { discoverParser, type ArkParser } from './parser.js';
 export { studioRoots, firstStudioRoot, executableSuffix } from './studio.js';
 export { qualityTaskContext } from './quality-task-input.js';
+export { readScanBuildInputs, matchScanBuildSdk, type ScanBuildInputs } from './quality-build-cache.js';
 export { readZipEntries } from './crash-import.js';
 export { triageCrash, type CrashTriage, type CrashTriageCandidate, type CrashTriageType, type CrashRoute } from './crash-triage.js';
 export { crash, importCrash, PATTERNS, matchPatterns, validateLocalEndpoint, crashModelSchema,

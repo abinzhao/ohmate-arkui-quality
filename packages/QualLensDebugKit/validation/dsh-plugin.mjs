@@ -7,7 +7,8 @@ import { buildCommand, quotePosix, quotePowerShell } from '../../dsh-plugin/src/
 import { findProjectRoot } from '../../dsh-plugin/src/project.ts';
 import { envelopeFromTerminal, normalizeAppGallery, normalizeAssets, normalizeCheck, normalizeDeep, normalizeDesignReview,
   normalizeDevice, normalizeDiagnose, normalizeGovern, normalizeHeavy, normalizeQuery, normalizeScan, normalizeStatus,
-  normalizeUiDesign, redactText, renderResult, stripAnsi } from '../../dsh-plugin/src/normalize.ts';
+  normalizeUiDesign, normalizePreflight, normalizeDesignEvidence, normalizeSkillPreflight, normalizeFaultPreflight,
+  normalizeTask, redactText, renderResult, stripAnsi } from '../../dsh-plugin/src/normalize.ts';
 import { writeResultArtifact } from '../../dsh-plugin/src/artifacts.ts';
 import { cardMeta, cardIntent } from '../../dsh-plugin/src/card.ts';
 import { readCards, recordResult, subscribe } from '../../dsh-plugin/src/client/store.ts';
@@ -1175,4 +1176,119 @@ test('DSH card v2 declares an intent for every operation and falls back safely',
   assert.equal(cardIntent({ ...base, status: 'failed' }), 'text');
   assert.equal(cardIntent({ ...base, status: 'completed' }), 'empty');
   assert.equal(cardIntent({ ...base, findings: [{ ruleId: 'R' }] }), 'findings');
+});
+
+test('DSH result projects shared plan/execute/verify stages from CLI report', () => {
+  const envelope = { schemaVersion: '1.0', status: 'completed', code: 'OK', missing: [], data: { data: {
+    status: 'completed', findings: [], missing: [], errors: [], scope: [],
+    report: { summary: '扫描完成', stages: [
+      { id: 'plan', status: 'done' }, { id: 'execute', status: 'done' },
+      { id: 'verify', status: 'skipped', detail: 'not-run' } ] } } } };
+  const result = normalizeScan(envelope, { root: '/project', maxFindings: 20 });
+  assert.deepEqual(result.stages.map(stage => [stage.id, stage.status]),
+    [['plan', 'done'], ['execute', 'done'], ['verify', 'skipped']]);
+  assert.equal(result.stages[2].detail, 'not-run');
+  assert.match(renderResult(result), /阶段：plan 完成 → execute 完成 → verify 跳过/);
+});
+
+test('DSH M3 tool surface adds read-only preflight, evidence, skill/fault preflight and task control', async () => {
+  const tools = await fs.readFile('packages/dsh-plugin/src/tools.ts', 'utf8');
+  const service = await fs.readFile('packages/dsh-plugin/src/service.ts', 'utf8');
+  const client = await fs.readFile('packages/dsh-plugin/src/client/index.tsx', 'utf8');
+  const added = ['quallens_preflight', 'quallens_design_evidence', 'quallens_skill_preflight',
+    'quallens_fault_preflight', 'quallens_task'];
+  for (const name of added) {
+    assert.ok(tools.includes(`name: '${name}'`), `missing tool ${name}`);
+    assert.ok(client.includes(`'${name}'`), `client card missing ${name}`);
+    const op = name.replace('quallens_', '');
+    assert.ok(zh[`op.${op}`] && en[`op.${op}`], `missing card labels for ${name}`);
+  }
+  // Cancel is scoped to read-only analysis calls, never arbitrary processes or side effects.
+  assert.match(tools, /it never kills arbitrary processes or rolls back side effects/);
+  assert.match(service, /private trackableTask\(args: string\[\]\): boolean \{/);
+  assert.match(service, /if \(\['scan', 'diagnose', 'preflight', 'govern', 'deep', 'heavy', 'check'\]\.includes\(operation\)\) return true/);
+  assert.match(service, /task\.controller\.abort\(Error\('CANCELLED_BY_USER'\)\)/);
+  assert.match(service, /path\.resolve\(task\.projectRoot\) !== projectRoot/);
+  assert.match(service, /async taskControl\(/);
+  // New writes stay outside DSH: no fix/build/init commands are exposed by the new tools.
+  for (const name of added) {
+    const start = tools.indexOf(`name: '${name}'`);
+    const block = tools.slice(start, tools.indexOf('ctx.tools.register', start + 10));
+    assert.ok(!/fix apply|build --apply|test run|init --apply|device capture/.test(block), `${name} must stay read-only`);
+  }
+});
+
+test('DSH M3 normalizers bound preflight, design evidence, skill/fault preflight and task results', () => {
+  const preflight = normalizePreflight({ schemaVersion: '1.0', status: 'incomplete', code: 'INCOMPLETE', data: { data: {
+    runId: 'preflight-1', taskType: 'preflight', status: 'incomplete', findings: [{ ruleId: 'R1', severity: 'medium',
+      file: 'entry/src/main/ets/Index.ets', message: '示例发现' }], missing: ['缺少故障日志'], errors: [], scope: [],
+    report: { summary: '发布前体检：待补证据', coverageSummary: { checked: 2, total: 4, missing: 2 }, gaps: [{ text: '缺少设计证据' }],
+      stages: [{ id: 'plan', status: 'done' }, { id: 'execute', status: 'done' }, { id: 'verify', status: 'skipped' }],
+      timeline: [], verification: { status: 'not-run' } }, data: {} } } }, { root: '/project', maxFindings: 20, product: 'entry' });
+  assert.equal(preflight.operation, 'preflight');
+  assert.equal(preflight.status, 'incomplete');
+  assert.equal(preflight.findings.length, 1);
+  assert.ok(preflight.gaps.includes('缺少故障日志') && preflight.gaps.includes('缺少设计证据'));
+  assert.equal(preflight.details.boundary, 'not-official-audit');
+  assert.equal(preflight.stages.length, 3);
+  assert.match(renderResult(preflight), /阶段：plan 完成/);
+
+  const evidence = normalizeDesignEvidence({ schemaVersion: '1.0', status: 'incomplete', code: 'INCOMPLETE', data: { data: {
+    runId: 'design-1', summary: '设计审阅不完整', findings: [], missing: ['设备证据与合同不匹配'], data: {
+      status: 'incomplete', summary: '设计审阅不完整', findings: [], missing: ['设备证据与合同不匹配'],
+      profile: { product: 'entry', pages: [], components: [] },
+      audit: { checkedFiles: 2, dimensions: [], groups: [], recommendations: [], coverage: [], verification: { status: 'partial' } },
+      theme: {}, artifacts: [] } } } }, { root: '/project', maxFindings: 20, evidence: '.quallens/design-evidence.json' });
+  assert.equal(evidence.operation, 'design_evidence');
+  assert.equal(evidence.details.evidence, '.quallens/design-evidence.json');
+  assert.equal(evidence.details.boundary, 'evidence-merge-does-not-replace-screen-reader-focus-contrast');
+  assert.ok(evidence.gaps.includes('设备证据与合同不匹配'));
+  assert.ok(evidence.nextActions.some(action => /不升级为已覆盖|不替代读屏/.test(action)));
+
+  const skill = normalizeSkillPreflight({ schemaVersion: '1.0', status: 'incomplete', code: 'SKILL_REVIEW_INCOMPLETE',
+    missing: ['缺少 AgentCard'], data: { data: { status: 'incomplete', summary: 'Skill 静态预检：不完整',
+      findings: [{ ruleId: 'SKILL-NAME-MISSING', severity: 'medium', file: 'SKILL.md', message: '缺少名称' }],
+      missing: ['缺少 AgentCard', '缺少 AgentCard'],
+      details: { skillReview: { skills: 1, agentCards: 0, aigcDeclared: false, securityMaterials: 0, conclusion: 'not-reviewed' } },
+      scope: ['SKILL.md'], notes: [] } } }, { root: '/project', path: 'skill', maxFindings: 20 });
+  assert.equal(skill.operation, 'skill_preflight');
+  assert.equal(skill.counts.skills, 1);
+  assert.equal(skill.details.conclusion, 'not-reviewed');
+  assert.deepEqual(skill.gaps, ['缺少 AgentCard']);
+  assert.ok(skill.findings.length === 1 && skill.nextActions.length >= 1);
+  assert.match(renderResult(skill), /Skill 静态预检/);
+
+  const rules = normalizeFaultPreflight({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
+    ruleCatalog: true, version: '1.5.0', sourceHash: 'h', counts: { total: 160 }, total: 160, items: [
+      { id: 'JS-UNDEFINED-READ', heading: 'JS-UNDEFINED-READ · 空值属性读取', source: 'kb', classification: 'mechanism' },
+      { id: 'ARKUI-TEST', heading: 'ARKUI-TEST', source: 'kb', classification: 'staticRisk' }] } } },
+  { root: '/project', query: 'undefined', maxFindings: 20 });
+  assert.equal(rules.operation, 'fault_preflight');
+  assert.equal(rules.items.length, 1);
+  assert.equal(rules.items[0].id, 'JS-UNDEFINED-READ');
+  assert.equal(rules.details.conclusion, 'not-diagnosis');
+  assert.ok(rules.gaps.some(gap => /未证明全量适用/.test(gap)));
+  assert.match(rules.summary, /不构成诊断或根因/);
+
+  const progress = normalizeTask({ action: 'progress', root: '/project', tasks: [{ taskId: 'task-1', operation: 'scan',
+    projectRoot: '/project', startedAt: '2026-12-18T00:00:00.000Z', elapsedMs: 1200, status: 'running' }] });
+  assert.equal(progress.operation, 'task');
+  assert.equal(progress.counts.active, 1);
+  assert.equal(progress.items[0].id, 'task-1');
+  assert.match(renderResult(progress), /task-1 · scan/);
+  const cancelled = normalizeTask({ action: 'cancel', root: '/project', tasks: [], taskId: 'task-1', cancelled: true });
+  assert.equal(cancelled.status, 'cancelled');
+  assert.equal(cancelled.code, 'CANCELLED');
+  assert.equal(cancelled.details.cancelled, true);
+  const missing = normalizeTask({ action: 'cancel', root: '/project', tasks: [], taskId: 'task-9', reason: 'TASK_NOT_FOUND' });
+  assert.equal(missing.status, 'failed');
+  assert.equal(missing.code, 'TASK_NOT_FOUND');
+  for (const item of [preflight, evidence, skill, rules, progress]) {
+    const card = cardMeta(item);
+    assert.equal(card.v, 2);
+    assert.equal(card.op, item.operation);
+    assert.ok(['findings', 'text', 'empty', 'metrics', 'preview', 'tree', 'timeline', 'diff'].includes(card.intent));
+  }
+  for (const operation of ['preflight', 'design_evidence', 'skill_preflight', 'fault_preflight', 'task'])
+    assert.ok(RESULT_OPERATIONS.includes(operation), `result operation missing ${operation}`);
 });

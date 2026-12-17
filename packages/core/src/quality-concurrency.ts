@@ -13,7 +13,8 @@ const boundarySource = 'arkts-concurrency-taskpool-worker-skill/text/07-boundari
  * do not prove that a task is actually long-running, that a worker is still
  * alive, or that a loop creates unbounded concurrency at runtime.
  */
-export function analyzeConcurrencyAst(analysis: QualityAnalysis, parser: ArkParser, source: AstNode, snapshot: TextSnapshot) {
+export function analyzeConcurrencyAst(analysis: QualityAnalysis, parser: ArkParser, source: AstNode, snapshot: TextSnapshot,
+  all: readonly AstNode[]) {
   const k = parser.SyntaxKind, text = (node: AstNode): string => node?.getText(source) ?? '';
   const decorators = (node: AstNode): string[] => [...(node?.modifiers ?? []), ...(node?.decorators ?? []),
     ...(node?.illegalDecorators ?? [])].filter(m => m.kind === k.Decorator).map(m => text(m.expression).split('(')[0]);
@@ -22,9 +23,6 @@ export function analyzeConcurrencyAst(analysis: QualityAnalysis, parser: ArkPars
     analysis.node('concurrency', snapshot, source, node, id, 'structure', title, titleEn,
       `${advice} 来源：${sourceName}。`, `${adviceEn} Source: ${sourceName}.`,
       'ArkTS concurrency; AST-only; runtime scheduling and cross-file ownership require review', confidence);
-  const all: AstNode[] = [];
-  const walk = (node: AstNode) => { if (!node) return; all.push(node); parser.forEachChild(node, walk); };
-  walk(source);
 
   // Worker construction and termination in the same file. A missing terminate()
   // is a candidate because teardown may live in another module.

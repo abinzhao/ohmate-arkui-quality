@@ -6,7 +6,7 @@ import { appGalleryPath, appGalleryMarkdown, appGalleryChecklist, appGalleryNote
 import type { QualityRun, ArtifactReference } from '@quallens/contracts';
 import type { CliHost } from './host.js';
 import { integer, type Command } from './arguments.js';
-import { captureOptions, captureShots } from './capture.js';
+import { captureFailure, captureOptions, captureShots } from './capture.js';
 import { outcome, type CliIO, type CliResult } from './io.js';
 
 async function exportReports(root: string, output: string, run: QualityRun, signal: AbortSignal) {
@@ -54,23 +54,8 @@ export async function appgalleryCommand(command: Command, host: CliHost, io: Cli
   const captureGaps: string[] = [];
   if (captureFlag) {
     captured = await captureShots(host, io, captureOptions(command));
-    if (captured.result.status === 'requiresApproval') {
-      return outcome({ capture: captured.result }, 'requiresApproval', 'REQUIRES_APPROVAL',
-        ['抓图需要真实 TTY 批准；在终端重试，或使用 --screenshots 提供已有截图', ...captured.result.missing]);
-    }
-    if (captured.result.status === 'failed') {
-      return outcome({ capture: captured.result }, 'failed', captured.result.error?.code ?? 'DEVICE_CAPTURE_FAILED',
-        captured.result.missing.length ? captured.result.missing : ['设备抓图失败；确认模拟器已启动或真机已连接']);
-    }
-    if (!captured.files.length) {
-      return outcome({ capture: captured.result }, 'incomplete', 'DEVICE_CAPTURE_EMPTY',
-        ['没有抓到截图；确认模拟器已启动或真机已连接，并用 --labels 指定页面入口']);
-    }
-    const launchBlocked = captured.result.missing.some(text => /应用启动后崩溃|应用启动未完成|空白屏/.test(text));
-    if (launchBlocked) {
-      return outcome({ capture: captured.result }, 'incomplete', 'DEVICE_CAPTURE_BLOCKED',
-        ['抓图未通过启动检查；请先在设备上处理隐私/权限弹窗或修复启动问题，再用 --no-launch 重试', ...captured.result.missing]);
-    }
+    const failure = captureFailure(captured.result, { files: captured.files.length, replacement: '--screenshots' });
+    if (failure) return outcome({ capture: captured.result }, failure.status, failure.code, failure.missing);
     args.screenshots = captured.files;
     if (captured.result.status === 'incomplete') captureGaps.push(...captured.result.missing);
   } else if (o.screenshots !== undefined) {

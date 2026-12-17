@@ -1,7 +1,7 @@
-import { stableHash, validateToolDescriptor, toolValidators, type ToolDescriptor, type ToolResult, type ActionIdentity, type Evidence, type ArtifactReference, type ProviderConfig } from '@quallens/contracts';
+import { stableHash, createToolValidator, type ToolDescriptor, type ToolResult, type ActionIdentity, type Evidence, type ArtifactReference, type ProviderConfig } from '@quallens/contracts';
 import { redactSecretsValue, redactValue } from '../providers/decision.js';
 import { cancellable, limited } from '../context/bounds.js';
-import type { ApprovalPolicy, ApprovalRequest } from '../policy/approval.js';
+import type { ApprovalPolicy, ApprovalRequest, ApprovalTier } from '../policy/approval.js';
 import type { ResourceLocks, ResourceLease } from '../storage/locks.js';
 import type { ArtifactStore } from '../storage/artifacts.js';
 import type { ThreadJournal } from '../storage/journal.js';
@@ -35,6 +35,8 @@ export interface ToolRegistryOptions {
   allowLargeCrashInputs?: boolean;
   /** 宿主白名单：只对明确声明的工具签发免弹窗票据，其余工具仍走审批。 */
   autoApprove?: (descriptor: ToolDescriptor) => boolean;
+  /** 副作用审批分级；默认安装/源码编辑为 elevated，其余为 standard。 */
+  approvalTier?: (descriptor: ToolDescriptor) => ApprovalTier;
   /** 当前项目的技能启用状态；只影响路由和 skill.list，不改变工具权限。 */
   skills?: import('../skills/store.js').SkillState;
   developmentRoot?: string;
@@ -46,15 +48,17 @@ export interface ToolRegistryOptions {
 /** 注册表只接收产品宿主装配的实现；模型输入不能增加工具或改变权限。 */
 export class ToolRegistry {
   private readonly tools = new Map<string, { descriptor: ToolDescriptor; handler: ToolHandler; binding?: ToolBinding;
-    validate: ReturnType<typeof toolValidators> }>();
+    validate: ReturnType<ReturnType<typeof createToolValidator>> }>();
+  private readonly validateTool = createToolValidator();
   private readonly executions = new Set<Promise<unknown>>();
   readonly usage = { approvalWaitMs: 0, toolWaitMs: 0 };
   constructor(private readonly options: ToolRegistryOptions = {}) {}
   register(descriptor: ToolDescriptor, handler: ToolHandler, binding?: ToolBinding): void {
-    const copy = structuredClone(validateToolDescriptor(descriptor));
+    const copy = structuredClone(descriptor);
+    const validate = this.validateTool(copy);
     if (this.tools.has(copy.id)) throw Error('TOOL_DUPLICATE');
     if (this.tools.size >= 128) throw Error('TOOL_LIMIT');
-    this.tools.set(copy.id, { descriptor: copy, handler, validate: toolValidators(copy),
+    this.tools.set(copy.id, { descriptor: copy, handler, validate,
       binding: binding ? { projectRoot: binding.projectRoot, targets: [...binding.targets],
         executableHash: binding.executableHash, configRevision: binding.configRevision, verify: binding.verify } : undefined });
   }
@@ -89,9 +93,12 @@ export class ToolRegistry {
           capabilities: [...descriptor.requiredCapabilities], configRevision: binding.configRevision };
         let ticket = policy.grant(action) ?? (this.options.autoApprove?.(descriptor) ? policy.issue(action) : null);
         if (!ticket) {
-          const request = policy.request(action, { description: descriptor.description, parameters: redactValue(accepted) });
+          const tier: ApprovalTier = this.options.approvalTier?.(descriptor) ??
+            (descriptor.effect === 'install' || descriptor.effect === 'ide-edit' ? 'elevated' : 'standard');
+          const request = policy.request(action, { description: descriptor.description, parameters: redactValue(accepted),
+            ...(tier === 'elevated' ? { warning: '高风险操作：请核对目标与范围后再批准' } : {}) }, tier);
           await this.options.journal?.append('pipeline', { callId, toolId, stage: 'approval', asked: true,
-            requestId: request.id, actionHash: request.actionHash, expiresAt: request.expiresAt });
+            requestId: request.id, actionHash: request.actionHash, expiresAt: request.expiresAt, tier });
           if (!this.options.onApproval) return { result: { ...result, status: 'requiresApproval', data: request }, citationIds: [] };
           const started = performance.now();
           this.options.onApprovalWait?.(true);

@@ -45,8 +45,16 @@ export async function appGallery(input: AppGalleryCheckInput): Promise<QualityRu
   const referenceDate = input.referenceDate ?? startedAt.slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(referenceDate) || !Number.isFinite(Date.parse(referenceDate))) throw Error('APPGALLERY_REFERENCE_DATE');
   const read = await readAppGallery(input);
-  const imported = input.appanalyzer ? await importAppAnalyzerReport({ projectRoot: input.projectRoot,
-    reportPath: input.appanalyzer, localFindings: [] }) : undefined;
+  let imported: Awaited<ReturnType<typeof importAppAnalyzerReport>> | undefined;
+  let importFailure: string | undefined;
+  if (input.appanalyzer) {
+    try { imported = await importAppAnalyzerReport({ projectRoot: input.projectRoot, reportPath: input.appanalyzer, localFindings: [] }); }
+    catch (error) {
+      // 官方报告不可读、不合法或越界时保留本地检查结果，缺口可恢复，不把整次审核变成无结果失败。
+      const message = error instanceof Error ? error.message : String(error);
+      importFailure = `AppAnalyzer 报告导入失败（已保留本地检查结果）：${message}`;
+    }
+  }
   const data = await analyzeAppGallery({ ...input, files: read.reader.files, metadata: read.metadata, portfolio: read.portfolio,
     privacyPolicy: read.effective.privacyPolicy, screenshots: read.screenshots, icons: read.icons, targetApi: read.product?.targetApi,
     compatibleApi: read.product?.compatibleApi, product: read.product?.name, referenceDate,
@@ -58,12 +66,13 @@ export async function appGallery(input: AppGalleryCheckInput): Promise<QualityRu
     data.summary.officialDeduped = imported.data.summary.deduped;
     data.missing.push(...imported.data.missing);
     if (imported.data.status !== 'completed') data.status = 'incomplete';
-  }
+  } else if (importFailure) data.missing.push(importFailure);
   data.inputs = read.reader.identities.map(f => ({ path: f.file, contentHash: f.contentHash, bytes: f.bytes, origin: f.origin, kind: f.kind }));
   // IDE 复用已有导航守卫，必须保留原始 revision/kind/origin，不能只用审核目录的路径摘要。
   data.qualityInputs = { files: read.reader.identities.map(f => ({ ...f })) };
   data.scanScope = read.scanScope;
-  data.scanGaps = [...(data.scanGaps ?? []), ...read.reader.missing, ...read.context.missing, ...read.context.errors];
+  data.scanGaps = [...(data.scanGaps ?? []), ...(importFailure ? [importFailure] : []),
+    ...read.reader.missing, ...read.context.missing, ...read.context.errors];
   data.missing.push(...read.reader.missing, ...read.context.missing, ...read.context.errors);
   if (!input.signal?.aborted) {
     // 再读取相同边界，新增/删除文件与目录成员均进入输入身份，而非只核对已有文件。

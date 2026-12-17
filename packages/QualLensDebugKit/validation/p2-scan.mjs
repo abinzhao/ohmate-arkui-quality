@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { contentHash } from '../../contracts/src/index.ts';
-import { archiveScan, executeTask, discoverFiles, planScanBatches, mergeScanRuns, qualityGate, scanBatched, ScanCache } from '../../core/src/index.ts';
+import { archiveScan, buildCrossFileIndex, executeTask, discoverFiles, planScanBatches, mergeScanRuns, qualityGate, scanBatched, ScanCache } from '../../core/src/index.ts';
 import { projectScanCacheDirectory } from '../../agent-runtime/src/tools/project-scan.ts';
 
 const json = value => JSON.stringify(value, null, 2);
@@ -66,6 +66,62 @@ test('excluded test findings stay informational and do not make the gate incompl
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
+test('跨文件索引识别导出状态消费者与必填参数契约，只报告可静态确定的缺失', async () => {
+  const root = await project();
+  try {
+    const files = {
+      'entry/src/main/ets/state/UserState.ets': `@ObservedV2
+export class UserState {
+  @Trace name: string = '';
+  @Trace count: number = 0;
+}
+`,
+      'entry/src/main/ets/pages/Child.ets': `@ComponentV2
+export struct Child {
+  @Require @Param state: UserState = new UserState();
+  build() {
+    Text(this.state.name)
+  }
+}
+`,
+      'entry/src/main/ets/pages/Parent.ets': `import { Child } from './Child';
+import { UserState } from '../state/UserState';
+@ComponentV2
+export struct Parent {
+  @Local user: UserState = new UserState();
+  build() {
+    Column() {
+      Child({ state: this.user })
+      Child({})
+      Child(dynamicArgs)
+      Text(this.user.name)
+    }
+  }
+}
+`
+    };
+    for (const [file, content] of Object.entries(files)) {
+      const target = path.join(root, file);
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.writeFile(target, content);
+    }
+    const sourceFiles = await snapshots(root);
+    const index = buildCrossFileIndex(sourceFiles);
+    assert.deepEqual(index.exports.get('entry/src/main/ets/pages/Child.ets:Child')?.requiredParams, ['state']);
+    assert.ok(index.stateConsumers.some(item => item.typeName === 'UserState' &&
+      item.declaredIn === 'entry/src/main/ets/state/UserState.ets' &&
+      item.consumer === 'entry/src/main/ets/pages/Parent.ets' && item.fields.includes('name')),
+      JSON.stringify(index.stateConsumers));
+    const run = await scanProject(root, undefined);
+    const findings = run.findings.filter(finding => finding.ruleId === 'ARKUI-CROSS-FILE-REQUIRED-PARAM');
+    assert.equal(findings.length, 1, findings.map(item => item.message).join('\n'));
+    assert.equal(findings[0].file, 'entry/src/main/ets/pages/Parent.ets');
+    assert.equal(findings[0].severity, 'medium');
+    assert.ok(findings[0].confidence > 0.8 && findings[0].confidence < 1, '契约缺失必须是可解释的静态概率，不伪装成运行实测');
+    assert.match(findings[0].message, /state/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('heuristic scan rules carry lower confidence than deterministic ones', async () => {
   const root = await project();
   try {
@@ -114,6 +170,29 @@ test('warm scan reuses every unchanged file and reproduces the cold report', asy
     assert.equal(warm.inputHash, cold.inputHash, 'cache reuse must not change input identity');
     assert.deepEqual(warm.missing, cold.missing);
     assert.ok(warm.evidence.some(item => item.environment.analysisCache === 'reused-content-hash-bound'));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('large scans preserve findings and syntax diagnostics across the source window', async () => {
+  const root = await project();
+  try {
+    const originals = await snapshots(root);
+    const snapshot = (file, text) => ({ file, text, contentHash: contentHash(text), revision: 'window-fixture' });
+    const malformed = snapshot('entry/src/main/ets/pages/Invalid.ets',
+      "import { fileIo } from '@kit.CoreFileKit';\n@ComponentV2 struct Invalid { build() { Text( } }");
+    const padding = Array.from({ length: 513 }, (_, i) => snapshot(
+      `entry/src/main/ets/scope/Plain${i}.ts`, `export const marker${i}: number = ${i};`));
+    const run = files => executeTask('scan', { ...scanOptions(root), files });
+    const reference = await run([originals[0], malformed, ...originals.slice(1)]);
+    const large = await run([originals[0], ...padding, malformed, ...originals.slice(1)]);
+    assert.equal(large.status, 'incomplete');
+    assert.equal(large.environment.sdkDeclarationsHash, reference.environment.sdkDeclarationsHash);
+    assert.ok(reference.errors.length > 0 && reference.errors.every(error => error.includes(malformed.file)));
+    assert.deepEqual(large.errors, reference.errors);
+    assert.ok(reference.findings.length > 0);
+    assert.deepEqual(large.findings, reference.findings, 'rule order, ranges and evidence must remain unchanged');
+    assert.deepEqual(large.evidence.find(item => item.source === malformed.file)?.result, 'incomplete');
+    assert.ok(large.scope.includes(padding.at(-1).file));
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 

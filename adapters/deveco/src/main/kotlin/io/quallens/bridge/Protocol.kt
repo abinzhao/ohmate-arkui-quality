@@ -6,6 +6,10 @@ import java.security.MessageDigest
 
 object Protocol {
     const val MAX_BYTES = 8 * 1024 * 1024
+    internal const val MAX_SCAN_RESULT_BYTES = 32 * 1024 * 1024
+    internal const val SCAN_PART_BYTES = 256 * 1024
+    private val taskTypes = setOf("scan", "context", "docs", "crash", "integration", "build", "agent", "runtime", "deep",
+        "governance", "appgallery", "design-review", "assets", "preflight")
     const val VERSION = "2.1"
     fun hash(text: String): String = hash(text.toByteArray(Charsets.UTF_8))
     fun hash(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
@@ -19,15 +23,18 @@ object Protocol {
         require(line.toByteArray(Charsets.UTF_8).size <= MAX_BYTES) { "SIZE" }
         val obj = JsonParser.parseString(line).asJsonObject
         require(obj.keySet().all { it in setOf("schemaVersion", "requestId", "messageType", "taskType", "identity", "sequence",
-            "status", "phase", "payload", "result", "error") }) { "SCHEMA field" }
+            "status", "phase", "payload", "result", "error", "resultParts") }) { "SCHEMA field" }
         require(string(obj, "schemaVersion") == VERSION) { "VERSION" }
         require(string(obj, "requestId").matches(Regex("[A-Za-z0-9_.:-]{1,128}"))) { "SCHEMA requestId" }
         obj.getAsJsonObject("identity")?.let(::validateIdentity)
+        if (obj.has("taskType")) require(string(obj, "taskType") in taskTypes) { "SCHEMA taskType" }
+        if (obj.has("resultParts")) require(obj.get("resultParts") == com.google.gson.JsonPrimitive(true) &&
+            string(obj, "messageType") == "request" && string(obj, "taskType") == "scan")
         when (obj.get("messageType")?.asString) {
             "hello" -> require(obj.getAsJsonObject("payload")?.get("coreVersion")?.asString
                 ?.matches(Regex("^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$")) == true) { "CORE_VERSION" }
             "request" -> {
-                require(obj.get("taskType")?.asString in setOf("scan", "context", "docs", "crash", "integration", "build", "agent", "runtime", "deep", "governance", "appgallery", "design-review", "assets"))
+                require(obj.has("taskType"))
                 require(obj.get("payload")?.isJsonObject == true); require(obj.has("identity"))
             }
             "steer" -> {
@@ -48,19 +55,28 @@ object Protocol {
                 require(obj.has("identity") && obj.get("payload")?.isJsonObject == true)
                 require(integer(obj, "sequence") in 1..9007199254740991L)
                 require(string(obj, "status") in setOf("queued", "running", "completed", "incomplete", "failed", "cancelled"))
-                require(string(obj, "phase") in setOf("context", "model", "reasoning", "tool", "approval", "compacting", "verifying", "idle"))
+                require(string(obj, "phase") in setOf("context", "planning", "model", "reasoning", "tool", "approval", "compacting", "verifying", "idle"))
+            }
+            "result-part" -> {
+                require(obj.has("identity") && string(obj, "taskType") == "scan" && !obj.has("result") && !obj.has("error"))
+                val payload = obj.getAsJsonObject("payload")
+                require(payload.keySet() == setOf("index", "bytes", "data"))
+                require(integer(payload, "index") in 0L until (MAX_SCAN_RESULT_BYTES / SCAN_PART_BYTES).toLong())
+                require(integer(payload, "bytes") in 1L..MAX_SCAN_RESULT_BYTES.toLong())
+                require(string(payload, "data").length in 4..((SCAN_PART_BYTES + 2) / 3 * 4))
             }
             "result" -> {
                 require(obj.has("identity"))
                 if (obj.get("taskType")?.asString == "runtime") {
                     require(!obj.has("result") && obj.get("payload")?.isJsonObject == true)
+                } else if (obj.get("taskType")?.asString == "scan" && obj.has("payload")) {
+                    val payload = obj.getAsJsonObject("payload")
+                    require(!obj.has("result") && payload.keySet() == setOf("bytes", "sha256"))
+                    require(integer(payload, "bytes") in 1L..MAX_SCAN_RESULT_BYTES.toLong())
+                    require(string(payload, "sha256").matches(Regex("[a-f0-9]{64}")))
                 } else {
                     require(!obj.has("payload"))
-                    val result = obj.getAsJsonObject("result")
-                    listOf("schemaVersion", "runId", "taskType", "producer", "projectId", "scope", "inputHash", "environment",
-                        "status", "startedAt", "finishedAt", "findings", "evidence", "missing", "errors").forEach { require(result.has(it)) { "SCHEMA $it" } }
-                    require(result.get("schemaVersion").asString.matches(Regex("1\\.\\d+")))
-                    require(result.get("status").asString in setOf("completed", "incomplete", "failed", "cancelled"))
+                    validateResult(obj.getAsJsonObject("result"))
                 }
             }
             "error" -> {
@@ -72,6 +88,12 @@ object Protocol {
             else -> error("SCHEMA messageType")
         }
         return obj
+    }
+    internal fun validateResult(result: JsonObject) {
+        listOf("schemaVersion", "runId", "taskType", "producer", "projectId", "scope", "inputHash", "environment",
+            "status", "startedAt", "finishedAt", "findings", "evidence", "missing", "errors").forEach { require(result.has(it)) { "SCHEMA $it" } }
+        require(string(result, "schemaVersion").matches(Regex("1\\.\\d+")))
+        require(string(result, "status") in setOf("completed", "incomplete", "failed", "cancelled"))
     }
     private fun string(obj: JsonObject, key: String): String {
         require(obj.get(key)?.isJsonPrimitive == true && obj.getAsJsonPrimitive(key).isString) { "SCHEMA $key" }
@@ -103,7 +125,12 @@ object Protocol {
             })
         }.also { parse(it.toString()) }
         fun accept(message: JsonObject): Boolean {
-            if (runCatching { parse(message.toString()) }.isFailure || !matches(message) ||
+            if (runCatching { parse(message.toString()) }.isFailure) return false
+            return acceptParsedEvent(message)
+        }
+        /** 仅供已通过 parse 的管道消息，避免每条增量再序列化和解析一遍。 */
+        internal fun acceptParsedEvent(message: JsonObject): Boolean {
+            if (!matches(message) ||
                 message.get("messageType")?.asString != "event" || message.get("sequence")?.asLong != sequence + 1) return false
             val next = message.get("status").asString
             if (!(status == "running" && next == "running" || canTransition(status, next))) return false

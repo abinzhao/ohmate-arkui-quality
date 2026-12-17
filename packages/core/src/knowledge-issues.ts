@@ -122,7 +122,7 @@ export function apiTermsFromJson(value: unknown): string[] {
   return [...api].sort();
 }
 
-export function extractIssues(source: KnowledgeSource, text: string, warnings: string[]): KnowledgeIssue[] {
+export function extractIssues(source: Omit<KnowledgeSource, 'text' | 'body'>, text: string, warnings: string[]): KnowledgeIssue[] {
   const file = source.paths[0], lines = text.split('\n'), result: KnowledgeIssue[] = [];
   const add = (heading: string, start: number, end: number, codes: string[], extra: Partial<KnowledgeIssue> = {}) => {
     const excerpt = lines.slice(start, end).join('\n');

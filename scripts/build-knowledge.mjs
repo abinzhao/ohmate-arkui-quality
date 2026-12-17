@@ -209,8 +209,10 @@ export async function buildKnowledge(root, out) {
     return { ...source, body: gzipSync(text, { level: 9 }).toString('base64'), ...(apiTerms?.length ? { apiTerms } : {}) };
   });
   const issuesPacked = packKnowledgeIssues(issues);
-  const data = gzipSync(JSON.stringify({ schemaVersion: '1.0', inventory, sources: serialized, issues: issuesPacked, search }), { level: 9 });
-  if (data.length > 24 * 1024 * 1024) throw Error('KNOWLEDGE_BUNDLE_SIZE');
+  const pack = await build({ entryPoints: [path.join(root, 'packages/core/src/knowledge-pack.ts')],
+    bundle: true, write: false, platform: 'node', format: 'esm', target: 'node22' });
+  const { encodeIndexedKnowledge } = await import(`data:text/javascript;base64,${Buffer.from(pack.outputFiles[0].text).toString('base64')}`);
+  const data = encodeIndexedKnowledge({ schemaVersion: '1.0', inventory, sources: serialized, issues: issuesPacked, search });
   await fs.writeFile(path.join(out, 'knowledge.json.gz'), data);
   console.log(`知识资料 ${documents} 份，去重 ${sources.size} 份，压缩 ${data.length} bytes；${inventory.skills.length} 个资料目录；${exposed} 份原保留来源现已暴露，禁止用于独立验收`);
 }

@@ -57,10 +57,12 @@ class WorkbenchController(private val project: Project) : Disposable {
     private var fileLoad: Future<*>? = null
     private var fileLoadGeneration = 0L
     private var projected: JsonObject? = null
+    private var preparedReport: ReportView? = null
+    private var pendingEvidenceFor: JsonObject? = null
     private var projection: Future<*>? = null
     private var generation = 0L
     private var disposed = false
-    private val previews: DocumentPreviewController = DocumentPreviewController(project, service, panel.docs, panel.docs::previewState)
+    private val previews: DocumentPreviewController = DocumentPreviewController(project, service) { panel.docs }
     private val designHtmlPreview = HtmlPreviewController(project) { panel.showError(it) }
     private val runtimePages: RuntimePagesController = RuntimePagesController(service, panel,
         { label, payload -> launch { service.runRuntime(label, payload) } }, ::runRuntimeInline)
@@ -92,7 +94,6 @@ class WorkbenchController(private val project: Project) : Disposable {
     private var changedCache: List<String> = emptyList()
     fun initialize() {
         subscription = service.subscribe(::refresh)
-        panel.preferences.onViewDefaultRules = { runtimePages.loadRulesDefault() }
         project.messageBus.connect(this).subscribe(LafManagerListener.TOPIC, LafManagerListener {
             if (!disposed) { panel.themeChanged() }
         })
@@ -101,8 +102,9 @@ class WorkbenchController(private val project: Project) : Disposable {
                 if (!disposed) { panel.themeChanged(); panel.revalidate(); panel.repaint() }
             }
         })
+        // 保留续聊上下文；报告仍由首页或历史入口显式打开。
+        if (state.conversationTask == null) service.latestConversation()?.let(state::selectConversation)
         refresh()
-        if (state.selectedTask == null) service.latestConversation()?.let(::selectTask)
     }
     private fun showError(message: String) {
         if (panel.page == "docs") panel.docs.showMessage(message)
@@ -347,8 +349,9 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun reportEligible(run: JsonObject): Boolean = !disposed && service.findingEligible(run)
     fun showHistory() {
         if (!leaveSettings()) return
-        panel.historyTasks(service.tasks.asReversed())
         panel.showPage("history")
+        panel.historyTasks(service.tasks.asReversed())
+        panel.historyWarning(service.archiveWarning)
         refreshHistory()
     }
     fun refreshHistory() {
@@ -562,6 +565,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun skills(): CompletableFuture<com.google.gson.JsonObject> = service.skills()
     fun applySkills(payload: com.google.gson.JsonObject): CompletableFuture<com.google.gson.JsonObject> = service.applySkills(payload)
     fun undoMemory(): CompletableFuture<com.google.gson.JsonObject> = service.undoLastAutoMemory()
+    internal fun viewDefaultRules() = runtimePages.loadRulesDefault()
     private fun leaveSettings(): Boolean {
         if (panel.page != "settings" || !panel.preferences.dirty()) return true
         val choice = JOptionPane.showOptionDialog(panel, WorkbenchText.text("当前工程设置尚未保存", "Project settings have unsaved changes"),
@@ -706,6 +710,9 @@ class WorkbenchController(private val project: Project) : Disposable {
             append(action?.get("toolId")?.asString.orEmpty())
             append("\n").append(presentation?.get("description")?.asString
                 ?: WorkbenchText.text("执行已登记工具。", "Run a registered tool."))
+            if (ticket.get("tier")?.asString == "elevated" || presentation?.get("tier")?.asString == "elevated")
+                append("\n").append(presentation?.get("warning")?.asString
+                    ?: WorkbenchText.text("高风险操作：请核对目标与范围后再批准", "Elevated action: verify targets and scope before approving"))
             append("\n\n").append(parameters.take(64000))
             if (parameters.length > 64000) append("\n").append(WorkbenchText.text(
                 "参数超过可审阅范围，请取消并缩小范围。", "Parameters exceed the reviewable range; cancel and narrow the scope."))
@@ -1411,7 +1418,8 @@ class WorkbenchController(private val project: Project) : Disposable {
             val id = JOptionPane.showInputDialog(panel, WorkbenchText.text("选择当前报告证据", "Select Evidence from this report"), "Evidence", JOptionPane.PLAIN_MESSAGE,
                 null, ids.toTypedArray(), ids.first()) as? String ?: return@item
             evidenceReference = run.get("runId").asString to id; reference = null
-            panel.composer.showReference(null, "@ $id"); panel.result.showEvidence()
+            panel.composer.showReference(null, "@ $id")
+            if (panel.hasPage("result")) panel.result.showEvidence() else pendingEvidenceFor = run
         }
         item(WorkbenchText.text("导入文本/图片附件…", "Import text or image…")) { importAttachment() }
         menu.add(JMenuItem(WorkbenchText.text("图片支持 PNG/JPEG/WebP，单张≤3 MiB", "Images: PNG/JPEG/WebP, up to 3 MiB")).apply { isEnabled = false })
@@ -1858,6 +1866,50 @@ class WorkbenchController(private val project: Project) : Disposable {
             }
         })
     }
+    internal fun pageCreated(route: String) {
+        when (route) {
+            "result" -> updateFullResult()
+            "docs" -> refreshDocsCard()
+            "runtime-tools" -> refreshRuntimeToolsCard()
+        }
+        // 首次进入可能晚于投影完成；只回填当前报告，不重置已打开页面的筛选或阅读位置。
+        val prepared = preparedReport?.takeIf { it.report === state.report }
+        if (prepared == null) renderTaskReport(state.selectedTask, null, route)
+        else renderProjectedReport(state.selectedTask, prepared, route)
+    }
+
+    private fun updateFullResult() = panel.result.update(state, retries.containsKey(state.selectedTask), service.lastResult)
+    private fun refreshDocsCard() {
+        panel.docs.updateTask(service.tasks.lastOrNull { it.type == "docs" })
+        panel.docs.refreshCompilationValidity(::reportEligible)
+    }
+    private fun refreshRuntimeToolsCard() = panel.runtimeTools.loading(
+        service.tasks.any { it.type == "runtime" && it.status in setOf("queued", "running") })
+
+    private fun renderProjectedReport(task: QualityTask?, view: ReportView, receivingPage: String? = null) {
+        if ((receivingPage == null || receivingPage == "result") && panel.hasPage("result")) {
+            panel.result.setReport(view)
+            if (pendingEvidenceFor === view.report) {
+                pendingEvidenceFor = null
+                panel.result.showEvidence()
+            }
+        }
+        renderTaskReport(task, view, receivingPage)
+    }
+
+    private fun renderTaskReport(task: QualityTask?, view: ReportView?, receivingPage: String? = null) {
+        // 终态可以先于后台投影；首次进入先初始化占位和按钮状态，避免把待载入视作可操作。
+        fun mounted(route: String) = (receivingPage == null || receivingPage == route) && panel.hasPage(route)
+        when (view?.report?.get("taskType")?.asString ?: task?.type) {
+            "scan" -> if (mounted("check-result")) panel.updateCheckReport(task, view)
+            "crash" -> if (mounted("fault-result")) panel.updateFaultReport(task, view, faultWarnings[task].orEmpty())
+            "docs" -> if (mounted("docs")) panel.updateDocsReport(task, view)
+            "appgallery" -> if (mounted("appgallery-result")) panel.appGalleryResult.setReport(task, view)
+            "design-review" -> if (mounted("design-review-result")) panel.updateDesignReviewReport(task, view)
+            "assets" -> if (mounted("assets-result")) panel.updateAssetsReport(task, view)
+        }
+    }
+
     private fun refresh() {
         if (!ApplicationManager.getApplication().isDispatchThread) {
             ApplicationManager.getApplication().invokeLater({ refresh() }, ModalityState.any())
@@ -1897,7 +1949,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         panel.composer.update(state.active, WorkbenchText.localize(file), options,
             state.selectedTask?.type == "agent", service.modelSelectionPending() || state.selectedTask?.interaction?.sending == true ||
                 state.active && state.selectedTask?.type == "agent" && state.selectedTask?.acceptedInput?.isDone == false)
-        panel.runtimeTools.loading(service.tasks.any { it.type == "runtime" && it.status in setOf("queued", "running") })
+        if (panel.hasPage("runtime-tools")) refreshRuntimeToolsCard()
         diagnosticsDialog?.updateTools(WorkbenchText.localize(service.tools))
         runtimePages.reloadIfPending()
         if (service.configurationError.isNotEmpty()) {
@@ -1905,8 +1957,7 @@ class WorkbenchController(private val project: Project) : Disposable {
             if (panel.page == "settings") panel.preferences.status(message)
             diagnosticsDialog?.showStatus(message)
         }
-        panel.docs.updateTask(service.tasks.lastOrNull { it.type == "docs" })
-        panel.docs.refreshCompilationValidity(::reportEligible)
+        if (panel.hasPage("docs")) refreshDocsCard()
         evidenceReference?.let { if (state.report?.get("runId")?.asString != it.first || service.lastResult?.get("runId")?.asString != it.first)
             panel.composer.showReference(null, WorkbenchText.text("Evidence 已失效 · 请重选", "Stale Evidence · select again")) }
         panel.historyTasks(service.tasks.asReversed())
@@ -1928,7 +1979,7 @@ class WorkbenchController(private val project: Project) : Disposable {
                 // 终态后复核导入副本与原件；只在后台核对一次。
                 if (task.type == "crash") verifyFaultImport(task)
             }
-            if (runningKind != null && panel.page.endsWith("-running")) {
+            if (runningKind != null && panel.page == "$runningKind-running") {
                 when (runningKind) {
                     "check" -> panel.checkRunning.update(task)
                     "fault" -> panel.faultRunning.update(task)
@@ -1939,19 +1990,12 @@ class WorkbenchController(private val project: Project) : Disposable {
                 }
             }
         }
-        panel.result.update(state, retries.containsKey(state.selectedTask), service.lastResult)
+        if (panel.hasPage("result")) updateFullResult()
         val report = state.report
-        if (report == null) {
-            when (state.selectedTask?.type) {
-                "scan" -> panel.updateCheckReport(state.selectedTask, null)
-                "appgallery" -> panel.appGalleryResult.setReport(state.selectedTask, null)
-                "crash" -> panel.updateFaultReport(state.selectedTask, null, faultWarnings[state.selectedTask].orEmpty())
-                "docs" -> panel.updateDocsReport(state.selectedTask, null)
-                "design-review" -> panel.updateDesignReviewReport(state.selectedTask, null)
-                "assets" -> panel.updateAssetsReport(state.selectedTask, null)
-            }
-        }
+        if (pendingEvidenceFor !== report) pendingEvidenceFor = null
+        if (report == null) renderTaskReport(state.selectedTask, null)
         if (projected === report) return
+        preparedReport = null
         projected = report; projection?.cancel(true); val currentGeneration = ++generation
         if (report == null) return
         val task = state.selectedTask
@@ -1959,16 +2003,8 @@ class WorkbenchController(private val project: Project) : Disposable {
             val view = projectReport(report, task?.label ?: "QualLens")
             ApplicationManager.getApplication().invokeLater {
                 if (!disposed && generation == currentGeneration && state.selectedTask === task && state.report === report) {
-                    panel.result.setReport(view)
-                    panel.docs.setReport(task, view)
-                    when (report.get("taskType")?.asString) {
-                        "scan" -> panel.updateCheckReport(task, view)
-                        "crash" -> panel.updateFaultReport(task, view, faultWarnings[task].orEmpty())
-                        "docs" -> panel.updateDocsReport(task, view)
-                        "appgallery" -> panel.appGalleryResult.setReport(task, view)
-                        "design-review" -> panel.updateDesignReviewReport(task, view)
-                        "assets" -> panel.updateAssetsReport(task, view)
-                    }
+                    preparedReport = view
+                    renderProjectedReport(task, view)
                     panel.updateTitle(task)
                 }
             }
@@ -2024,9 +2060,7 @@ class WorkbenchController(private val project: Project) : Disposable {
             rows.forEach { append("## ${it.ordinal}. ${it.finding.get("message").asString}\n\n${it.location}\n\n${it.finding.get("suggestion").asString}\n\n") }
             append("# 完整性\n\n缺失：${report.getAsJsonArray("missing")}\n错误：${report.getAsJsonArray("errors")}")
         }
-        val evidence = "# 输入与环境\n\n${report.get("inputHash").asString}\n\n${report.get("environment")}\n\n# Evidence\n\n" +
-            report.getAsJsonArray("evidence").joinToString("\n\n") { "```\n$it\n```" }
-        return ReportView(report, rows, markdown, evidence, EvidenceIndex.entries(report))
+        return ReportView(report, rows, markdown, EvidenceIndex.entries(report))
     }
     override fun dispose() {
         // 动作通过工程服务定位工作台；释放后清空引用，避免动作继续拿到已销毁的实例。

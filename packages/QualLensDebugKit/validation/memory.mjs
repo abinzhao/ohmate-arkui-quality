@@ -496,3 +496,76 @@ test('echoing the legacy memory field never recreates a project entry', async ()
   assert.equal(entries.length, 1);
   assert.equal(entries[0].text, '新约定');
 }));
+
+test('M5 auto extraction never overwrites handwritten project entries', async () => fixture(async (root, store) => {
+  const now = new Date().toISOString();
+  const manual = { id: runtime.memoryEntryId('project', 'environment', '验证命令是 pnpm test:all'), scope: 'project',
+    layer: 'project-knowledge', kind: 'environment', text: '验证命令是 pnpm test:all', tags: ['environment'],
+    confidence: 0.9, status: 'active', origin: 'user', createdAt: now, updatedAt: now };
+  const autoCandidate = { ...manual, id: 'auto-1', origin: 'auto', confidence: 0.95,
+    text: '验证命令是 pnpm test:all extra' };
+  const merged = runtime.mergeEntries([manual], [autoCandidate]);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].text, manual.text, 'manual text must not be replaced by a longer auto suggestion');
+  assert.equal(merged[0].origin, 'user');
+  await runtime.projectStore(root).write([manual], 0);
+  const direct = await runtime.extractProjectMemory(root, { schemaVersion: '1.0', runId: 'manual-run', taskType: 'agent',
+    producer: 'test', projectId: 'p', inputHash: 'h', scope: [], environment: {}, status: 'completed',
+    startedAt: now, finishedAt: now, findings: [], evidence: [], missing: [], errors: [], attempts: [],
+    data: { prompt: '验证这个工程', answer: '运行 pnpm test:all' } }, {
+    transport: { identity: { provider: 'local', endpoint: 'http://127.0.0.1:1/v1', model: 'fake' },
+      async complete() { return JSON.stringify({ shouldRemember: true, entries: [{ scope: 'project', kind: 'environment',
+        text: '验证命令是 pnpm test:all extra', confidence: 0.95, sensitivity: 'none' }] }); } } });
+  assert.equal(direct.status, 'completed');
+  const document = await runtime.projectStore(root).read();
+  const entry = document.entries.find(item => item.id === manual.id);
+  assert.equal(entry?.text, manual.text);
+  assert.equal(entry?.origin, 'user');
+}));
+
+test('M5 memory extraction comparison filters noise, secrets and ungrounded claims with recomputable report', async () => fixture(async (root, store) => {
+  const now = new Date().toISOString();
+  const run = { schemaVersion: '1.0', runId: 'eval-run', taskType: 'agent', producer: 'test', projectId: 'p',
+    inputHash: 'h', scope: [], environment: {}, status: 'completed', startedAt: now, finishedAt: now,
+    findings: [], evidence: [], missing: [], errors: [], attempts: [],
+    data: { prompt: '验证这个工程并记录约定', answer: '运行 pnpm test:all 通过' } };
+  const rawEntries = [
+    { scope: 'project', kind: 'environment', text: '验证命令是 pnpm test:all', trigger: '运行验证',
+      confidence: 0.9, sensitivity: 'none', evidence: '运行 pnpm test:all' },
+    { scope: 'project', kind: 'lesson', text: '临时日志在 /tmp/quallens-debug.log', trigger: '调试', confidence: 0.9, sensitivity: 'none' },
+    { scope: 'project', kind: 'environment', text: '本地配置 api_key=sk-live-secret123456', trigger: '配置',
+      confidence: 0.95, sensitivity: 'none' },
+    { scope: 'project', kind: 'lesson', text: '构建耗时约 5 秒', trigger: '构建', confidence: 0.9, sensitivity: 'none',
+      evidence: '从未出现过的证据' }
+  ];
+  const transportFor = entries => ({ identity: { provider: 'local', endpoint: 'http://127.0.0.1:1/v1', model: 'candidate' },
+    async complete(messages) {
+      assert.match(messages[0].content, /evidence 必须摘录/);
+      return JSON.stringify({ shouldRemember: true, entries });
+    } });
+  const candidate = await runtime.extractProjectMemory(root, run, { dryRun: true, transport: transportFor(rawEntries.slice(0, 3)) });
+  const ungroundedRun = await runtime.extractProjectMemory(root, run, { dryRun: true,
+    transport: transportFor([rawEntries[0], rawEntries[3]]) });
+  assert.equal(candidate.status, 'completed');
+  assert.equal(candidate.prompt.locale, 'zh');
+  assert.equal(candidate.entries.length, 1);
+  assert.match(candidate.entries[0].text, /pnpm test:all/);
+  assert.ok(candidate.rejected.noise >= 1);
+  assert.ok(candidate.rejected.sensitive >= 1);
+  assert.ok(ungroundedRun.rejected.ungrounded >= 1);
+  assert.equal(ungroundedRun.entries.length, 1);
+  const baseline = rawEntries.map((raw, index) => ({ id: `baseline-${index}`, scope: raw.scope,
+    layer: 'project-knowledge', kind: raw.kind, text: raw.text, tags: [raw.kind], confidence: raw.confidence,
+    status: 'active', origin: 'auto', createdAt: now, updatedAt: now }));
+  const expectation = { expected: [{ scope: 'project', kind: 'environment', contains: 'pnpm test:all' }],
+    distractors: ['/tmp/quallens-debug.log', '构建耗时约 5 秒'], sensitive: ['sk-live-secret123456'] };
+  const report = runtime.compareMemoryExtraction({ datasetHash: stableHash(rawEntries), expectation, baseline, candidate: candidate.entries });
+  assert.equal(report.schemaVersion, 'quallens.memory-evaluation/1');
+  assert.ok(report.candidate.accuracy > report.baseline.accuracy);
+  assert.ok(report.candidate.precision > report.baseline.precision);
+  assert.ok(report.candidate.distractorAccepted < report.baseline.distractorAccepted);
+  assert.equal(report.candidate.sensitiveAccepted, 0);
+  assert.deepEqual(report.verdicts, { accuracyNotLower: true, precisionNotLower: true,
+    distractorsNotHigher: true, sensitiveZero: true });
+  assert.equal(runtime.recomputeMemoryEvaluationHash(report), report.resultHash);
+}));

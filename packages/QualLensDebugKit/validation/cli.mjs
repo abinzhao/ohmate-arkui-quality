@@ -13,8 +13,9 @@ import { once } from 'node:events';
 import { ApplicationTools, ConfigStore, defaultConfig, ProjectRuntime } from '../../agent-runtime/src/index.ts';
 import { quallensQuality } from '../../hvigor-plugin/src/index.ts';
 import { parseArguments } from '../../cli/src/arguments.ts';
-import { KnowledgeIndex, verifyFix } from '../../core/src/index.ts';
+import { KnowledgeIndex, verifyFix, htmlReport, markdownReport, reportSummary } from '../../core/src/index.ts';
 import { archiveScan } from '../../core/src/report-archive.ts';
+import { firstStudioRoot } from '../../core/src/studio.ts';
 import { contentHash, EventCursor, validateRuntimeMessage } from '../../contracts/src/index.ts';
 import { zipBuffer } from '../../../scripts/zip-archive.mjs';
 const { build } = createRequire(path.resolve('package.json'))('esbuild');
@@ -401,6 +402,28 @@ test('CLI design and release assets use the same analysis worker and export revi
       assert.equal(assets.code, 0, 'macOS sips must produce PNG');
       assert.ok((await fs.stat(path.join(project, 'assets-out/phone/appgallery-phone-1-light.png'))).size);
     }
+    const previousRasterizer = process.env.QUALLENS_SVG_RASTERIZER;
+    process.env.QUALLENS_SVG_RASTERIZER = 'disabled';
+    try {
+      const noRaster = await env.command(['assets', 'poster', '--project', project,
+        '--shots', 'shot.png,two.png,three.png', '--theme', 'light', '--devices', 'phone',
+        '--output', 'assets-no-raster', '--format', 'json']);
+      assert.equal(noRaster.code, 2, JSON.stringify(noRaster.value));
+      assert.equal(noRaster.value.status, 'incomplete');
+      assert.ok(noRaster.value.missing.some(text => /栅格化/.test(text)));
+      assert.ok((await fs.stat(path.join(project, 'assets-no-raster/appgallery-phone-1-light.svg'))).size);
+      assert.ok((await fs.stat(path.join(project, 'assets-no-raster/appgallery-phone-1-light.html'))).size);
+    } finally {
+      if (previousRasterizer === undefined) delete process.env.QUALLENS_SVG_RASTERIZER;
+      else process.env.QUALLENS_SVG_RASTERIZER = previousRasterizer;
+    }
+    const { captureFailure } = await import('../../cli/src/capture.ts');
+    const approval = captureFailure({ status: 'requiresApproval', missing: ['原始缺口'] }, { replacement: '--shots' });
+    assert.equal(approval.status, 'requiresApproval');
+    assert.ok(approval.missing[0].includes('--shots'));
+    assert.equal(captureFailure({ status: 'failed', missing: [] }, { replacement: '--shots' }).status, 'failed');
+    assert.equal(captureFailure({ status: 'incomplete', missing: [] }, { files: 0, replacement: '--shots' }).code, 'DEVICE_CAPTURE_EMPTY');
+    assert.equal(captureFailure({ status: 'incomplete', missing: ['应用启动未完成'] }, { files: 1, replacement: '--shots' }).code, 'DEVICE_CAPTURE_BLOCKED');
   } finally { await env.close(); }
 });
 test('CLI review never selects a saved inactive model and preserves active model reasoning and configuration revision', async () => {
@@ -741,7 +764,11 @@ test('CLI Agent events carry ordered identities, consume steer input and cancel 
     assert.match(JSON.stringify(received[1].messages), /Supplement from user/);
     const messages = result.stdout.trim().split('\n').map(line => validateRuntimeMessage(line));
     const cursor = new EventCursor(messages[0].requestId, messages[0].identity);
-    for (const message of messages.filter(m => m.messageType === 'event')) assert.equal(cursor.accept(message), true);
+    const agentEvents = messages.filter(m => m.messageType === 'event');
+    for (const message of agentEvents) assert.equal(cursor.accept(message), true);
+    const phases = agentEvents.map(message => message.phase);
+    assert.ok(phases.includes('planning') && phases.includes('verifying') && phases.includes('idle'), JSON.stringify(phases));
+    assert.ok(agentEvents.some(message => message.payload?.agentEvent?.stage === 'execute'));
     assert.equal(messages.at(-1).messageType, 'result');
     hang = true; notify = undefined;
     const cancelledRun = env.launch(['agent', '--prompt', 'Cancel test', '--events']);
@@ -818,6 +845,107 @@ async function ciProject(root, source) {
     await fs.writeFile(target, text);
   }
 }
+
+test('Hvigor reuses only complete scan inputs without parsing', async () => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-hvigor-cache-')));
+  const oldParser = process.env.QUALLENS_ARKTS_PARSER, oldSdk = process.env.DEVECO_SDK_HOME;
+  const require = createRequire(import.meta.url);
+  try {
+    const actualParser = oldParser ?? path.join(oldSdk ?? path.join(firstStudioRoot(), 'sdk'),
+      'default/openharmony/ets/build-tools/ets-loader/node_modules/typescript');
+    const parser = path.join(root, 'loader/node_modules/count-parser');
+    const sdk = path.join(root, 'sdk');
+    const ets = path.join(sdk, 'default/openharmony/ets');
+    const common = path.join(ets, 'component/common.d.ts');
+    await fs.mkdir(parser, { recursive: true });
+    await fs.mkdir(path.dirname(common), { recursive: true });
+    await fs.writeFile(path.join(parser, 'package.json'), '{"version":"1.0.0","main":"index.cjs"}');
+    await fs.writeFile(path.join(parser, 'index.cjs'), `const real = require(${JSON.stringify(actualParser)});
+let calls = 0;
+module.exports = { ...real, count: () => calls, createSourceFile(...args) { calls++; return real.createSourceFile(...args); } };`);
+    const parserCounter = require(parser);
+    process.env.QUALLENS_ARKTS_PARSER = parser;
+    process.env.DEVECO_SDK_HOME = sdk;
+    await fs.writeFile(common, 'declare class CommonAttribute {}\n');
+    const roundedSecond = new Date('2025-01-01T00:00:00Z');
+    await fs.utimes(common, roundedSecond, roundedSecond);
+    await fs.writeFile(path.join(ets, 'oh-uni-package.json'), '{"version":"6.0.0","apiVersion":"20"}');
+    await ciProject(root, "@Entry\n@Component\nstruct Index { build() { Column() { Text('ok') } } }");
+    const registrations = [];
+    quallensQuality({ required: true }).apply({ getNodeDir: () => ({ filePath: root }),
+      registerTask: task => registrations.push(task) });
+    const run = registrations.find(task => task.name === 'quallensScan').run;
+    const report = async () => JSON.parse(await fs.readFile(path.join(root, '.quallens/reports/scan.json'), 'utf8'));
+    let previous = '';
+    const verify = async (miss, invocation = run) => {
+      const before = parserCounter.count();
+      const started = performance.now();
+      await invocation();
+      const elapsed = performance.now() - started;
+      const current = await report();
+      assert.equal(current.runId !== previous, miss);
+      assert.equal(parserCounter.count() > before, miss, 'a cache hit must make zero createSourceFile calls');
+      previous = current.runId;
+      return elapsed;
+    };
+    await verify(true);
+    await verify(false);
+    const resource = path.join(root, 'entry/src/main/resources/base/element/string.json');
+    await fs.writeFile(resource, '{"string":[{"name":"module_desc","value":"changed"}]}');
+    await verify(true);
+    await fs.writeFile(path.join(root, 'oh-package-lock.json5'), '{lockfileVersion: 3, packages: {}}');
+    await verify(true);
+    await fs.writeFile(path.join(root, '.quallens/quality-exclude.json'),
+      '{"schemaVersion":"quallens.quality-exclude/1.0","paths":[],"globs":[],"reasons":{}}');
+    await verify(true);
+    const original = await fs.stat(common);
+    await fs.writeFile(common, 'declare class CustomAttribute {}\n');
+    await fs.utimes(common, roundedSecond, roundedSecond);
+    const mutated = await fs.stat(common);
+    assert.deepEqual([mutated.size, mutated.mtimeMs], [original.size, original.mtimeMs]);
+    await verify(true);
+    await fs.writeFile(path.join(ets, 'component/text.d.ts'), 'declare class TextAttribute {}\n');
+    await verify(true);
+    await fs.writeFile(path.join(root, 'loader/tsconfig.json'),
+      '{"compilerOptions":{"ets":{"render":{"method":["build"],"decorator":"Builder"}}}}');
+    await verify(true);
+    await verify(false);
+    const reportFile = path.join(root, '.quallens/reports/scan.json');
+    await fs.appendFile(reportFile, '\n');
+    await verify(true);
+    const samples = [];
+    for (let i = 0; i < 30; i++) samples.push(await verify(false));
+    samples.sort((a, b) => a - b);
+    console.log(JSON.stringify({ hvigorCacheHitMs: samples, p95: samples[28] }));
+    await fs.unlink(common);
+    await verify(true, () => assert.rejects(run(), /QUALITY: incomplete/));
+    await verify(true, () => assert.rejects(run(), /QUALITY: incomplete/));
+    await fs.writeFile(common, 'declare class CommonAttribute {}\n');
+    await fs.writeFile(path.join(root, 'entry/src/main/ets/pages/Index.ets'),
+      "@Entry\n@Component\nstruct Index { @State count: number = 0; aboutToAppear() { this.count = this.count; } build() { Column() { Text('bad') } } }");
+    await verify(true, () => assert.rejects(run(), /QUALITY: completed/));
+    await verify(false, () => assert.rejects(run(), /QUALITY: completed/));
+
+    // 用实际解析器及声明安装测量任务入口，避免小包装模块的文件尺寸美化耗时。
+    process.env.QUALLENS_ARKTS_PARSER = actualParser;
+    if (oldSdk === undefined) delete process.env.DEVECO_SDK_HOME; else process.env.DEVECO_SDK_HOME = oldSdk;
+    await assert.rejects(run(), /QUALITY: completed/);
+    const stableRun = (await report()).runId;
+    const actualSamples = [];
+    for (let i = 0; i < 30; i++) {
+      const started = performance.now();
+      await assert.rejects(run(), /QUALITY: completed/);
+      actualSamples.push(performance.now() - started);
+      assert.equal((await report()).runId, stableRun);
+    }
+    const sorted = actualSamples.toSorted((a, b) => a - b);
+    console.log(JSON.stringify({ hvigorRealSdkCacheHitMs: actualSamples, p50: sorted[14], p95: sorted[28], max: sorted[29] }));
+  } finally {
+    if (oldParser === undefined) delete process.env.QUALLENS_ARKTS_PARSER; else process.env.QUALLENS_ARKTS_PARSER = oldParser;
+    if (oldSdk === undefined) delete process.env.DEVECO_SDK_HOME; else process.env.DEVECO_SDK_HOME = oldSdk;
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
 
 test('CLI and CI reports preserve all finding locations above the Agent output cap', async () => {
   const env = await environment();
@@ -1284,9 +1412,13 @@ test('serve mcp exposes only read-only tools over stdio JSON-RPC', async () => {
         params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } },
       { jsonrpc: '2.0', method: 'notifications/initialized' },
       { jsonrpc: '2.0', id: 2, method: 'tools/list' },
-      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'knowledge_search', arguments: { query: 'Permission' } } },
+      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'knowledge_search', arguments: { query: 'Permission' }, _meta: { progressToken: 'p1' } } },
       { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'device_capture', arguments: {} } },
-      { jsonrpc: '2.0', id: 5, method: 'no/such/method' }
+      { jsonrpc: '2.0', id: 5, method: 'no/such/method' },
+      { jsonrpc: '2.0', id: 6, method: 'resources/list' },
+      { jsonrpc: '2.0', id: 7, method: 'resources/read', params: { uri: 'quallens://project/context' } },
+      { jsonrpc: '2.0', id: 8, method: 'resources/read', params: { uri: 'quallens://missing' } },
+      { jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'knowledge_search', arguments: { query: 'Permission' } } }
     ];
     call.child.stdin.end(frames.map(frame => JSON.stringify(frame)).join('\n') + '\n');
     const result = await call.done;
@@ -1299,9 +1431,19 @@ test('serve mcp exposes only read-only tools over stdio JSON-RPC', async () => {
     assert.ok(tools.some(tool => tool.name === 'knowledge_search'));
     assert.ok(!tools.some(tool => tool.name === 'device_capture'), 'write tools stay out of the MCP catalog');
     assert.ok(tools.every(tool => tool.inputSchema?.type === 'object'));
+    assert.ok(tools.every(tool => tool.annotations?.readOnlyHint === true && typeof tool.outputSchema === 'object'));
     assert.match(byId.get(3).result.content[0].text, /Permission error 201/);
     assert.equal(byId.get(4).error.code, -32602);
     assert.equal(byId.get(5).error.code, -32601);
+    assert.equal(byId.get(1).result.capabilities.resources.listChanged, false);
+    const resources = byId.get(6).result.resources;
+    assert.ok(resources.some(item => item.uri === 'quallens://project/context'));
+    assert.equal(byId.get(7).result.contents[0].mimeType, 'application/json');
+    assert.match(byId.get(7).result.contents[0].text, /product|project|status/);
+    assert.equal(byId.get(8).error.code, -32602);
+    const cached = JSON.parse(byId.get(9).result.content[0].text);
+    assert.equal(cached.cached, true, '重复只读查询应命中受控缓存');
+    assert.ok(messages.some(message => message.method === 'notifications/progress' && message.params?.progressToken === 'p1'));
     // No CLI result frame may leak into the JSON-RPC stream.
     assert.ok(messages.every(message => message.jsonrpc === '2.0'));
   } finally { await env.close(); }
@@ -1354,6 +1496,49 @@ test('verify run text output keeps the negative verdict and its evidence', async
   assert.doesNotMatch(text, /命令失败/);
 });
 
+
+
+test('scan reports share conclusion, source positions and gaps across text, markdown, html and json', async () => {
+  const { reportDocument } = await import('../../cli/src/export-report.ts');
+  const { renderText } = await import('../../cli/src/render.ts');
+  const longPath = 'entry/src/main/ets/features/very/long/nested/module/path/components/VeryLongComponentNameForResponsiveReport.ets';
+  const findings = Array.from({ length: 23 }, (_, index) => ({
+    id: `finding-${index}`, ruleId: index === 0 ? 'ARKUI-LONG-RULE-ID' : 'ARKUI-EXAMPLE', category: 'performance',
+    severity: index === 0 ? 'high' : 'medium', confidence: 1, file: longPath, range: { start: 0, end: 1 },
+    line: 12 + index, column: 3, message: `问题 ${index} <script>alert(1)</script>`, suggestion: '按建议修改',
+    applicableVersions: 'API 20+', evidence: ['evidence'], fixCapability: 'manual', status: 'open'
+  }));
+  const run = { schemaVersion: '1.1', runId: 'run-1', taskType: 'scan', producer: 'core@test', projectId: 'p',
+    inputHash: 'hash123', scope: [longPath], environment: { coreVersion: 'x', rulesVersion: '0.12.0', targetApi: 26 },
+    status: 'incomplete', startedAt: '2026-12-18T00:00:00.000Z', finishedAt: '2026-12-18T00:00:01.000Z',
+    findings, evidence: [], missing: ['运行时图片尺寸尚未提供'], errors: [], data: {} };
+  const summary = reportSummary(run);
+  assert.match(summary.conclusion, /结果不完整/);
+  assert.ok(summary.conclusion.includes(longPath), '统一结论保留完整首要路径');
+  const markdown = reportDocument(run, 'markdown');
+  const html = reportDocument(run, 'html');
+  const json = JSON.parse(reportDocument(run, 'json'));
+  const text = renderText('scan', { schemaVersion: '1.0', status: 'incomplete', code: 'INCOMPLETE', data: run,
+    findings, missing: run.missing, summary: summary.conclusion }, 'test');
+  for (const output of [markdown, html, text]) {
+    assert.ok(output.includes(longPath), '长路径不得静默截断');
+    assert.ok(output.includes('运行时图片尺寸尚未提供'), '缺口不得静默丢失');
+    assert.ok(output.includes('12:3'), '首要源码位置应在各格式可见');
+  }
+  assert.ok(markdown.includes(`结论：${summary.conclusion}`));
+  assert.ok(markdown.includes('### 23.') && html.includes('问题 22'), 'Markdown/HTML 保留全部发现');
+  assert.equal(json.findings.length, 23);
+  assert.ok(html.startsWith('<!doctype html>') && html.includes('name="viewport"'));
+  assert.ok(html.includes('@media (max-width:420px)') && html.includes('@media (max-width:300px)'));
+  assert.ok(html.includes('overflow-x:auto') && html.includes('overflow-wrap:anywhere'));
+  assert.ok(!html.includes('<script>alert(1)</script>') && html.includes('&lt;script&gt;alert(1)'));
+  assert.ok(text.includes(`结论：${summary.conclusion}`));
+  assert.match(text, /其余 3 项见 --format json/);
+  assert.equal(markdownReport(run), markdown);
+  assert.equal(htmlReport(run), html);
+  assert.equal(parseArguments(['scan', '--output', 'report.html', '--report-format', 'html']).options['report-format'], 'html');
+  assert.equal(parseArguments(['scan', '--output', 'report.md', '--report-format', 'markdown']).options['report-format'], 'markdown');
+});
 assert.equal(new Set(caseNames).size, caseNames.length, 'Duplicate CLI validation case');
 if (listCases) console.log(JSON.stringify(caseNames));
 if (caseAt >= 0) assert.ok(onlyCase && caseNames.includes(onlyCase), 'Unknown CLI validation case');

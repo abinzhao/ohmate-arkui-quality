@@ -6,6 +6,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
+import { decodeIndexedKnowledge } from '../../core/src/knowledge-pack.ts';
 
 const { buildKnowledge } = await import(pathToFileURL(path.resolve('scripts/build-knowledge.mjs')).href);
 test('knowledge builds from repository sources without a sibling workspace', async () => {
@@ -15,7 +16,8 @@ test('knowledge builds from repository sources without a sibling workspace', asy
     for (const relative of ['packages/core/resources', 'packages/core/src', 'packages/contracts/src'])
       await fs.cp(path.resolve(relative), path.join(temp, relative), { recursive: true });
     await buildKnowledge(temp, temp);
-    const data = JSON.parse(gunzipSync(await fs.readFile(path.join(temp, 'knowledge.json.gz'))));
+    const data = decodeIndexedKnowledge(await fs.readFile(path.join(temp, 'knowledge.json.gz')));
+    assert.ok(data, '发行构建必须生成索引包');
     const catalog = JSON.parse(await fs.readFile(path.join(temp, 'packages/core/resources/skills/catalog.json'), 'utf8'));
     assert.equal(data.inventory.skills.length, catalog.skills.length,
       'the runtime corpus must cover exactly the fused skills');
@@ -28,7 +30,8 @@ test('knowledge builds from repository sources without a sibling workspace', asy
       assert.equal(createHash('sha256').update(text).digest('hex'), source.hash);
       assert.ok(source.body || source.text, `${source.paths[0]}: text must ship compressed`);
     }
-    const original = JSON.parse(gunzipSync(await fs.readFile('build/node/knowledge.json.gz')));
+    const bytes = await fs.readFile('build/node/knowledge.json.gz');
+    const original = decodeIndexedKnowledge(bytes) ?? JSON.parse(gunzipSync(bytes));
     assert.deepEqual(data.sources.map(({ hash, paths }) => ({ hash, paths })),
       original.sources.map(({ hash, paths }) => ({ hash, paths })), 'source identity and coverage must survive relocation');
     const snapshot = path.join(temp, 'packages/core/resources/knowledge/skills.json.gz');

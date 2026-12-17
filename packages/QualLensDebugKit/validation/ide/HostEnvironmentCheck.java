@@ -44,7 +44,15 @@ public class HostEnvironmentCheck {
             button.doClick(); return null;
         });
     }
-    private static Object newest() { return ((JList<?>) named(root, "quallens.history")).getModel().getElementAt(0); }
+    private static java.util.List<?> tasks() {
+        try {
+            var controller = root.getClass().getDeclaredField("controller"); controller.setAccessible(true);
+            var owner = controller.get(root);
+            var service = owner.getClass().getDeclaredField("service"); service.setAccessible(true);
+            return (java.util.List<?>) call(service.get(owner), "getTasks");
+        } catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+    }
+    private static Object newest() { return tasks().getLast(); }
     private static String status(Object task) { return (String) call(task, "getStatus"); }
     private static Component dialogNamed(String name) {
         for (var window : Window.getWindows()) {
@@ -122,14 +130,14 @@ public class HostEnvironmentCheck {
                 !version.isBlank() && tools.contains("cli " + version);
         });
         diagnostics();
-        int count = ui(() -> ((JList<?>) named(root, "quallens.history")).getModel().getSize());
+        int count = ui(() -> tasks().size());
         clickDialog("quallens.settings-environment-install");
         var reused = ui(() -> {
             var f = service.getClass().getDeclaredField("environmentResult"); f.setAccessible(true);
             return (CompletableFuture<?>) f.get(service);
         });
         check(Boolean.TRUE.equals(reused.get(90, TimeUnit.SECONDS)), "installed environment not reused");
-        check(count == ui(() -> ((JList<?>) named(root, "quallens.history")).getModel().getSize()), "reuse started another installation");
+        check(count == ui(() -> tasks().size()), "reuse started another installation");
         var image = ui(() -> {
             var result = new java.awt.image.BufferedImage(root.getWidth(), root.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
             var graphics = result.createGraphics(); root.paintAll(graphics); graphics.dispose(); return result;

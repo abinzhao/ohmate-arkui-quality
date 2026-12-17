@@ -19,10 +19,106 @@ public class BridgeConfigCheck {
         return bridge.request("runtime", payload, event -> kotlin.Unit.INSTANCE, progress -> kotlin.Unit.INSTANCE)
             .getResult().get(10, TimeUnit.SECONDS).getAsJsonObject("config");
     }
+    private static void verifySharedContract(Path file) throws Exception {
+        var fixture = com.google.gson.JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+        for (var element : fixture.getAsJsonArray("cases")) {
+            var entry = element.getAsJsonObject();
+            var frame = fixture.getAsJsonObject("base").deepCopy();
+            if (entry.has("identity") && entry.get("identity").getAsBoolean()) frame.add("identity", fixture.get("identity"));
+            for (var field : entry.getAsJsonObject("frame").entrySet()) frame.add(field.getKey(), field.getValue());
+            boolean accepted;
+            try { accepted = Protocol.INSTANCE.parse(frame.toString()).equals(frame); }
+            catch (RuntimeException rejected) { accepted = false; }
+            check(accepted == entry.get("accept").getAsBoolean(), "Bridge 2.1 共享样例失败：" + entry.get("name").getAsString());
+        }
+        System.out.printf("Bridge 2.1 TS/Kotlin shared cases: %d passed%n", fixture.getAsJsonArray("cases").size());
+    }
+    private static void verifyFramedPipe(Path root) throws Exception {
+        var fixture = root.resolve("pipe-fixture.mjs");
+        Files.writeString(fixture, """
+            import { createInterface } from 'node:readline';
+            const schemaVersion = '2.1';
+            const frame = (request, messageType, body) => ({ schemaVersion, requestId: request.requestId,
+                identity: request.identity, messageType, ...body });
+            const write = value => process.stdout.write(JSON.stringify(value) + '\\n');
+            write({ schemaVersion, requestId: 'bridge', messageType: 'hello', payload: { coreVersion: '0.7.1' } });
+            const event = (r, sequence, status, payload = {}) => frame(r, 'event', { sequence, status, phase: 'tool', payload });
+            const result = (r, payload) => frame(r, 'result', { taskType: 'runtime', payload });
+            let blocked, sawCancel = false;
+            for await (const line of createInterface({ input: process.stdin })) {
+                const r = JSON.parse(line);
+                if (r.messageType === 'cancel') {
+                    sawCancel = r.requestId === blocked.requestId;
+                    write(frame(blocked, 'cancelled', {}));
+                    write(event(blocked, 2, 'completed', { agentEvent: { phase: 'late' } }));
+                    write(result(blocked, { text: 'late' }));
+                } else if (r.payload.mode === 'hold') {
+                    blocked = r;
+                    write(event(r, 1, 'running', { agentEvent: { phase: 'hold' } }));
+                } else if (r.payload.mode === 'large') {
+                    const body = Buffer.from(JSON.stringify(result(r, { text: '界'.repeat(1747626) + '🚀', sawCancel })) + '\\n');
+                    const at = body.indexOf(Buffer.from('界')) + 1;
+                    process.stdout.write('\\n' + JSON.stringify(event(r, 1, 'running')) + '\\n' +
+                        JSON.stringify(event(r, 2, 'completed')) + '\\n');
+                    process.stdout.write(body.subarray(0, at));
+                    await new Promise(resolve => setTimeout(resolve, 10));
+                    process.stdout.write(body.subarray(at));
+                } else {
+                    process.stdout.write('X'.repeat(8 * 1024 * 1024 + 1)); // 超限且无换行，不能等待完整帧才拒绝。
+                }
+            }
+            """);
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var callbacks = new AtomicInteger();
+        ProcessHandle process = null;
+        try (var bridge = new CoreBridgeClient(root.toString(), () -> System.getenv("QUALLENS_VALIDATION_NODE"), () -> fixture)) {
+            bridge.connect().get(10, TimeUnit.SECONDS);
+            process = ProcessHandle.of(bridge.getPid()).orElseThrow();
+            var args = new JsonObject(); args.addProperty("mode", "hold");
+            var held = bridge.request("runtime", args, event -> {
+                callbacks.incrementAndGet(); entered.countDown();
+                try { release.await(5, TimeUnit.SECONDS); }
+                catch (InterruptedException failure) { Thread.currentThread().interrupt(); }
+                return kotlin.Unit.INSTANCE;
+            }, ignored -> kotlin.Unit.INSTANCE);
+            check(entered.await(5, TimeUnit.SECONDS), "event callback entered");
+            var cancelledAt = new java.util.concurrent.CompletableFuture<Long>();
+            java.awt.EventQueue.invokeAndWait(() -> {}); // 预热事件线程，单独计取消。
+            long start = System.nanoTime();
+            java.awt.EventQueue.invokeLater(() -> { bridge.cancel(held.getId()); cancelledAt.complete(System.nanoTime()); });
+            long cancelNs;
+            try { cancelNs = cancelledAt.get(300, TimeUnit.MILLISECONDS) - start; }
+            catch (java.util.concurrent.TimeoutException failure) { throw new AssertionError("EDT cancel waited for busy Bridge callback (>300 ms)", failure); }
+            finally { release.countDown(); }
+            check(held.getResult().isCancelled(), "cancel commits before late result");
+
+            var large = new JsonObject(); large.addProperty("mode", "large");
+            var output = bridge.request("runtime", large, ignored -> kotlin.Unit.INSTANCE, ignored -> kotlin.Unit.INSTANCE)
+                .getResult().get(10, TimeUnit.SECONDS);
+            check(output.get("text").getAsString().equals("界".repeat(1747626) + "🚀"), "5 MiB split UTF-8 and consecutive frames are lossless");
+            check(output.get("sawCancel").getAsBoolean() && callbacks.get() == 1 && held.getResult().isCancelled(),
+                "the cancel reached Node and late events/results were ignored without harming the next request");
+            var overflow = new JsonObject(); overflow.addProperty("mode", "overflow");
+            try {
+                bridge.request("runtime", overflow, ignored -> kotlin.Unit.INSTANCE, ignored -> kotlin.Unit.INSTANCE)
+                    .getResult().get(10, TimeUnit.SECONDS);
+                throw new AssertionError("oversized input frame accepted");
+            } catch (java.util.concurrent.ExecutionException expected) {
+                check(expected.getCause().getMessage().contains("消息超限"), "oversize is rejected before newline: " + expected.getCause());
+            }
+            System.out.printf("Native pipe: EDT cancel %.2f ms, 5 MiB split UTF-8, late terminal and oversize passed%n", cancelNs / 1_000_000.0);
+        } finally {
+            release.countDown();
+            if (process != null && process.isAlive()) process.onExit().get(10, TimeUnit.SECONDS);
+        }
+    }
     public static void main(String[] args) throws Exception {
+        verifySharedContract(Path.of(args[0]));
         var root = Files.createTempDirectory("quallens-native-config-");
         ProcessHandle ownedProcess = null;
         try {
+            verifyFramedPipe(root);
             var old = new QualLensPreferences.Options();
             old.getModels().add(new QualLensPreferences.ModelOptions("local", "本地", "http://127.0.0.1:11434/v1", "local"));
             old.setMemory("旧记忆\n<&>"); old.setMemoryEnabled(true); old.setActiveModelId("trae-cli");

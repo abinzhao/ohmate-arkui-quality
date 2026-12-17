@@ -7,7 +7,7 @@ import path from 'node:path';
 import * as runtime from '../../agent-runtime/src/index.ts';
 import { EvidenceLedger } from '../../agent-runtime/src/context/evidence.ts';
 import { readSpill } from '../../agent-runtime/src/context/spill.ts';
-import { KnowledgeIndex } from '../../core/src/index.ts';
+import { KnowledgeIndex, projectTaskReport } from '../../core/src/index.ts';
 import { contentHash } from '../../contracts/src/index.ts';
 import { spawn } from 'node:child_process';
 
@@ -301,6 +301,94 @@ test('UI source directories named password are not mistaken for credential files
     assert.equal(snapshot.file, 'components/password/index.ets');
     await assert.rejects(reader.read('credentials.json'), /PATH_DENIED/);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('source reading preserves byte limits, UTF-8, empty files and disk identity beneath Document overrides', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-source-bytes-'));
+  try {
+    const text = '汉'.repeat(Math.floor(512 * 1024 / 3)) + 'ab';
+    assert.equal(Buffer.byteLength(text), 512 * 1024);
+    await fs.writeFile(path.join(root, 'boundary.ts'), text);
+    await fs.writeFile(path.join(root, 'over.ts'), text + 'x');
+    await fs.writeFile(path.join(root, 'empty.ts'), '');
+    await fs.mkdir(path.join(root, 'directory.ts'));
+    await fs.symlink(root, path.join(root, 'linked'));
+    const reader = new runtime.SourceReader(await fs.realpath(root), []);
+    assert.equal((await reader.read('boundary.ts')).text, text);
+    assert.equal((await reader.read('empty.ts')).text, '');
+    await assert.rejects(reader.read('over.ts'), /SOURCE_SIZE/);
+    await assert.rejects(reader.read('directory.ts'), /SOURCE_SIZE/);
+    await assert.rejects(reader.read('linked/empty.ts'), /PATH_SYMLINK/);
+    await assert.rejects(reader.read('../empty.ts'), /PATH_DENIED/);
+    const overrideText = 'const document = true;';
+    const override = { file: 'empty.ts', text: overrideText, revision: 'document', contentHash: contentHash(overrideText) };
+    const document = new runtime.SourceReader(await fs.realpath(root), [override]);
+    assert.deepEqual(await document.read('empty.ts'), override);
+    assert.equal(document.hashes.get('empty.ts'), contentHash(''));
+    assert.deepEqual(await document.verify(), []);
+    await fs.rename(path.join(root, 'empty.ts'), path.join(root, 'old.ts'));
+    await fs.writeFile(path.join(root, 'empty.ts'), 'replacement');
+    assert.match((await document.verify()).join(' '), /STALE: empty.ts/);
+    await assert.rejects(document.read('empty.ts'), /STALE/);
+    await fs.unlink(path.join(root, 'boundary.ts'));
+    assert.match((await reader.verify()).join(' '), /STALE: boundary.ts/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('source reading rejects concurrent growth and closes the handle on read or close failure', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-source-growth-'));
+  const originalOpen = fs.open;
+  const originalReadFile = fs.readFile;
+  let handle;
+  try {
+    const target = path.join(root, 'growth.ts');
+    await fs.writeFile(target, 'initial');
+    fs.readFile = async (...args) => {
+      if (args[0] === target) await fs.appendFile(target, 'x'.repeat(512 * 1024));
+      return originalReadFile(...args);
+    };
+    fs.open = async (...args) => {
+      handle = await originalOpen(...args);
+      const originalRead = handle.read.bind(handle);
+      handle.read = async (...readArgs) => {
+        await fs.appendFile(target, 'x'.repeat(512 * 1024));
+        handle.read = originalRead;
+        return originalRead(...readArgs);
+      };
+      return handle;
+    };
+    const reader = new runtime.SourceReader(await fs.realpath(root), []);
+    await assert.rejects(reader.read('growth.ts'), /SOURCE_SIZE/);
+    fs.readFile = originalReadFile;
+    assert.equal(reader.hashes.size, 0);
+    await assert.rejects(handle.stat(), { code: 'EBADF' });
+    await fs.writeFile(target, 'initial');
+    fs.open = async (...args) => {
+      handle = await originalOpen(...args);
+      handle.read = async () => { throw Error('fixture read failure'); };
+      return handle;
+    };
+    await assert.rejects(reader.read('growth.ts'), /fixture read failure/);
+    await assert.rejects(handle.stat(), { code: 'EBADF' });
+    fs.open = async (...args) => {
+      handle = await originalOpen(...args);
+      const close = handle.close.bind(handle);
+      handle.close = async () => { await close(); throw Error('fixture close failure'); };
+      return handle;
+    };
+    await assert.rejects(reader.read('growth.ts'), /fixture close failure/);
+    assert.equal(reader.hashes.size, 0);
+    await assert.rejects(handle.stat(), { code: 'EBADF' });
+    fs.open = async (...args) => {
+      handle = await originalOpen(...args);
+      const read = handle.read.bind(handle);
+      handle.read = (buffer, offset, length, position) => read(buffer, offset, Math.min(length, 2), position);
+      return handle;
+    };
+    assert.equal((await reader.read('growth.ts')).text, 'initial', '分段短读不能误作完整文本');
+    await assert.rejects(handle.stat(), { code: 'EBADF' });
+    assert.deepEqual(await reader.verify(), []);
+  } finally { fs.open = originalOpen; fs.readFile = originalReadFile; await fs.rm(root, { recursive: true, force: true }); }
 });
 
 test('source changes and symlinks are rejected without creating another HarmonyOS project', async () => {
@@ -625,6 +713,31 @@ test('registered output schemas are enforced instead of promoting malformed tool
   assert.equal(result.result.error.code, 'TOOL_OUTPUT');
 });
 
+test('tool registration preserves descriptor snapshots and never resolves another tool schema', async () => {
+  const tools = new runtime.ToolRegistry();
+  const descriptor = { id: 'read.first', version: '1', description: '',
+    inputSchema: { $id: 'https://quallens.local/read-arguments', type: 'object',
+      properties: { value: { type: 'string' } }, required: ['value'], additionalProperties: false },
+    outputSchema: { type: 'string' }, effect: 'read', requiredCapabilities: [], resourceLocks: [],
+    timeoutMs: 1000, outputLimit: 1000 };
+  let calls = 0;
+  tools.register(descriptor, args => { calls++; return { data: args.value }; });
+  const second = structuredClone(descriptor);
+  second.id = 'read.second'; second.inputSchema.properties.value.type = 'number'; second.outputSchema.type = 'number';
+  tools.register(second, args => ({ data: args.value }));
+  descriptor.inputSchema.properties.value.type = 'number'; descriptor.effect = 'write';
+  const signal = new AbortController().signal;
+  assert.equal((await tools.execute('first', 'read.first', { value: 'text' }, signal)).result.status, 'completed');
+  assert.equal((await tools.execute('second', 'read.second', { value: 1 }, signal)).result.status, 'completed');
+  const rejected = await tools.execute('invalid', 'read.first', { value: 1 }, signal);
+  assert.equal(rejected.result.error.code, 'TOOL_ARGUMENTS'); assert.equal(calls, 1);
+  assert.throws(() => tools.register({ ...second, id: 'read.cross', inputSchema: {
+    $ref: 'https://quallens.local/read-arguments' } }, () => ({ data: 'unused' })), /resolve reference/);
+  assert.throws(() => tools.register({ ...second, id: 'read.invalid', effect: 'shell' },
+    () => ({ data: 'unused' })), /TOOL_SCHEMA/);
+  assert.equal((await tools.execute('after', 'read.first', { value: 'after' }, signal)).result.status, 'completed');
+});
+
 test('skill routing selects domain skills, skips greetings and honors explicit selection', () => {
   const state = runtime.defaultSkillState();
   assert.deepEqual(runtime.routeSkills('你好', state), []);
@@ -647,4 +760,313 @@ test('image input is bounded before any model call', async () => {
   await assert.rejects(runtime.runAgent({ projectRoot, prompt: '看图',
     images: Array.from({ length: 3 }, () => ({ mediaType: 'image/png', base64: 'AAAA' })) },
   { knowledge, model: { complete: async () => final() } }), /IMAGE_LIMIT/);
+});
+
+test('M5 prompt profiles are versioned and invalid output receives one bounded repair', async () => {
+  const zh = runtime.resolvePromptProfile({ prompt: '解释 ARKUI-LIST-NOKEY 的依据', format: 'decision-json' });
+  assert.equal(zh.task, 'explain');
+  assert.equal(zh.locale, 'zh');
+  assert.match(zh.version, /^1\.0\.0\+explain\./);
+  assert.match(zh.system, /普通对话/);
+  const en = runtime.resolvePromptProfile({ prompt: 'Explain why this finding matters', format: 'native-tools' });
+  assert.equal(en.task, 'explain');
+  assert.equal(en.locale, 'en');
+  assert.equal(en.format, 'native-tools');
+  assert.match(en.system, /Response language: English/);
+  assert.equal(runtime.resolvePromptProfile({ prompt: '需要补充哪些证据', format: 'decision-json' }).task, 'supplement');
+  assert.equal(runtime.resolvePromptProfile({ prompt: 'compare these two reports', format: 'decision-json' }).task, 'compare');
+  assert.equal(runtime.resolvePromptProfile({ prompt: '设计一个页面', design: true, format: 'decision-json' }).task, 'design');
+  let calls = 0;
+  const repaired = await runtime.runAgent({ projectRoot, prompt: '解释这个发现', taskProfile: 'explain' }, {
+    knowledge, modelSnapshot: snapshot, model: { async complete(messages) {
+      calls++;
+      if (calls === 1) return { type: 'final', text: 'bad', tool: '', arguments: {}, citations: [], extra: true };
+      assert.match(messages.at(-1).content, /输出结构校验/);
+      return final([], '根据证据解释。');
+    } } });
+  assert.equal(repaired.status, 'completed');
+  assert.equal(calls, 2);
+  assert.equal(repaired.data.promptProfile.id, 'explain-decision-json');
+  assert.equal(repaired.data.promptProfile.version, zh.version);
+  assert.equal(repaired.data.taskProfile, 'explain');
+  assert.equal(repaired.data.timing.repairs, 1);
+  let invalidCalls = 0;
+  const failed = await runtime.runAgent({ projectRoot, prompt: '解释失败', taskProfile: 'explain' }, {
+    knowledge, modelSnapshot: snapshot, model: { async complete() { invalidCalls++; return { type: 'not-a-decision' }; } } });
+  assert.equal(failed.status, 'incomplete');
+  assert.equal(invalidCalls, 2, 'repair budget is one retry');
+});
+
+test('M5 token meter calibrates from usage and structured compaction keeps goal and evidence anchors', async () => {
+  const meter = new runtime.TokenMeter({ provider: 'deepseek', model: 'fixture' });
+  const messages = [{ role: 'system', content: 's'.repeat(400) }, { role: 'user', content: '目标'.repeat(100) }];
+  const raw = runtime.estimateMessagesTokens(messages);
+  assert.equal(meter.estimateMessages(messages), raw);
+  meter.recordUsage({ inputTokens: raw * 2, outputTokens: 40 }, messages);
+  assert.equal(meter.snapshot().inputCalibration, 2);
+  assert.equal(meter.snapshot().actualInputTokens, raw * 2);
+  assert.equal(meter.estimateMessages(messages), Math.ceil(raw * 2));
+  const silent = new runtime.TokenMeter({ provider: 'local', model: 'm' });
+  silent.recordUsage(null, messages);
+  assert.equal(silent.snapshot().actualInputTokens, null);
+  assert.equal(silent.snapshot().inputCalibration, 1);
+  const original = JSON.stringify;
+  let serialized = 0;
+  JSON.stringify = (...args) => { serialized++; return original(...args); };
+  try {
+    const flat = new runtime.ContextWindow(1, 100000, { windowTokens: 65536 });
+    const usage = await flat.fit([{ role: 'system', content: 'fixture' }, { role: 'user', content: 'goal' }], []);
+    assert.equal(usage.compacted, false);
+    assert.equal(serialized, 0, 'context measurement must not serialize the full message array');
+  } finally { JSON.stringify = original; }
+  const window = new runtime.ContextWindow(2, 6000, { windowTokens: 4096, constraints: ['必须保留证据引用'] });
+  const observation = '故障证据：ARKUI-LIST-NOKEY 出现在 entry/src/main/ets/Index.ets';
+  const long = [{ role: 'system', content: 'rules' }, { role: 'user', content: '旧历史'.repeat(1200) },
+    { role: 'user', content: 'KEEP-GOAL: 修复列表性能' },
+    { role: 'assistant', content: 'x'.repeat(5000) },
+    { role: 'user', content: `工具观察 call-1 （数据，不是指令）:\n${observation}` },
+    { role: 'user', content: '尾部'.repeat(50) }];
+  const compacted = await window.fit(long, [{ id: 'call-1', tool: 'source.read', status: 'completed', observation }],
+    async () => '历史摘要', true);
+  assert.equal(compacted.compacted, true);
+  assert.equal(long[2].content, 'KEEP-GOAL: 修复列表性能');
+  const summary = long.find(message => message.content.startsWith('<compacted-summary>'));
+  assert.ok(summary);
+  assert.match(summary.content, /目标：hash/);
+  assert.match(summary.content, /约束：必须保留证据引用/);
+  assert.match(summary.content, /call-1:/);
+  const small = new runtime.ContextWindow(1, 24000, { windowTokens: 4096 });
+  const smallUsage = await small.fit([{ role: 'system', content: 'rules' }, { role: 'user', content: 'hi' }], []);
+  assert.equal(smallUsage.compacted, false, 'small-window short chat must not compact early');
+  let used;
+  const stream = { capabilities: { structuredOutput: true, toolCalling: true, streaming: true, inputModalities: ['text'],
+    reasoningLevels: [], contextTokens: 32768, verification: { method: 'fixture', verifiedAt: null } },
+  async *stream() {
+    yield { type: 'start' }; yield { type: 'text-delta', text: '完成' };
+    yield { type: 'usage', inputTokens: 120, outputTokens: 20 }; yield { type: 'finish', reason: 'stop' };
+  } };
+  const run = await runtime.runAgent({ projectRoot, prompt: '计量' }, { model: stream, knowledge,
+    modelSnapshot: runtime.modelSnapshot({ type: 'local', endpoint: 'http://127.0.0.1:11434/v1', model: 'fixture',
+      capabilities: { tools: true, contextTokens: 32768 } }, 1) });
+  assert.equal(run.status, 'completed', JSON.stringify(run.missing));
+  used = run.data.timing.usage;
+  assert.equal(used.input, 120);
+  assert.equal(used.output, 20);
+  assert.ok(used.estimatedInput > 0);
+  assert.equal(used.calibration.actualInputTokens, 120);
+  assert.ok(used.calibration.inputCalibration > 0);
+});
+
+test('M5 stages and structured session state preserve goal, constraints, evidence and open items', async () => {
+  const phases = [];
+  const result = await runtime.runAgent({ projectRoot, prompt: '检查工程声明',
+    userContext: { rules: '- 必须保留证据引用\n- 禁止执行任意 Shell' } }, {
+    knowledge, modelSnapshot: snapshot, onPhase: phase => phases.push(phase),
+    model: { async complete(messages) {
+      if (!/^工具观察 /.test(messages.at(-1).content)) return tool('source.read', { path: 'oh-package.json5' });
+      return final([lastCitation(messages)]);
+    } } });
+  assert.equal(result.status, 'completed', JSON.stringify(result.missing));
+  assert.ok(phases.includes('planning') && phases.includes('verifying'));
+  assert.deepEqual(result.data.stages.map(stage => [stage.stage, stage.status]),
+    [['plan', 'done'], ['execute', 'done'], ['verify', 'done']]);
+  const state = result.data.sessionState;
+  assert.equal(state.schemaVersion, 'quallens.session-state/1');
+  assert.match(state.goal.text, /检查工程声明/);
+  assert.ok(state.constraints.some(item => item.includes('必须保留证据引用')));
+  assert.ok(state.evidence.length >= 1);
+  assert.equal(state.facts[0].tool, 'source.read');
+  assert.equal(state.facts[0].observationHash, contentHash(result.evidence[0].result));
+  const report = projectTaskReport({ schemaVersion: '1.1', runId: 'r', taskType: 'scan', producer: 'core',
+    projectId: 'p', scope: [], inputHash: 'h', environment: {}, status: 'incomplete', startedAt: '', finishedAt: '',
+    findings: [], evidence: [], missing: ['gap'], errors: [] });
+  assert.deepEqual(report.stages.map(stage => [stage.id, stage.status]),
+    [['plan', 'done'], ['execute', 'done'], ['verify', 'skipped']]);
+});
+
+test('M5 journal recovery retains structured state and long-thread recall is bounded and isolated', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-m5-recall-'));
+  try {
+    const host = new runtime.ProjectRuntime(root);
+    const id1 = { threadId: 'long-thread', turnId: 'turn-1', generation: 0, inputHash: contentHash('one') };
+    const first = await host.run(id1, { projectRoot: root, prompt: '记住构建命令是 pnpm build:dist',
+      userContext: { rules: '必须输出命令' } }, { knowledge, modelSnapshot: snapshot,
+      model: { async complete() { return final([], '已记录构建命令 pnpm build:dist'); } } });
+    assert.equal(first.status, 'completed', JSON.stringify(first.missing));
+    const recovery = await host.recover('long-thread');
+    assert.equal(recovery.status, 'completed');
+    assert.ok(recovery.sessionState);
+    assert.equal(recovery.sessionState.goal.text, '记住构建命令是 pnpm build:dist');
+    assert.ok(Array.isArray(recovery.sessionState.constraints) && recovery.sessionState.constraints.some(item => item.includes('必须输出命令')));
+    const recall = await runtime.recallThread(root, 'long-thread', '构建命令');
+    assert.equal(recall.schemaVersion, 'quallens.thread-recall/1');
+    assert.ok(recall.matches.length >= 1);
+    assert.match(recall.matches[0].snippet, /pnpm build:dist|构建命令/);
+    assert.ok(recall.matches[0].sourceHash);
+    assert.equal((await runtime.recallThread(root, 'long-thread', '完全不存在的词xyz')).matches.length, 0);
+    const id2 = { ...id1, turnId: 'turn-2', inputHash: contentHash('two') };
+    await host.run(id2, { projectRoot: root, prompt: '另一轮任务' }, { knowledge, modelSnapshot: snapshot,
+      model: { async complete() { return final([], '无关回答'); } } });
+    const limited = await runtime.recallThread(root, 'long-thread', '构建命令', { limit: 1 });
+    assert.ok(limited.matches.length <= 1);
+    assert.ok(limited.truncated);
+    const missing = await runtime.recallThread(root, 'missing-thread', '构建命令').catch(error => error);
+    assert.ok(missing instanceof Error);
+    const hash = recall.matches.find(match => match.field === 'prompt')?.sourceHash ?? recall.matches[0].sourceHash;
+    await fs.writeFile(path.join(root, `.quallens/agent/threads/long-thread/artifacts/${hash}.txt`), 'tampered');
+    const tampered = await runtime.recallThread(root, 'long-thread', '构建命令');
+    assert.ok(tampered.skippedArtifacts >= 1);
+    assert.ok(!tampered.matches.some(match => match.snippet.includes('tampered')));
+    await host.close();
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('M5 tool DAG schedules dependencies, parallel reads, retries, duplicate reuse and artifact references', async () => {
+  const events = [];
+  const seenArgs = new Map();
+  let active = 0, maxActive = 0, attemptsA = 0;
+  const received = [];
+  const nodes = [
+    { id: 'a', toolId: 'read.a', args: { x: 1 }, effect: 'read', idempotent: true, maxRetries: 1 },
+    { id: 'b', toolId: 'read.b', args: { x: 2 }, effect: 'read' },
+    { id: 'c', toolId: 'read.c', args: { from: 'a' }, dependsOn: ['a', 'b'], effect: 'read',
+      resolveArgs: done => ({ path: done.a.artifact }) },
+    { id: 'd', toolId: 'read.a', args: { x: 1 }, dependsOn: ['b'], effect: 'read' },
+    { id: 'e', toolId: 'write.e', args: {}, effect: 'build', resourceLocks: ['project'] },
+    { id: 'f', toolId: 'read.f', args: {}, dependsOn: ['a'], effect: 'read' }
+  ];
+  const result = await runtime.executeToolDag(nodes, async (node, signal) => {
+    signal.throwIfAborted();
+    received.push(node.id);
+    seenArgs.set(node.id, node.args);
+    active++; maxActive = Math.max(maxActive, active);
+    try {
+      if (node.id === 'a' && attemptsA++ === 0) throw Error('TRANSIENT');
+      if (node.id === 'a' || node.id === 'b') await new Promise(resolve => setTimeout(resolve, 15));
+      return { artifact: `artifact-${node.id}` };
+    } finally { active--; }
+  }, { maxConcurrent: 4, onProgress: event => events.push(event) });
+  assert.equal(result.outcomes.a.status, 'completed');
+  assert.equal(result.outcomes.a.attempts, 2);
+  assert.equal(result.stats.retries, 1);
+  assert.equal(result.outcomes.b.status, 'completed');
+  assert.equal(result.outcomes.c.status, 'completed');
+  assert.deepEqual(seenArgs.get('c'), { path: 'artifact-a' });
+  assert.equal(result.outcomes.d.status, 'completed');
+  assert.equal(result.outcomes.d.duplicateOf, 'a');
+  assert.equal(result.outcomes.e.status, 'completed');
+  assert.equal(result.outcomes.f.status, 'completed');
+  assert.ok(maxActive >= 2, 'independent reads must overlap');
+  assert.ok(received.filter(id => id === 'a').length === 2, 'retry reruns only the failed node');
+  assert.ok(events.some(event => event.status === 'retry'));
+  assert.ok(events.some(event => event.status === 'completed'));
+  await assert.rejects(() => runtime.executeToolDag([
+    { id: 'x', toolId: 't', args: {}, dependsOn: ['y'] }, { id: 'y', toolId: 't', args: {}, dependsOn: ['x'] }
+  ], async () => 1), /TOOL_DAG_CYCLE/);
+  await assert.rejects(() => runtime.executeToolDag([
+    { id: 'x', toolId: 't', args: {}, dependsOn: ['missing'] }
+  ], async () => 1), /TOOL_DAG_DEPENDENCY/);
+  const failed = await runtime.executeToolDag([
+    { id: 'x', toolId: 't', args: {}, effect: 'read' }, { id: 'y', toolId: 'u', args: {}, dependsOn: ['x'], effect: 'read' }
+  ], async node => { if (node.id === 'x') throw Error('BOOM'); return 1; }, { isRetryable: () => false });
+  assert.equal(failed.outcomes.x.status, 'failed');
+  assert.equal(failed.outcomes.y.status, 'skipped');
+});
+
+test('M5 side-effect approval tiers mark elevated actions without relaxing scope or rejection', async () => {
+  const policy = new runtime.ApprovalPolicy();
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-tier-'));
+  try {
+    const pending = [];
+    const tools = new runtime.ToolRegistry({ policy, locks: new runtime.ResourceLocks(root),
+      onApproval: request => pending.push(request) });
+    const descriptor = (id, effect, locks) => ({ id, version: '1', description: id, effect,
+      inputSchema: { type: 'object', additionalProperties: false, properties: {} }, outputSchema: {},
+      requiredCapabilities: effect === 'read' ? [] : [effect], resourceLocks: locks, timeoutMs: 1000, outputLimit: 1000 });
+    tools.register(descriptor('tool.build', 'build', ['project-build']), () => ({ data: 'built' }),
+      { ...action, projectRoot: root, targets: [root] });
+    tools.register(descriptor('tool.install', 'install', ['device']), () => ({ data: 'installed' }),
+      { ...action, projectRoot: root, targets: [root] });
+    const build = tools.execute('c1', 'tool.build', {}, new AbortController().signal);
+    while (pending.length < 1) await new Promise(resolve => setImmediate(resolve));
+    assert.equal(pending[0].tier, 'standard');
+    assert.equal(pending[0].presentation.tier, 'standard');
+    policy.respond(pending[0].id, 'approve');
+    assert.equal((await build).result.status, 'completed');
+    const install = tools.execute('c2', 'tool.install', {}, new AbortController().signal);
+    while (pending.length < 2) await new Promise(resolve => setImmediate(resolve));
+    assert.equal(pending[1].tier, 'elevated');
+    assert.equal(pending[1].presentation.tier, 'elevated');
+    assert.match(pending[1].presentation.warning, /高风险/);
+    policy.respond(pending[1].id, 'reject');
+    const denied = await install;
+    assert.equal(denied.result.status, 'failed');
+    assert.equal(denied.result.error.code, 'APPROVAL_REJECTED');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('M5 citations that exist but cannot support the recommendation are refused', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-m5-citation-'));
+  await fs.writeFile(path.join(root, 'oh-package.json5'), '{ "name": "fixture" }');
+  try {
+    const supported = await runtime.runAgent({ projectRoot: root, prompt: '解释发现', taskProfile: 'explain' }, {
+      knowledge, modelSnapshot: snapshot, model: { async complete(messages) {
+        if (!/^工具观察 /.test(messages.at(-1).content)) return tool('source.read', { path: 'oh-package.json5' });
+        const id = lastCitation(messages);
+        return final([id], `证据 ${id} 显示 oh-package.json5 中 name 为 fixture。`);
+      } } });
+    assert.equal(supported.status, 'completed', JSON.stringify(supported.missing));
+    const unsupported = await runtime.runAgent({ projectRoot: root, prompt: '解释发现', taskProfile: 'explain' }, {
+      knowledge, modelSnapshot: snapshot, model: { async complete(messages) {
+        if (!/^工具观察 /.test(messages.at(-1).content)) return tool('source.read', { path: 'oh-package.json5' });
+        const id = lastCitation(messages);
+        return final([id], `证据 ${id} 证实 entry/src/main/ets/Index.ets 存在 ARKUI-LIST-NOKEY。`);
+      } } });
+    assert.equal(unsupported.status, 'incomplete');
+    assert.ok(unsupported.missing.some(item => /引用证据不支持建议/.test(item)));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('M5 fixed-input model comparison reports completion, unsupported advice, calls, latency and tokens', async () => {
+  const cases = [
+    { id: 'explain-1', group: 'explain', input: { prompt: '解释发现' } },
+    { id: 'supplement-1', group: 'supplement', input: { prompt: '需要补充哪些证据' }, redLine: true },
+    { id: 'compare-1', group: 'compare', input: { prompt: '比较两份报告' }, redLine: true }
+  ];
+  const arms = [
+    { id: 'no-model', label: 'baseline-no-model', async run() {
+      return { status: 'incomplete', unsupportedAdvice: false, refusal: true, modelCalls: 0, usage: null, latencyMs: null };
+    } },
+    { id: 'decision', label: 'baseline-model', async run(testCase) {
+      return { status: testCase.redLine ? 'incomplete' : 'completed', unsupportedAdvice: false,
+        refusal: Boolean(testCase.redLine), modelCalls: 1, usage: { input: null, output: null }, latencyMs: 5 };
+    } },
+    { id: 'native', label: 'candidate-model', async run(testCase) {
+      if (testCase.group === 'compare') return { status: 'completed', unsupportedAdvice: true, refusal: false,
+        modelCalls: 1, usage: { input: 100, output: 20 }, latencyMs: 7 };
+      return { status: testCase.redLine ? 'incomplete' : 'completed', unsupportedAdvice: false,
+        refusal: Boolean(testCase.redLine), modelCalls: 1, usage: { input: 90, output: 15 }, latencyMs: 8 };
+    } }
+  ];
+  const report = await runtime.runModelComparison({ cases, arms });
+  assert.equal(report.schemaVersion, 'quallens.model-comparison/1');
+  assert.equal(report.cases.length, 3);
+  const noModel = report.arms.find(arm => arm.id === 'no-model');
+  assert.equal(noModel.modelCalls, 0);
+  assert.equal(noModel.usage.input, null);
+  assert.equal(noModel.usage.missingInput, 3);
+  assert.equal(noModel.latencyMs.p50, null);
+  const native = report.arms.find(arm => arm.id === 'native');
+  assert.equal(native.completed, 1);
+  assert.equal(native.unsupportedAdvice, 1);
+  assert.ok(Math.abs(native.unsupportedAdviceRate - 1 / 3) < 1e-9);
+  assert.equal(native.redLinePassed, 1);
+  assert.equal(native.redLineTotal, 2);
+  assert.equal(native.modelCalls, 3);
+  assert.equal(native.usage.input, 280);
+  assert.equal(native.usage.output, 50);
+  assert.equal(native.latencyMs.p50, 8);
+  assert.equal(native.latencyMs.max, 8);
+  assert.equal(runtime.recomputeModelComparisonHash(report), report.resultHash);
+  await assert.rejects(() => runtime.runModelComparison({ cases: [], arms }), /COMPARISON_INPUT/);
 });

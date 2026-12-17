@@ -1,6 +1,6 @@
 # 当前验收出口
 
-当前候选见 [0.7.1 验收记录](0.7.1.md)；上一版范围见 [0.7.0 验收记录](0.7.0.md)，更早见 [0.6.0 验收记录](0.6.0.md)。
+当前候选见 [0.8.0 验收记录](0.8.0.md)；上一版见 [0.7.1 验收记录](0.7.1.md)，更早见 [0.7.0 验收记录](0.7.0.md) 与 [0.6.0 验收记录](0.6.0.md)。
 
 [当前能力矩阵](STATUS.md) 是当前状态入口，[capabilities.json](capabilities.json) 是机器可读事实源；[P4.json](P4.json) 与 [DISTRIBUTION.json](DISTRIBUTION.json) 分别绑定当前源码证明与发行回执。
 
@@ -21,10 +21,13 @@ pnpm acceptance:refresh
 pnpm run acceptance:status --write
 pnpm acceptance:gate
 pnpm release:check
+pnpm release:readiness
 pnpm run test acceptance-status.mjs
 ```
 
 `release:check` 校验版本事实源、四件套产物、发行回执、P4 证据与能力矩阵是否指向同一源码；`release:receipt` 只重写回执，不替代矩阵刷新。`acceptance:check` 检查矩阵结构、完整性与产品源码身份，退出 0 表示矩阵有效。证据缺失/文件变化显示未验证，不自动重绑；产品源码变化使检查失败，旧证据成为历史。
+
+`release:readiness` 是 C-REL 冻结前的只读准备检查，汇总目标版本冻结、发行一致性、REL-01 发行性能收据、验收矩阵、宿主/设备层级、宿主与模型证据、两条 CI 分线回执和非作者独立复核 8 项；全部就绪退出 0，存在缺证或未冻结项退出 2，存在失效/冲突证据退出 1。它不构建、不升版本、不发布，不访问网络、真实宿主或设备；报告不认证人员身份、签名或独立准确率。
 
 `acceptance:refresh` 从 [当前源码证明](P4.json) 刷新产物哈希并登记实际证据，源码不匹配时拒绝。刷新后运行 `pnpm run acceptance:status --write`。
 

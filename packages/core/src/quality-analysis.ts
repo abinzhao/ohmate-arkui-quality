@@ -2,8 +2,7 @@ import { LineIndex, stableHash, type Finding, type QualityRun, type TextSnapshot
 import type { AstNode } from './parser.js';
 import { type QualityInputFile } from './quality-inputs.js';
 import type { ModuleScope } from './module-scope.js';
-import { qualityRuleSource } from './quality-rule-sources.js';
-import { qualityRuleSeverity } from './quality-rule-severity.js';
+import { qualityRuleMetadata } from './quality-rule-registry.js';
 
 export type QualityDimensionId = 'arkts-contract' | 'nesting' | 'state-granularity' | 'common-attributes' | 'page-performance' |
   'leak-lifecycle' |
@@ -46,11 +45,14 @@ const titles: [QualityDimensionId, string, string][] = [
 export class QualityAnalysis {
   readonly data: ScanQualityData;
   private readonly lines = new Map<string, LineIndex>();
+  private readonly dimensions: Map<QualityDimensionId, QualityDimension>;
+  private readonly checkedByDimension = new Map<QualityDimensionId, Set<string>>();
   constructor(readonly run: QualityRun, scope: 'current-file' | 'project') {
     this.data = { qualitySchemaVersion: '1.0', scanScope: scope, qualityInputs: { files: [], missing: [], missingEn: [] },
       qualityDimensions: titles.map(([id, title, titleEn]) => ({ id, title, titleEn, mode: 'static',
         status: 'missing', findingIds: [], checkedFiles: [], missing: [], missingEn: [], metrics: {} })) };
     run.data = this.data;
+    this.dimensions = new Map(this.data.qualityDimensions.map(dimension => [dimension.id, dimension]));
     this.missing('page-performance', '未采集真机 Trace、首帧耗时或动态帧率；静态风险不证明实际卡顿',
       'Device Trace, first-frame time and runtime frame rate were not measured; static risks do not prove jank');
     this.missing('ohpm-size', '未执行 ohpm 解析/打包或读取最终 HAP；本地 HAR 字节不是最终包体积',
@@ -62,10 +64,13 @@ export class QualityAnalysis {
     if (!index) { index = new LineIndex(snapshot.text); this.lines.set(snapshot.file, index); }
     return index.at(offset);
   }
-  dimension(id: QualityDimensionId): QualityDimension { return this.data.qualityDimensions.find(d => d.id === id)!; }
+  dimension(id: QualityDimensionId): QualityDimension { return this.dimensions.get(id)!; }
   checked(id: QualityDimensionId, file: string) {
-    const d = this.dimension(id);
-    if (!d.checkedFiles.includes(file)) d.checkedFiles.push(file);
+    let seen = this.checkedByDimension.get(id);
+    if (!seen) { seen = new Set<string>(); this.checkedByDimension.set(id, seen); }
+    if (seen.has(file)) return;
+    seen.add(file);
+    this.dimension(id).checkedFiles.push(file);
   }
   missing(id: QualityDimensionId, message: string, messageEn: string) {
     const d = this.dimension(id);
@@ -83,9 +88,9 @@ export class QualityAnalysis {
     category: Finding['category'], message: string, messageEn: string, suggestion: string, suggestionEn: string,
     applicableVersions: string, confidence = 1): Finding | undefined {
     if (!this.capacity(id)) return;
-    const source = qualityRuleSource(ruleId);
+    const { source, severity } = qualityRuleMetadata(ruleId);
     const f: Finding = { id: stableHash([ruleId, snapshot.file, range.start, range.end, message]).slice(0, 24),
-      ruleId, category, severity: qualityRuleSeverity(ruleId), confidence, file: snapshot.file, range, ...this.position(snapshot, range.start),
+      ruleId, category, severity, confidence, file: snapshot.file, range, ...this.position(snapshot, range.start),
       message, messageEn, suggestion, suggestionEn, applicableVersions, evidence: [`source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`],
       fixCapability: 'manual', status: 'open', ...(source ? { ruleSource: source } : {}) };
     this.run.findings.push(f);
@@ -95,6 +100,7 @@ export class QualityAnalysis {
   node(id: QualityDimensionId, snapshot: TextSnapshot, file: AstNode, node: AstNode, ruleId: string,
     category: Finding['category'], message: string, messageEn: string, suggestion: string, suggestionEn: string,
     applicableVersions: string, confidence = 1) {
+    if (!this.capacity(id)) return;
     return this.add(id, snapshot, { start: node.getStart(file), end: node.getEnd() },
       ruleId, category, message, messageEn, suggestion, suggestionEn, applicableVersions, confidence);
   }
@@ -104,13 +110,21 @@ export class QualityAnalysis {
     // removed test/fixture finding cannot keep a dimension at `risk` or leak
     // into a count that no longer has a corresponding finding.
     const live = new Set(this.run.findings.map(f => f.id));
-    for (const d of this.data.qualityDimensions) d.findingIds = d.findingIds.filter(id => live.has(id));
+    const dimensionFindings = new Set<string>();
+    for (const d of this.data.qualityDimensions) d.findingIds = d.findingIds.filter(id => {
+      if (!live.has(id)) return false;
+      dimensionFindings.add(id);
+      return true;
+    });
     for (const f of this.run.findings) {
       const id = f.ruleId.startsWith('ARKTS-') ? 'arkts-contract' :
         f.ruleId === 'ARKUI-NESTING-DEPTH' ? 'nesting' :
         f.ruleId === 'ARKUI-BUILD-COMPLEXITY' ? 'page-performance' :
         f.category === 'state' ? 'state-granularity' : f.category === 'attribute' ? 'common-attributes' : 'component-spec';
-      if (!this.data.qualityDimensions.some(d => d.findingIds.includes(f.id))) this.dimension(id).findingIds.push(f.id);
+      if (!dimensionFindings.has(f.id)) {
+        this.dimension(id).findingIds.push(f.id);
+        dimensionFindings.add(f.id);
+      }
     }
     for (const d of this.data.qualityDimensions) {
       d.findingIds = [...new Set(d.findingIds)];

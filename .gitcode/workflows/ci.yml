@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 jobs:
   verify:
-    name: Node22 environment validation
+    name: Node22 portable validation
     runs-on: default
     timeout-minutes: 30
     steps:
@@ -22,7 +22,7 @@ jobs:
           set -eu
           corepack enable
           corepack prepare pnpm@8.15.9 --activate
-      - name: Verify available environment and distribution identity
+      - name: Verify portable coverage and distribution identity
         run: |
           set -eu
-          node scripts/ci-verify.mjs
+          node scripts/ci-verify.mjs --portable

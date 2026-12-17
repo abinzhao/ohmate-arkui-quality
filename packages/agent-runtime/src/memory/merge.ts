@@ -40,9 +40,12 @@ export function mergeEntries(existing: MemoryEntry[], incoming: MemoryEntry[]): 
     const similar = result.find(entry => entry.kind === candidate.kind && entry.status !== 'rejected' &&
       similarity(entry.text, candidate.text) >= 0.82);
     if (similar) {
-      if (candidate.text.length > similar.text.length) {
+      // 静默提取不得改写用户手写正文；仅同为用户来源或原条目来自自动提取时才允许替换。
+      const mayReplace = candidate.origin === 'user' || similar.origin !== 'user';
+      if (mayReplace && candidate.text.length > similar.text.length) {
         similar.text = candidate.text;
         similar.updatedAt = candidate.updatedAt;
+        if (candidate.origin === 'user') similar.origin = 'user';
       }
       similar.confidence = Math.max(similar.confidence, candidate.confidence);
       if (candidate.trigger && !similar.trigger) similar.trigger = candidate.trigger;

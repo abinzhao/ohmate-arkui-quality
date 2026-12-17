@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { constants } from 'node:fs';
 import path from 'node:path';
 import { contentHash, type TextSnapshot } from '@quallens/contracts';
 import { boundedString } from '../context/bounds.js';
@@ -29,12 +30,27 @@ export class SourceReader {
       if ((await fs.lstat(current)).isSymbolicLink()) throw Error('PATH_SYMLINK');
     }
     if (!(await fs.realpath(current)).startsWith(this.root + path.sep)) throw Error('PATH_ESCAPE');
-    const stat = await fs.stat(current);
-    if (!stat.isFile() || stat.size > 512 * 1024) throw Error('SOURCE_SIZE');
     return current;
   }
+  private async diskText(relative: string): Promise<string> {
+    const handle = await fs.open(await this.guarded(relative), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile() || stat.size > 512 * 1024) throw Error('SOURCE_SIZE');
+      // 多读一个字节以发现读取期间增长，不能把截断文本登记为完整磁盘基线。
+      const buffer = Buffer.alloc(stat.size + 1);
+      let length = 0;
+      do {
+        const { bytesRead } = await handle.read(buffer, length, buffer.length - length, length);
+        if (!bytesRead) break;
+        length += bytesRead;
+      } while (length < stat.size);
+      if (length > stat.size) throw Error('SOURCE_SIZE');
+      return buffer.toString('utf8', 0, length);
+    } finally { await handle.close(); }
+  }
   async read(relative: string): Promise<TextSnapshot> {
-    const text = await fs.readFile(await this.guarded(relative), 'utf8'), hash = contentHash(text);
+    const text = await this.diskText(relative), hash = contentHash(text);
     if (this.hashes.has(relative) && this.hashes.get(relative) !== hash) throw Error('STALE: source changed');
     this.hashes.set(relative, hash);
     return this.overrides.get(relative) ?? { file: relative, text, revision: hash, contentHash: hash };
@@ -43,7 +59,7 @@ export class SourceReader {
     const missing: string[] = [];
     for (const [relative, hash] of this.hashes) {
       try {
-        if (contentHash(await fs.readFile(await this.guarded(relative), 'utf8')) !== hash) throw Error('changed');
+        if (contentHash(await this.diskText(relative)) !== hash) throw Error('changed');
       } catch { missing.push(`STALE: ${relative} 在分析期间已变化`); }
     }
     return missing;

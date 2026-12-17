@@ -158,6 +158,8 @@ export interface UiDesignInput {
   parentDesignId?: string;
   /** Revise only this parent page. The input must supply its replacement as a single spec. */
   targetPageId?: string;
+  /** 可选的设备证据 JSON（工程内相对路径），按合同指纹绑定后更新设备验证项。 */
+  evidence?: string;
   signal?: AbortSignal;
 }
 
@@ -179,6 +181,8 @@ export interface UiDesignData {
   compliance: UiDesignComplianceItem[];
   /** Same contract shape that `design preview --contract` re-checks against the implementation. */
   contract: DesignContract;
+  /** 归一化设计合同的稳定指纹；与 design-review 的 contractHash 同源。 */
+  contractHash: string;
   html: string;
   markdown: string;
   docHtml: string;

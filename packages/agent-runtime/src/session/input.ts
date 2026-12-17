@@ -5,6 +5,7 @@ import type { AgentMessage } from '../providers/decision.js';
 import { sourcePath } from '../tools/source.js';
 import { AGENT_BUDGET, boundedString } from '../context/bounds.js';
 import type { MemorySnapshot } from '../memory/project.js';
+import { PROMPT_TASKS, type PromptTask } from '../prompts/registry.js';
 
 export interface AgentDesignMode {
   options: UiDesignOptions;
@@ -21,6 +22,8 @@ export interface AgentInput {
   projectRoot: string; prompt: string; history?: AgentMessage[]; snapshots?: TextSnapshot[]; images?: ModelImage[];
   userContext?: { memory?: string; rules?: string }; product?: string;
   memorySnapshot?: MemorySnapshot;
+  /** 可选任务 profile；不提供时由 Prompt Registry 按输入推断。 */
+  taskProfile?: PromptTask;
   design?: AgentDesignMode;
   /** Runtime-derived context; callers must not use these fields to grant permissions. */
   skillContext?: string; skillSelections?: AgentSkillSelection[];
@@ -54,6 +57,7 @@ export async function prepareInput(input: AgentInput): Promise<PreparedInput> {
     Object.entries(userContext).some(([key, value]) => !['memory', 'rules'].includes(key) || typeof value !== 'string' ||
       Buffer.byteLength(value) > 16384)) throw Error('CONTEXT_LIMIT');
   if (accepted.product !== undefined) boundedString(accepted.product, 'product', 200);
+  if (accepted.taskProfile !== undefined && !PROMPT_TASKS.includes(accepted.taskProfile)) throw Error('PROMPT_TASK');
   if (accepted.images !== undefined) {
     if (!Array.isArray(accepted.images) || accepted.images.length > 2) throw Error('IMAGE_LIMIT');
     let total = 0;

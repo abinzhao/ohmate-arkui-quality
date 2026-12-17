@@ -1,7 +1,11 @@
 import io.quallens.service.BundleExporter;
 import io.quallens.service.BundledCore;
+import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.zip.ZipFile;
 
@@ -25,6 +29,7 @@ public class BundleResourcesCheck {
         var directory = Files.createTempDirectory("quallens-bundle-native-");
         var output = directory.resolve("integration.zip");
         try {
+            verifyRuntimeCache(directory.resolve("cache"), files);
             BundleExporter.INSTANCE.export(output);
             try (var zip = new ZipFile(output.toFile())) {
                 check(zip.size() == files.size(), "ZIP entry count");
@@ -36,7 +41,62 @@ public class BundleResourcesCheck {
                     }
                 }
             }
-        } finally { Files.deleteIfExists(output); Files.delete(directory); }
+        } finally {
+            try (var paths = Files.walk(directory)) {
+                for (var item : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(item);
+            }
+        }
         System.out.println("Native embedded resources and exported CLI bundle: passed");
+    }
+
+    private static void verifyRuntimeCache(Path cache, java.util.Map<String, byte[]> embedded) throws Exception {
+        var root = BundledCore.INSTANCE.directory(cache);
+        for (var item : embedded.entrySet()) {
+            check(Arrays.equals(Files.readAllBytes(root.resolve(item.getKey())), item.getValue()),
+                "首次释放保留真实资源：" + item.getKey());
+        }
+        for (int i = 0; i < 3; i++) check(root.equals(BundledCore.INSTANCE.directory(cache)), "热启动使用同一缓存身份");
+
+        var bean = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        if (bean.isThreadAllocatedMemorySupported()) {
+            bean.setThreadAllocatedMemoryEnabled(true);
+            long totalBytes = embedded.values().stream().mapToLong(value -> value.length).sum();
+            long[] allocated = new long[10], elapsed = new long[10];
+            for (int i = 0; i < allocated.length; i++) {
+                long bytesBefore = bean.getCurrentThreadAllocatedBytes(), started = System.nanoTime();
+                BundledCore.INSTANCE.directory(cache);
+                elapsed[i] = System.nanoTime() - started;
+                allocated[i] = bean.getCurrentThreadAllocatedBytes() - bytesBefore;
+            }
+            Arrays.sort(allocated);
+            Arrays.sort(elapsed);
+            long median = allocated[4];
+            System.out.printf("热缓存 10 次：P50 分配 %d 字节，P50 %.2f ms，资源 %d 字节%n",
+                median, elapsed[4] / 1_000_000.0, totalBytes);
+            check(median < totalBytes, "热缓存不应在堆中分配一整份资源：" + median);
+        }
+
+        var target = root.resolve("bridge.mjs");
+        FileTime originalTime = Files.getLastModifiedTime(target);
+        byte[] replacement = embedded.get("bridge.mjs").clone();
+        replacement[0] ^= 1;
+        Files.write(target, replacement);
+        Files.setLastModifiedTime(target, originalTime);
+        BundledCore.INSTANCE.directory(cache);
+        check(Arrays.equals(Files.readAllBytes(target), embedded.get("bridge.mjs")), "及时修复大小与时间均不变的损坏");
+        Files.delete(root.resolve("knowledge.json.gz"));
+        BundledCore.INSTANCE.directory(cache);
+        check(Arrays.equals(Files.readAllBytes(root.resolve("knowledge.json.gz")), embedded.get("knowledge.json.gz")),
+            "修复缺失的缓存资源");
+        Files.delete(target);
+        var external = Files.writeString(cache.resolve("outside.txt"), "保留");
+        Files.createSymbolicLink(target, external);
+        try {
+            BundledCore.INSTANCE.directory(cache);
+            throw new AssertionError("缓存链接未被拒绝");
+        } catch (IllegalArgumentException expected) {
+            check(expected.getMessage().contains("PACKAGE_PATH"), "拒绝缓存符号链接");
+            check(Files.isSymbolicLink(target) && Files.readString(external).equals("保留"), "未改动链接与外部原件");
+        }
     }
 }

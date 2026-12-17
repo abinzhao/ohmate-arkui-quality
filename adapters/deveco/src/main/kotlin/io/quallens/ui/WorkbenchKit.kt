@@ -85,9 +85,10 @@ internal object WorkbenchKit {
             val copy = g.create() as Graphics2D
             copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             copy.color = WorkbenchStyles.surface
-            copy.fillRoundRect(0, 0, width, height, JBUI.scale(18), JBUI.scale(18))
+            val radius = WorkbenchMetrics.radiusCard
+            copy.fillRoundRect(0, 0, width, height, radius, radius)
             copy.color = WorkbenchStyles.line
-            copy.drawRoundRect(0, 0, width - 1, height - 1, JBUI.scale(18), JBUI.scale(18))
+            copy.drawRoundRect(0, 0, width - 1, height - 1, radius, radius)
             copy.dispose(); super.paintComponent(g)
         }
     }.apply {

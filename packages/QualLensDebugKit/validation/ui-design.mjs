@@ -257,3 +257,55 @@ test('project palette reads the workspace colors instead of a fixed palette', as
       .then(() => core.uiDesign({ projectRoot: root, spec, options: { ...options, palette: 'project' } })), /UI_DESIGN_PALETTE/);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
+
+test('UI design links device evidence to the normalized contract hash and keeps manual boundaries', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-ui-evidence-'));
+  const write = async (file, value) => {
+    const target = path.join(root, file);
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.writeFile(target, typeof value === 'string' ? value : JSON.stringify(value, null, 2));
+  };
+  try {
+    await write('build-profile.json5', { app: { products: [{ name: 'default', targetSdkVersion: '26', compatibleSdkVersion: '20' }] },
+      modules: [{ name: 'entry', srcPath: './entry' }] });
+    await write('oh-package.json5', { name: 'ui-evidence', version: '1.0.0' });
+    await write('hvigorfile.ts', 'export default {};\n');
+    await write('AppScope/app.json5', { app: { bundleName: 'com.example.uievidence', label: '$string:app_name' } });
+    await write('entry/oh-package.json5', { name: 'entry', version: '1.0.0' });
+    await write('entry/src/main/module.json5', { module: { name: 'entry', type: 'entry', deviceTypes: ['phone'], pages: '$profile:main_pages' } });
+    await write('entry/src/main/resources/base/profile/main_pages.json', { src: ['pages/Index'] });
+    await write('entry/src/main/ets/pages/Index.ets', "@Entry\n@ComponentV2\nstruct Index {\n  build() {\n    Column() { Text('设备管理首页') }\n  }\n}\n");
+    const base = await core.uiDesign({ projectRoot: root, spec, options });
+    const review = await core.executeTask('design-review', { projectRoot: root, devices: ['phone'], contract: base.designId });
+    assert.equal(review.data.audit.contractHash, base.contractHash, 'design review 与 UI 设计使用同一合同指纹');
+    assert.equal(base.compliance.find(item => item.id === 'DS-SAFE-AREA').status, 'needs-device-verification');
+    const at = '2026-12-18T00:00:00.000Z';
+    const writeEvidence = entries => write('evidence.json', { schema: 'quallens.design-evidence/1.0', entries });
+    await writeEvidence([
+      { id: 'VERIFY-SAFE-AREA', level: 'device', conclusion: 'passed', device: 'serial-1', deviceType: 'phone',
+        recordedAt: at, contractHash: base.contractHash },
+      { id: 'VERIFY-SCREEN-READER', level: 'device', conclusion: 'passed', device: 'serial-1', deviceType: 'phone',
+        recordedAt: at, contractHash: base.contractHash }
+    ]);
+    const linked = await core.uiDesign({ projectRoot: root, spec, options, evidence: 'evidence.json' });
+    const safe = linked.compliance.find(item => item.id === 'DS-SAFE-AREA');
+    assert.equal(safe.status, 'covered');
+    assert.match(safe.evidence, /serial-1/);
+    const a11y = linked.compliance.find(item => item.id === 'DS-ACCESSIBILITY');
+    assert.equal(a11y.status, 'needs-device-verification', '布局转储不能替代读屏与焦点验证');
+    assert.match(a11y.evidence, /不替代读屏/);
+    await writeEvidence([{ id: 'VERIFY-SAFE-AREA', level: 'device', conclusion: 'passed', device: 'serial-1',
+      deviceType: 'phone', recordedAt: at, contractHash: '0'.repeat(64) }]);
+    const mismatch = await core.uiDesign({ projectRoot: root, spec, options, evidence: 'evidence.json' });
+    assert.equal(mismatch.compliance.find(item => item.id === 'DS-SAFE-AREA').status, 'needs-device-verification');
+    assert.match(mismatch.compliance.find(item => item.id === 'DS-SAFE-AREA').evidence, /未绑定当前设计合同/);
+    await writeEvidence([{ id: 'VERIFY-SAFE-AREA', level: 'device', conclusion: 'failed', device: 'serial-1',
+      deviceType: 'phone', recordedAt: at, contractHash: base.contractHash, note: '系统栏覆盖操作' }]);
+    const failed = await core.uiDesign({ projectRoot: root, spec, options, evidence: 'evidence.json' });
+    assert.equal(failed.compliance.find(item => item.id === 'DS-SAFE-AREA').status, 'gap');
+    assert.match(failed.compliance.find(item => item.id === 'DS-SAFE-AREA').evidence, /未通过/);
+    await assert.rejects(() => core.uiDesign({ projectRoot: root, spec, options, evidence: '../outside.json' }), /UI_DESIGN_EVIDENCE_PATH/);
+    await fs.symlink(path.join(root, 'evidence.json'), path.join(root, 'link.json'));
+    await assert.rejects(() => core.uiDesign({ projectRoot: root, spec, options, evidence: 'link.json' }), /UI_DESIGN_EVIDENCE_PATH/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});

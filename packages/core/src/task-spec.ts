@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
-import { stableHash, type Evidence, type Finding, type QualityRun, type RunStatus, type TaskArtifact, type TaskCoverage, type TaskCoverageSummary, type TaskGap, type TaskInputRef, type TaskReport, type TaskReportKind, type TaskSpec } from '@quallens/contracts';
+import { stableHash, type Evidence, type Finding, type QualityRun, type RunStatus, type TaskArtifact, type TaskCoverage, type TaskCoverageSummary, type TaskGap, type TaskInputRef, type TaskReport, type TaskReportKind, type TaskSpec, type TaskStage, type TaskVerification } from '@quallens/contracts';
 import type { AppGalleryData } from './appgallery/appgallery-types.js';
 import type { DesignReviewData } from './design/design-types.js';
 import type { AssetsData } from './assets/assets-types.js';
@@ -210,6 +210,16 @@ function summaryOf(run: QualityRun, data: Record<string, unknown> | undefined): 
   return `${run.taskType} · ${run.status}`;
 }
 
+function reportStages(run: QualityRun, verification: TaskVerification): TaskStage[] {
+  const execute = run.status === 'failed' ? 'failed' : run.status === 'cancelled' ? 'skipped' : 'done';
+  const verify = verification.status === 'verified' ? 'done' :
+    verification.status === 'partial' || verification.status === 'stale' ? 'failed' : 'skipped';
+  return [
+    { id: 'plan', status: 'done' },
+    { id: 'execute', status: execute },
+    { id: 'verify', status: verify, detail: verification.status }
+  ];
+}
 /** 统一报告投影：只读取已存在的 run，不改变任务结论或证据边界。 */
 export function projectTaskReport(run: QualityRun): TaskReport {
   const data = (run.data ?? {}) as Record<string, unknown>;
@@ -222,6 +232,11 @@ export function projectTaskReport(run: QualityRun): TaskReport {
     run.taskType === 'assets' ? assetsCoverage(run, data as unknown as AssetsData) :
     run.taskType === 'preflight' ? preflightCoverage(data as unknown as PreflightData) :
     generalCoverage(run, data);
+  const verification: TaskVerification = {
+    status: 'not-run',
+    method: '本次报告未执行同条件复验；请用新报告比较',
+    note: '完成不代表复验通过'
+  };
   return {
     schemaVersion: 'quallens.task-report/1.0',
     taskId: run.runId,
@@ -237,15 +252,12 @@ export function projectTaskReport(run: QualityRun): TaskReport {
     coverageSummary: summarizeCoverage(coverage, run),
     findings: run.findings,
     evidence: run.evidence,
-    verification: {
-      status: 'not-run',
-      method: '本次报告未执行同条件复验；请用新报告比较',
-      note: '完成不代表复验通过'
-    },
+    verification,
     gaps: gapsOf(run),
     artifacts: artifacts(run, data),
     summary: summaryOf(run, data),
-    timeline: buildReportTimeline(run)
+    timeline: buildReportTimeline(run),
+    stages: reportStages(run, verification)
   };
 }
 
@@ -273,6 +285,7 @@ export function projectCoverageReport(input: CoverageReportInput): TaskReport {
     metrics: { findings: item.findings ?? 0, evidence: item.evidence ?? 0 }
   }));
   const checked = coverage.filter(item => item.status === 'checked').length;
+  const verification: TaskVerification = { status: 'not-run', method: '聚合诊断未执行同条件复验', note: '完成不代表复验通过' };
   return {
     schemaVersion: 'quallens.task-report/1.0',
     taskId: input.taskId,
@@ -284,11 +297,12 @@ export function projectCoverageReport(input: CoverageReportInput): TaskReport {
     coverageSummary: { checked, total: coverage.length, missing: coverage.length - checked },
     findings: input.findings,
     evidence: input.evidence,
-    verification: { status: 'not-run', method: '聚合诊断未执行同条件复验', note: '完成不代表复验通过' },
+    verification,
     gaps: [...input.missing.map(text => ({ kind: 'missing' as const, text })),
       ...input.errors.map(text => ({ kind: 'error' as const, text }))],
     artifacts: input.artifacts ?? [],
-    summary: input.summary ?? `${input.kind} · ${input.status}`
+    summary: input.summary ?? `${input.kind} · ${input.status}`,
+    stages: reportStages({ taskType: input.kind, status: input.status, missing: input.missing } as QualityRun, verification)
   };
 }
 

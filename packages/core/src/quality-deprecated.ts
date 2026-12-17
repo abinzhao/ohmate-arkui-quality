@@ -5,6 +5,7 @@ import { parseApiLevel } from './api-version.js';
 import type { QualityAnalysis } from './quality-analysis.js';
 import { QualityReader, qualityLimits } from './quality-inputs.js';
 import { firstStudioRoot } from './studio.js';
+import { observedSdkFiles, type ScanSdkFile } from './quality-sdk.js';
 
 export interface DeprecatedSymbol { name: string; since: string; useinstead?: string; file: string; }
 export interface ApiDeprecationCatalog {
@@ -83,7 +84,8 @@ export async function loadApiDeprecations(parser: ArkParser, sources: AstNode[],
 }
 
 /** Same catalog semantics as `loadApiDeprecations`, sourced from cached or freshly parsed imports. */
-export async function loadApiDeprecationsForImports(parser: ArkParser, imports: ImportSummary[], signal?: AbortSignal): Promise<ApiDeprecationCatalog> {
+export async function loadApiDeprecationsForImports(parser: ArkParser, imports: ImportSummary[], signal?: AbortSignal,
+  observed?: { api?: ScanSdkFile[] }): Promise<ApiDeprecationCatalog> {
   const root = sdkEtsRoot();
   const catalog: ApiDeprecationCatalog = { modules: new Map(), kitBindings: new Map(), missing: [], unresolved: [], root };
   const wanted = new Set<string>(), kits = new Set<string>(), kitUses = new Map<string, Set<string>>();
@@ -96,7 +98,7 @@ export async function loadApiDeprecationsForImports(parser: ArkParser, imports: 
       kitUses.set(specifier, used);
     }
   }
-  if (!wanted.size && !kits.size) return catalog;
+  if (!wanted.size && !kits.size) { if (observed) observed.api = []; return catalog; }
   const reader = new QualityReader(root, qualityLimits({ maxFiles: 80, maxBytes: 12 * 1024 * 1024 }), [], signal);
   if (!await reader.init()) { catalog.missing.push('未找到 SDK ets 目录，无法核对废弃 API'); return catalog; }
   const read = async (relative: string) => {
@@ -130,6 +132,7 @@ export async function loadApiDeprecationsForImports(parser: ArkParser, imports: 
     const symbols = collect(parser, ast, snapshot.file);
     if (symbols.size) catalog.modules.set(module, symbols);
   }
+  if (observed && !reader.missing.length) observed.api = observedSdkFiles(reader);
   return catalog;
 }
 

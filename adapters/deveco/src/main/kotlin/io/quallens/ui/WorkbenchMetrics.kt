@@ -4,27 +4,33 @@ import com.intellij.util.ui.JBUI
 import java.awt.Color
 
 /**
- * 工作台几何口径：圆角、间距、控件高度、发丝线与层级。
- * 页面只引用这里的 token，不再散落 `JBUI.scale(13f)` 之类的魔法数。
+ * 工作台几何口径：圆角、间距、控件高度、发丝线与层级（与 M3 高保真令牌一致）。
+ * 全部动态读取宿主缩放；页面只引用这里的 token，不再散落魔法数。
  */
 object WorkbenchMetrics {
-    val radiusSmall = JBUI.scale(4)
-    val radiusControl = JBUI.scale(8)
-    val radiusCard = JBUI.scale(12)
-    val radiusPanel = JBUI.scale(16)
-    val radiusSheet = JBUI.scale(20)
-    val radiusPill = JBUI.scale(32)
+    const val radiusSmallValue = 6
+    const val radiusControlValue = 8
+    const val radiusCardValue = 12
+    const val radiusPanelValue = 16
+    const val radiusSheetValue = 20
 
-    val spacing1 = JBUI.scale(4)
-    val spacing2 = JBUI.scale(8)
-    val spacing3 = JBUI.scale(12)
-    val spacing4 = JBUI.scale(16)
-    val spacing5 = JBUI.scale(24)
+    val radiusSmall: Int get() = JBUI.scale(radiusSmallValue)
+    val radiusControl: Int get() = JBUI.scale(radiusControlValue)
+    val radiusCard: Int get() = JBUI.scale(radiusCardValue)
+    val radiusPanel: Int get() = JBUI.scale(radiusPanelValue)
+    val radiusSheet: Int get() = JBUI.scale(radiusSheetValue)
+    val radiusPill: Int get() = JBUI.scale(999)
 
-    val controlHeightCompact = JBUI.scale(24)
-    val controlHeightSmall = JBUI.scale(28)
-    val controlHeight = JBUI.scale(32)
-    val controlHeightLarge = JBUI.scale(36)
+    val spacing1: Int get() = JBUI.scale(4)
+    val spacing2: Int get() = JBUI.scale(8)
+    val spacing3: Int get() = JBUI.scale(12)
+    val spacing4: Int get() = JBUI.scale(16)
+    val spacing5: Int get() = JBUI.scale(24)
+
+    val controlHeightCompact: Int get() = JBUI.scale(26)
+    val controlHeightSmall: Int get() = JBUI.scale(30)
+    val controlHeight: Int get() = JBUI.scale(34)
+    val controlHeightLarge: Int get() = JBUI.scale(38)
 
     /** Swing 最小可绘制单位为 1px；中性分隔线不得用 2px 表达层级。 */
     const val hairline = 1

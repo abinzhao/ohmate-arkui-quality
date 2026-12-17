@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnDeveco } from './cli-path.mjs';
 import { randomUUID } from 'node:crypto';
@@ -31,6 +32,55 @@ test('component docs match a deep explicit root with standard relative path nota
   assert.equal(run.data.symbols[0]?.file, source);
   assert.ok(Object.values(run.data.site).some(page => page.includes('deepPathFixture')));
 });
+test('文档按全局身份与单文件内容 hash 增量提取，输出与冷生成一致且阶段可见', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-docs-incremental-'));
+  const cacheDirectory = path.join(root, '.quallens/cache/docs');
+  const fileA = 'entry/src/main/ets/components/AlphaCard.ets';
+  const fileB = 'entry/src/main/ets/components/BetaCard.ets';
+  const textA = '@ComponentV2\nexport struct AlphaCard {\n  @Require @Param title: string;\n  build() { Text(this.title) }\n}\n';
+  const textB = 'export function betaUtility(value: number = 1): number { return value; }\n';
+  const snap = (file, text) => ({ file, text, revision: 'inc-1', contentHash: contentHash(text) });
+  try {
+    const cold = await docs({ projectRoot: project, files: [snap(fileA, textA), snap(fileB, textB)], cacheDirectory });
+    assert.equal(cold.data.incremental.status, 'miss');
+    assert.equal(cold.data.incremental.parsedFiles, 2);
+    assert.equal(cold.data.incremental.reusedFiles, 0);
+    assert.deepEqual(cold.data.incremental.stages.map(item => item.stage), ['extract', 'examples', 'render']);
+    const warm = await docs({ projectRoot: project, files: [snap(fileA, textA), snap(fileB, textB)], cacheDirectory });
+    assert.equal(warm.data.incremental.status, 'hit');
+    assert.equal(warm.data.incremental.parsedFiles, 0);
+    assert.equal(warm.data.incremental.reusedFiles, 2);
+    const semantics = run => { const manifest = JSON.parse(run.data.json);
+      delete manifest.runId; delete manifest.generatedAt; delete manifest.incremental; return manifest; };
+    assert.deepEqual(semantics(warm), semantics(cold), '命中缓存不改变机器清单语义');
+    assert.equal(warm.data.markdown, cold.data.markdown, '命中缓存不改变输出正文');
+
+    const changedTextA = textA.replace('Text(this.title)', 'Text(this.title).fontSize(13)');
+    const partial = await docs({ projectRoot: project, files: [snap(fileA, changedTextA), snap(fileB, textB)], cacheDirectory });
+    assert.equal(partial.data.incremental.status, 'partial');
+    assert.equal(partial.data.incremental.parsedFiles, 1);
+    assert.equal(partial.data.incremental.reusedFiles, 1);
+    const fresh = await docs({ projectRoot: project, files: [snap(fileA, changedTextA), snap(fileB, textB)] });
+    assert.deepEqual(semantics(partial), semantics(fresh), '部分增量与冷生成结果一致');
+    assert.equal(partial.data.examples.every(item => item.inputHash === partial.inputHash), true);
+
+    const invalidated = await docs({ projectRoot: project, files: [snap(fileA, changedTextA), snap(fileB, textB)],
+      cacheDirectory, locale: 'en' });
+    assert.equal(invalidated.data.incremental.status, 'invalidated');
+    assert.equal(invalidated.data.incremental.reusedFiles, 0);
+
+    await fs.writeFile(path.join(cacheDirectory, 'docs-cache.json'), '{broken');
+    const corrupt = await docs({ projectRoot: project, files: [snap(fileA, textA)], cacheDirectory });
+    assert.equal(corrupt.data.incremental.status, 'corrupt');
+    assert.equal(corrupt.data.symbols.length > 0, true);
+    // 编译回执绑定 inputHash；同一输入的缓存命中保留回执，输入变化后旧回执由 verifyExamples 重新核对。
+    const receipt = { product: 'default', buildMode: 'debug', contextHash: 'c', inputHash: warm.inputHash, exitCode: 0 };
+    warm.environment.exampleCompilation = receipt;
+    assert.equal(JSON.parse(renderDocsJson(warm)).compilation.inputHash, warm.inputHash);
+    assert.notEqual(partial.inputHash, warm.inputHash, '源码变化必须产生新输入身份，旧编译回执不得沿用');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('example synthesis preserves generic and callback constructor parameters and tries union alternatives', async () => {
   const text = `export class Cache {
     constructor(opts: Map<string, number> | string, size: number) {}

@@ -20,7 +20,8 @@ import { openQualLensPanel, QUAL_LENS_TAB_KIND } from './sidebar.js';
 const TOOL_NAMES = [
   'quallens_status', 'quallens_scan', 'quallens_query', 'quallens_diagnose', 'quallens_govern', 'quallens_deep',
   'quallens_design_review', 'quallens_ui_design', 'quallens_appgallery', 'quallens_assets', 'quallens_device',
-  'quallens_heavy', 'quallens_check',
+  'quallens_heavy', 'quallens_check', 'quallens_preflight', 'quallens_design_evidence', 'quallens_skill_preflight',
+  'quallens_fault_preflight', 'quallens_task',
 ] as const;
 
 /** The tab type's identity; also the key its body registers under. */

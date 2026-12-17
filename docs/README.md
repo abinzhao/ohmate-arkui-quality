@@ -38,21 +38,22 @@
 | [Skill 能力融合](design/skill-fusion.md) | 精选 HarmonyOS skill 到检查、采集与诊断的映射 |
 | [DevEco Code/CLI Skill 接入预研](internals/deveco-skill-integration.md) | 命令映射、MCP 只读边界、Skill 草案与未验证项 |
 | [PC/Car 与 A2A 预研](internals/multidevice-a2a-preflight.md) | PC 可扩展点、Car 阻塞与 A2A/Skill 生态边界 |
-| [chat-demo 融合建议](analysis/chat-demo-fusion.md) | 外部开源聊天应用的源码观察与可借鉴能力 |
 
 ## 验收与证据
 
 | 文档 | 内容 |
 |---|---|
 | [当前验收出口](acceptance/README.md) | 两个 P0 出口、命令、真实工程观察与复核记录 |
-| [0.7.1 验收记录](acceptance/0.7.1.md) | 当前候选的验证范围与门禁状态 |
+| [0.8.0 验收记录](acceptance/0.8.0.md) | 当前候选的验证范围与门禁状态 |
+| [0.8.0 发行说明](releases/0.8.0.md) | 本版变更、验证结果与未验边界 |
+| [0.7.1 验收记录](acceptance/0.7.1.md) | 上一版验证范围与证据边界 |
 | [0.7.0 验收记录](acceptance/0.7.0.md) | 上一版候选的验证范围 |
 | [0.6.0 验收记录](acceptance/0.6.0.md) | 历史发行证据 |
 | [能力矩阵](acceptance/STATUS.md) | 每项能力的逻辑、宿主、设备与独立评测状态 |
 | [课题 4 标准与证据](acceptance/TOPIC-4.md) | 五条验收标准、复算命令与独立真值边界 |
-| [SDK 可选 CI](ci.md) | AtomGit/GitHub配置、可选SDK、跳过记录与发行物身份门禁 |
+| [通用回归与 API26 SDK 回归](ci.md) | AtomGit/GitHub 作业分线、跳过记录与发行物身份门禁 |
 | [验收报告](internals/acceptance-report.md) | 本版评审入口与边界 |
-| [证据索引](evidence/README.md) | 仓库内外证据、截图与边界 |
+| [DevEco 261 启动与回归证据](internals/iteration-0.8.0-startup-261.json) | 启动原始样本、宿主回归与证据边界 |
 | [独立复核](independent-review/README.md) · [状态](independent-review/STATUS.md) | 冻结套件、复核记录与准入状态 |
 
 ## 合规与发行
@@ -72,7 +73,8 @@
 | 文档 | 内容 |
 |---|---|
 | [路线图](roadmap.md) | 方向、进行中事项与明确不做的范围 |
-| [0.6.0 迭代方案](internals/iteration-0.6.0.md) | 当前版本的可信收口、工作台体验修复、验收结果与后续边界 |
+| [0.8.0 迭代合同](internals/iteration-0.8.0.md) · [M0 基线](internals/iteration-0.8.0-m0-baseline.md) | 新旧宿主兼容矩阵、48 项需求、性能门禁与实施基线 |
+| [0.6.0 迭代方案](internals/iteration-0.6.0.md) | 0.6.0 的可信收口、工作台体验修复、验收结果与后续边界 |
 | [产品设计](internals/product-design.md) | 产品目标、本期边界与主路径 |
 | [技术方案](internals/technical-design.md) | 实现约束与模块设计 |
 | [里程碑计划](internals/milestones.md) | 阶段、出口与交付安排 |
@@ -88,5 +90,6 @@
 ## 维护约定
 
 - `_generated/facts.md` 由 `pnpm docs:facts` 生成，不手工编辑；`pnpm check` 会校验它是否过期。
-- 面向用户的操作说明放在 `user/`，架构与实现说明放在本目录，内部评审材料放在 `acceptance/` 与 `evidence/`。
+- 面向用户的操作说明放在 `user/`，架构与实现说明放在本目录，内部评审与迭代报告放在 `acceptance/` 与 `internals/`。
+- 原始验收样本、日志、截图、采样包与临时脚本不随仓库保留；正式文档只记录脱敏结论、验证命令与摘要。确需保留的复算入口清单和少量门禁输入按要求登记在 `internals/`。
 - 新增文档后同步更新本索引，并运行 `pnpm check` 验证链接。

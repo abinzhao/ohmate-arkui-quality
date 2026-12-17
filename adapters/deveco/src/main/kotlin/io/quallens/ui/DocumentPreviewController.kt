@@ -23,8 +23,8 @@ import java.util.concurrent.TimeUnit
 
 /** 文档预览独立管理120秒截止、原生进程与迟到结果；工作台只负责路由。 */
 class DocumentPreviewController(private val project: Project, private val service: QualLensProjectService,
-                                private val panel: DocsPanel,
-                                private val status: (Boolean, String) -> Unit = { _, _ -> }) : Disposable {
+                                private val docsPanel: () -> DocsPanel) : Disposable {
+    private val panel: DocsPanel get() = docsPanel()
     private var job: Future<*>? = null
     private var timeout: Future<*>? = null
     private var generation = 0L
@@ -210,7 +210,7 @@ class DocumentPreviewController(private val project: Project, private val servic
         return refreshed
     }
     private fun previewState(busy: Boolean, message: String) {
-        panel.previewState(busy, message); status(busy, message)
+        panel.previewState(busy, message)
     }
     private fun stop() {
         generation++; timeout?.cancel(false); job?.cancel(true)

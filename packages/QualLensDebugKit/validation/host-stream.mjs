@@ -47,8 +47,11 @@ const vmArgs = [...options, ...launch.additionalJvmArguments.map(value => value.
   '-cp', launch.bootClassPathJarNames.map(name => path.join(studio, 'lib', name)).join(path.delimiter),
   launch.mainClass, project];
 const launchLog = await fs.open(path.join(paths.log, 'launcher.log'), 'w');
+const fixtureLock = path.join(project, 'entry/oh-package-lock.json5');
+const fixtureLockBefore = await fs.readFile(fixtureLock);
 const host = spawn(java, vmArgs, { cwd: project, env: { PATH: process.env.PATH, HOME: paths.home,
-  SHELL: process.env.SHELL || (process.platform === 'win32' ? process.env.ComSpec || 'cmd.exe' : '/bin/zsh'), LANG: 'en_US.UTF-8' },
+  SHELL: process.env.SHELL || (process.platform === 'win32' ? process.env.ComSpec || 'cmd.exe' : '/bin/zsh'), LANG: 'en_US.UTF-8',
+  QUALLENS_MEMORY_EXTRACTION: 'off', DEVECO_CLI_DISABLE_TELEMETRY: '1', DEVECO_CLI_DISABLE_UPDATE: 'all' },
   stdio: ['ignore', launchLog.fd, launchLog.fd] });
 const exited = new Promise(resolve => host.once('exit', resolve));
 let status = 'FAIL';
@@ -74,7 +77,7 @@ try {
     package: { pluginZip: { path: path.relative(root, plugin), sha256: await hash(plugin) },
       debugKitHar: { path: path.relative(root, har), sha256: await hash(har) },
       cliTgz: { path: path.relative(root, cli), sha256: await hash(cli) } },
-    host: { version: 'DevEco Studio 26.0.0.821 (261.23567.138.36.2600821)',
+    host: { version: `DevEco Studio ${metadata.version} (${metadata.buildNumber})`,
       configuration: 'isolated configuration/HOME via validation/host-stream.mjs --live-host', project: 'packages/QualLensDebugKit' },
     files: ['result.txt', 'stream-refresh.png', 'result-replaces-delta.png', 'approval-during-stream.png', 'cancel-stops-delta.png'],
     limitations: ['Agent task events are synthesized through the real SessionInteraction/Workbench UI; model transport is covered by model-stream.mjs',
@@ -97,6 +100,7 @@ try {
   host.kill('SIGTERM');
   const timer = setTimeout(() => host.kill('SIGKILL'), 10000);
   await exited; clearTimeout(timer); await launchLog.close();
+  if (!(await fs.readFile(fixtureLock)).equals(fixtureLockBefore)) await fs.writeFile(fixtureLock, fixtureLockBefore);
   const currentThreads = await fs.readdir(threadsDir).catch(() => []);
   for (const id of currentThreads) {
     if (previousThreads.has(id) || !/^(ide|ide-turn-[a-f0-9-]{36}|ide-tool-[a-f0-9-]{36})$/.test(id)) continue;

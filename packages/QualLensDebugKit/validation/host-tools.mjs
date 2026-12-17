@@ -1,4 +1,4 @@
-import { hostSoak } from '../../../scripts/host-soak.mjs';
+import { finishHostSoak, hostSoak } from '../../../scripts/host-soak.mjs';
 import { validationEvidence, validationHostLease } from '../../../scripts/validation-evidence.mjs';
 import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
@@ -7,9 +7,19 @@ import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
+import { scanPressure } from './scan-pressure.mjs';
 
 // Explicit opt-in: a second IDE process, but always the repository's single HarmonyOS fixture.
 if (!process.argv.includes('--live-host')) throw Error('Use --live-host with a built plugin and validationHostTools JAR');
+const pluginArguments = process.argv.filter(value => value.startsWith('--plugin-zip='));
+const explicitPlugin = pluginArguments[0]?.slice('--plugin-zip='.length);
+if (pluginArguments.length > 1) throw Error('HOST_PLUGIN_SELECTION_CONFLICT');
+if (explicitPlugin !== undefined && !path.isAbsolute(explicitPlugin)) throw Error('HOST_PLUGIN_ABSOLUTE');
+if (explicitPlugin && process.argv.some(value => value.startsWith('--large-report-perf=') ||
+    value.startsWith('--startup-perf=') && value !== '--startup-perf=explicit'))
+  throw Error('HOST_PLUGIN_SELECTION_CONFLICT');
+if (explicitPlugin && (!(await fs.stat(explicitPlugin)).isFile() || !explicitPlugin.endsWith('.zip')))
+  throw Error('HOST_PLUGIN_ZIP_REQUIRED');
 if (process.argv.includes('--ui-refinement') && !process.argv.includes('--appgallery'))
   throw Error('--ui-refinement requires --appgallery; native rendering remains a separate strict check');
 const root = path.resolve(import.meta.dirname, '../../..'), project = path.join(root, 'packages/QualLensDebugKit');
@@ -34,6 +44,34 @@ if (issue) {
 }
 const jar = path.join(root, 'adapters/deveco/build/libs', issue ? 'quallens-host-validation.jar' : 'quallens-host-tools.jar');
 const workbenchOnly = process.argv.includes('--workbench');
+const docsExportFocus = process.argv.includes('--docs-export-focus');
+const designReviewFocus = process.argv.includes('--design-review-focus');
+const docsGenerateFocus = process.argv.includes('--docs-generate-focus');
+const docsTitleInspect = process.argv.includes('--docs-title-inspect');
+if ((docsExportFocus || designReviewFocus || docsGenerateFocus || docsTitleInspect) && process.argv.length !== 4 + Number(Boolean(explicitPlugin)))
+  throw Error('Focus regressions are standalone offline workflows');
+const soakAt = process.argv.indexOf('--soak-ms');
+const soakDuration = soakAt >= 0 ? Number(process.argv[soakAt + 1]) : undefined;
+const traceDocsWait = process.argv.includes('--trace-docs-wait');
+if (soakAt >= 0 && (!workbenchOnly || !Number.isSafeInteger(soakDuration) || soakDuration < 10_000 ||
+  soakDuration > 7_200_000 || process.argv.includes('--live-model')))
+  throw Error('--soak-ms requires --workbench and a duration from 10000 to 7200000');
+if (traceDocsWait && (process.argv.length !== 7 + Number(Boolean(explicitPlugin)) || !workbenchOnly || !(soakDuration >= 180_000 && soakDuration <= 900_000)))
+  throw Error('--trace-docs-wait requires --workbench --soak-ms and a diagnostic duration from 180000 to 900000');
+const pressureReport = process.argv.includes('--pressure-report');
+const reportPerf = process.argv.find(value => value.startsWith('--large-report-perf='))?.slice('--large-report-perf='.length);
+const edtDiagnostics = process.env.QUALLENS_EDT_DIAGNOSTICS === '1';
+if (edtDiagnostics && reportPerf === undefined) throw Error('EDT diagnostics require an explicit large-report plugin');
+if (reportPerf !== undefined && !path.isAbsolute(reportPerf)) throw Error('--large-report-perf requires an absolute plugin ZIP');
+const largeReport = process.argv.includes('--large-report') || pressureReport || reportPerf !== undefined;
+if (largeReport && process.argv.length !== 4) throw Error('--large-report/--pressure-report are standalone offline workflows');
+const previewOnly = process.argv.includes('--native-preview');
+if (previewOnly && process.argv.length !== 4) throw Error('--native-preview is a standalone offline workflow');
+const perf = process.argv.find(value => value.startsWith('--startup-perf='))?.slice('--startup-perf='.length);
+const lazyPages = process.argv.includes('--lazy-pages');
+if ((lazyPages && perf !== 'local') || perf !== undefined && (!['release', 'local', 'explicit'].includes(perf) ||
+    perf === 'explicit' && !explicitPlugin || process.argv.length !== 4 + Number(lazyPages) + Number(Boolean(explicitPlugin))))
+  throw Error('Use --live-host --startup-perf=release|local; --lazy-pages is only for the local bundle');
 const dockedOutputOnly = process.argv.includes('--docked-output');
 const quickFixOnly = process.argv.includes('--quickfix');
 const freezeOnly = process.argv.includes('--freeze-supplement');
@@ -76,10 +114,45 @@ const previousThreads = new Set(await fs.readdir(threads).catch(error => {
   if (error.code === 'ENOENT') return []; throw error;
 }));
 const version = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8')).version;
-const plugin = path.join(root, `adapters/deveco/build/distributions/quallens-deveco-plugin-${version}.zip`);
+const pluginName = `quallens-deveco-plugin-${version}.zip`;
+const plugin = explicitPlugin ?? reportPerf ?? (perf === 'release' ? path.join(root, `dist/quallens-${version}`, pluginName)
+  : path.join(root, 'adapters/deveco/build/distributions', pluginName));
 const har = path.join(root, 'build/node/quallens-debug-kit.har');
 const cli = path.join(root, `dist/quallens-${version}/quallens-cli-${version}.tgz`);
 const sha256 = file => fs.readFile(file).then(bytes => createHash('sha256').update(bytes).digest('hex'));
+let startupConditions, soakIdentity, fixtureDigest, fixtureInputs, fixtureInputsBefore;
+if (perf || reportPerf || soakDuration !== undefined) {
+  const listed = spawnSync('git', ['ls-files', '-z', '--', 'entry', ...(soakDuration === undefined ? [] : ['debugkit']),
+    'AppScope', 'build-profile.json5',
+    'oh-package.json5', 'oh-package-lock.json5'], { cwd: project, encoding: 'utf8' });
+  const files = listed.stdout?.split('\0').filter(Boolean).sort() ?? [];
+  if (listed.status !== 0 || !files.length) throw Error('STARTUP_PERF_FIXTURE');
+  const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+  fixtureInputs = () => Promise.all(files.map(async file => [file, await sha256(path.join(project, file))]));
+  fixtureInputsBefore = await fixtureInputs();
+  fixtureDigest = async () => digest(await fixtureInputs());
+  startupConditions = {
+    hostBuild: metadata.buildNumber,
+    fixtureSha256: digest(fixtureInputsBefore),
+    sdkSha256: await sha256(path.join(studio, 'sdk/default/openharmony/ets/oh-uni-package.json')),
+    machineSha256: digest([os.platform(), os.arch(), os.release(), os.cpus()[0].model, os.cpus().length, os.totalmem(), locale]),
+    validationSha256: await sha256(jar)
+  };
+  if (soakDuration !== undefined) {
+    const validation = [jar, import.meta.filename, ...['host-soak.mjs', 'host-soak-budget.mjs'].map(name => path.join(root, 'scripts', name))];
+    const { hostBuild, ...conditions } = startupConditions;
+    soakIdentity = { build: hostBuild, conditions: { ...conditions, pluginSha256: await sha256(plugin),
+      validationSha256: digest(await Promise.all(validation.map(sha256))) },
+      verify: async () => await fixtureDigest() === conditions.fixtureSha256 &&
+        await sha256(plugin) === soakIdentity.conditions.pluginSha256 &&
+        digest(await Promise.all(validation.map(sha256))) === soakIdentity.conditions.validationSha256 };
+  }
+}
+const hostReportIdentity = async () => ({...startupConditions, fixtureSha256: await sha256(path.join(project, 'validation/ide/report-fixture.mjs')),
+  pluginSha256: await sha256(plugin)});
+const reportIdentityBefore = reportPerf ? await hostReportIdentity() : undefined;
+const legacyReportPerf = reportIdentityBefore?.pluginSha256 === 'f44a6ff84c1db5ef0db19b04dff3b3f126a4bdbf4795803d176714fa6e6f7dfb';
+const legacySoakWorkbench = await sha256(plugin) === 'f44a6ff84c1db5ef0db19b04dff3b3f126a4bdbf4795803d176714fa6e6f7dfb';
 let liveKey = process.argv.includes('--live-model') ? process.env.DEEPSEEK_API_KEY : undefined;
 if (process.argv.includes('--live-model') && !liveKey) {
   const handle = await fs.open(path.join(root, '.local-model-key'), constants.O_RDONLY | constants.O_NOFOLLOW);
@@ -94,6 +167,7 @@ await fs.writeFile(path.join(paths.output, 'package.json'), JSON.stringify({
   schemaVersion: 'quallens.host-package/1', generatedAt: new Date().toISOString(),
   plugin: { path: plugin, sha256: await sha256(plugin) }, validation: { path: jar, sha256: await sha256(jar) },
   host: { buildNumber: metadata.buildNumber, version: metadata.version }, project,
+  ...(startupConditions ? { startupConditions } : {}),
   ...(issue ? { issue: { sha256: await sha256(issue) } } : {})
 }, null, 2));
 if (spawnSync('/usr/bin/unzip', ['-q', plugin, '-d', paths.plugins]).status !== 0) throw Error('HOST_PLUGIN_UNZIP');
@@ -118,8 +192,9 @@ const dockedExampleDir = path.join(project, 'entry/src/main/ets/quallens_example
 const fixtureLock = path.join(project, 'entry/oh-package-lock.json5');
 let fixtureLockBefore;
 hostRun: try {
-  // Opening the host can update the lock even in a workflow that does not edit dependencies.
-  if (dockedOutputOnly || quickFixOnly || freezeOnly || preflightOnly || appAnalyzerErrorOnly) fixtureLockBefore = await fs.readFile(fixtureLock);
+  if (pressureReport) await fs.writeFile(path.join(paths.output, 'scan-pressure-input.json'), JSON.stringify(await scanPressure(root, stage)));
+  // DevEco 打开工程时就可能刷新锁文件；只走查工作台也须恢复原始字节。
+  fixtureLockBefore = await fs.readFile(fixtureLock);
   if (freezeProofInputs.every(Boolean)) {
     for (const [index, name, maxBytes] of [[0, 'captured-freeze.log', 2 * 1024 * 1024], [1, 'captured-proof.json', 8192]]) {
       const input = freezeProofInputs[index], stat = await fs.lstat(input);
@@ -136,7 +211,7 @@ hostRun: try {
         dockedExamples.set(file.name, await fs.readFile(path.join(dockedExampleDir, file.name)));
     }
   }
-  if (issue || workbenchOnly || dockedOutputOnly || reopenScan || process.argv.includes('--appgallery') || process.argv.includes('--live-model')) {
+  if (issue || workbenchOnly || docsExportFocus || designReviewFocus || docsGenerateFocus || docsTitleInspect || perf || previewOnly || dockedOutputOnly || reopenScan || process.argv.includes('--appgallery') || process.argv.includes('--live-model')) {
     // 新能力验收使用临时有效配置；工程历史配置可能仍带旧产品迁移标记。
     // 原字节仅留在内存，并在宿主退出后恢复，不放进日志或截图证据。
     const stat = await fs.lstat(projectConfig).catch(error => { if (error.code !== 'ENOENT') throw error; });
@@ -166,7 +241,9 @@ hostRun: try {
   host = spawn(java, vmArgs, { cwd: project,
     env: { PATH: process.env.PATH, HOME: paths.home, SHELL: process.env.SHELL || '/bin/zsh',
       ...(liveKey ? { DEEPSEEK_API_KEY: liveKey } : {}),
-      LANG: locale === 'zh' ? 'zh_CN.UTF-8' : 'en_US.UTF-8', QUALLENS_MEMORY_EXTRACTION: 'off' },
+      LANG: locale === 'zh' ? 'zh_CN.UTF-8' : 'en_US.UTF-8', QUALLENS_MEMORY_EXTRACTION: 'off',
+      ...(edtDiagnostics ? { QUALLENS_EDT_DIAGNOSTICS: '1' } : {}),
+      DEVECO_CLI_DISABLE_TELEMETRY: '1', DEVECO_CLI_DISABLE_UPDATE: 'all' },
     stdio: ['ignore', output.fd, output.fd] });
   console.log(`Isolated IDE PID ${host.pid}; artifacts ${stage}`);
   exited = new Promise(resolve => { host.once('exit', resolve); host.once('error', resolve); });
@@ -176,16 +253,59 @@ hostRun: try {
     await delay(200);
   }
   const agent = spawn(java, ['-cp', `${jar}${path.delimiter}${path.join(studio, 'lib/*')}`,
-    issue ? 'HostUiCheck' : 'HostToolsCheck', String(host.pid), paths.output, paths.config, project,
+    issue ? 'HostUiCheck' : 'HostToolsCheck', String(host.pid), await fs.realpath(paths.output), paths.config, project,
     ...(issue ? [`--issue=${issue}`] : []),
     ...(freezeOnly ? ['freeze-supplement'] : quickFixOnly ? ['quickfix'] :
       preflightOnly ? ['preflight'] : appAnalyzerErrorOnly ? ['appanalyzer-error'] :
       dockedOutputOnly ? ['docked-output'] :
-      workbenchOnly ? ['workbench'] : reopenScan ? [`reopen-scan=${reopenScan}`] : []),
+      docsExportFocus ? ['docs-export-focus'] : designReviewFocus ? ['design-review-focus'] :
+      docsGenerateFocus ? ['docs-generate-focus'] : docsTitleInspect ? ['docs-title-inspect'] :
+      workbenchOnly ? [soakDuration !== undefined && legacySoakWorkbench && !traceDocsWait ? 'soak-workbench-legacy' : traceDocsWait ? 'workbench-docs-trace' : 'workbench'] : previewOnly ? ['native-preview'] : largeReport ? [legacyReportPerf ? 'large-report-perf-v071' : reportPerf ? 'large-report-perf' : pressureReport ? 'pressure-report' : 'large-report'] :
+      perf ? [lazyPages ? 'startup-lazy' : 'startup-perf'] : reopenScan ? [`reopen-scan=${reopenScan}`] : []),
     ...(process.argv.includes('--appgallery') ? [process.argv.includes('--ui-refinement') ? 'appgallery-ui' : 'appgallery'] : []),
     ...(process.argv.includes('--live-model') ? ['live-model'] : [])], { stdio: 'inherit' });
   const code = await new Promise((resolve, reject) => { agent.once('error', reject); agent.once('exit', resolve); });
   if (code !== 0) throw Error(`HOST_TOOLS_FAILED: ${stage}`);
+  if (docsExportFocus || designReviewFocus || docsGenerateFocus || docsTitleInspect) {
+    console.log(`Workbench focus check passed; scoped evidence ${paths.output}`);
+    break hostRun;
+  }
+  if (largeReport) {
+    if (reportPerf) {
+      const reportIdentityAfter = await hostReportIdentity();
+      if (JSON.stringify(reportIdentityBefore) !== JSON.stringify(reportIdentityAfter) ||
+        await fixtureDigest() !== startupConditions.fixtureSha256) {
+        // 宿主自动恢复锁文件前保留变化原件，避免清理后丢失身份失配的根因。
+        const after = await fixtureInputs();
+        await fs.writeFile(path.join(paths.output, 'host-report-input-change.json'), JSON.stringify({
+          schemaVersion: 'quallens.host-report-input-change/1', before: reportIdentityBefore, after: reportIdentityAfter,
+          fixtureInputsBefore, fixtureInputsAfter: after,
+          changed: after.filter(([file, sha]) => fixtureInputsBefore.find(row => row[0] === file)?.[1] !== sha)
+        }, null, 2) + '\n');
+        await fs.writeFile(path.join(paths.output, 'fixture-lock-before.json5'), fixtureLockBefore);
+        await fs.copyFile(fixtureLock, path.join(paths.output, 'fixture-lock-after.json5'));
+        throw Error('HOST_REPORT_INPUT_CHANGED');
+      }
+      const samples = JSON.parse(await fs.readFile(path.join(paths.output, 'large-report-samples.json')));
+      if (samples.length !== 31) throw Error('HOST_REPORT_SAMPLES_MISSING');
+      await fs.writeFile(path.join(paths.output, 'large-report-perf.json'), JSON.stringify({
+        schemaVersion: edtDiagnostics ? 'quallens.host-report-diagnostic/1' : 'quallens.host-report-performance/1',
+        ...(edtDiagnostics ? {scoreable: false} : {}), conditions: reportIdentityBefore,
+        projectFixtureSha256: startupConditions.fixtureSha256, warmup: 1,
+        samples: samples.slice(1).map((sample, i) => ({round: i + 1, ...sample}))
+      }, null, 2) + '\n');
+    }
+    console.log(`Large report checks passed; scoped evidence ${paths.output}`);
+    break hostRun;
+  }
+  if (previewOnly) {
+    console.log(`Native Previewer checks passed; scoped evidence ${paths.output}`);
+    break hostRun;
+  }
+  if (perf) {
+    console.log(`${lazyPages ? 'Startup lazy pages' : `Startup sample ${perf}`}; scoped evidence ${paths.output}`);
+    break hostRun;
+  }
   if (issue) {
     console.log(`Desktop issue import passed; scoped evidence ${paths.output}`);
     break hostRun;
@@ -211,9 +331,17 @@ hostRun: try {
     break hostRun;
   }
   if (workbenchOnly || reopenScan) {
-    if (workbenchOnly && process.argv.includes('--soak-ms'))
-      await hostSoak({ java, jar, studio, host, output: paths.output, config: paths.config, project,
-        durationMs: Number(process.argv[process.argv.indexOf('--soak-ms') + 1]), mode: 'workbench' });
+    if (soakDuration !== undefined) {
+      const poison = new AbortController();
+      const stop = () => poison.abort(Error('HOST_SOAK_INTERRUPTED'));
+      process.once('SIGINT', stop); process.once('SIGTERM', stop);
+      try {
+        await hostSoak({ java, jar, studio, host, output: await fs.realpath(paths.output), config: paths.config, project,
+          durationMs: soakDuration, identity: soakIdentity, signal: poison.signal, traceDocsWait, legacyWorkbench: legacySoakWorkbench });
+      } finally {
+        process.off('SIGINT', stop); process.off('SIGTERM', stop);
+      }
+    }
     console.log(`${reopenScan ? 'Archive reopening' : 'Workbench checks'} passed; scoped evidence ${paths.output}`);
     break hostRun;
   }
@@ -290,12 +418,6 @@ hostRun: try {
       await fs.cp(screenshots, external, { recursive: true, force: true });
     }
   }
-  if (process.argv.includes('--soak-ms')) {
-    await hostSoak({ java, jar, studio, host, output: paths.output, config: paths.config, project,
-      durationMs: Number(process.argv[process.argv.indexOf('--soak-ms') + 1]),
-      mode: process.argv.includes('--ui-refinement') ? 'appgallery-ui' : 'appgallery' });
-    await fs.copyFile(path.join(paths.output, 'host-soak.json'), path.join(evidenceRoot, 'host-soak.json'));
-  }
   if (process.argv.includes('--inspect')) {
     console.log(`Inspection ready; create ${path.join(paths.output, 'inspection.done')} to close the isolated IDE`);
     const deadline = Date.now() + 600000;
@@ -304,6 +426,17 @@ hostRun: try {
       await delay(200);
     }
   }
+} catch (failure) {
+  if (reportPerf) {
+    const samples = await fs.readFile(path.join(paths.output, 'large-report-samples.json'), 'utf8').then(JSON.parse).catch(() => []);
+    const partial = await fs.readFile(path.join(paths.output, 'large-report-sample.json'), 'utf8').then(JSON.parse).catch(() => null);
+    await fs.writeFile(path.join(paths.output, 'large-report-perf-partial.json'), JSON.stringify({
+      schemaVersion: 'quallens.host-report-performance-partial/1', status: 'failed', conditions: reportIdentityBefore,
+      projectFixtureSha256: startupConditions.fixtureSha256, warmup: 1,
+      samples: samples.slice(1), partial, reason: failure.message
+    }, null, 2) + '\n');
+  }
+  throw failure;
 } finally {
   if (host) {
     host.kill('SIGTERM');
@@ -328,7 +461,8 @@ hostRun: try {
   });
   const sameProcess = entry => {
     if (!Number.isSafeInteger(entry.pid) || entry.pid < 1 || typeof entry.identity !== 'string') throw Error('HOST_CHILD_IDENTITY');
-    const current = spawnSync('/bin/ps', ['-o', 'lstart=,comm=', '-p', String(entry.pid)], { encoding: 'utf8', timeout: 5000 });
+    const current = spawnSync('/bin/ps', ['-o', 'lstart=,comm=', '-p', String(entry.pid)], { encoding: 'utf8', timeout: 5000,
+      env: { ...process.env, LC_ALL: 'C' } });
     return current.status === 0 && current.stdout.trim() === entry.identity;
   };
   let stopped = 0;
@@ -346,7 +480,6 @@ hostRun: try {
     remaining, status: remaining ? 'failed' : 'passed',
     boundary: 'Only recorded descendants with unchanged PID/start-time/executable identity; no other IDE processes are targeted.'
   }, null, 2) + '\n');
-  if (remaining) throw Error('HOST_CHILD_CLEANUP');
   await output.close();
   if (exposureOwned) {
     const created = await fs.lstat(exposureFile).catch(error => { if (error.code !== 'ENOENT') throw error; });
@@ -363,6 +496,7 @@ hostRun: try {
     else await fs.rm(projectConfig, { force: true });
     console.log('Temporary project Agent config restored');
   }
+  if (pressureReport) await fs.rm(path.join(paths.output, 'scan-pressure-input.json'), { force: true });
   const owned = await fs.readFile(path.join(paths.output, 'threads.txt'), 'utf8').catch(error => {
     if (error.code === 'ENOENT') return ''; throw error;
   });
@@ -378,5 +512,16 @@ hostRun: try {
       await fs.rm(path.join(threads, name), { recursive: true, force: true });
     }
   }
+  if (soakIdentity && host) {
+    const hostExited = host.exitCode !== null || host.signalCode !== null;
+    const sameInputs = await soakIdentity.verify();
+    const outcome = await finishHostSoak(paths.output, { hostExited, remaining, explicitlyStopped: stopped, sameInputs,
+      status: hostExited && !remaining ? 'passed' : 'failed' });
+    if (outcome) {
+      console.log(`Host soak gate (${outcome.code}): ${outcome.detail}; ${outcome.reportFile}`);
+      if (outcome.code === 1 || soakDuration === 7_200_000 && outcome.code !== 0) process.exitCode = outcome.code;
+    }
+  }
+  if (remaining) throw Error('HOST_CHILD_CLEANUP');
   // Preserve diagnostics for inspection; this task's caller cleans the printed owned directory.
 }

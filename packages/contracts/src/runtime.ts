@@ -4,15 +4,19 @@ import { canTransition, stableHash, MAX_MESSAGE_BYTES } from './identity.js';
 import type { RunStatus, QualityRun, Evidence, TaskType } from './index.js';
 
 export const RUNTIME_PROTOCOL_VERSION = '2.1';
+export const SCAN_RESULT_MAX_BYTES = 32 * 1024 * 1024;
+export const SCAN_RESULT_PART_BYTES = 256 * 1024;
 export const AGENT_STORAGE_VERSION = 1;
-export type AgentPhase = 'context' | 'model' | 'reasoning' | 'tool' | 'approval' | 'compacting' | 'verifying' | 'idle';
+export type AgentPhase = 'context' | 'planning' | 'model' | 'reasoning' | 'tool' | 'approval' | 'compacting' | 'verifying' | 'idle';
+/** Plan/Execute/Verify 阶段标识；三端共享同一阶段投影。 */
+export type AgentStage = 'plan' | 'execute' | 'verify';
 export interface InputIdentity { threadId: string; turnId: string; generation: number; inputHash: string }
 export interface RuntimeMessage {
   schemaVersion: '2.1'; requestId: string;
-  messageType: 'hello' | 'request' | 'event' | 'result' | 'error' | 'cancel' | 'cancelled' | 'steer' | 'approve';
+  messageType: 'hello' | 'request' | 'event' | 'result' | 'result-part' | 'error' | 'cancel' | 'cancelled' | 'steer' | 'approve';
   taskType?: TaskType | 'runtime'; identity?: InputIdentity; sequence?: number;
   status?: RunStatus; phase?: AgentPhase; payload?: Record<string, unknown>;
-  result?: QualityRun; error?: { code: string; message: string };
+  result?: QualityRun; resultParts?: true; error?: { code: string; message: string };
 }
 export interface ModelCapabilities {
   structuredOutput: boolean; toolCalling: boolean; streaming: boolean; inputModalities: ('text' | 'image' | 'audio' | 'video')[];
@@ -89,30 +93,48 @@ const id = { type: 'string', minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9
 const object = { type: 'object' };
 const boundedStrings = { type: 'array', maxItems: 64, items: { type: 'string', maxLength: 4096 } };
 const statuses = ['queued', 'running', 'completed', 'incomplete', 'failed', 'cancelled'];
+const scanResultBytes = { type: 'integer', minimum: 1, maximum: SCAN_RESULT_MAX_BYTES };
 export const runtimeMessageSchema = {
   $id: 'https://quallens.local/schema/bridge-2.json', type: 'object', additionalProperties: false,
   required: ['schemaVersion', 'requestId', 'messageType'],
   properties: {
     schemaVersion: { const: RUNTIME_PROTOCOL_VERSION }, requestId: id,
-    messageType: { enum: ['hello', 'request', 'event', 'result', 'error', 'cancel', 'cancelled', 'steer', 'approve'] },
+    messageType: { enum: ['hello', 'request', 'event', 'result', 'result-part', 'error', 'cancel', 'cancelled', 'steer', 'approve'] },
     taskType: { enum: ['scan', 'context', 'docs', 'crash', 'integration', 'build', 'agent', 'runtime', 'deep', 'governance',
       'appgallery', 'design-review', 'assets', 'preflight'] },
     identity: { type: 'object', additionalProperties: false, required: ['threadId', 'turnId', 'generation', 'inputHash'],
       properties: { threadId: id, turnId: id, generation: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
         inputHash: { type: 'string', pattern: '^[a-f0-9]{64}$' } } },
     sequence: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER }, status: { enum: statuses },
-    phase: { enum: ['context', 'model', 'reasoning', 'tool', 'approval', 'compacting', 'verifying', 'idle'] },
-    payload: object, result: { $ref: '#/$defs/qualityRun' },
+    phase: { enum: ['context', 'planning', 'model', 'reasoning', 'tool', 'approval', 'compacting', 'verifying', 'idle'] },
+    payload: object, result: { $ref: '#/$defs/qualityRun' }, resultParts: { const: true },
     error: { type: 'object', additionalProperties: false, required: ['code', 'message'],
       properties: { code: { type: 'string', maxLength: 100 }, message: { type: 'string', maxLength: 2000 } } }
   },
   allOf: [
-    ...Object.entries({ request: ['taskType', 'payload', 'identity'], event: ['identity', 'sequence', 'status', 'phase', 'payload'],
-      result: ['identity'], error: ['error'], steer: ['identity', 'payload'], approve: ['identity', 'payload'] })
+    ...Object.entries({ hello: ['payload'], request: ['taskType', 'payload', 'identity'], event: ['identity', 'sequence', 'status', 'phase', 'payload'],
+      result: ['identity'], 'result-part': ['identity', 'taskType', 'payload'], error: ['error'], steer: ['identity', 'payload'], approve: ['identity', 'payload'] })
       .map(([kind, required]) => ({ if: { properties: { messageType: { const: kind } } }, then: { required } })),
+    { if: { properties: { messageType: { const: 'hello' } } }, then: { properties: {
+      payload: { type: 'object', required: ['coreVersion'], properties: {
+        coreVersion: { type: 'string', pattern: '^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$' }
+      } }
+    } } },
+    { if: { required: ['resultParts'] }, then: { required: ['taskType'], properties: {
+      messageType: { const: 'request' }, taskType: { const: 'scan' }
+    } } },
+    { if: { properties: { messageType: { const: 'result-part' } } }, then: { properties: {
+      taskType: { const: 'scan' }, payload: { type: 'object', additionalProperties: false, required: ['index', 'bytes', 'data'],
+        properties: { index: { type: 'integer', minimum: 0, maximum: SCAN_RESULT_MAX_BYTES / SCAN_RESULT_PART_BYTES - 1 },
+          bytes: scanResultBytes, data: { type: 'string', minLength: 4,
+            maxLength: Math.ceil(SCAN_RESULT_PART_BYTES / 3) * 4 } } }
+    }, not: { anyOf: [{ required: ['result'] }, { required: ['error'] }] } } },
     { if: { properties: { messageType: { const: 'result' } } }, then: { oneOf: [
       { required: ['result'], not: { required: ['payload'] } },
-      { required: ['taskType', 'payload'], properties: { taskType: { const: 'runtime' } }, not: { required: ['result'] } }
+      { required: ['taskType', 'payload'], properties: { taskType: { const: 'runtime' } }, not: { required: ['result'] } },
+      { required: ['taskType', 'payload'], properties: { taskType: { const: 'scan' }, payload: { type: 'object', additionalProperties: false,
+        required: ['bytes', 'sha256'], properties: { bytes: scanResultBytes, sha256: { type: 'string', pattern: '^[a-f0-9]{64}$' } } } },
+        not: { required: ['result'] } }
     ] } },
     { if: { properties: { messageType: { const: 'steer' } } }, then: { properties: {
       payload: { type: 'object', additionalProperties: false, required: ['text'],
@@ -140,29 +162,39 @@ export function validateRuntimeMessage(line: string): RuntimeMessage {
   let value: unknown;
   try { value = JSON.parse(line); } catch { throw Error('JSON: 非法消息'); }
   if (!checkRuntimeMessage(value)) throw Error(`SCHEMA: ${ajv.errorsText(checkRuntimeMessage.errors)}`);
+  if (value.messageType === 'steer') {
+    // Kotlin 与 Node 都按 UTF-16 单元限制用户补充，解析后始终绑定原始请求身份。
+    const text = value.payload!.text as string;
+    if (!text.trim() || text.length > 16000 || text.includes('\0')) throw Error('SCHEMA: 无效补充文本');
+  }
   return value;
 }
 export function validateToolDescriptor(value: unknown): ToolDescriptor {
   if (!checkTool(value)) throw Error(`TOOL_SCHEMA: ${ajv.errorsText(checkTool.errors)}`);
-  const tool = value;
-  // 编译 schema 时禁用外部引用解析；工具不能借 schema 发起网络请求。
-  const schemas = new Ajv({ strict: false });
-  schemas.compile(tool.inputSchema); schemas.compile(tool.outputSchema);
-  return tool;
+  toolValidators(value);
+  return value;
 }
 /** 参数由登记时的 schema 校验，不使用模型携带的权限或 schema。 */
 export function validateToolArguments(tool: ToolDescriptor, value: unknown): void {
   toolValidators(tool).input(value);
 }
-/** Each registered descriptor owns its validators; a global schema cache cannot grow across tool registration. */
-export function toolValidators(tool: ToolDescriptor): { input(value: unknown): void; output(value: unknown): void } {
+type ToolValidators = { input(value: unknown): void; output(value: unknown): void };
+/** 编译器只归当前注册表所有；保留元 schema，工具间不共享引用或 schema 缓存。 */
+export function createToolValidator(): (tool: ToolDescriptor) => ToolValidators {
   const schemas = new Ajv({ strict: false, allErrors: true });
-  const input = schemas.compile(tool.inputSchema), output = schemas.compile(tool.outputSchema);
-  return {
-    input(value) { if (!input(value)) throw Error(`TOOL_ARGUMENTS: ${schemas.errorsText(input.errors)}`); },
-    output(value) { if (!output(value)) throw Error(`TOOL_OUTPUT: ${schemas.errorsText(output.errors)}`); }
+  return tool => {
+    if (!checkTool(tool)) throw Error(`TOOL_SCHEMA: ${ajv.errorsText(checkTool.errors)}`);
+    // 清除上一工具及失败编译留下的引用；同一工具的输入/输出仍可互相引用。
+    schemas.removeSchema();
+    const input = schemas.compile(tool.inputSchema), output = schemas.compile(tool.outputSchema);
+    return {
+      input(value) { if (!input(value)) throw Error(`TOOL_ARGUMENTS: ${schemas.errorsText(input.errors)}`); },
+      output(value) { if (!output(value)) throw Error(`TOOL_OUTPUT: ${schemas.errorsText(output.errors)}`); }
+    };
   };
 }
+/** 独立校验沿用单次作用域，不建立全局工具 schema 缓存。 */
+export function toolValidators(tool: ToolDescriptor): ToolValidators { return createToolValidator()(tool); }
 /** UI 与 CLI 共用严格顺序游标；身份不匹配或终态之后的事件均不可发布。 */
 export class EventCursor {
   private sequence = 0;

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import path from 'node:path';
 import { CORE_VERSION, SCHEMA_VERSION, stableHash, type QualityRun } from '@quallens/contracts';
 import { projectContext } from './context.js';
 import { docs, renderDocsOutputs, type DocsInput } from './docs.js';
@@ -18,9 +19,11 @@ import type { DesignReviewInput } from './design/design-types.js';
 import { assets } from './assets/assets.js';
 import type { PosterInput } from './assets/assets-types.js';
 import { preflight } from './preflight.js';
+import type { ScanBuildInputs } from './quality-build-cache.js';
 
 /** 所有消费者共用任务路由与结果形态，缺少消费者功能时明确失败。 */
-export async function executeTask(type: string, payload: Record<string, unknown>): Promise<QualityRun> {
+export async function executeTask(type: string, payload: Record<string, unknown>,
+  captureBuildInputs?: (inputs: ScanBuildInputs) => void): Promise<QualityRun> {
   if (typeof payload.projectRoot !== 'string') throw Error('INPUT: projectRoot');
   if (type === 'deep') return finalizeTask(await deep(payload as unknown as DeepInput), payload);
   if (type === 'governance') return finalizeTask(await govern(payload as unknown as GovernInput), payload);
@@ -77,10 +80,12 @@ export async function executeTask(type: string, payload: Record<string, unknown>
       qualityFiles: payload.scanScope === 'project' ? [...qualityFiles,
         ...(scanContext?.overrides ?? []).filter(override => !qualityFiles.some(file => file.file === override.file))] : qualityFiles,
       qualityOptions: { ...scanContext?.qualityOptions, ...payload.qualityOptions as QualityOptions },
-      configurationHash: stableHash({ context: context.inputHash, caller: payload.configurationHash }) }) :
+      configurationHash: stableHash({ context: context.inputHash, caller: payload.configurationHash }) }, captureBuildInputs) :
       await docs({ ...payload as unknown as DocsInput, targetApi: product?.targetApi ?? null,
         roots: context.configuration.docsRoots, configurationHash: context.inputHash,
         configurationFiles: configurations,
+        ...(typeof payload.projectRoot === 'string' && (typeof payload.cacheDirectory !== 'string' || !payload.cacheDirectory)
+          ? { cacheDirectory: path.join(payload.projectRoot, '.quallens/cache/docs') } : {}),
         ...{ locale: payload.locale === 'zh-CN' || payload.locale === 'en' ? payload.locale : undefined } });
     run.environment.contextHash = context.inputHash;
     run.environment.product = product?.name ?? null;

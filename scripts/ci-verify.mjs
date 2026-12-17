@@ -1,19 +1,45 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { productIdentity, sha256 } from './acceptance-status.mjs';
+import { readSuiteResult } from './test-entries.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 if (Number(process.versions.node.split('.')[0]) !== 22) throw Error('CI_NODE22_REQUIRED');
+const args = process.argv.slice(2);
+if (args.length > 1 || args.length && !['--portable', '--require-sdk'].includes(args[0]))
+  throw Error('用法：node scripts/ci-verify.mjs [--portable|--require-sdk]');
 const sdk = process.env.DEVECO_SDK_HOME;
-const metadataFile = sdk ? path.join(sdk, 'default/openharmony/ets/oh-uni-package.json') : '';
-const metadata = metadataFile && fs.existsSync(metadataFile) ? JSON.parse(fs.readFileSync(metadataFile)) : null;
-const fullSdk = metadata && String(metadata.apiVersion).split('.')[0] === '26';
-if (!fullSdk) console.log('CI_SDK_UNAVAILABLE: using portable checks; SDK cases are SKIP/unverified, not passed');
-const output = path.join(root, '.ci/evidence');
-fs.mkdirSync(output, { recursive: true });
+const fullSdk = args[0] === '--require-sdk' || !args.length && !!sdk;
+const lane = fullSdk ? 'sdk' : 'portable';
+let metadata, metadataHash, parser;
+if (fullSdk) {
+  if (!sdk) throw Error('CI_SDK_REQUIRED: 请设置 DEVECO_SDK_HOME');
+  const ets = path.resolve(sdk, 'default/openharmony/ets');
+  const metadataFile = path.join(ets, 'oh-uni-package.json');
+  if (!fs.existsSync(metadataFile)) throw Error('CI_SDK_REQUIRED: 缺少 ETS SDK 元数据');
+  const raw = fs.readFileSync(metadataFile);
+  metadata = JSON.parse(raw);
+  metadataHash = sha256(raw);
+  if (String(metadata.apiVersion).split('.')[0] !== '26') throw Error('CI_SDK_API26_REQUIRED');
+  parser = path.join(ets, 'build-tools/ets-loader/node_modules/typescript');
+  try {
+    const typescript = createRequire(import.meta.url)(parser);
+    if (typescript.ScriptKind?.ETS !== 8 || typeof typescript.SyntaxKind?.StructDeclaration !== 'number')
+      throw Error('非 ETS 解析器');
+  } catch (error) { throw Error('CI_SDK_PARSER_REQUIRED: API26 ETS 解析器不可用', {cause: error}); }
+  if (!fs.existsSync(path.join(ets, 'component/common.d.ts'))) throw Error('CI_SDK_DECLARATIONS_REQUIRED');
+} else {
+  console.log('CI_PORTABLE: SDK 集成用例跳过，不签发完整 SDK 结论');
+}
+const evidenceRoot = path.join(root, '.ci/evidence');
+fs.mkdirSync(evidenceRoot, { recursive: true });
+const output = fs.mkdtempSync(path.join(evidenceRoot, lane + '-'));
+const env = {...process.env, QUALLENS_MEMORY_EXTRACTION: 'off', DEVECO_CLI_DISABLE_TELEMETRY: '1',
+  DEVECO_CLI_DISABLE_UPDATE: 'all', ...(parser ? {QUALLENS_ARKTS_PARSER: parser} : {})};
 function run(name, args) {
-  const result = spawnSync('pnpm', args, { cwd: root, encoding: 'utf8', timeout: 900000, maxBuffer: 32 * 1024 * 1024 });
+  const result = spawnSync('pnpm', args, { cwd: root, env, encoding: 'utf8', timeout: 900000, maxBuffer: 32 * 1024 * 1024 });
   const text = (result.stdout ?? '') + (result.stderr ?? '');
   fs.writeFileSync(path.join(output, name + '.log'), text);
   process.stdout.write(text);
@@ -37,10 +63,7 @@ if (passed < 1 || tests !== passed + skipped || skipped !== expectedSkips.length
     ['fail', 'cancelled', 'todo'].some(key => number(regression, key) !== 0))
   throw Error('CI_REGRESSION_RESULT');
 const full = run('full', fullSdk ? ['test:all'] : ['run', 'test:all', '--portable']);
-const expectedEntries = execFileSync(process.execPath, ['scripts/test-all.mjs', '--list'], { cwd: root, encoding: 'utf8' }).trim().split('\n').length;
-const passedEntries = (full.match(/^PASS  /gm) ?? []).length, skippedEntries = (full.match(/^SKIP  /gm) ?? []).length;
-if (passedEntries + skippedEntries !== expectedEntries || /^FAIL  /m.test(full) || fullSdk && skippedEntries)
-  throw Error('CI_SUITE_RESULT');
+const suiteResult = readSuiteResult(full, lane);
 const source = productIdentity(root);
 const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'))).version;
 const receipt = JSON.parse(fs.readFileSync(path.join(root, 'docs/acceptance/DISTRIBUTION.json')));
@@ -58,7 +81,8 @@ if (receipt.schemaVersion !== 'quallens.distribution-source/2' || receipt.produc
   throw Error('CI_DISTRIBUTION_SOURCE_IDENTITY');
 fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({ schemaVersion: 'quallens.ci-evidence/1',
   commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(), node: process.version,
-  sdk: fullSdk ? { status: 'verified-environment', apiVersion: metadata.apiVersion, metadataHash: sha256(JSON.stringify(metadata)) } : { status: 'unavailable', verification: 'not-run' }, productSource: source,
-  regression: { tests, passed, failed: 0, skipped },
-  full: { entries: expectedEntries, passed: passedEntries, failed: 0, skippedSuites: skippedEntries },
+  lane, sdk: fullSdk ? { status: 'verified-environment', apiVersion: metadata.apiVersion, metadataHash, verification: 'passed' }
+    : { status: 'not-requested', verification: 'not-run' }, productSource: source,
+  regression: { tests, passed, failed: 0, skipped, skippedNames },
+  full: suiteResult,
   distribution: receipt.files, status: 'passed', boundary: 'Executed checks only; missing SDK cases are skipped, never counted as passed. No device/live-model/independent accuracy claim' }, null, 2) + '\n');

@@ -72,6 +72,11 @@ export const zh = {
   'op.heavy': '重型分析',
   'op.check': '官方检查',
   'op.ui_design': 'UI 设计',
+  'op.preflight': '发布前体检',
+  'op.design_evidence': '设计设备证据',
+  'op.skill_preflight': 'Skill 预检',
+  'op.fault_preflight': '故障规则预检',
+  'op.task': '任务进度',
 
   'tab.overview': '概览',
   'tab.design': '审阅',
@@ -420,6 +425,11 @@ export const en: Record<keyof typeof zh, string> = {
   'op.heavy': 'Heavy analysis',
   'op.check': 'Official check',
   'op.ui_design': 'UI design',
+  'op.preflight': 'Preflight',
+  'op.design_evidence': 'Design device evidence',
+  'op.skill_preflight': 'Skill preflight',
+  'op.fault_preflight': 'Fault-rule preflight',
+  'op.task': 'Task progress',
 
   'tab.overview': 'Overview',
   'tab.design': 'Review',

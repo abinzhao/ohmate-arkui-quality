@@ -79,3 +79,38 @@ export function meetsApi(target: unknown, required: unknown): boolean | undefine
   const comparison = compareApiLevels(target, required);
   return comparison === undefined ? undefined : comparison >= 0;
 }
+
+/**
+ * 解析 SDK 平台版本（如 26.0.0 / 26.0.1）。API Level 相同不代表补丁声明相同：
+ * `26.0.0` 与 `26.0.1` 都是 API 26，但后者可能包含前者没有的成员声明。
+ * 无法识别的文本不猜测。
+ */
+export function parsePlatformVersion(value: unknown): [number, number, number] | undefined {
+  if (typeof value !== 'string') return undefined;
+  const raw = value.trim();
+  const semantic = /^(\d+)\.(\d+)\.(\d+)$/.exec(raw);
+  if (semantic) {
+    const parts: [number, number, number] = [Number(semantic[1]), Number(semantic[2]), Number(semantic[3])];
+    return parts.every(item => Number.isSafeInteger(item) && item >= 0) ? parts : undefined;
+  }
+  // 纯 API Level（例如 `26`）只表示平台主版本，不足以比较补丁差异。
+  if (/^\d+$/.test(raw)) {
+    const major = Number(raw);
+    return Number.isSafeInteger(major) && major >= 1 ? [major, 0, 0] : undefined;
+  }
+  return undefined;
+}
+
+/** 比较两个 SDK 平台版本；任一方无法识别时返回 undefined。 */
+export function comparePlatformVersions(left: unknown, right: unknown): number | undefined {
+  const a = parsePlatformVersion(left), b = parsePlatformVersion(right);
+  if (!a || !b) return undefined;
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1;
+  return 0;
+}
+
+/** 判断当前平台版本是否满足声明的最低平台版本；无法识别时返回 undefined。 */
+export function meetsPlatformVersion(available: unknown, required: unknown): boolean | undefined {
+  const comparison = comparePlatformVersions(available, required);
+  return comparison === undefined ? undefined : comparison >= 0;
+}

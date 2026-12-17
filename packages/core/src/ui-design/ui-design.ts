@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { stableHash } from '@quallens/contracts';
+import { normalizeDesignContract, normalizeDesignEvidence } from '../design/design.js';
 import { writeManagedArtifacts } from '../artifacts.js';
 import { assessUiDesignCompliance, normalizeUiDesignDocument, renderUiDesignDocHtml, renderUiDesignHtml,
   renderUiDesignMarkdown, uiDesignTokens, validateUiDesignOptions } from './render.js';
@@ -48,6 +50,14 @@ async function projectPalette(root: string): Promise<{ accent?: string; surface?
   return { ...(accent ? { accent } : {}), ...(surface ? { surface } : {}), ...(text ? { text } : {}),
     missing: [accent ? '' : 'accent', surface ? '' : 'surface', text ? '' : 'text'].filter(Boolean) };
 }
+
+const EVIDENCE_CHECK_IDS: Record<string, string[]> = {
+  'DS-CONTRAST': ['VERIFY-CONTRAST'],
+  'DS-SAFE-AREA': ['VERIFY-SAFE-AREA']
+};
+const EVIDENCE_NOTE_IDS: Record<string, string[]> = {
+  'DS-ACCESSIBILITY': ['VERIFY-SCREEN-READER', 'VERIFY-TOUCH']
+};
 
 const DESIGN_ID = /^[A-Za-z0-9-]{8,128}$/;
 const PAGE_ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -98,6 +108,64 @@ function designContract(document: UiDesignDocumentSpec, options: UiDesignOptions
     })),
     selectedRules: compliance.map(item => item.id)
   };
+}
+
+async function readEvidence(root: string, requested: string) {
+  if (typeof requested !== 'string' || !requested.trim() || path.isAbsolute(requested) ||
+    requested.split(/[\\/]/).includes('..') || requested.includes('\0')) throw Error('UI_DESIGN_EVIDENCE_PATH');
+  const file = path.resolve(root, requested);
+  const stat = await fs.lstat(file).catch(() => undefined);
+  if (!stat || stat.isSymbolicLink() || !stat.isFile() || stat.size > 512 * 1024) throw Error('UI_DESIGN_EVIDENCE_PATH');
+  const actual = await fs.realpath(file);
+  if (actual !== root && !actual.startsWith(root + path.sep)) throw Error('UI_DESIGN_EVIDENCE_PATH');
+  try { return normalizeDesignEvidence(JSON.parse(await fs.readFile(actual, 'utf8'))); }
+  catch (error) { if (String(error).includes('DESIGN_EVIDENCE')) throw error; throw Error('UI_DESIGN_EVIDENCE_JSON'); }
+}
+
+/** 设备证据必须绑定归一化合同指纹与目标设备；失败优先，部分设备不伪装全通过。 */
+function applyDeviceEvidence(compliance: UiDesignComplianceItem[], entries: ReturnType<typeof normalizeDesignEvidence>['entries'],
+  devices: UiDesignOptions['devices'], contractHash: string) {
+  const scoped = entries.filter(entry => entry.contractHash === contractHash && entry.deviceType && (devices as readonly string[]).includes(entry.deviceType) &&
+    entry.device && entry.recordedAt && ['runtime', 'device', 'cross-device'].includes(entry.level));
+  const anyFor = (ids: string[]) => entries.filter(entry => ids.includes(entry.id));
+  for (const item of compliance) {
+    const ids = EVIDENCE_CHECK_IDS[item.id];
+    if (ids && item.status === 'needs-device-verification') {
+      const matching = scoped.filter(entry => ids.includes(entry.id));
+      const latest = new Map<string, typeof matching[number]>();
+      for (const entry of matching.sort((a, b) => Date.parse(b.recordedAt!) - Date.parse(a.recordedAt!) ||
+        Number(b.conclusion === 'failed') - Number(a.conclusion === 'failed'))) {
+        const key = entry.id + ':' + entry.deviceType!;
+        if (!latest.has(key)) latest.set(key, entry);
+      }
+      const required = ids.flatMap(id => devices.map(device => id + ':' + device));
+      const failed = [...latest.values()].find(entry => entry.conclusion === 'failed');
+      if (failed) {
+        item.status = 'gap';
+        item.evidence += `；设备证据未通过：${failed.id} · ${failed.deviceType} · ${failed.device}${failed.note ? ` · ${failed.note}` : ''}`;
+      } else if (required.length && required.every(key => latest.get(key)?.conclusion === 'passed')) {
+        const rows = required.map(key => latest.get(key)!);
+        item.status = 'covered';
+        item.evidence += `；设备证据已通过：${rows.map(entry => `${entry.id}@${entry.deviceType}/${entry.device}`).join('、')}（合同指纹已绑定）`;
+      } else {
+        const seen = [...latest.values()].map(entry => `${entry.id}@${entry.deviceType}`).join('、');
+        item.evidence += `；设备证据覆盖不完整${seen ? `：已有 ${seen}` : ''}，其余目标设备或验证项待补`;
+      }
+    }
+    const noteIds = EVIDENCE_NOTE_IDS[item.id];
+    if (noteIds) {
+      const matching = scoped.filter(entry => noteIds.includes(entry.id));
+      if (matching.length) {
+        item.evidence += `；设备布局证据：${matching.map(entry => `${entry.id}=${entry.conclusion}@${entry.deviceType}/${entry.device}`).join('、')}；` +
+          '仅证明布局转储中的标签与热区事实，不替代读屏、焦点顺序和真机操作验证';
+      }
+    }
+    if (item.status === 'needs-device-verification' && (ids || noteIds)) {
+      const linked = anyFor(ids ?? noteIds ?? []);
+      if (linked.length && !linked.some(entry => scoped.includes(entry)))
+        item.evidence += '；已有设备证据未绑定当前设计合同或目标设备，未采用';
+    }
+  }
 }
 
 function savedTokens(value: unknown, defaults: UiDesignTokens): UiDesignTokens {
@@ -160,6 +228,8 @@ export async function uiDesign(input: UiDesignInput): Promise<UiDesignData> {
   if (paletteEvidence) compliance.unshift({ id: 'DS-PROJECT-TOKENS', title: '预览使用工程真实配色', dimension: 'tokens',
     status: 'covered', h7Rules: ['H7-D02'], evidence: paletteEvidence });
   const contract = designContract(document, options, compliance);
+  const contractHash = stableHash(normalizeDesignContract(JSON.parse(JSON.stringify(contract))));
+  if (input.evidence !== undefined) applyDeviceEvidence(compliance, (await readEvidence(root, input.evidence)).entries, options.devices, contractHash);
   const html = renderUiDesignHtml(document, options, tokens);
   const docHtml = renderUiDesignDocHtml(document, options, tokens, compliance);
   const markdown = renderUiDesignMarkdown(document, options, tokens, compliance);
@@ -167,7 +237,7 @@ export async function uiDesign(input: UiDesignInput): Promise<UiDesignData> {
     ...document.pages.flatMap(page => page.assumptions ?? [])])].slice(0, 8);
   const json = JSON.stringify({ schema: 'quallens.ui-design/1.0', designId, version,
     ...(input.parentDesignId ? { parentDesignId: input.parentDesignId } : {}), ...(target ? { targetPageId: target } : {}),
-    document, options, tokens, assumptions, compliance }, null, 2);
+    document, options, tokens, assumptions, compliance, contractHash }, null, 2);
   const written = await writeManagedArtifacts(root, 'ui-design', designId, [
     { name: 'ui-design.html', role: 'html', contentType: 'text/html', content: html },
     { name: 'ui-design-doc.html', role: 'html', contentType: 'text/html', content: docHtml },
@@ -182,7 +252,7 @@ export async function uiDesign(input: UiDesignInput): Promise<UiDesignData> {
     ...(previous ? { previousPreview: { path: previous.path, bytes: previous.bytes, contentHash: previous.contentHash } } : {}),
     ...(input.parentDesignId ? { parentDesignId: input.parentDesignId } : {}), title: document.title,
     summary: `${document.title} · 第 ${version} 版 · ${options.devices.join('+')} · ${document.pages.length > 1 ? `${document.pages.length} 页` : '单页'}`,
-    spec: document.pages[0], document, pages: document.pages, options, tokens, assumptions, compliance, contract,
+    spec: document.pages[0], document, pages: document.pages, options, tokens, assumptions, compliance, contract, contractHash,
     html, markdown, docHtml, json, artifactsRoot: written.root, artifacts: written.artifacts };
 }
 

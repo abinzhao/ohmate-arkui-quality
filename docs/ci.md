@@ -1,23 +1,22 @@
-# SDK 可选的 CI
+# 通用回归与 API26 SDK 回归
 
-AtomGit 使用 `.gitcode/workflows/ci.yml`，GitHub 镜像使用 `.github/workflows/ci.yml`。两者执行同一 `scripts/ci-verify.mjs`：有API26 SDK时执行完整验证，无SDK时执行portable验证并明确记录SDK用例为SKIP/未验证。SDK缺失不阻断其余检查，也不把未执行用例记为通过。
+AtomGit 的默认作业和 GitHub 的 Linux/macOS 通用作业执行 `scripts/ci-verify.mjs --portable`；GitHub 的独立 Linux SDK 作业执行 `--require-sdk`。通用作业明确列出未执行的 SDK 入口。完整作业一旦启用，缺 SDK、API 不匹配、解析器不支持 ETS 或缺少声明都会失败，不能降级为通用作业。
 
 ## 开通 AtomGit Actions
 
 1. 先确认已取得代码化流水线准入。[官方快速开始](https://docs.atomgit.com/docs/help/home/org_project/pipeline/quick-start/)目前列明需申请内测名额；仓库没有流水线入口时，请通过AtomGit客服申请或确认。
 2. 在仓库“流水线 / Actions”页查看推送后的 `QualLens CI`。本流程使用官方默认Ubuntu Runner、`checkout` 与 `setup-node`，不要求自托管Runner或SDK下载配置。
-3. 默认直接运行portable检查。有真实API26 SDK的运行环境可设置 `DEVECO_SDK_HOME` 并执行共享验证脚本；SDK缺失不会阻断CI。
-4. GitHub镜像保留可选SDK下载步骤：从华为[命令行工具下载入口](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/ide-commandline-get)取得Linux Command Line Tools 26.0.0+ ZIP及SHA-256，归档须包含API26的OpenHarmony/HMS ETS SDK和ETS解析器。在Actions设置中配置 `DEVECO_CI_SDK_URL`、`DEVECO_CI_SDK_SHA256`；含授权参数的地址必须用密钥，SHA-256使用变量。不配置时走portable。
-5. 推送master或在流水线页手动运行，确认实际运行commit与最终状态。有SDK时检查17/17和完整SDK入口；无SDK时应看到16通过、1跳过，以及31入口通过、13个SDK入口跳过。后者不是完整SDK验收。
+3. AtomGit 默认作业独立验证通用能力。另有已配真实 API26 SDK 的 Runner 时，可在该 Runner 执行本页的严格 SDK 命令。
+4. GitHub 的独立 SDK 作业由变量 `DEVECO_CI_SDK_SHA256` 启用。从华为[命令行工具下载入口](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/ide-commandline-get)取得 Linux Command Line Tools 26.0.0+ ZIP 和 SHA-256，归档须包含 API26 ETS SDK 和解析器。同时配置 `DEVECO_CI_SDK_URL`；带授权参数的地址用密钥。未启用时 SDK 作业显示跳过，启用但缺 URL、下载失败或摘要不符时作业失败。
+5. 在流水线中核对实际 commit、作业和各自的报告。当前通用线为 46 个通过、13 个 SDK 入口跳过；完整线应执行 59 个入口，基础回归不得有 SDK 跳过。入口清单由 `scripts/test-entries.mjs` 维护。一个入口通过时，其内部条件性子测试仍可能跳过。
 
 Runner及工作流规则见[平台总览](https://docs.atomgit.com/docs/help/home/org_project/pipeline/overview/)与[自托管Runner文档](https://docs.atomgit.com/docs/help/home/org_project/pipeline/runner-management/using-self-hosted-runners/)。平台准入和实际运行未确认前，不能声称远端已经绿灯。
 
 ## 必过项与证据
 
 - Node主版本必须为22；完整SDK验证使用API26。
-- 未配置SDK时不安装SDK，直接执行portable检查。配置了SDK但归档损坏或SHA不匹配时仍失败，不能把错误校验伪装成SDK缺失。
-- 有SDK时基础必须17通过、0失败、0跳过，完整入口均执行；无SDK时执行portable检查并准确报告跳过项。两种模式均要求已执行检查0失败。
-- `.ci/evidence/result.json`绑定实际commit、源码hash、SDK元数据和测试日志；真实模型/Trace等条件性测试仍不计为通过。
+- 两条分线均要求已执行检查零失败。入口按名称对账，遗漏、重复或错跳时不出通过回执。
+- 每次执行单独保存到 `.ci/evidence/<分线>-*/`。成功回执 `result.json` 绑定实际 commit、源码摘要、SDK 元数据摘要，并登记基础回归跳过项、完整套件跳过入口及日志中的条件性子测试。通用回执的 SDK 验证字段为 `not-run`。
 - [DISTRIBUTION.json](acceptance/DISTRIBUTION.json)绑定本机实际重建发行产物的源码、版本与包hash，源码变化而未重建会阻断CI。该回执不声称云端重建或下载验真发行包。
 - SDK仅安装在忽略的 `.ci/sdk`，不进入Git或产品发行物。
 - 独立准确率、设备与API20证据仍走单独验收，不能由CI绿色替代。
@@ -25,7 +24,8 @@ Runner及工作流规则见[平台总览](https://docs.atomgit.com/docs/help/hom
 ## 本机预检
 
 ```sh
-DEVECO_SDK_HOME=/Applications/DevEco-Studio.app/Contents/sdk node scripts/ci-verify.mjs
+node scripts/ci-verify.mjs --portable
+DEVECO_SDK_HOME=/Applications/DevEco-Studio.app/Contents/sdk node scripts/ci-verify.mjs --require-sdk
 ```
 
 本机预检能验证相同的严格命令链，但不能替代远端成功记录。

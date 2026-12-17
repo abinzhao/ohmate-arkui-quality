@@ -3,6 +3,7 @@ import { constants } from 'node:fs';
 import type { Readable, Writable } from 'node:stream';
 import type { Finding, TaskReport, TaskSpec } from '@quallens/contracts';
 import { redactSecretsValue, type ApprovalRequest } from '@quallens/agent-runtime';
+import { explainError } from './errors.js';
 
 export interface CliIO { input: Readable & { isTTY?: boolean }; output: Writable & { isTTY?: boolean };
   error: Writable & { isTTY?: boolean }; signal: AbortSignal }
@@ -80,7 +81,8 @@ export function failure(error: unknown, signal: AbortSignal, command?: string): 
   const declared = /^Error: ([A-Z][A-Z0-9_]+)/.exec(message)?.[1];
   const code = declared && declared !== 'ENOENT' ? declared : (missingInput ? inputCode(command) : 'CLI_FAILED');
   const incomplete = /UNAVAILABLE|INCOMPLETE|_REQUIRED$|_NOT_READY$|NOT_IMPLEMENTED/.test(code);
-  const hint = HINTS[code];
+  const fallback = explainError(code);
+  const hint = HINTS[code] ?? (fallback.known ? fallback.action : undefined);
   return outcome(null, incomplete ? 'incomplete' : 'failed', code,
     [String(redactSecretsValue(message)), ...missing, ...(hint && !missing.includes(hint) ? [hint] : [])]);
 }

@@ -36,3 +36,7 @@ export {
   WebPageInfo, StorageResource, StorageQuery, StorageRow, StorageKind, StorageOperation, StoragePlan, StorageResult,
   StorageDescriptor, StateDefinition, StateSample, DebugPlugin, DebugPluginContext, PluginDescriptor
 } from './src/main/ets/RuntimeTypes';
+
+export { capabilityMatrix, canUseLeakWatcher, normalizeApiLevel, CapabilityRow, CapabilityStatus, CapabilityProbe } from './src/main/ets/RuntimeCapabilities';
+export { ResourceEventRecorder, ResourceEvent, ResourceEventSite, ResourceEventSnapshot, ResourceEventSummary } from './src/main/ets/ResourceEventRecorder';
+export { SystemTrace } from './src/main/ets/SystemTrace';

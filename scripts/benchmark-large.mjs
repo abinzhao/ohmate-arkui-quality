@@ -1,6 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
+if (process.argv.includes('--pressure')) {
+  const { benchmarkScanPressure } = await import('./benchmark-scan-pressure.mjs');
+  process.exitCode = await benchmarkScanPressure(process.argv.slice(2));
+} else {
 const root=path.resolve(import.meta.dirname,'..'),at=process.argv.indexOf('--count'),count=at>=0?Number(process.argv[at+1]):5000;
 const iterationsAt=process.argv.indexOf('--iterations'),iterations=iterationsAt>=0?Number(process.argv[iterationsAt+1]):3;
 const outAt=process.argv.indexOf('--output'),output=outAt>=0?process.argv[outAt+1]:'build/performance-large.json';
@@ -23,3 +27,4 @@ try{
  fs.writeFileSync(index,original);
 }
 process.exitCode=status;
+}

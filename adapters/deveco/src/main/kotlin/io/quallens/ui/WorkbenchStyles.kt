@@ -118,7 +118,8 @@ object WorkbenchStyles {
             val copy = g.create() as Graphics2D
             copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             copy.color = tint(color)
-            copy.fillRoundRect(0, 0, width, height, JBUI.scale(10), JBUI.scale(10))
+            val radius = WorkbenchMetrics.radiusSmall
+            copy.fillRoundRect(0, 0, width, height, radius, radius)
             foreground = color
             super.paintComponent(copy); copy.dispose()
         }
@@ -229,8 +230,8 @@ internal class WorkbenchButton(text: String) : JButton(text) {
         val ghost = getClientProperty("quallens.ghost") == true
         val link = getClientProperty("quallens.link") == true
         val outline = getClientProperty("quallens.outline") == true
-        val radius = if (getClientProperty("quallens.round") == true) WorkbenchMetrics.radiusPill else
-            if (link || outline) WorkbenchMetrics.radiusControl else WorkbenchMetrics.radiusCard
+        val radius = if (getClientProperty("quallens.round") == true) WorkbenchMetrics.radiusPill
+            else WorkbenchMetrics.radiusControl
         // 按钮：默认浅底无描边；primary 蓝底；ghost 仅悬停时出现底色。
         val fill = when {
             primary -> if (model.isRollover || model.isPressed) WorkbenchStyles.primaryHover else WorkbenchStyles.primaryFill

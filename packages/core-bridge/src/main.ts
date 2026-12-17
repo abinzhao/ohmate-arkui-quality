@@ -1,7 +1,9 @@
 import { isMainThread, workerData } from 'node:worker_threads';
 import { createRequire } from 'node:module';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { contentHash, stableHash, validateRuntimeMessage, MAX_MESSAGE_BYTES, RUNTIME_PROTOCOL_VERSION, CORE_VERSION,
+  SCAN_RESULT_MAX_BYTES, SCAN_RESULT_PART_BYTES,
   type RuntimeMessage, type AgentPhase, type RunStatus, type TextSnapshot, type QualityRun } from '@quallens/contracts';
 import { KnowledgeIndex, LazyKnowledgeIndex, SKILL_CATALOG, redact, appGalleryMarkdown, appGalleryChecklist, appGalleryNotes, queryAppGalleryRules, sarif, verifyAppGalleryInputs,
   compareArchivedScan, resolveQualityScope, trendReport, previewNativeComponent, stageNativeComponent, readManagedArtifact,
@@ -30,14 +32,47 @@ else {
   const memory = new ProjectMemory(process.cwd());
   const evolution = new EvolutionService(process.cwd(), loadKnowledge);
   const active = new Map<string, Active>(), seen = new Set<string>(), transactions = new Set<Promise<void>>();
-  let pending = Buffer.alloc(0), closing = false, agentReserved = false;
-  const send = (message: RuntimeMessage) => {
-    const line = JSON.stringify(message);
-    if (process.stdout.writableLength > MAX_MESSAGE_BYTES * 2) { void shutdown(); return; }
+  let pending: Buffer = Buffer.alloc(0);
+  let inputEnded = false, closing = false, agentReserved = false;
+  const output: { frame: Buffer; after?: () => void }[] = [];
+  let outputBytes = 0, writes = 0, blocked = false, outputFailed = false;
+  let outputTimeout: ReturnType<typeof setTimeout> | undefined;
+  let drained: (() => void) | undefined;
+  const outputFailure = () => {
+    if (outputFailed) return;
+    outputFailed = true;
+    // 同步生产者无法等待异步 drain；超界时让宿主明确收到连接失败，避免丢帧后继续使用会话。
+    process.stderr.write('BRIDGE_OUTPUT_STALLED\n');
+    exit(false);
+  };
+  const flush = () => {
+    while (!blocked && output.length) {
+      const { frame, after } = output.shift()!;
+      writes++;
+      blocked = !process.stdout.write(frame, failure => {
+        writes--; outputBytes -= frame.length;
+        if (failure) outputFailure();
+        else if (!writes && !output.length) drained?.();
+        after?.();
+      });
+      if (blocked) {
+        process.stdin.pause();
+        outputTimeout = setTimeout(outputFailure, 5000);
+      }
+    }
+  };
+  const send = (message: RuntimeMessage, line = JSON.stringify(message), after?: () => void) => {
+    if (outputFailed) { after?.(); return; }
     if (Buffer.byteLength(line) > MAX_MESSAGE_BYTES) {
-      process.stdout.write(JSON.stringify({ schemaVersion: version, requestId: message.requestId, messageType: 'error',
-        error: { code: 'RESULT_TOO_LARGE', message: '结果超过协议上限，请缩小范围' } }) + '\n');
-    } else process.stdout.write(line + '\n');
+      line = JSON.stringify({ schemaVersion: version, requestId: message.requestId, messageType: 'error',
+        error: { code: 'RESULT_TOO_LARGE', message: '结果超过协议上限，请缩小范围' } });
+    }
+    const bytes = Buffer.byteLength(line) + 1;
+    if (outputBytes + bytes > 2 * (MAX_MESSAGE_BYTES + 1) || output.length + writes >= 1024) {
+      outputFailure(); after?.(); return;
+    }
+    output.push({ frame: Buffer.from(line + '\n'), after }); outputBytes += bytes;
+    flush();
   };
   const error = (id: string, code: string, message: string) => send({
     schemaVersion: version, requestId: id, messageType: 'error', error: { code, message }
@@ -54,6 +89,35 @@ else {
     active.delete(task.request.requestId);
     send({ ...message, schemaVersion: version, requestId: task.request.requestId, identity: task.request.identity,
       messageType: message.error ? 'error' : 'result', taskType: task.request.taskType });
+  };
+  const finishScan = async (task: Active, body: string, status: RunStatus) => {
+    const request = task.request, id = request.requestId, signal = task.controller.signal;
+    const live = () => active.get(id) === task && !task.terminal && !closing;
+    if (!live()) return;
+    const header = { schemaVersion: version, requestId: id, identity: request.identity, taskType: 'scan' } as const;
+    const result = { ...header, messageType: 'result' } as const;
+    const prefix = JSON.stringify(result).slice(0, -1) + ',"result":';
+    const bytes = Buffer.byteLength(body);
+    if (bytes + Buffer.byteLength(prefix) + 1 <= MAX_MESSAGE_BYTES) {
+      event(task, status, 'idle', {}); active.delete(id);
+      send(result, prefix + body + '}');
+      return;
+    }
+    if (!request.resultParts || bytes > SCAN_RESULT_MAX_BYTES) {
+      finish(task, { error: { code: 'RESULT_TOO_LARGE', message: '结果超过协议上限，请缩小范围' } });
+      return;
+    }
+    const data = Buffer.from(body, 'utf8');
+    body = '';
+    const sha256 = createHash('sha256').update(data).digest('hex');
+    for (let offset = 0, index = 0; offset < bytes; offset += SCAN_RESULT_PART_BYTES, index++) {
+      if (!live() || signal.aborted) return;
+      const part: RuntimeMessage = { ...header, messageType: 'result-part',
+        payload: { index, bytes, data: data.subarray(offset, offset + SCAN_RESULT_PART_BYTES).toString('base64') } };
+      // 逐帧等待管道写入，给 drain 和取消让出事件循环；不把整份报告塞进 stdout 队列。
+      await new Promise<void>(resolve => send(part, undefined, () => setImmediate(resolve)));
+    }
+    if (live()) finish(task, { payload: { bytes, sha256 } }, status);
   };
   const dispatch = async (task: Active) => {
     const request = task.request, payload = request.payload!, signal = task.controller.signal;
@@ -312,12 +376,12 @@ else {
       const config = await new ConfigStore(root).read();
       const active = config.models.find(model => model.id === config.activeModelId) ?? config.models[0];
       const memoryProvider = active?.provider;
-      finish(task, { result: await analysis.execute(request.taskType as AnalysisTask,
-        { ...payload, projectRoot: root, ...(memoryProvider ? { memoryProvider } : {}) }, signal) });
+      const result = await analysis.execute(request.taskType as AnalysisTask,
+        { ...payload, projectRoot: root, ...(memoryProvider ? { memoryProvider } : {}) }, signal);
+      if (request.taskType === 'scan') await finishScan(task, JSON.stringify(result), result.status);
+      else finish(task, { result });
     }
   };
-  send({ schemaVersion: version, requestId: 'hello', messageType: 'hello',
-    payload: { coreVersion: CORE_VERSION, node: process.version, maxMessageBytes: MAX_MESSAGE_BYTES, schemaHash: contentHash(version) } });
   const handle = (line: string) => {
     let request: RuntimeMessage;
     try { request = validateRuntimeMessage(line); } catch (failure) { error('protocol', 'PROTOCOL_INVALID', String(failure)); return; }
@@ -364,19 +428,36 @@ else {
     });
     transactions.add(transaction);
   };
-  process.stdin.on('data', chunk => {
-    if (closing) return;
-    pending = Buffer.concat([pending, chunk]);
+  const consume = () => {
     let newline;
-    while ((newline = pending.indexOf(10)) >= 0) {
+    while (!closing && !blocked && (newline = pending.indexOf(10)) >= 0) {
       const line = pending.subarray(0, newline); pending = pending.subarray(newline + 1);
       if (line.length > MAX_MESSAGE_BYTES) { error('protocol', 'MESSAGE_TOO_LARGE', '消息超过上限'); continue; }
       if (line.length) {
-        try { handle(new TextDecoder('utf-8', { fatal: true }).decode(line)); }
-        catch { error('protocol', 'ENCODING', '消息必须为 UTF-8'); }
+        let decoded: string;
+        try { decoded = new TextDecoder('utf-8', { fatal: true }).decode(line); }
+        catch { error('protocol', 'ENCODING', '消息必须为 UTF-8'); continue; }
+        handle(decoded);
       }
     }
-    if (pending.length > MAX_MESSAGE_BYTES) { error('protocol', 'MESSAGE_TOO_LARGE', '未终止消息超过上限'); process.stdin.destroy(); }
+    if (!closing && !blocked && pending.length > MAX_MESSAGE_BYTES) {
+      error('protocol', 'MESSAGE_TOO_LARGE', '未终止消息超过上限'); process.stdin.destroy();
+    }
+  };
+  process.stdin.on('data', chunk => {
+    if (closing) return;
+    pending = pending.length ? Buffer.concat([pending, chunk]) : chunk;
+    consume();
+  });
+  process.stdout.on('drain', () => {
+    if (outputFailed) return;
+    clearTimeout(outputTimeout);
+    blocked = false; flush();
+    consume();
+    if (!closing && !blocked) {
+      if (inputEnded) exit(true);
+      else process.stdin.resume();
+    }
   });
   let shutdownPromise: Promise<void> | undefined;
   const shutdown = (): Promise<void> => {
@@ -389,10 +470,30 @@ else {
     })();
     return shutdownPromise;
   };
-  const exit = () => { void shutdown().then(() => process.exit(0), () => process.exit(1)); };
-  process.stdin.on('end', exit); process.stdin.on('close', exit);
-  process.stdout.on('error', exit);
-  process.on('SIGTERM', exit); process.on('SIGINT', exit);
+  const exit = (graceful: boolean) => {
+    if (!graceful) {
+      process.exitCode = 1;
+      process.stdin.pause(); for (const item of output.splice(0)) item.after?.(); drained = undefined;
+      setTimeout(() => process.exit(1), 1000).unref();
+      void shutdown().then(() => process.exit(1), () => process.exit(1));
+    } else if (!closing) {
+      const timeout = setTimeout(() => process.exit(1), 5000);
+      const flushed = new Promise<void>(resolve => {
+        if (!writes && !output.length) resolve(); else drained = resolve;
+      });
+      void Promise.all([shutdown(), flushed]).then(() => { clearTimeout(timeout); process.exit(0); }, () => process.exit(1));
+    }
+  };
+  const endInput = () => {
+    inputEnded = true;
+    // EOF 可能早于 drain，此时已读进来的完整行仍需交付。
+    if (!blocked) exit(true);
+  };
+  process.stdin.on('end', endInput); process.stdin.on('close', endInput);
+  process.stdout.on('error', outputFailure);
+  process.on('SIGTERM', () => exit(true)); process.on('SIGINT', () => exit(true));
+  send({ schemaVersion: version, requestId: 'hello', messageType: 'hello',
+    payload: { coreVersion: CORE_VERSION, node: process.version, maxMessageBytes: MAX_MESSAGE_BYTES, schemaHash: contentHash(version), scanResultParts: true } });
 }
 function failureInfo(failure: unknown): { code: string; message: string } {
   const message = redact(String(failure)).slice(0, 2000);

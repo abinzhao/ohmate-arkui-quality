@@ -2,7 +2,6 @@ import type { TextSnapshot } from '@quallens/contracts';
 import type { ArkParser, AstNode } from './parser.js';
 import type { QualityAnalysis } from './quality-analysis.js';
 import type { QualitySdk } from './quality-sdk.js';
-import { sourceNames } from './quality-sdk.js';
 
 /**
  * Local lifecycle ownership checks. A matching cleanup call is not proof that
@@ -10,9 +9,9 @@ import { sourceNames } from './quality-sdk.js';
  * confirmed leak. NAPI reference pairing is handled separately for C/C++.
  */
 export function analyzeLeakAst(analysis: QualityAnalysis, parser: ArkParser, source: AstNode,
-  snapshot: TextSnapshot, sdk: QualitySdk, structOf: (n: AstNode) => AstNode) {
+  snapshot: TextSnapshot, sdk: QualitySdk, structOf: (n: AstNode) => AstNode,
+  local: ReadonlySet<string>, preorder: readonly AstNode[]) {
   const k = parser.SyntaxKind, text = (n: AstNode): string => n?.getText(source) ?? '';
-  const { local } = sourceNames(parser, source);
   const decorators = (n: AstNode): string[] => [...(n?.modifiers ?? []), ...(n?.decorators ?? []), ...(n?.illegalDecorators ?? [])]
     .filter(m => m.kind === k.Decorator).map(m => text(m.expression).split('(')[0]);
   const component = (n: AstNode) => decorators(n).some(d => d === 'Component' || d === 'ComponentV2' || d === 'Entry');
@@ -70,15 +69,11 @@ export function analyzeLeakAst(analysis: QualityAnalysis, parser: ArkParser, sou
         visit(method.body);
     return calls;
   };
-  const walk = (n: AstNode, fn: (n: AstNode) => void) => {
-    if (!n) return;
-    fn(n); parser.forEachChild(n, child => walk(child, fn));
-  };
   const teardown = new Map<AstNode, AstNode[]>();
   for (const statement of source.statements ?? [])
     if (statement.kind === k.StructDeclaration && component(statement)) teardown.set(statement, teardownCalls(statement));
   const appStorageDeletes = new Set<string>();
-  walk(source, child => {
+  preorder.forEach(child => {
     if (child.kind === k.CallExpression && child.expression?.kind === k.PropertyAccessExpression &&
       text(child.expression.expression) === 'AppStorage' && text(child.expression.name) === 'delete') {
       const key = stringLiteral(child.arguments?.[0]);
@@ -88,9 +83,10 @@ export function analyzeLeakAst(analysis: QualityAnalysis, parser: ArkParser, sou
   analysis.checked('leak-lifecycle', snapshot.file);
   analysis.missing('leak-lifecycle', '仅检查当前文件内直接出现的监听、定时器和 AppStorage 写入；跨文件复用、动态事件名与所有分支释放未验证',
     'Only direct listeners, timers and AppStorage writes in this file were checked; cross-file reuse, dynamic event names and all-path release were not verified');
-  walk(source, n => {
+  preorder.forEach(n => {
+    if (n.kind !== k.CallExpression) return;
     const owner = structOf(n);
-    if (!owner || !component(owner)) return;
+    if (!owner || (!teardown.has(owner) && !component(owner))) return;
     const calls = teardown.get(owner) ?? [];
     if (n.kind === k.CallExpression && n.expression?.kind === k.PropertyAccessExpression) {
       const method = text(n.expression.name), receiver = text(n.expression.expression);

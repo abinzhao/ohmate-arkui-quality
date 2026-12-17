@@ -3,9 +3,10 @@ import path from 'node:path';
 import { stableHash, type ActionIdentity, type ApprovalTicket } from '@quallens/contracts';
 import { cancellable } from '../context/bounds.js';
 
+export type ApprovalTier = 'standard' | 'elevated';
 export interface ApprovalRequest {
-  id: string; actionHash: string; action: ActionIdentity; expiresAt: number;
-  presentation?: { description: string; parameters: unknown };
+  id: string; actionHash: string; action: ActionIdentity; expiresAt: number; tier?: ApprovalTier;
+  presentation?: { description: string; parameters: unknown; tier?: ApprovalTier; warning?: string };
 }
 interface Pending { request: ApprovalRequest; resolve?: (ticket: ApprovalTicket | null) => void }
 export class ApprovalPolicy {
@@ -48,12 +49,13 @@ export class ApprovalPolicy {
     this.granted.set(actionHash, signed);
     return structuredClone(signed);
   }
-  request(action: ActionIdentity, presentation?: ApprovalRequest['presentation']): ApprovalRequest {
+  request(action: ActionIdentity, presentation?: ApprovalRequest['presentation'],
+    tier: ApprovalTier = 'standard'): ApprovalRequest {
     const actionHash = this.hash(action);
     this.expire();
     if (this.pending.size >= 16) throw Error('APPROVAL_LIMIT');
     const request = { id: randomUUID(), actionHash, action: structuredClone(action), expiresAt: this.now() + this.ttlMs,
-      ...(presentation ? { presentation: structuredClone(presentation) } : {}) };
+      tier, ...(presentation ? { presentation: structuredClone({ ...presentation, tier }) } : {}) };
     this.pending.set(request.id, { request });
     return structuredClone(request);
   }

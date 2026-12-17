@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "quallens.release-performance/1",
+  "hostBuild": "261.23567.138.36.2600821",
+  "machineSha256": "bb4a71a40ae0169ac94d63933e32cd07fc56c4c7ddddd4ad681b0bff438852ac",
+  "sdkSha256": "250b53f383be634ada496cfb4a1cbebd1e7ad6f14f44fd136ca55d2d9a35acab",
+  "baseline": null,
+  "candidate": null,
+  "reports": {},
+  "openItems": [
+    "冻结可核对源码身份、插件包、压力扫描包、知识包、Hvigor 包及 Node 专项采集包的同条件基线和正式 0.8.0 候选。",
+    "现有启动、知识、压力冷扫、失败长测及从源码构建的 Node 样本只做独立复算，未登记为发行收据。",
+    "候选两小时长测缺 1h、2h、关闭工程和空闲趋势；不得以宿主退出清理或短跑替代。"
+  ]
+}

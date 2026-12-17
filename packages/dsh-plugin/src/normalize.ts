@@ -59,6 +59,13 @@ export interface ArtifactView {
   bytes?: number;
 }
 
+/** 共享的规划/执行/验证阶段投影，来自 CLI JSON 的 TaskReport.stages。 */
+export interface TaskStageView {
+  id: string;
+  status: string;
+  detail?: string;
+}
+
 export interface ProjectView {
   root: string;
   status?: string;
@@ -71,7 +78,8 @@ export interface ProjectView {
 
 export interface DshResult {
   schemaVersion: 'quallens.dsh-result/1.0';
-  operation: 'status' | 'scan' | 'query' | 'diagnose' | 'govern' | 'deep' | 'design_review' | 'appgallery' | 'assets' | 'device' | 'heavy' | 'check' | 'ui_design';
+  operation: 'status' | 'scan' | 'query' | 'diagnose' | 'govern' | 'deep' | 'design_review' | 'appgallery' | 'assets' | 'device' | 'heavy' | 'check' | 'ui_design' |
+    'preflight' | 'design_evidence' | 'skill_preflight' | 'fault_preflight' | 'task';
   status: QuallensStatus;
   code: string;
   summary: string;
@@ -81,6 +89,8 @@ export interface DshResult {
   coverage: CoverageView[];
   /** Reading path with evidence badges; present on reports that project one. */
   timeline?: TimelineStepView[];
+  /** 规划/执行/验证阶段投影；与 IDE/CLI 共享。 */
+  stages?: TaskStageView[];
   gaps: string[];
   items: { id: string; title: string; source?: string; score?: number; snippet?: string }[];
   text?: string;
@@ -330,6 +340,15 @@ function coverageCounts(coverage: CoverageView[], report: Record<string, unknown
   return { checked, total, missing };
 }
 
+function normalizeStages(report: Record<string, unknown> | undefined): TaskStageView[] {
+  const list = Array.isArray(report?.stages) ? report.stages : [];
+  return list.slice(0, 6).flatMap(item => {
+    if (!isRecord(item) || typeof item.id !== 'string' || typeof item.status !== 'string') return [];
+    return [{ id: item.id.slice(0, 32), status: item.status.slice(0, 24),
+      ...(typeof item.detail === 'string' ? { detail: truncate(redactText(item.detail), 160) } : {}) }];
+  });
+}
+
 function projectOf(root: string, run: Record<string, unknown>): ProjectView {
   const environment = isRecord(run.environment) ? run.environment : {};
   const product = asString(environment.product) ?? undefined;
@@ -348,7 +367,7 @@ function boundedJson(value: unknown, depth = 0): unknown {
 
 function normalizeQualityRun(envelope: CliEnvelope, options: {
   root: string;
-  operation: 'scan' | 'govern' | 'deep' | 'device';
+  operation: 'scan' | 'govern' | 'deep' | 'device' | 'preflight';
   maxFindings: number;
   scope?: 'file' | 'project';
   fallbackSummary: string;
@@ -379,6 +398,7 @@ function normalizeQualityRun(envelope: CliEnvelope, options: {
   const summary = asString(report?.summary) ?? asString(data?.summary) ?? options.fallbackSummary;
   const verification = isRecord(report?.verification) && asString(report.verification.status)
     ? report.verification.status as VerificationStatus : 'not-run';
+  const stages = normalizeStages(report);
   const excluded = isRecord(data?.excluded) ? boundedJson(data.excluded) : undefined;
   return {
     schemaVersion: 'quallens.dsh-result/1.0', operation: options.operation, status, code: envelope.code,
@@ -387,7 +407,7 @@ function normalizeQualityRun(envelope: CliEnvelope, options: {
       checked: coverageSummary.checked, total: coverageSummary.total, missing: coverageSummary.missing,
       ...(isRecord(excluded) && asNumber(excluded.test) !== undefined ? { excludedTest: asNumber(excluded.test)! } : {}),
       ...(isRecord(excluded) && asNumber(excluded.configured) !== undefined ? { excludedConfigured: asNumber(excluded.configured)! } : {}) },
-    findings, coverage, timeline: normalizeTimeline(report), gaps, items: [], artifacts: [],
+    findings, coverage, timeline: normalizeTimeline(report), ...(stages.length ? { stages } : {}), gaps, items: [], artifacts: [],
     details: {
       runId: asString(run.runId) ?? null,
       taskType: asString(run.taskType) ?? null,
@@ -426,6 +446,132 @@ export function normalizeDeep(envelope: CliEnvelope, options: { root: string; op
     root: options.root, operation: 'deep', maxFindings: options.maxFindings,
     fallbackSummary: `深度分析 · ${options.operation}`, details: { operation: options.operation },
   });
+}
+
+/** Read-only preflight: code/design/AppGallery/fault evidence summary; never an official audit result. */
+export function normalizePreflight(envelope: CliEnvelope, options: { root: string; maxFindings: number; product?: string }): DshResult {
+  const payload = payloadOf(envelope);
+  const wrapper = isRecord(payload) && isRecord(payload.run) ? payload.run : payload;
+  const inner: CliEnvelope = isRecord(wrapper) && isRecord(wrapper.report)
+    ? { ...envelope, data: { data: wrapper } } : envelope;
+  const result = normalizeQualityRun(inner, {
+    root: options.root, operation: 'preflight', maxFindings: options.maxFindings,
+    fallbackSummary: '发布前体检汇总（不伪造官方体检或审核结论）',
+  });
+  return { ...result, details: { ...result.details, ...(options.product ? { product: options.product } : {}), boundary: 'not-official-audit' } };
+}
+
+/** Design device evidence merge: validates evidence identity through the shared design preview core. */
+export function normalizeDesignEvidence(envelope: CliEnvelope, options: {
+  root: string; maxFindings: number; evidence: string; contract?: string;
+}): DshResult {
+  const base = normalizeDesignReview(envelope, { root: options.root, maxFindings: options.maxFindings });
+  return {
+    ...base, operation: 'design_evidence',
+    details: { ...base.details, evidence: options.evidence, ...(options.contract ? { contract: options.contract } : {}),
+      boundary: 'evidence-merge-does-not-replace-screen-reader-focus-contrast' },
+    nextActions: base.gaps.length ? ['补齐设备证据或合同缺口后重试；证据不匹配时不升级为已覆盖']
+      : ['设备证据已读取；仍不替代读屏、焦点、对比度与真机人工验证'],
+  };
+}
+
+/** Skill/Agent material preflight: static checklist only; never executes the skill or claims audit pass. */
+export function normalizeSkillPreflight(envelope: CliEnvelope, options: { root: string; path: string; maxFindings: number }): DshResult {
+  const payload = payloadOf(envelope);
+  const record = isRecord(payload) ? payload : {};
+  const rawFindings = Array.isArray(record.findings) ? record.findings : [];
+  const findings = normalizeFindings(rawFindings, options.maxFindings);
+  const missing = gapsOf([envelope.missing, record.missing, record.errors]);
+  const status = statusOf(envelope, record);
+  const skillReview = isRecord(record.details) && isRecord(record.details.skillReview) ? record.details.skillReview : {};
+  const scope = Array.isArray(record.scope) ? record.scope.slice(0, 20).map(item => String(item)) : [];
+  const summary = asString(record.summary) ?? (status === 'completed' ? 'Skill 静态预检完成' : 'Skill 静态预检不完整');
+  return {
+    schemaVersion: 'quallens.dsh-result/1.0', operation: 'skill_preflight', status, code: envelope.code,
+    summary: truncate(redactText(summary), 2000), project: { root: options.root },
+    counts: { findings: rawFindings.length, returned: findings.length, missing: missing.length,
+      skills: asNumber(skillReview.skills) ?? 0, agentCards: asNumber(skillReview.agentCards) ?? 0, scope: scope.length },
+    findings, coverage: [], gaps: missing, items: [], artifacts: [],
+    details: { path: options.path, skillReview: boundedJson(skillReview), scope: boundedJson(scope),
+      conclusion: 'not-reviewed', boundary: 'preflight-only-no-skill-execution' },
+    verification: 'not-run', truncated: rawFindings.length > findings.length,
+    nextActions: missing.length ? ['补齐 Skill/Agent 材料后重跑预检']
+      : findings.length ? ['修复预检发现后重跑；预检不构成审核结论']
+        : ['预检通过不构成审核结论；仍需人工核对上架要求与权限边界'],
+  };
+}
+
+/** Fault rule preflight: catalog matching only; never diagnoses or selects a root cause. */
+export function normalizeFaultPreflight(envelope: CliEnvelope, options: {
+  root: string; query?: string; classification?: string; maxFindings: number;
+}): DshResult {
+  const payload = payloadOf(envelope);
+  const record = isRecord(payload) ? payload : {};
+  const rawItems = Array.isArray(record.items) ? record.items : [];
+  const query = (options.query ?? '').trim().toLowerCase();
+  const matched = rawItems.filter(item => {
+    if (!isRecord(item)) return false;
+    if (options.classification && item.classification !== options.classification) return false;
+    if (!query) return true;
+    return `${String(item.id ?? '')} ${String(item.heading ?? '')} ${String(item.classification ?? '')}`.toLowerCase().includes(query);
+  });
+  const items = matched.slice(0, 20).flatMap(item => isRecord(item) && asString(item.id)
+    ? [{ id: String(item.id), title: asString(item.heading) ?? String(item.id),
+      ...(asString(item.source) ? { source: asString(item.source) } : {}) }] : []);
+  const total = asNumber(record.total) ?? rawItems.length;
+  const status = statusOf(envelope, record);
+  const gaps = gapsOf([envelope.missing, record.missing,
+    query && !items.length ? [`规则目录未匹配查询：${options.query}`] : [],
+    total > rawItems.length ? [`规则目录仅返回前 ${rawItems.length}/${total} 条，未证明全量适用`] : []]);
+  return {
+    schemaVersion: 'quallens.dsh-result/1.0', operation: 'fault_preflight', status, code: envelope.code,
+    summary: `故障规则预检 · ${items.length}/${total} 条候选（只列目录依据，不构成诊断或根因）`,
+    project: { root: options.root },
+    counts: { total, returned: items.length, matched: items.length, missing: gaps.length },
+    findings: [], coverage: [], gaps, items, artifacts: [],
+    details: { query: options.query ?? null, classification: options.classification ?? null,
+      version: asString(record.version) ?? null, sourceHash: asString(record.sourceHash) ?? null,
+      catalogCounts: boundedJson(record.counts), conclusion: 'not-diagnosis' },
+    verification: 'not-run', truncated: total > rawItems.length || matched.length > items.length,
+    nextActions: ['在既有故障诊断中结合日志与版本核验规则适用性；本预检不选择根因'],
+  };
+}
+
+export interface TaskProgressView {
+  taskId: string; operation: string; projectRoot: string; startedAt: string; elapsedMs: number; status: string;
+}
+
+/** Task progress/cancel for the current project's active read-only CLI calls. */
+export function normalizeTask(input: {
+  action: 'progress' | 'cancel'; root: string; tasks: TaskProgressView[];
+  taskId?: string; cancelled?: boolean; reason?: string;
+}): DshResult {
+  const active = input.tasks.slice(0, 20);
+  const lines = active.map(task => `${task.taskId} · ${task.operation} · ${task.status} · ${task.elapsedMs}ms`);
+  if (input.action === 'cancel') {
+    const ok = input.cancelled === true;
+    return {
+      schemaVersion: 'quallens.dsh-result/1.0', operation: 'task', status: ok ? 'cancelled' : 'failed',
+      code: ok ? 'CANCELLED' : input.reason ?? 'TASK_NOT_FOUND',
+      summary: ok ? `已取消当前工程只读任务 ${input.taskId}` : `未找到当前工程的可取消只读任务 ${input.taskId ?? ''}`.trim(),
+      project: { root: input.root }, counts: { active: active.length }, findings: [], coverage: [],
+      gaps: ok ? [] : [input.reason ?? 'TASK_NOT_FOUND'], items: [], artifacts: [],
+      details: { action: 'cancel', taskId: input.taskId ?? null, cancelled: ok,
+        ...(input.reason ? { reason: input.reason } : {}) },
+      verification: 'not-run', truncated: false,
+      nextActions: ok ? ['需要重跑时重新发起同一只读检查；旧审批不会复用'] : ['先用 progress 查看当前工程活动任务'],
+    };
+  }
+  return {
+    schemaVersion: 'quallens.dsh-result/1.0', operation: 'task', status: 'completed', code: 'OK',
+    summary: active.length ? `当前工程有 ${active.length} 个运行中只读任务` : '当前工程没有运行中的只读任务',
+    project: { root: input.root }, counts: { active: active.length }, findings: [], coverage: [], gaps: [],
+    items: active.map(task => ({ id: task.taskId, title: `${task.operation} · ${task.elapsedMs}ms`, source: task.status })),
+    ...(lines.length ? { text: lines.join('\n') } : {}), artifacts: [],
+    details: { action: 'progress', boundary: 'read-only-active-calls-only' },
+    verification: 'not-run', truncated: input.tasks.length > active.length,
+    nextActions: active.length ? ['取消时传入当前工程内的 taskId；取消不保证回滚已发生的外部副作用'] : [],
+  };
 }
 
 export function normalizeDiagnose(envelope: CliEnvelope, options: { root: string; maxFindings: number }): DshResult {
@@ -1209,6 +1355,11 @@ function verificationLabel(value: VerificationStatus): string {
   return value === 'verified' ? '已复验' : value === 'stale' ? '已过期' : value === 'partial' ? '部分复验' : '未复验';
 }
 
+function stageStatusLabel(value: string): string {
+  return value === 'done' ? '完成' : value === 'active' ? '进行中' : value === 'failed' ? '失败' :
+    value === 'skipped' ? '跳过' : value === 'pending' ? '待执行' : value;
+}
+
 /** Human/model-facing bounded rendering. */
 export function renderResult(result: DshResult): string {
   const lines = [`**QualLens ${result.operation}** · ${statusLabel(result.status)}`];
@@ -1231,6 +1382,7 @@ export function renderResult(result: DshResult): string {
     if (result.text) lines.push('', result.text);
   } else {
     lines.push(result.summary);
+    if (result.stages?.length) lines.push(`阶段：${result.stages.map(stage => `${stage.id} ${stageStatusLabel(stage.status)}`).join(' → ')}`);
     if (result.operation === 'diagnose') {
       lines.push(`检查：${result.counts.checked ?? 0}/${result.counts.checks ?? 0} · 不完整 ${result.counts.incomplete ?? 0} · 跳过 ${result.counts.skipped ?? 0} · 缺口 ${result.counts.missing ?? 0}`);
       lines.push(`发现：${result.counts.findings ?? 0}（high ${result.counts.high ?? 0} / medium ${result.counts.medium ?? 0} / low ${result.counts.low ?? 0}）`);

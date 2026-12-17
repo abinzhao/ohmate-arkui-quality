@@ -262,7 +262,7 @@ async function readProjectJson(root: string, requested: string, maxBytes: number
 }
 
 /** Runtime/device evidence can only upgrade a verification item; it never turns a static finding into a pass. */
-function normalizeEvidence(value: unknown): DesignEvidenceFile {
+export function normalizeDesignEvidence(value: unknown): DesignEvidenceFile {
   const item = record(value);
   if (!item || item.schema !== 'quallens.design-evidence/1.0')
     throw Error('DESIGN_EVIDENCE: 需要 schema quallens.design-evidence/1.0');
@@ -297,7 +297,7 @@ function normalizeEvidence(value: unknown): DesignEvidenceFile {
 }
 
 /** Accepts a design contract or a ui-design spec JSON; both reduce to declared pages. */
-function normalizeContract(value: unknown): DesignContract {
+export function normalizeDesignContract(value: unknown): DesignContract {
   const item = record(value);
   if (!item) throw Error('DESIGN_CONTRACT: 合同必须是 JSON 对象');
   const schema = text(item.schema);
@@ -332,7 +332,7 @@ function normalizeContract(value: unknown): DesignContract {
 }
 
 export async function readDesignContract(root: string, requested: string): Promise<DesignContract> {
-  return normalizeContract(await readProjectJson(root, await resolveContractPath(root, requested), 512 * 1024, 'DESIGN_CONTRACT'));
+  return normalizeDesignContract(await readProjectJson(root, await resolveContractPath(root, requested), 512 * 1024, 'DESIGN_CONTRACT'));
 }
 
 function compareContract(contract: DesignContract, profile: DesignProfile): DesignContractComparison {
@@ -1334,7 +1334,7 @@ export async function designReview(input: DesignReviewInput): Promise<QualityRun
   if (artifact !== undefined && (input.contract !== undefined || typeof artifact?.path !== 'string' ||
     !/^\.quallens\/artifacts\/ui-design\/[A-Za-z0-9-]{8,128}\/design-contract\.json$/.test(artifact.path)))
     throw Error('DESIGN_CONTRACT: 需要有效的受管设计合同');
-  const contract = artifact ? normalizeContract(JSON.parse(
+  const contract = artifact ? normalizeDesignContract(JSON.parse(
     (await readManagedArtifact(root, artifact, 512 * 1024, input.signal)).toString('utf8')))
     : input.contract === undefined ? undefined : await readDesignContract(root, input.contract);
   const requestedDevices = input.devices ?? (artifact ? contract?.devices : undefined);
@@ -1390,7 +1390,7 @@ export async function designReview(input: DesignReviewInput): Promise<QualityRun
     ((await fs.stat(path.join(root, DESIGN_EVIDENCE_RELATIVE_PATH)).catch(() => undefined))?.isFile()
       ? DESIGN_EVIDENCE_RELATIVE_PATH : undefined);
   const evidence = evidencePath === undefined ? undefined
-    : normalizeEvidence(await readProjectJson(root, evidencePath, 512 * 1024, 'DESIGN_EVIDENCE'));
+    : normalizeDesignEvidence(await readProjectJson(root, evidencePath, 512 * 1024, 'DESIGN_EVIDENCE'));
   if (evidence?.projectId && evidence.projectId !== run.projectId)
     throw Error('DESIGN_EVIDENCE: projectId 与当前工程不匹配');
   const baseline = input.baseline

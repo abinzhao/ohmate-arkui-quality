@@ -1,6 +1,6 @@
 import { contentHash, type ArtifactReference, type ModelMessage } from '@quallens/contracts';
 import { AGENT_BUDGET, limited } from './bounds.js';
-import { estimateMessageTokens, estimateMessagesTokens } from './tokens.js';
+import { estimateMessageTokens, measureMessages } from './tokens.js';
 
 interface Observation { id: string; tool: string; status: string; observation: string; artifacts?: ArtifactReference[] }
 export interface ContextUsage {
@@ -15,8 +15,13 @@ export interface ContextWindowOptions {
   /** Fixed block reserve from the harness (schema/tool metadata). */
   blockReserve?: number;
   maxSummaryChars?: number;
+  /** 目标/约束锚点：压缩后仍可验证目标、约束与证据引用未被丢弃。 */
+  constraints?: string[];
+  /** 可注入校准后的 Token 估算（Provider 用量回填）；缺省使用本地保守估算。 */
+  estimateTokens?: (messages: readonly ModelMessage[]) => number;
 }
 const DEFAULT_BLOCK_RESERVE = 65536;
+const SUMMARY_PREFIX = '<compacted-summary>';
 export class ContextWindow {
   private compactions = 0;
   private summaries = 0;
@@ -24,6 +29,8 @@ export class ContextWindow {
   private readonly outputReserve: number;
   private readonly blockReserve: number;
   private readonly maxSummaryChars: number;
+  private readonly constraints: string[];
+  private readonly estimate: (messages: readonly ModelMessage[]) => number;
   constructor(private readonly goalIndex: number, private readonly limitChars: number = AGENT_BUDGET.contextChars,
     options: ContextWindowOptions = {}) {
     this.windowTokens = Math.max(1024, options.windowTokens ?? Math.ceil(limitChars / 1.2));
@@ -31,6 +38,8 @@ export class ContextWindow {
     this.blockReserve = Math.max(0, options.blockReserve ??
       Math.min(DEFAULT_BLOCK_RESERVE, Math.floor(this.windowTokens * 0.2)));
     this.maxSummaryChars = Math.max(4000, options.maxSummaryChars ?? 65536);
+    this.constraints = [...new Set((options.constraints ?? []).map(item => limited(item, 160)).filter(Boolean))].slice(0, 8);
+    this.estimate = options.estimateTokens ?? (messages => messages.reduce((sum, message) => sum + estimateMessageTokens(message), 0));
   }
   /** `min(0.8W, W−O−B)` with a floor so tiny windows still compact deterministically. */
   get thresholdTokens(): number {
@@ -70,27 +79,43 @@ export class ContextWindow {
     }
     return { cutoff: Math.max(1, cutoff), retained: historyEnd - Math.max(1, cutoff) };
   }
+  /** 确定性锚点块：目标、约束与证据ID/hash，独立于模型摘要文本。 */
+  private anchorBlock(messages: ModelMessage[], observations: Observation[]): string {
+    const goal = messages[this.goalIndex]?.content ?? '';
+    const goalHash = contentHash(goal).slice(0, 16);
+    const evidence = observations.slice(-16)
+      .map(item => `${item.id}:${contentHash(item.observation).slice(0, 12)}`).join('，') || '无';
+    return [
+      '锚点（确定性校验用，不可作为新事实）：',
+      `- 目标：hash ${goalHash} · ${limited(goal, 180)}`,
+      `- 约束：${this.constraints.length ? this.constraints.join('；') : '无额外约束'}`,
+      `- 证据：${evidence}`
+    ].join('\n');
+  }
   async fit(messages: ModelMessage[], observations: Observation[],
     summarize?: (messages: ModelMessage[]) => Promise<string>, force = false): Promise<ContextUsage> {
     let compacted = false;
-    let text = JSON.stringify(messages);
-    let tokens = estimateMessagesTokens(messages);
-    const over = () => tokens >= this.thresholdTokens || text.length >= this.limitChars * 0.7;
+    const measure = () => {
+      const measured = measureMessages(messages);
+      return { characters: measured.characters, tokens: this.estimate(messages) };
+    };
+    let state = measure();
+    const over = () => state.characters >= this.limitChars * 0.7 || state.tokens >= this.thresholdTokens;
     // A large fixed system block alone must not force compaction before there is
     // any conversation worth compacting; the goal and first turn stay verbatim.
-    const conversationTokens = messages.reduce((sum, message, index) =>
-      index === 0 ? sum : sum + estimateMessageTokens(message), 0);
+    const conversationTokens = Math.max(0, state.tokens - estimateMessageTokens(messages[0]!));
     const eligible = conversationTokens > 2048;
     if (force || (over() && eligible)) {
       compacted = true; this.compactions++;
       const historyEnd = Math.max(1, this.goalIndex);
       let { cutoff, retained } = this.retentionStart(messages, historyEnd);
       this.trimObservations(messages, observations, cutoff);
-      text = JSON.stringify(messages); tokens = estimateMessagesTokens(messages);
+      state = measure();
       // A summary costs another model call, so it only runs under real pressure:
       // 70% of the character budget or 90% of the model window. Deterministic
       // trimming still handles the soft token budget on its own.
-      const pressure = () => text.length >= this.limitChars * 0.7 || tokens >= this.windowTokens * 0.9;
+      const pressure = () => state.characters >= this.limitChars * 0.7 || state.tokens >= this.windowTokens * 0.9;
+      const anchors = this.anchorBlock(messages, observations);
       // Budget pressure retries once; overflow is retried once more before failing.
       for (let attempt = 0; attempt < 2 && pressure(); attempt++) {
         if (!summarize || this.summaries >= 2) break;
@@ -104,31 +129,37 @@ export class ContextWindow {
           history = messages.slice(1, cutoff);
         }
         if (!history.length) break;
-        if (history.every(item => item.content.startsWith('<compacted-summary>') ||
+        if (history.every(item => item.content.startsWith(SUMMARY_PREFIX) ||
           item.content.startsWith('[已纳入派生摘要'))) break;
         this.summaries++;
         const summary = limited(await summarize(structuredClone(history)), this.maxSummaryChars);
-        messages[1]!.content = `<compacted-summary>\n派生摘要（不可作为新事实；逐字保留最近 ${retained} 条历史）：\n${summary}\n</compacted-summary>`;
+        messages[1]!.content = `${SUMMARY_PREFIX}\n派生摘要（不可作为新事实；逐字保留最近 ${retained} 条历史）：\n${summary}\n${anchors}\n</compacted-summary>`;
         for (let index = 2; index < cutoff; index++) {
           const item = messages[index]!;
           // Keep tool-call/result pairing: only the content shrinks, roles stay.
           item.content = '[已纳入派生摘要；原始记录仍保留]';
         }
-        text = JSON.stringify(messages); tokens = estimateMessagesTokens(messages);
+        state = measure();
       }
       if (pressure()) {
         // Overflow retry: deterministic aggressive trim without another model call.
         for (let index = 1; index < messages.length; index++) {
           if (index === this.goalIndex) continue;
           const item = messages[index]!;
+          if (item.content.startsWith(SUMMARY_PREFIX)) continue;
           if (item.content.length > 600) item.content = limited(item.content, 600);
         }
-        text = JSON.stringify(messages); tokens = estimateMessagesTokens(messages);
+        state = measure();
       }
     }
-    if (text.length > this.limitChars) throw Error('CONTEXT_LIMIT: 压缩后仍超过上下文上限');
-    return { characters: text.length, utf8Bytes: Buffer.byteLength(text), estimatedTokens: tokens,
-      compacted, compactions: this.compactions, summaries: this.summaries,
+    if (state.characters > this.limitChars) throw Error('CONTEXT_LIMIT: 压缩后仍超过上下文上限');
+    let utf8Bytes = 0;
+    for (const message of messages) {
+      utf8Bytes += Buffer.byteLength(message.content, 'utf8');
+      for (const call of message.toolCalls ?? []) utf8Bytes += Buffer.byteLength(call.arguments, 'utf8');
+    }
+    return { characters: state.characters, utf8Bytes,
+      estimatedTokens: state.tokens, compacted, compactions: this.compactions, summaries: this.summaries,
       thresholdTokens: this.thresholdTokens, retainedMessages: compacted ? messages.length - 1 : undefined };
   }
 }

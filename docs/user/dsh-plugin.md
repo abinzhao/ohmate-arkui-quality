@@ -13,8 +13,8 @@ QualLens 提供一个可选的 DeepSeek Harness（DSH）组合包，把确定性
 ## 产物
 
 - npm 包名：`@quallens/dsh-plugin`
-- 发行附件：`quallens-dsh-plugin-0.7.1.tgz`（[AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases)）
-- 源码构建：`dist/dsh/quallens-dsh-plugin-0.7.1.tgz`；默认发行目录 `dist/quallens-0.7.1/` 也包含同名文件
+- 发行附件：`quallens-dsh-plugin-0.8.0.tgz`（[AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases)）
+- 源码构建：`dist/dsh/quallens-dsh-plugin-0.8.0.tgz`；默认发行目录 `dist/quallens-0.8.0/` 也包含同名文件
 - 市场索引：`docs/dsh-market-index.json`，每个发行目录也附带 `dsh-market-index.json`
 - `pnpm build:dist` 会与 IDE、CLI、Debug Kit 一起构建。
 
@@ -24,7 +24,7 @@ QualLens 提供一个可选的 DeepSeek Harness（DSH）组合包，把确定性
 pnpm build:dsh
 ```
 
-该命令先构建 `build/node` 的 CLI 运行资源，再生成 `dist/dsh/quallens-dsh-plugin-0.7.1.tgz`。插件包内置 `quallens.mjs`、知识索引和重型分析资源，不要求全局安装 `quallens`。
+该命令先构建 `build/node` 的 CLI 运行资源，再生成 `dist/dsh/quallens-dsh-plugin-0.8.0.tgz`。插件包内置 `quallens.mjs`、知识索引和重型分析资源，不要求全局安装 `quallens`。
 
 ## 安装
 
@@ -38,13 +38,13 @@ https://atomgit.com/qq_44924880/ohmate-arkui-quality/raw/master/docs/dsh-market-
 
 索引随发行更新；也可以改用对应 AtomGit Release 附件中的 `dsh-market-index.json`。
 
-离线安装时，从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载已发布的 `quallens-dsh-plugin-0.7.1.tgz`，在 DSH Desktop 的 **插件** 页面选择“从文件安装”。使用 DSH CLI 时，先打开一次桌面应用初始化 `desktop` 配置，再完全退出应用，然后在 TGZ 所在目录执行：
+离线安装时，从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载已发布的 `quallens-dsh-plugin-0.8.0.tgz`，在 DSH Desktop 的 **插件** 页面选择“从文件安装”。使用 DSH CLI 时，先打开一次桌面应用初始化 `desktop` 配置，再完全退出应用，然后在 TGZ 所在目录执行：
 
 ```sh
-dsh plugin --profile desktop add ./quallens-dsh-plugin-0.7.1.tgz
+dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.0.tgz
 ```
 
-源码构建产物位于 `dist/quallens-0.7.1/`，命令中替换为对应路径即可。
+源码构建产物位于 `dist/quallens-0.8.0/`，命令中替换为对应路径即可。
 
 安装后重启或重载插件。可用 `dsh --profile desktop --dump-config` 检查 `@quallens/dsh-plugin/service`、`/tools`、`/skill` 三行；`quallens-client` 行（裸包名 `@quallens/dsh-plugin`）负责把 `./client` 提供给 Web 渲染器，缺这一行时工具卡片和右侧栏面板都不会出现。
 
@@ -65,8 +65,13 @@ dsh plugin --profile desktop add ./quallens-dsh-plugin-0.7.1.tgz
 | `quallens_device` | 设备/模拟器列举、工程内崩溃日志分析（`crash_analyze`）、抓图（`capture`：首屏 + 每个 label 一页）与设备操作（`emulator_start`/`emulator_stop`/`logs`/`crash_collect`） |
 | `quallens_heavy` | 本地重型分析：`status`/`heap`/`compare`/`native`/`hilog`/`rawheap`/`native_stacks`/`symbolize`/`match_so` |
 | `quallens_check` | 官方 DevEco Code Linter / ArkTS 检查（`official`）与 API 兼容性定位（`compat`） |
+| `quallens_preflight` | 发布前体检只读汇总：代码、设计、上架与已有故障证据；不伪造官方体检或审核结论 |
+| `quallens_design_evidence` | 合并并核对工程内设计设备证据与合同复检；只读，不调用设备、不把布局证据写成读屏/焦点结论 |
+| `quallens_skill_preflight` | Skill/Agent 上架材料静态预检：清单、AgentCard、intents、AIGC 标识与安全材料缺口；不执行 Skill、不判定审核结论 |
+| `quallens_fault_preflight` | 按关键词或分类预检内置故障规则目录；只列依据与缺口，不自动诊断或选唯一根因 |
+| `quallens_task` | 查看当前工程内 DSH 启动的只读分析任务进度，或按精确 taskId 取消该只读任务；不终止任意进程、不绕过审批、不回滚副作用 |
 
-分析 Freeze 时，可用 `faultLog` 指定工程内原始文本日志（最多 2 MiB），再用 `freezeSample`、`freezeProof` 指定采样及构建凭据。三个路径都相对工程根；`faultLog` 和粘贴文本 `crashText` 二选一。QualLens 在本地执行诊断，摘要保留采样变化、来源行号和采集方构建凭据；栈可比较时仍需核对业务根因。
+分析 Freeze 时，可用 `faultLog` 指定工程内原始文本日志（最多 2 MiB），再用 `freezeSample`、`freezeProof` 指定采样及构建凭据。三个路径都相对工程根；`faultLog` 和粘贴文本 `crashText` 二选一。QualLens 在本地执行诊断，摘要保留采样变化、来源行号和采集方构建凭据；栈可比较时仍需核对业务根因。`quallens_task` 的进度与取消只覆盖当前工程内由 DSH 启动的只读分析调用（扫描、诊断、preflight、治理、深度/重型分析、设计预览/简报/生成），不覆盖设备操作、修复、构建、安装等写操作；取消仅中止该次只读 CLI 调用，旧审批不会复用。
 
 ## 抓图后生成素材
 

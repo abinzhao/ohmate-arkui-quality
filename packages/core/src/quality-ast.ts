@@ -35,22 +35,24 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
     .filter((m: AstNode) => m.kind === k.Decorator).map((m: AstNode) => text(m.expression).split('(')[0]);
   const structOf = (node: AstNode): AstNode => {
     for (let p = node.parent; p; p = p.parent) {
-      if ([k.FunctionExpression, k.FunctionDeclaration, k.ClassDeclaration].includes(p.kind)) return;
+      if (p.kind === k.FunctionExpression || p.kind === k.FunctionDeclaration || p.kind === k.ClassDeclaration) return;
       if (p.kind === k.StructDeclaration) return p;
     }
   };
   const renders = (node: AstNode, allowCallback = false): boolean => {
     for (let p = node.parent; p; p = p.parent) {
-      if (!allowCallback && [k.ArrowFunction, k.FunctionExpression].includes(p.kind)) return false;
-      if ([k.MethodDeclaration, k.FunctionDeclaration].includes(p.kind))
+      if (!allowCallback && (p.kind === k.ArrowFunction || p.kind === k.FunctionExpression)) return false;
+      if (p.kind === k.MethodDeclaration || p.kind === k.FunctionDeclaration)
         return text(p.name) === 'build' && !!structOf(p) || decorators(p).some(d => d === 'Builder' || d === 'LocalBuilder');
     }
     return false;
   };
   const uiRoot = (node: AstNode): AstNode => {
     const root = rootUiCall(node, parser);
-    return root && [k.EtsComponentExpression, k.CallExpression].includes(root.kind) && root.expression?.kind === k.Identifier &&
-      !local.has(text(root.expression)) && sdk.declarations.has(`${text(root.expression)}Attribute`) && renders(node, true) ? root : undefined;
+    if (!root || (root.kind !== k.EtsComponentExpression && root.kind !== k.CallExpression) ||
+      root.expression?.kind !== k.Identifier) return;
+    const name = text(root.expression);
+    if (!local.has(name) && sdk.declarations.has(`${name}Attribute`) && renders(node, true)) return root;
   };
   const report = analysis.node.bind(analysis);
   const literalLength = (node: AstNode): number | undefined =>
@@ -113,27 +115,30 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
     'Target API is unknown; version compatibility was not evaluated');
   analysis.missing('state-granularity', '仅统计直接 SDK 组件构造消费；自定义组件、跨文件依赖及生成器回调未展开',
     'Only direct SDK component constructor consumers were counted; custom components, cross-file dependencies and generator callbacks were not expanded');
+  // 多组规则需要相同的整文件访问顺序；只记录当前 AST，不跨文件保留任何节点。
+  const preorder: AstNode[] = [];
   function visit(node: AstNode) {
+    preorder.push(node);
     if (node.kind === k.CallExpression && node.expression?.kind === k.PropertyAccessExpression) {
       const receiver = text(node.expression.expression), method = text(node.expression.name);
       const jsonWork = receiver === 'JSON' && ['parse', 'stringify'].includes(method) &&
         !local.has('JSON') && !shadowed('JSON', node);
       const syncIo = fileBindings.has(receiver) && !shadowed(receiver, node) &&
         /^(?:open|close|read|write|readText|stat|access|listFile|mkdir|unlink|rename|copyFile|fsync)Sync$/.test(method);
-      if (renders(node) && jsonWork && method === 'parse')
+      if (jsonWork && method === 'parse' && renders(node))
         report('page-performance', snapshot, source, node, 'ARKUI-RENDER-JSON-PARSE', 'structure',
           '渲染求值直接解析 JSON，重复更新可能放大解析成本', 'Render evaluation parses JSON on repeated updates',
           '在数据到达时解析并保存类型明确的结果，用 Trace 核对实际成本。来源：official/best-practices/bpta-high-performance-json-parsing.md。',
           'Parse at the data boundary and keep a typed result; verify cost with Trace. Source: official/best-practices/bpta-high-performance-json-parsing.md.',
           'ArkUI V1/V2; static call site, no measured duration', 0.85);
-      if (renders(node) && jsonWork && method === 'stringify')
+      if (jsonWork && method === 'stringify' && renders(node))
         report('page-performance', snapshot, source, node, 'ARKUI-RENDER-SERIALIZATION', 'structure',
           '渲染求值直接序列化对象，状态更新可能重复执行同步工作',
           'Render evaluation serializes an object directly; state updates may repeat synchronous work',
           `将序列化移至明确的数据更新边界并缓存结果；用 Trace 核对耗时与输入规模。来源：${stateSource}。`,
           `Serialize at an explicit data update boundary and cache the result; verify duration and input size with Trace. Source: ${stateSource}.`,
           'ArkUI V1/V2; static risk, no duration measurement', 0.85);
-      if (renders(node) && syncIo)
+      if (syncIo && renders(node))
         report('page-performance', snapshot, source, node, 'ARKUI-RENDER-SYNC-IO', 'structure',
           '渲染求值直接调用同步文件 API，可能阻塞 UI 线程',
           'Render evaluation calls a synchronous file API, which may block the UI thread',
@@ -301,9 +306,9 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
     parser.forEachChild(node, visit);
   }
   visit(source);
-  analyzePerformanceAst(analysis, parser, source, snapshot, sdk, uiRoot, renders, structOf);
-  analyzeLifecycleAst(analysis, parser, source, snapshot, sdk, uiRoot, structOf);
-  analyzeLeakAst(analysis, parser, source, snapshot, sdk, structOf);
+  analyzePerformanceAst(analysis, parser, source, snapshot, sdk, uiRoot, renders, structOf, local, preorder);
+  analyzeLifecycleAst(analysis, parser, source, snapshot, sdk, uiRoot, structOf, local, preorder);
+  analyzeLeakAst(analysis, parser, source, snapshot, sdk, structOf, local, preorder);
   analyzeArktsContract(analysis, parser, source, snapshot, targetApi);
   analyzeArkuiExtraAst(analysis, parser, source, snapshot, sdk, uiRoot, renders, structOf);
   let maximum = analysis.dimension('state-granularity').metrics.maxObservedConsumers as number ?? 0;
@@ -320,5 +325,5 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
     }
   }
   analysis.dimension('state-granularity').metrics.maxObservedConsumers = maximum;
-  analyzeConcurrencyAst(analysis, parser, source, snapshot);
+  analyzeConcurrencyAst(analysis, parser, source, snapshot, preorder);
 }

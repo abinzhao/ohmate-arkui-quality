@@ -7,20 +7,6 @@ const countArg = process.argv.indexOf('--count');
 const count = countArg >= 0 ? Number(process.argv[countArg + 1]) : 1000;
 const clean = process.argv.includes('--clean');
 
-if (!Number.isInteger(count) || count < 1 || count > 5000) {
-  console.error('--count 必须是 1–5000 的整数');
-  process.exit(1);
-}
-
-fs.mkdirSync(target, { recursive: true });
-if (clean) {
-  for (const entry of fs.readdirSync(target)) {
-    if (entry.endsWith('.ets') || entry === 'README.md' || entry === 'index.json') {
-      fs.rmSync(path.join(target, entry), { force: true });
-    }
-  }
-}
-
 const header = `/* 自动生成的 QualLens 大型验证夹具；由 scripts/generate-large-fixture.mjs 生成，不要手工编辑。 */\n`;
 const variants = [
   (id, n) => `@ComponentV2
@@ -182,14 +168,26 @@ struct LargeFixture${id} {
 `,
 ];
 
-const manifest = [];
-for (let i = 1; i <= count; i++) {
-  const id = String(i).padStart(4, '0');
-  const body = variants[(i - 1) % variants.length](id, i);
-  const file = `LargeFixture${id}.ets`;
-  fs.writeFileSync(path.join(target, file), header + body);
-  manifest.push(file);
+export function* largeFixtureSources(size) {
+  if (!Number.isInteger(size) || size < 1 || size > 5000) throw Error('--count 必须是 1–5000 的整数');
+  for (let i = 1; i <= size; i++) {
+    const id = String(i).padStart(4, '0');
+    yield { name: `LargeFixture${id}.ets`, text: header + variants[(i - 1) % variants.length](id, i) };
+  }
 }
+
+if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
+  const sources = [...largeFixtureSources(count)];
+  fs.mkdirSync(target, { recursive: true });
+  if (clean) for (const entry of fs.readdirSync(target)) {
+    if (entry.endsWith('.ets') || entry === 'README.md' || entry === 'index.json') {
+      fs.rmSync(path.join(target, entry), { force: true });
+    }
+  }
+  const manifest = sources.map(({ name, text }) => {
+    fs.writeFileSync(path.join(target, name), text);
+    return name;
+  });
 fs.writeFileSync(path.join(target, 'index.json'), JSON.stringify({
   schemaVersion: 'quallens.large-fixture/1',
   generatedAt: new Date().toISOString(),
@@ -206,3 +204,4 @@ fs.writeFileSync(path.join(target, 'README.md'), `# 大型验证夹具
 - 重新生成：\`pnpm large:generate --count ${count} --clean\`。
 `);
 console.log(`已生成 ${count} 个大型验证文件：${target}`);
+}

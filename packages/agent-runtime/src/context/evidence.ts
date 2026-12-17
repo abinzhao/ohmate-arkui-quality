@@ -70,10 +70,30 @@ export class EvidenceLedger {
       this.missing.push(`${result.toolId}: ${result.error?.code ?? result.status}`, ...result.missing);
     return observation;
   }
-  verify(ids: string[]): string[] {
+  verify(ids: string[], answer?: string): string[] {
     const missing: string[] = [];
     if (ids.some(id => !this.citations.has(id))) missing.push('模型引用无法与本轮证据匹配');
     if (this.evidence.length && !ids.length) missing.push('回答没有引用本轮工具证据');
+    if (answer && this.evidence.length && ids.length) {
+      const cited = this.steps.filter(step => ids.includes(step.id) && step.status !== 'rejected')
+        .map(step => step.observation).join('\n');
+      if (cited) {
+        for (const token of supportTokens(answer).slice(0, 8)) {
+          if (!cited.includes(token)) missing.push(`引用证据不支持建议中的关键标识：${token}`);
+        }
+      }
+    }
     return missing;
   }
+}
+
+/** 提取建议中的可验证标识（规则ID与工程路径），用于拒绝“引用存在但不支持建议”。 */
+export function supportTokens(answer: string): string[] {
+  const text = answer.replace(/https?:\/\/\S+/g, ' ');
+  const tokens = new Set<string>();
+  for (const match of text.matchAll(/\b[A-Z][A-Z0-9]{2,}(?:-[A-Z0-9]+)+\b/g)) tokens.add(match[0]);
+  for (const match of text.matchAll(/\b(?:[\w.-]+\/)*[\w.-]+\.(?:ets|tsx?|json5?|md|log|hap|har|zip)\b/g)) {
+    if (match[0].length >= 4) tokens.add(match[0]);
+  }
+  return [...tokens];
 }

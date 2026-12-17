@@ -8,6 +8,7 @@ import { process } from '@kit.ArkTS';
 import { collectRuntimeEnvironment, validateEnvironmentAllowlist, EnvironmentValue } from './EnvironmentInfo';
 import { redact } from './EventStore';
 import { SessionIdentity } from './SessionJournal';
+import { capabilityMatrix, CapabilityProbes, CapabilityRow } from './RuntimeCapabilities';
 import { errorText } from './RuntimeTypes';
 
 export interface InfoField { label: string; value: string; source: string }
@@ -48,6 +49,18 @@ export class RuntimeInfo {
       if (!Number.isFinite(totalMemKiB) || totalMemKiB <= 0) { throw new Error('INVALID_MEMORY'); }
       this.add(info, '系统总内存', (totalMemKiB / 1024 / 1024).toFixed(1) + ' GiB', 'HiDebug KiB→GiB');
     } catch (error) { info.missing.push('系统内存: ' + errorText(error as Error)); }
+    try {
+      const api = deviceInfo.sdkApiVersion;
+      const probes: CapabilityProbes = {
+        cpu: '已接入（ProcessProbe）', memory: '已接入（ProcessProbe）', trace: '按需启用（SystemTrace）',
+        leakWatcher: '按需启用（API 20+）', faultLog: 'API 支持（需宿主声明扩展）', resourceEvents: '缓存记录已接入'
+      };
+      const capabilities = capabilityMatrix(api, probes);
+      capabilities.forEach((row: CapabilityRow) => {
+        this.add(info, row.label, row.value, row.source);
+        if (row.note) { info.missing.push(row.label + ': ' + row.note); }
+      });
+    } catch (error) { info.missing.push('能力矩阵: ' + errorText(error as Error)); }
     try {
       const bundle = await bundleManager.getBundleInfoForSelf(bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_HAP_MODULE);
       this.add(info, '包名', bundle.name, 'BundleInfo');

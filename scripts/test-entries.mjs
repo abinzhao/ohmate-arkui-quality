@@ -62,3 +62,27 @@ export const entries = [
   'offline-privacy.mjs',
   'cplusplus.mjs',
 ];
+
+// 用共同入口清单逐项对账，避免重复、遗漏或错跳因总数相同而通过。
+export function readSuiteResult(text, lane) {
+  const seen = new Map();
+  const skippedSubtests = [];
+  let suite;
+  for (const line of text.split(/\r?\n/)) {
+    const heading = /^>>> (\S+)$/.exec(line);
+    if (heading) suite = heading[1];
+    const row = /^(PASS|SKIP|FAIL) {2}(\S+) {2}(\d+)ms(?: {2}.*)?$/.exec(line);
+    if (row) {
+      const [, status, name] = row;
+      const expected = lane === 'portable' && sdkEntries.has(name) ? 'SKIP' : 'PASS';
+      if (seen.has(name) || status !== expected) throw Error('CI_SUITE_RESULT: ' + name);
+      seen.set(name, status);
+    }
+    const conditional = /^ok \d+ - (.+?) # SKIP(?: (.*))?$/.exec(line);
+    if (conditional && suite) skippedSubtests.push({suite, name: conditional[1], reason: conditional[2] ?? null});
+  }
+  if (seen.size !== entries.length || entries.some(name => !seen.has(name))) throw Error('CI_SUITE_RESULT: 入口不齐');
+  const skippedSuiteNames = entries.filter(name => seen.get(name) === 'SKIP');
+  return {entries: entries.length, passed: entries.length - skippedSuiteNames.length, failed: 0,
+    skippedSuites: skippedSuiteNames.length, skippedSuiteNames, skippedSubtests};
+}

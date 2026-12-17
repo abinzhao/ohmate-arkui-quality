@@ -255,14 +255,19 @@ internal class QualityCoveragePanel : JPanel(BorderLayout(0, JBUI.scale(5))) {
     private val dimensions = JPanel().apply { isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS) }
     private var counts = listOf(0, 0, 0)
     private var report: JsonObject? = null
+    private var reportLocale: String? = null
     init {
         isOpaque = false; name = "quallens.quality-coverage"
         add(reading, BorderLayout.NORTH); add(distribution, BorderLayout.CENTER); add(dimensions, BorderLayout.SOUTH)
     }
-    fun update(run: JsonObject?) {
+    fun update(run: JsonObject?, force: Boolean = false) {
+        val locale = WorkbenchText.contentLocale
+        // 进度与页面导航会反复刷新同一份报告；只在输入、语言或主题变化时重建富文本。
+        if (!force && report === run && reportLocale == locale) return
         report = run
+        reportLocale = locale
         isVisible = run?.get("taskType")?.asString == "scan"
-        if (!isVisible || run == null) return
+        if (!isVisible || run == null) { dimensions.removeAll(); return }
         val findings = run.getAsJsonArray("findings")
         counts = listOf("high", "medium", "low").map { severity ->
             findings?.count { QualityPresentation.value(it.asJsonObject, "severity") == severity } ?: 0
@@ -323,7 +328,7 @@ internal class QualityCoveragePanel : JPanel(BorderLayout(0, JBUI.scale(5))) {
         }
         revalidate(); repaint()
     }
-    fun themeChanged() = update(report)
+    fun themeChanged() = update(report, force = true)
 }
 
 class QualityStatusFactory : StatusBarWidgetFactory {

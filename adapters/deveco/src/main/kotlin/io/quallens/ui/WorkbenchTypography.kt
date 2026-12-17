@@ -9,11 +9,11 @@ import java.awt.Font
  * 字号随宿主字体缩放，不写死像素；页面只按角色取字。
  */
 object WorkbenchTypography {
-    const val display = 19f
+    const val display = 20f
     const val title = 15f
     const val body = 13f
-    const val meta = 11.5f
-    const val caption = 10.5f
+    const val meta = 12f
+    const val caption = 11f
 
     fun font(size: Float = body, bold: Boolean = false): Font {
         val base = UIUtil.getLabelFont()

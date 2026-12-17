@@ -14,7 +14,8 @@ const resultSchema = {
     schemaVersion: { type: 'string', required: true, const: 'quallens.dsh-result/1.0' },
     operation: { type: 'string', required: true,
       enum: ['status', 'scan', 'query', 'diagnose', 'govern', 'deep', 'design_review', 'ui_design',
-        'appgallery', 'assets', 'device', 'heavy', 'check'] },
+        'appgallery', 'assets', 'device', 'heavy', 'check', 'preflight', 'design_evidence',
+        'skill_preflight', 'fault_preflight', 'task'] },
     status: { type: 'string', required: true, enum: ['completed', 'incomplete', 'failed', 'cancelled', 'requiresApproval'] },
     code: { type: 'string', required: true },
     summary: { type: 'string', required: true },
@@ -509,6 +510,105 @@ export function apply(ctx: Context): void {
       return result as unknown as never;
     },
     presentCall: present('QualLens check', 'read'),
+  }));
+
+  ctx.tools.register(defineTool({
+    name: 'quallens_preflight',
+    description: 'Run read-only QualLens preflight over the current HarmonyOS product: code, design, AppGallery and existing fault evidence summarized together. Never an official audit or pass result; no device calls, builds or file writes.',
+    parameters: {
+      product: { type: 'string', description: 'HarmonyOS product name for multi-product projects.' },
+      appanalyzer: { type: 'string', description: 'Optional project-relative official AppAnalyzer JSON report.' },
+    },
+    output: resultOutput,
+    timeoutMs: 300000,
+    async execute(args, exec) {
+      const result = await ctx.quallens.preflight({
+        ...(args.product ? { product: args.product } : {}),
+        ...(args.appanalyzer ? { appanalyzer: args.appanalyzer } : {}),
+      }, exec);
+      return result as unknown as never;
+    },
+    presentCall: present('QualLens preflight', 'read'),
+  }));
+
+  ctx.tools.register(defineTool({
+    name: 'quallens_design_evidence',
+    description: 'Validate and merge a project-relative design device-evidence JSON (from design verify) into the H7 design review. Read-only; never calls a device or pretends screen reader/focus/contrast checks passed.',
+    parameters: {
+      evidence: { type: 'string', required: true, description: 'Project-relative design evidence JSON path.' },
+      contract: { type: 'string', description: 'Optional project-relative design contract JSON to recheck.' },
+      product: { type: 'string', description: 'HarmonyOS product name for multi-product projects.' },
+      pages: { type: 'array', items: { type: 'string' }, description: 'Optional page route filters, at most 64.' },
+      devices: { type: 'array', items: { type: 'string', enum: ['phone', 'foldable', 'tablet', 'pc', 'wearable', 'tv'] as const },
+        description: 'Target device classes; defaults to the product deviceTypes.' },
+    },
+    output: resultOutput,
+    timeoutMs: 180000,
+    async execute(args, exec) {
+      const result = await ctx.quallens.designEvidence({
+        evidence: args.evidence,
+        ...(args.contract ? { contract: args.contract } : {}),
+        ...(args.product ? { product: args.product } : {}),
+        ...(args.pages ? { pages: args.pages } : {}),
+        ...(args.devices ? { devices: args.devices } : {}),
+      }, exec);
+      return result as unknown as never;
+    },
+    presentCall: present('QualLens design evidence', 'read'),
+  }));
+
+  ctx.tools.register(defineTool({
+    name: 'quallens_skill_preflight',
+    description: 'Run the read-only Skill/Agent listing material preflight on a project-relative directory: manifest, AgentCard, intents, AIGC declaration and security-material gaps. Never executes skill code or claims an audit pass.',
+    parameters: {
+      path: { type: 'string', description: 'Project-relative skill directory or file; defaults to the project root.' },
+    },
+    output: resultOutput,
+    timeoutMs: 120000,
+    async execute(args, exec) {
+      const result = await ctx.quallens.skillPreflight({ ...(args.path ? { path: args.path } : {}) }, exec);
+      return result as unknown as never;
+    },
+    presentCall: present('QualLens skill preflight', 'read'),
+  }));
+
+  ctx.tools.register(defineTool({
+    name: 'quallens_fault_preflight',
+    description: 'List matching built-in fault-rule references from the rule catalog before a diagnosis. Read-only and bounded; it never diagnoses, selects a root cause or fabricates logs.',
+    parameters: {
+      query: { type: 'string', description: 'Optional keyword or rule-id fragment, at most 120 characters.' },
+      classification: { type: 'string', enum: ['mechanism', 'signal', 'faultClassification', 'staticRisk', 'procedure'] as const,
+        description: 'Optional rule classification filter.' },
+    },
+    output: resultOutput,
+    timeoutMs: 60000,
+    async execute(args, exec) {
+      const result = await ctx.quallens.faultPreflight({
+        ...(args.query ? { query: args.query } : {}),
+        ...(args.classification ? { classification: args.classification } : {}),
+      }, exec);
+      return result as unknown as never;
+    },
+    presentCall: present('QualLens fault rule preflight', 'search'),
+  }));
+
+  ctx.tools.register(defineTool({
+    name: 'quallens_task',
+    description: 'Inspect progress or request cancel for active read-only QualLens analysis calls in the current project. Progress is read-only; cancel is scoped to an exact taskId and project and only aborts the DSH-started read-only CLI call; it never kills arbitrary processes or rolls back side effects.',
+    parameters: {
+      action: { type: 'string', required: true, enum: ['progress', 'cancel'] as const, description: 'progress lists active read-only tasks; cancel aborts one taskId.' },
+      taskId: { type: 'string', description: 'Task id returned by action=progress; required for cancel.' },
+    },
+    output: resultOutput,
+    timeoutMs: 30000,
+    async execute(args, exec) {
+      const result = await ctx.quallens.taskControl({
+        action: args.action as 'progress' | 'cancel',
+        ...(args.taskId ? { taskId: args.taskId } : {}),
+      }, exec);
+      return result as unknown as never;
+    },
+    presentCall: present('QualLens task progress', 'read'),
   }));
 
   ctx.tools.register(defineTool({

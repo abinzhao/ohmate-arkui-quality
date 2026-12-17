@@ -3,12 +3,131 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { writeHeapSnapshot } from 'node:v8';
 import * as core from '../../core/src/index.ts';
 import { WorkbenchQueries } from '../../agent-runtime/src/index.ts';
 import { contentHash } from '../../contracts/src/index.ts';
 import { quallensQuality } from '../../hvigor-plugin/src/index.ts';
+import { stableHash } from '../../contracts/src/index.ts';
+import { discoverParser } from '../../core/src/parser.ts';
+import { qualitySdk } from '../../core/src/quality-sdk.ts';
+import { QualityAnalysis, MAX_QUALITY_FINDINGS } from '../../core/src/quality-analysis.ts';
 
 const projectRoot = 'packages/QualLensDebugKit';
+test('finding capacity preserves checked coverage and dimension gaps after the limit', () => {
+  const run = { findings: [], missing: [], status: 'completed' };
+  const quality = new QualityAnalysis(run, 'project');
+  const text = 'Text("x")', snapshot = { file: 'Limit.ets', text, revision: 'fixture', contentHash: contentHash(text) };
+  const args = [snapshot, { start: 0, end: text.length }, 'ARKUI-IMAGE-DECODE-SIZE', 'structure',
+    '风险', 'Risk', '建议', 'Suggestion', '26'];
+  for (let i = 0; i < MAX_QUALITY_FINDINGS; i++) assert.ok(quality.add('component-spec', ...args));
+  assert.equal(run.status, 'completed');
+  const unavailableRange = { getStart() { throw Error('discarded range evaluated'); }, getEnd() { throw Error('discarded range evaluated'); } };
+  for (const id of ['component-spec', 'nesting']) {
+    quality.checked(id, snapshot.file);
+    assert.equal(quality.node(id, snapshot, {}, unavailableRange, ...args.slice(2)), undefined);
+  }
+  quality.finish();
+  assert.equal(run.findings.length, MAX_QUALITY_FINDINGS);
+  assert.equal(run.status, 'incomplete');
+  assert.deepEqual(run.missing, [`风险数量达到 ${MAX_QUALITY_FINDINGS} 上限，结果未全量输出`]);
+  for (const id of ['component-spec', 'nesting']) {
+    assert.deepEqual(quality.dimension(id).checkedFiles, [snapshot.file]);
+    assert.equal(quality.dimension(id).status, 'partial');
+    assert.equal(quality.dimension(id).missing.length, 1);
+  }
+});
+test('SDK evidence retains identity and inheritance without retaining declaration text', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-sdk-identity-'));
+  const declarations = path.join(root, 'component');
+  const texts = [
+    ['common.d.ts', 'declare class CommonAttribute {\n/**\n * @since 12\n */\nwidth(value: number): this;\n}'],
+    ['text.d.ts', 'declare class TextAttribute extends CommonAttribute { fontSize(value: number): this; }'],
+    ['oh-uni-package.json', JSON.stringify({ version: 'fixture', apiVersion: '26' })]
+  ];
+  try {
+    await fs.mkdir(declarations);
+    for (const [name, text] of texts) await fs.writeFile(path.join(name.endsWith('.d.ts') ? declarations : root, name), text);
+    const sdk = await qualitySdk(discoverParser(), new Set(['Text']), declarations);
+    assert.deepEqual(sdk.missing, []);
+    assert.deepEqual(sdk.files.map(({ file, contentHash: hash }) => [file, hash]),
+      texts.map(([name, text]) => [name, contentHash(text)]));
+    for (const file of sdk.files) {
+      assert.deepEqual(Object.keys(file).sort(), ['contentHash', 'file', 'revision']);
+      assert.equal(typeof file.revision, 'string');
+    }
+    assert.equal(sdk.hash, stableHash({ root: declarations, version: 'fixture', api: '26', platformVersion: null,
+      files: texts.map(([name, text]) => [name, contentHash(text)]), missing: [] }));
+    assert.equal(sdk.supports('Text', 'width'), true);
+    assert.equal(sdk.supports('Text', 'fontSize'), true);
+    assert.equal(sdk.supports('Text', 'unknown'), false);
+    assert.equal(sdk.supports('Unknown', 'width'), undefined);
+    assert.deepEqual(sdk.memberVersion('Text', 'width'), { since: '12', file: 'common.d.ts' });
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+test('SDK declaration index releases the backing source of names and versions', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-sdk-retention-'));
+  const marker = '__quallensSdkRetentionIndex';
+  async function fixture() {
+    const component = path.join(root, 'component');
+    await fs.mkdir(component);
+    const text = '/*' + 'SDK declaration padding '.repeat(35000) + '*/\n' +
+      'declare class CommonAttribute {\n/**\n * @since 26.0.000000000000000\n */\n' +
+      'declarationRetentionMethod(value: number): this;\n属性名称用于跨境组件属性回归(value: number): this;\n}\n';
+    await fs.writeFile(path.join(component, 'common.d.ts'), text);
+    await fs.writeFile(path.join(component, 'text.d.ts'), 'declare class TextAttribute extends CommonAttribute {}');
+    await fs.writeFile(path.join(root, 'oh-uni-package.json'), '{"version":"fixture","apiVersion":"26"}');
+    return qualitySdk(discoverParser(), new Set(['Text']), component);
+  }
+  try {
+    const sdk = await fixture();
+    assert.deepEqual(sdk.missing, []);
+    assert.equal(sdk.supports('Text', 'declarationRetentionMethod'), true);
+    assert.equal(sdk.supports('Text', '属性名称用于跨境组件属性回归'), true);
+    assert.deepEqual(sdk.memberVersion('Text', 'declarationRetentionMethod'),
+      { since: '26.0.000000000000000', file: 'common.d.ts' });
+    globalThis[marker] = sdk.declarations;
+    // 堆快照会触发 GC，仅检验实际索引的引用关系，不计入 RSS 或耗时验收。
+    const heap = JSON.parse(await fs.readFile(writeHeapSnapshot(path.join(root, 'index.heapsnapshot')), 'utf8'));
+    const { node_fields: nf, edge_fields: ef, node_types: nt, edge_types: et } = heap.snapshot.meta;
+    const nw = nf.length, ew = ef.length, type = nf.indexOf('type');
+    const size = nf.indexOf('self_size'), count = nf.indexOf('edge_count');
+    const edgeType = ef.indexOf('type'), edgeName = ef.indexOf('name_or_index'), to = ef.indexOf('to_node');
+    const starts = [], { nodes, edges, strings } = heap;
+    let offset = 0, index;
+    for (let n = 0; n < nodes.length; n += nw) {
+      starts[n / nw] = offset;
+      for (let end = offset + nodes[n + count] * ew; offset < end; offset += ew)
+        if (et[0][edges[offset + edgeType]] === 'property' && strings[edges[offset + edgeName]] === marker)
+          index = edges[offset + to] / nw;
+    }
+    starts.push(offset);
+    assert.notEqual(index, undefined, '未找到真实 SDK 索引');
+    const pending = [index], visited = new Set(), retained = [];
+    while (pending.length) {
+      const n = pending.pop();
+      if (visited.has(n)) continue;
+      visited.add(n);
+      const kind = nt[0][nodes[n * nw + type]];
+      if (kind.includes('string') && nodes[n * nw + size] > 1024 * 1024)
+        retained.push({ kind, bytes: nodes[n * nw + size] });
+      for (let p = starts[n]; p < starts[n + 1]; p += ew) {
+        const edge = et[0][edges[p + edgeType]], key = strings[edges[p + edgeName]];
+        // 只沿索引数据与字符串父链，排除原型、函数上下文和引擎形状元数据。
+        if ((edge === 'property' && key !== '__proto__') || edge === 'element' ||
+            (edge === 'internal' && (key === 'table' || key === 'elements' ||
+              (kind === 'array' && /^\d+$/.test(key)) ||
+              (kind.includes('string') && ['parent', 'first', 'second'].includes(key)))))
+          pending.push(edges[p + to] / nw);
+      }
+    }
+    assert.deepEqual(retained, [], 'SDK 索引仍保留大段声明原文');
+    assert.ok(visited.size > 10, '索引数据未完整遍历');
+  } finally {
+    delete globalThis[marker];
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
 async function inspect(text, targetApi = 26) {
   const run = await core.scan({ projectRoot, targetApi, files: [
     { file: 'validation/Rules.ets', text, revision: 'development', contentHash: contentHash(text) }
@@ -82,6 +201,21 @@ test('emitter cleanup matches event and callback identity', async () => {
     'aboutToDisappear() { bus.off(78, this.callback); }'), id);
   await has(prefix + page('Text(String(this.n))', fields, start +
     'aboutToDisappear() { bus.off(77, () => {}); }'), id);
+});
+test('跨方法清理链识别资源生命周期线索，并对未配对清理保留低置信度发现', async () => {
+  const id = 'ARKUI-LISTENER-NOT-OFF';
+  const fields = '@Local n: number = 0; private eventHub = new EventHub(); private onEvent = () => { this.n++; };';
+  const start = 'aboutToAppear() { this.bind(); } private bind() { this.eventHub.on("tick", this.onEvent); }';
+  await has(page('Text(String(this.n))', fields, start +
+    'aboutToDisappear() { this.release(); } private release() { this.cleanup(); }' +
+    ' private cleanup() { this.eventHub.off("tick", this.onEvent); }'), id, false);
+  await has(page('Text(String(this.n))', fields, start +
+    'aboutToDisappear() { this.release(); } private release() { this.cleanup(); }' +
+    ' private cleanup() { this.eventHub.off("other", this.onEvent); }'), id);
+  const leak = await inspect(page('Text(String(this.n))', fields, start), 26);
+  const finding = leak.findings.find(item => item.ruleId === id);
+  assert.ok(finding);
+  assert.ok(finding.confidence < 1, '缺少清理是线索，不伪装成确定泄漏');
 });
 test('persistent demo covers all seven new rules without flagging the lifecycle control', async () => {
   const files = await Promise.all(['ResourceLabExamples.ets', 'LifecycleLabExamples.ets'].map(async name => {

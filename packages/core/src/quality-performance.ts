@@ -1,14 +1,14 @@
 import type { TextSnapshot } from '@quallens/contracts';
 import type { ArkParser, AstNode } from './parser.js';
 import type { QualityAnalysis } from './quality-analysis.js';
-import { rootUiCall, sourceNames, type QualitySdk } from './quality-sdk.js';
+import { rootUiCall, type QualitySdk } from './quality-sdk.js';
 
 /** Conservative local structure checks. Every suggestion requires visual/Trace validation, never an automatic rewrite. */
 export function analyzePerformanceAst(analysis: QualityAnalysis, parser: ArkParser, source: AstNode,
   snapshot: TextSnapshot, sdk: QualitySdk, uiRoot: (node: AstNode) => AstNode,
-  renders: (node: AstNode, callbacks?: boolean) => boolean, structOf: (node: AstNode) => AstNode) {
+  renders: (node: AstNode, callbacks?: boolean) => boolean, structOf: (node: AstNode) => AstNode,
+  local: ReadonlySet<string>, preorder: readonly AstNode[]) {
   const k = parser.SyntaxKind, text = (n: AstNode): string => n?.getText(source) ?? '';
-  const { local } = sourceNames(parser, source);
   const decorators = (n: AstNode): string[] => (n?.modifiers ?? n?.decorators ?? [])
     .filter((m: AstNode) => m.kind === k.Decorator).map((m: AstNode) => text(m.expression).split('(')[0]);
   const components = new Set<string>((source.statements ?? [])
@@ -26,8 +26,10 @@ export function analyzePerformanceAst(analysis: QualityAnalysis, parser: ArkPars
   const children = (n: AstNode): AstNode[] => (n?.body?.statements ?? n?.statements ?? [])
     .filter((s: AstNode) => s.kind !== k.EmptyStatement)
     .map((s: AstNode) => rootUiCall(s.kind === k.ExpressionStatement ? s.expression : s, parser));
-  const all = (n: AstNode, visit: (n: AstNode) => void) => {
-    visit(n); parser.forEachChild(n, (child: AstNode) => all(child, visit));
+  const all = (n: AstNode, inspect: (n: AstNode) => void) => {
+    // 同一次深度遍历复用回调，避免在每个节点为同一个检查再分配闭包。
+    const visit = (child: AstNode) => { inspect(child); parser.forEachChild(child, visit); };
+    visit(n);
   };
   const ancestor = (n: AstNode, name: string): AstNode => {
     for (let p = n.parent; p; p = p.parent) {
@@ -57,7 +59,7 @@ export function analyzePerformanceAst(analysis: QualityAnalysis, parser: ArkPars
     calls.some(call => text(call.expression) === name || text(call.expression).endsWith(`.${name}`));
   const jumps = new Map<AstNode, Set<string>>();
   const pans = new Map<AstNode, Set<string>>();
-  all(source, node => {
+  preorder.forEach(node => {
     if (node.kind === k.CallExpression && node.expression?.kind === k.PropertyAccessExpression &&
       text(node.expression.name) === 'scrollToIndex' && fieldCreatedWith(node, node.expression.expression, 'Scroller')) {
       const owner = structOf(node), set = jumps.get(owner) ?? new Set<string>();
@@ -87,7 +89,7 @@ export function analyzePerformanceAst(analysis: QualityAnalysis, parser: ArkPars
     if (heights.includes(true)) return true;
     return heights.includes(undefined) ? undefined : false;
   };
-  all(source, node => {
+  preorder.forEach(node => {
     // ETS inserts an empty synthetic constructor even when the source has only build().
     const members = node.members?.filter((m: AstNode) => m.kind !== k.Constructor || m.pos >= 0 && m.end > m.pos);
     if (node.kind === k.StructDeclaration && components.has(text(node.name))) {
@@ -255,7 +257,7 @@ export function analyzePerformanceAst(analysis: QualityAnalysis, parser: ArkPars
   const web = sdk.declarations.has('WebAttribute');
   const preloadMethod = new Set(['prepareForPageLoad', 'prefetchPage', 'prefetchResource', 'preconnect', 'initializeWebEngine']);
   let preloadSeen = false;
-  all(source, node => {
+  preorder.forEach(node => {
     if (web && !webNode && (node.kind === k.EtsComponentExpression && text(node.expression) === 'Web' ||
       node.kind === k.CallExpression && text(node.expression) === 'Web' && uiRoot(node) === node)) webNode = node;
     if (node.kind === k.CallExpression && node.expression?.kind === k.PropertyAccessExpression &&

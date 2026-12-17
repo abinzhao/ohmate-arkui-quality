@@ -133,3 +133,30 @@ test('无法映射或阅读的报告保留本地结果并标记不完整', async
     await assert.rejects(core.importAppAnalyzerReport({ projectRoot: root, reportPath: 'link.json' }), /APPANALYZER_PATH/);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
+
+test('AppAnalyzer 不可读或损坏时保留本地上架结果并标记可恢复缺口', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-appanalyzer-fallback-'));
+  try {
+    for (const file of files()) {
+      const target = path.join(root, file.file);
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.writeFile(target, file.text);
+    }
+    await fs.mkdir(path.join(root, 'reports'), { recursive: true });
+    const missing = await core.executeTask('appgallery', { projectRoot: root, appanalyzer: 'reports/missing.json' });
+    assert.equal(missing.status, 'incomplete');
+    assert.ok(missing.data.checks.some(check => check.ruleId), '本地规则仍应执行');
+    assert.ok(missing.missing.some(text => /AppAnalyzer 报告导入失败/.test(text) && /ENOENT|不存在|no such file/i.test(text)));
+    await fs.writeFile(path.join(root, 'reports', 'broken.json'), '{ not json');
+    const broken = await core.executeTask('appgallery', { projectRoot: root, appanalyzer: 'reports/broken.json' });
+    assert.equal(broken.status, 'incomplete');
+    assert.ok(broken.data.checks.length > 0);
+    assert.ok(broken.missing.some(text => /AppAnalyzer 报告导入失败/.test(text) && /APPANALYZER_SCHEMA/.test(text)));
+    const report = { schemaVersion: 'quallens.appanalyzer-report/1.0', generatedAt: '2026-12-18T00:00:00Z', checks: reportChecks() };
+    await fs.writeFile(path.join(root, 'reports', 'appanalyzer.json'), JSON.stringify(report));
+    const merged = await core.executeTask('appgallery', { projectRoot: root, appanalyzer: 'reports/appanalyzer.json' });
+    assert.ok(merged.data.officialAnalyzer?.summary.total === core.APPANALYZER_CHECK_CATALOG.length);
+    assert.ok(merged.evidence.some(item => item.id.startsWith('appanalyzer:')));
+    assert.ok(merged.findings.some(finding => finding.provenance === 'official' || finding.provenance === 'both'));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});

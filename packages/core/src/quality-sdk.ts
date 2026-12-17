@@ -1,19 +1,33 @@
 import fs from 'node:fs/promises';
+import { channel } from 'node:diagnostics_channel';
 import path from 'node:path';
 import { stableHash, type TextSnapshot } from '@quallens/contracts';
 import { type ArkParser, type AstNode } from './parser.js';
 import { QualityReader, qualityLimits, checkCancelled } from './quality-inputs.js';
 import { firstStudioRoot } from './studio.js';
-import { parseApiLevel } from './api-version.js';
+import { meetsPlatformVersion, parseApiLevel } from './api-version.js';
 
 interface AttributeDeclaration {
   name: string; file: string; since?: string; methods: Set<string>; methodSince: Map<string, string>; bases: string[];
 }
+function declarationText(text: string): string {
+  // AST 的短字符串可能是整份声明的切片；索引仅保留独立字节，避免延长 SDK 原文驻留。
+  return Buffer.from(text, 'utf8').toString('utf8');
+}
 export interface QualitySdk {
-  hash: string; version: string | null; api: string | null; files: TextSnapshot[];
+  hash: string; version: string | null; api: string | null;
+  /** 实际 SDK 元数据中的平台补丁版本，如 26.0.0。 */
+  platformVersion: string | null;
+  files: Omit<TextSnapshot, 'text'>[];
   missing: string[]; missingEn: string[]; declarations: Map<string, AttributeDeclaration>;
   supports(component: string, property: string): boolean | undefined;
   memberVersion(component: string, property: string): { since: string; file: string } | undefined;
+  memberCompatible(component: string, property: string): boolean | undefined;
+}
+export type ScanSdkFile = [file: string, hash: string | null];
+export function observedSdkFiles(reader: QualityReader): ScanSdkFile[] {
+  const hashes = new Map(reader.identities.map(file => [file.file, file.contentHash]));
+  return reader.attemptedFiles.map(file => [file, hashes.get(file) ?? null]);
 }
 export function since(node: AstNode): string | undefined {
   const versions: string[] = [];
@@ -31,12 +45,17 @@ export function rootUiCall(node: AstNode, parser: ArkParser): AstNode {
 export function sourceNames(parser: ArkParser, source: AstNode): { used: Set<string>; local: Set<string> } {
   const k = parser.SyntaxKind, used = new Set<string>(), local = new Set<string>();
   function visit(node: AstNode) {
-    if ([k.StructDeclaration, k.ClassDeclaration, k.FunctionDeclaration, k.ImportSpecifier, k.ImportClause].includes(node.kind) && node.name)
+    const kind = node.kind;
+    if ((kind === k.StructDeclaration || kind === k.ClassDeclaration || kind === k.FunctionDeclaration ||
+      kind === k.ImportSpecifier || kind === k.ImportClause) && node.name)
       local.add(node.name.getText(source));
-    if (node.kind === k.EtsComponentExpression && node.expression?.kind === k.Identifier) used.add(node.expression.getText(source));
+    if (kind === k.EtsComponentExpression && node.expression?.kind === k.Identifier) used.add(node.expression.getText(source));
     // ETS leaf components remain CallExpression nodes.
-    if (node.kind === k.CallExpression && node.expression?.kind === k.Identifier && /^[A-Z]/.test(node.expression.getText(source)))
-      used.add(node.expression.getText(source));
+    if (kind === k.CallExpression && node.expression?.kind === k.Identifier) {
+      const name = node.expression.getText(source);
+      const first = name.charCodeAt(0);
+      if (first >= 65 && first <= 90) used.add(name);
+    }
     parser.forEachChild(node, visit);
   }
   visit(source);
@@ -71,7 +90,8 @@ export async function sdkDeclarationFingerprint(explicit?: string, etsRoot?: str
   return stableHash(entries.sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0));
 }
 /** Parse the actual declaration inheritance graph; an absent SDK is missing coverage, not unsupported API. */
-export async function qualitySdk(parser: ArkParser, names: Set<string>, explicit?: string, signal?: AbortSignal): Promise<QualitySdk> {
+export async function qualitySdk(parser: ArkParser, names: Set<string>, explicit?: string, signal?: AbortSignal,
+  observed?: { components?: ScanSdkFile[]; metadata?: ScanSdkFile[] }): Promise<QualitySdk> {
   const root = qualitySdkRoot(explicit);
   const reader = new QualityReader(root, qualityLimits({ maxFiles: 128, maxBytes: 16 * 1024 * 1024 }), [], signal);
   // 声明读取失败时应提示修复 SDK 配置，避免用户误换已识别的工程根。
@@ -80,7 +100,7 @@ export async function qualitySdk(parser: ArkParser, names: Set<string>, explicit
     en: 'SDK declarations directory is unavailable or is a symbolic link; check the DevEco SDK installation and DEVECO_SDK_HOME'
   };
   const declarations = new Map<string, AttributeDeclaration>();
-  let version: string | null = null, api: string | null = null;
+  let version: string | null = null, api: string | null = null, platformVersion: string | null = null;
   if (await reader.init(rootFailure)) {
     await reader.read('common.d.ts', true);
     for (const name of [...names].sort().slice(0, 120)) {
@@ -97,10 +117,16 @@ export async function qualitySdk(parser: ArkParser, names: Set<string>, explicit
         const meta = JSON.parse(raw.toString('utf8'));
         version = typeof meta.version === 'string' ? meta.version : null;
         api = typeof meta.apiVersion === 'string' ? meta.apiVersion : null;
+        platformVersion = typeof meta.platformVersion === 'string' ? meta.platformVersion :
+          typeof meta.platformVersion === 'number' ? String(meta.platformVersion) : null;
         reader.files.push(...metadata.files);
       } catch { reader.missingInput('oh-uni-package.json', 'SDK 版本元数据无效', 'Invalid SDK version metadata'); }
     }
     reader.missing.push(...metadata.missing); reader.missingEn.push(...metadata.missingEn);
+    if (observed) {
+      observed.components = observedSdkFiles(reader);
+      observed.metadata = observedSdkFiles(metadata);
+    }
     for (const snapshot of reader.files.filter(f => f.file.endsWith('.d.ts'))) {
       checkCancelled(signal);
       const source = parser.parse(snapshot.file, snapshot.text);
@@ -109,17 +135,19 @@ export async function qualitySdk(parser: ArkParser, names: Set<string>, explicit
         if (node.kind !== parser.SyntaxKind.ClassDeclaration || !node.name) continue;
         const methodSince = new Map<string, string>();
         for (const member of node.members ?? []) if (member.kind === parser.SyntaxKind.MethodDeclaration && member.name) {
-          const version = since(member), name = member.name.getText(source);
+          const version = since(member), name = declarationText(member.name.getText(source));
           if (version && (!methodSince.has(name) ||
             (parseApiLevel(version) ?? Number.MAX_SAFE_INTEGER) <
             (parseApiLevel(methodSince.get(name)!) ?? Number.MAX_SAFE_INTEGER)))
-            methodSince.set(name, version);
+            methodSince.set(name, declarationText(version));
         }
-        declarations.set(node.name.text, { name: node.name.text, file: snapshot.file, since: since(node), methodSince,
+        const name = declarationText(node.name.text), version = since(node);
+        declarations.set(name, { name, file: snapshot.file,
+          since: version === undefined ? undefined : declarationText(version), methodSince,
           methods: new Set((node.members ?? []).flatMap((member: AstNode) =>
-            member.kind === parser.SyntaxKind.MethodDeclaration && member.name ? [member.name.getText(source)] : [])),
+            member.kind === parser.SyntaxKind.MethodDeclaration && member.name ? [declarationText(member.name.getText(source))] : [])),
           bases: (node.heritageClauses ?? []).flatMap((clause: AstNode) =>
-            clause.types.map((base: AstNode) => base.expression.getText(source))) });
+            clause.types.map((base: AstNode) => declarationText(base.expression.getText(source)))) });
       }
     }
   }
@@ -149,9 +177,19 @@ export async function qualitySdk(parser: ArkParser, names: Set<string>, explicit
     }
     return unknown ? undefined : false;
   }
-  return { hash: stableHash({ root: path.resolve(root), version, api,
-    files: reader.files.map(f => [f.file, f.contentHash]), missing: reader.missing }), version, api,
-    files: reader.files, missing: reader.missing, missingEn: reader.missingEn, declarations,
+  const memoryPhases = channel('quallens.scan.memory');
+  if (memoryPhases.hasSubscribers) memoryPhases.publish({ stage: 'sdk-declarations-parsed', sdkFiles: reader.files.length,
+    sdkTextBytes: reader.files.reduce((bytes, snapshot) => bytes + Buffer.byteLength(snapshot.text), 0) });
+  return { hash: stableHash({ root: path.resolve(root), version, api, platformVersion,
+    files: reader.files.map(f => [f.file, f.contentHash]), missing: reader.missing }), version, api, platformVersion,
+    // 声明解析已完成，证据仅需身份，避免整个扫描期间继续持有 SDK 原文。
+    files: reader.files.map(({ file, revision, contentHash }) => ({ file, revision, contentHash })),
+    missing: reader.missing, missingEn: reader.missingEn, declarations,
     supports: (component, property) => has(`${component}Attribute`, property),
-    memberVersion: (component, property) => memberVersion(`${component}Attribute`, property) };
+    memberVersion: (component, property) => memberVersion(`${component}Attribute`, property),
+    memberCompatible: (component, property) => {
+      const declaration = memberVersion(`${component}Attribute`, property);
+      return declaration && /^\d+\.\d+\.\d+$/.test(declaration.since)
+        ? meetsPlatformVersion(platformVersion, declaration.since) : undefined;
+    } };
 }

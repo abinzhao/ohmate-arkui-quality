@@ -15,7 +15,7 @@ interface JournalRecord {
 export interface Recovery {
   records: JournalRecord[]; partialTail: boolean; identityMatches: boolean; status: RunStatus;
   uncertainActions: Record<string, unknown>[]; reusableObservations: Record<string, unknown>[];
-  checkpointValid: boolean;
+  checkpointValid: boolean; sessionState: Record<string, unknown> | null;
 }
 const LIMIT = 8 * 1024 * 1024, RECORD_LIMIT = 1024 * 1024;
 const DURABLE_THREADS = 100, EPHEMERAL_THREADS = 500;
@@ -95,6 +95,13 @@ async function records(file: string): Promise<{ records: JournalRecord[]; partia
   }
   return { records: result, partialTail, bytes: bytes.length };
 }
+/** 只读读取线程日志（含完整性校验），供恢复与长线程检索使用；不修改原字节。 */
+export async function readThreadRecords(root: string, threadId: string):
+  Promise<{ records: JournalRecord[]; partialTail: boolean }> {
+  const folder = await managedDirectory(root, ['.quallens', 'agent', 'threads', storageId(threadId)]);
+  const log = await records(path.join(folder, 'events.jsonl'));
+  return { records: log.records, partialTail: log.partialTail };
+}
 export class ThreadJournal {
   private queue: Promise<unknown> = Promise.resolve();
   private closing = false;
@@ -172,7 +179,7 @@ export class ThreadJournal {
     const current = last ? log.records.filter(item => item.identity.turnId === last.identity.turnId) : [];
     const identityMatches = Boolean(expected && last && stableHash(expected) === stableHash(last.identity));
     const intents = new Map<string, Record<string, unknown>>(), completed = new Map<string, Record<string, unknown>>();
-    let status: RunStatus = 'incomplete', checkpointValid = true;
+    let status: RunStatus = 'incomplete', checkpointValid = true, sessionState: Record<string, unknown> | null = null;
     for (const item of current) {
       if (item.type === 'intent') intents.set(String(item.payload.callId), item.payload);
       if (item.type === 'result' && item.payload.settled !== false) completed.set(String(item.payload.callId), item.payload);
@@ -184,6 +191,9 @@ export class ThreadJournal {
       const entry = log.records[checkpoint.sequence - 1];
       checkpointValid = checkpoint.schemaVersion === 1 && entry?.type === 'checkpoint' && entry.hash === checkpoint.hash &&
         stableHash(entry.payload) === stableHash(checkpoint.state);
+      if (checkpointValid && checkpoint.state && typeof checkpoint.state === 'object' &&
+        !Array.isArray(checkpoint.state) && checkpoint.state.sessionState && typeof checkpoint.state.sessionState === 'object' &&
+        !Array.isArray(checkpoint.state.sessionState)) sessionState = structuredClone(checkpoint.state.sessionState) as Record<string, unknown>;
     } catch (error) { if (!isMissing(error)) checkpointValid = false; }
     const uncertainActions = [...intents.entries()].filter(([id, item]) => item.effect !== 'read' && !completed.has(id)).map(([, item]) => item);
     if (status !== 'cancelled' && (log.partialTail || uncertainActions.length || !checkpointValid)) status = 'incomplete';
@@ -192,6 +202,7 @@ export class ThreadJournal {
     // A matching request hash alone cannot prove that disk sources or device state are still current.
     const reusableObservations: Record<string, unknown>[] = [];
     if (verifyObservation) for (const candidate of candidates) if (await verifyObservation(candidate)) reusableObservations.push(candidate);
-    return { records: log.records, partialTail: log.partialTail, identityMatches, status, uncertainActions, reusableObservations, checkpointValid };
+    return { records: log.records, partialTail: log.partialTail, identityMatches, status, uncertainActions, reusableObservations,
+      checkpointValid, sessionState };
   }
 }

@@ -1,0 +1,27 @@
+{
+  "base": {"schemaVersion":"2.1","requestId":"fixture"},
+  "identity": {"threadId":"fixture-thread","turnId":"fixture-turn","generation":0,"inputHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+  "cases": [
+    {"name":"旧握手","accept":true,"frame":{"messageType":"hello","payload":{"coreVersion":"0.7.1"}}},
+    {"name":"未知握手能力仍可降级","accept":true,"frame":{"messageType":"hello","payload":{"coreVersion":"0.8.0","futureCapability":true}}},
+    {"name":"缺少 Core 版本","accept":false,"frame":{"messageType":"hello","payload":{}}},
+    {"name":"原 2.1 扫描","accept":true,"identity":true,"frame":{"messageType":"request","taskType":"scan","payload":{}}},
+    {"name":"发布前体检使用已登记任务类型","accept":true,"identity":true,"frame":{"messageType":"request","taskType":"preflight","payload":{}}},
+    {"name":"不允许未知任务类型","accept":false,"identity":true,"frame":{"messageType":"request","taskType":"future","payload":{}}},
+    {"name":"先协商再请求扫描分段","accept":true,"identity":true,"frame":{"messageType":"request","taskType":"scan","resultParts":true,"payload":{}}},
+    {"name":"非扫描不接受分段","accept":false,"identity":true,"frame":{"messageType":"request","taskType":"runtime","resultParts":true,"payload":{}}},
+    {"name":"分段带同一身份","accept":true,"identity":true,"frame":{"messageType":"result-part","taskType":"scan","payload":{"index":0,"bytes":4,"data":"5Zub"}}},
+    {"name":"分段索引越界","accept":false,"identity":true,"frame":{"messageType":"result-part","taskType":"scan","payload":{"index":128,"bytes":4,"data":"5Zub"}}},
+    {"name":"报告分段终态清单","accept":true,"identity":true,"frame":{"messageType":"result","taskType":"scan","payload":{"bytes":4,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}},
+    {"name":"中文 Agent 补充","accept":true,"identity":true,"frame":{"messageType":"steer","payload":{"text":"补充日志"}}},
+    {"name":"空白补充拒绝","accept":false,"identity":true,"frame":{"messageType":"steer","payload":{"text":" \t"}}},
+    {"name":"补充不含 NUL","accept":false,"identity":true,"frame":{"messageType":"steer","payload":{"text":"文本\u0000尾部"}}},
+    {"name":"审批","accept":true,"identity":true,"frame":{"messageType":"approve","payload":{"ticketId":"ticket-1","decision":"reject"}}},
+    {"name":"取消无需输入身份","accept":true,"frame":{"messageType":"cancel"}},
+    {"name":"取消确认无需输入身份","accept":true,"frame":{"messageType":"cancelled"}},
+    {"name":"不完整终态","accept":true,"identity":true,"frame":{"messageType":"event","sequence":2,"status":"incomplete","phase":"idle","payload":{}}},
+    {"name":"规划阶段事件","accept":true,"identity":true,"frame":{"messageType":"event","sequence":2,"status":"running","phase":"planning","payload":{"agentEvent":{"phase":"model","stage":"plan","runtimePhase":"planning","turn":0,"text":"生成计划"}}}},
+    {"name":"旧 1.0 扫描报告","accept":true,"identity":true,"frame":{"messageType":"result","taskType":"scan","result":{"schemaVersion":"1.0","runId":"old-report","taskType":"scan","producer":"fixture","projectId":"p","scope":["entry/Index.ets"],"inputHash":"legacy-input","environment":{},"status":"incomplete","startedAt":"2026-12-10T00:00:00Z","finishedAt":"2026-12-10T00:00:01Z","findings":[],"evidence":[{"id":"source:old","source":"entry/Index.ets","sourceVersion":"old-revision","inputHash":"legacy-input","contentHash":"old-hash","createdAt":"2026-12-10T00:00:00Z","environment":{},"result":"parsed","missing":[]}],"missing":["fixture gap"],"errors":[]}}},
+    {"name":"不接受未知主协议","accept":false,"frame":{"schemaVersion":"3.0","messageType":"cancel"}}
+  ]
+}

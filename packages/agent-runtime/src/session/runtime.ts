@@ -80,7 +80,8 @@ export class ProjectRuntime {
           tools: { ...options.tools, artifacts, journal, policy, developmentRoot: root, locks: new ResourceLocks(root) } });
         await markDevelopmentExposure(root, developmentHashes(result));
         await journal.checkpoint({ status: result.status, phase: 'idle', inputHash: result.inputHash,
-          sourceHashes: (result.data as Record<string, unknown>)?.sourceHashes ?? {} });
+          sourceHashes: (result.data as Record<string, unknown>)?.sourceHashes ?? {},
+          sessionState: (result.data as Record<string, unknown>)?.sessionState ?? null });
         await journal.append('turn-end', { status: result.status, runId: result.runId, inputHash: result.inputHash,
           missing: result.missing, report: await artifacts.put(JSON.stringify(redactValue(result))) });
         if (process.env.QUALLENS_MEMORY_EXTRACTION !== 'off' && options.modelSnapshot && ['completed', 'incomplete'].includes(result.status)) {

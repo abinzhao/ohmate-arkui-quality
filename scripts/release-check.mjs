@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { productIdentity, readLocal, sha256 } from './acceptance-status.mjs';
 import { readZipEntries } from './zip-archive.mjs';
+import { releasePerformance } from './release-performance.mjs';
 
 // One gate for the release identity chain: version sources, dist artifacts,
 // the committed distribution receipt and the acceptance matrix all have to
@@ -126,9 +127,10 @@ if (artifactBytes.plugin) {
     }
   } catch { errors.push('DIST_PLUGIN_READ'); }
 }
-const tarJson = (bytes, member) => JSON.parse(execFileSync('tar', ['-xOzf', '-', member], {
+const tarMember = (bytes, member) => execFileSync('tar', ['-xOzf', '-', member], {
   input: bytes, maxBuffer: 16 * 1024 * 1024, windowsHide: true
-}).toString('utf8'));
+});
+const tarJson = (bytes, member) => JSON.parse(tarMember(bytes, member).toString('utf8'));
 if (artifactBytes.har) {
   try {
     const har = tarJson(artifactBytes.har, 'package/oh-package.json5');
@@ -193,6 +195,17 @@ if (writeReceipt) {
 
 // Full gate: P4 proof and capability matrix must describe the same source tree.
 if (!writeReceipt) {
+  const [major, minor] = version.split('.').map(Number);
+  if (major > 0 || minor >= 8) {
+    try {
+      const expected = {version, sourceSha256: source.sha256, pluginSha256: hashBytes(artifactBytes.plugin),
+        knowledgeSha256: hashBytes(tarMember(artifactBytes.cli, 'package/runtime/knowledge.json.gz')),
+        hvigorSha256: hashBytes(tarMember(artifactBytes.cli, 'package/runtime/hvigor-plugin.cjs'))};
+      const perf = releasePerformance(path.join(root, 'docs/internals', `iteration-${version}-release-performance.json`),
+        path.join(root, 'scripts/performance-gate.mjs'), expected, process.stderr);
+      check(perf === 0, `REL01_PERFORMANCE:${perf}`);
+    } catch { errors.push('REL01_PERFORMANCE:2'); }
+  }
   try {
     const proof = readJson('docs/acceptance/P4.json');
     check(proof.productSource?.sha256 === source.sha256 && proof.productSource?.files === source.files, 'P4_SOURCE_STALE');

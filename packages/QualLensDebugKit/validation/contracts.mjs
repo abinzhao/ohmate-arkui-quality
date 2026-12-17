@@ -1,10 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 import * as contracts from '../../contracts/src/index.ts';
 
 const identity = { threadId: 'thread-1', turnId: 'turn-1', generation: 1, inputHash: 'a'.repeat(64) };
 const request = { schemaVersion: '2.1', requestId: 'request-1', messageType: 'request',
   taskType: 'agent', identity, payload: { projectRoot: '/project', prompt: '扫描' } };
+
+test('TS and Kotlin consume the same Bridge 2.1 compatibility frames', async () => {
+  const fixture = JSON.parse(await fs.readFile('packages/QualLensDebugKit/validation/bridge-v21-cases.json', 'utf8'));
+  for (const entry of fixture.cases) {
+    const value = { ...fixture.base, ...(entry.identity ? { identity: fixture.identity } : {}), ...entry.frame };
+    const read = () => contracts.validateRuntimeMessage(JSON.stringify(value));
+    if (entry.accept) assert.deepEqual(read(), value, entry.name);
+    else assert.throws(read, undefined, entry.name);
+  }
+});
+
+test('bounded scan hashing preserves canonical JSON and legacy report identities across array chunks', () => {
+  const files = Array.from({ length: 137 }, (_, i) => ({ revision: 'r', text: `引号"\n雪🚀\u0000\ud800${i}`,
+    file: `entry/A${i}.ets`, nested: { z: 0, a: [undefined, null, { y: 2, x: 1 }] } }));
+  const input = { files, '10': '十', '2': '二', qualityFiles: [], optional: undefined, sparse: [, undefined, 1],
+    settings: { z: true, a: '\r\n', missing: undefined }, modules: ['a', 'b'] };
+  for (const value of [input, Object.fromEntries(Object.entries(input).reverse()), { ...input, files: [...files].reverse() },
+    { ...input, files: files.slice(0, 64) }, { ...input, files: files.slice(0, 65) }, { files: [], qualityFiles: [] },
+    { ...input, files: [...files, { toJSON: key => key }] }]) {
+    assert.equal(contracts.stableHashWithArrayChunks(value), contracts.stableHash(value));
+  }
+  assert.notEqual(contracts.stableHashWithArrayChunks(input), contracts.stableHashWithArrayChunks({ ...input, files: files.slice().reverse() }));
+});
 
 test('Bridge 2 validates identity and rejects unknown fields, versions and invalid payloads', () => {
   assert.equal(typeof contracts.validateRuntimeMessage, 'function');
@@ -47,6 +71,29 @@ test('tool descriptors require bounded execution and explicit effects, not schem
   for (const invalid of [{ ...tool, effect: 'shell' }, { ...tool, timeoutMs: 0 },
     { ...tool, outputLimit: Infinity }, { ...tool, approved: true }, { ...tool, id: '../tool' }])
     assert.throws(() => contracts.validateToolDescriptor(invalid));
+});
+
+test('registry-scoped tool validators keep schemas isolated and enforce both directions', () => {
+  const compile = contracts.createToolValidator();
+  const descriptor = { id: 'read.first', version: '1', description: '',
+    inputSchema: { $id: 'https://quallens.local/tool-input', type: 'string' },
+    outputSchema: { type: 'number' }, effect: 'read', requiredCapabilities: [],
+    timeoutMs: 1000, outputLimit: 1000, resourceLocks: [] };
+  const first = compile(descriptor);
+  const second = compile({ ...descriptor, id: 'read.second', inputSchema: {
+    $id: 'https://quallens.local/tool-input', type: 'number' }, outputSchema: { type: 'string' } });
+  first.input('text'); first.output(1); second.input(1); second.output('text');
+  assert.throws(() => first.input(1), /TOOL_ARGUMENTS/);
+  assert.throws(() => second.input('text'), /TOOL_ARGUMENTS/);
+  assert.throws(() => first.output('text'), /TOOL_OUTPUT/);
+  assert.throws(() => second.output(1), /TOOL_OUTPUT/);
+  assert.throws(() => compile({ ...descriptor, id: 'read.cross',
+    inputSchema: { $ref: 'https://quallens.local/tool-input' } }), /resolve reference/);
+  assert.throws(() => compile({ ...descriptor, effect: 'shell' }), /TOOL_SCHEMA/);
+  assert.throws(() => compile({ ...descriptor, inputSchema: { type: 'not-a-json-type' } }));
+  // 前一项编译失败不能改变已有工具，也不能污染下一项注册。
+  first.input('still valid'); second.output('still valid');
+  compile(descriptor).input('recovered');
 });
 
 test('legacy reports and six-state task transitions remain compatible', () => {
