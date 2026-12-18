@@ -21,6 +21,7 @@ public class HostToolsCheck {
     private static ToolWindow window;
     private static Path outputPath;
     private static boolean reproduceReviewContentHide;
+    private static boolean legacySoakMode;
     private static final java.util.List<String> passed = new ArrayList<>();
     private static void check(boolean value, String reason) { if (!value) throw new AssertionError(reason); }
     private static <T> T ui(Callable<T> action) throws Exception {
@@ -959,7 +960,8 @@ public class HostToolsCheck {
         check(ui(() -> named(root(), "quallens.knowledge", false) == null && !knowledgeWindow().isModal() &&
             named(knowledgeWindow(), "quallens.knowledge-split", true) instanceof JSplitPane split &&
             split.getOrientation() == JSplitPane.HORIZONTAL_SPLIT &&
-            named((Container) split.getLeftComponent(), "quallens.knowledge-tabs", true) != null &&
+            named(knowledgeWindow(), "quallens.knowledge-tabs", true) != null &&
+            named((Container) split.getLeftComponent(), "quallens.knowledge-entries", true) != null &&
             named((Container) split.getRightComponent(), "quallens.knowledge-original", true) != null),
             "knowledge is modeless and absent from the main tool window");
         firstKnowledge("knowledge first body without changing selection");
@@ -1765,6 +1767,7 @@ public class HostToolsCheck {
             return;
         }
         if (args.length == 4 && Set.of("workbench", "soak-workbench", "soak-workbench-legacy", "workbench-docs-trace", "soak-workbench-docs-trace").contains(args[3])) {
+            legacySoakMode = args[3].equals("soak-workbench-legacy");
             var project = Arrays.stream(ProjectManager.getInstance().getOpenProjects())
                 .filter(p -> projectPath.toString().equals(p.getBasePath())).findFirst().orElseThrow();
             var trace = args[3].endsWith("-docs-trace") ? new DocsTransitionTrace(project,
@@ -1773,14 +1776,18 @@ public class HostToolsCheck {
             workbenchNativeMenu(trace);
             workbenchDeepDocs(projectPath, trace);
             workbenchReturn();
-            if (args[3].equals("soak-workbench-legacy")) ui(() -> {
-                // 0.7.1 基线缺少候选的懒挂载刷新修复；多轮长测在历史/归档往返后残留选中任务与页面状态，
-                // 这里只对旧基线把工作台复位到新任务首页，再执行完全相同的工程扫描与后续共享操作。
-                var controller = field(root(), "controller");
-                controller.getClass().getMethod("newTask").invoke(controller);
-                return null;
-            });
-            workbenchProjectScan(projectPath, true, !args[3].startsWith("soak-"));
+            if (args[3].equals("soak-workbench-legacy")) {
+                ui(() -> {
+                    // 0.7.1 基线缺少候选的懒挂载刷新修复；多轮长测在历史/归档往返后残留选中任务与页面状态，
+                    // 这里只对旧基线把工作台复位到新任务首页，再执行完全相同的工程扫描与后续共享操作。
+                    var controller = field(root(), "controller");
+                    controller.getClass().getMethod("newTask").invoke(controller);
+                    return null;
+                });
+                // 留出事件队列排空窗口，避免上一轮延迟的界面回调与本轮页面切换竞争。
+                Thread.sleep(300);
+            }
+            workbenchProjectScan(projectPath, true, !args[3].startsWith("soak-"), args[3].equals("soak-workbench-legacy"));
             workbenchDesignRevision();
             workbenchNativeComponent(projectPath, !args[3].equals("soak-workbench-legacy"));
             workbenchDocsSite();
@@ -2241,10 +2248,25 @@ public class HostToolsCheck {
     }
 
     private static void workbenchProjectScan(Path projectPath, boolean verifyFullReport, boolean verifyDeferredReport) throws Exception {
+        workbenchProjectScan(projectPath, verifyFullReport, verifyDeferredReport, false);
+    }
+
+    private static void workbenchProjectScan(Path projectPath, boolean verifyFullReport, boolean verifyDeferredReport,
+                                              boolean legacyBaseline) throws Exception {
         var controller = ui(() -> field(root(), "controller"));
         ui(() -> { controller.getClass().getMethod("openCheckForm").invoke(controller); return null; });
+        if (legacyBaseline) awaitFor("legacy check form ready", 10, () ->
+            named(root(), "quallens.check-scope-project", true) != null && named(root(), "quallens.check-start", true) != null);
         var previous = ui(HostToolsCheck::newest);
         click("quallens.check-scope-project");
+        if (legacyBaseline && !ui(() -> named(root(), "quallens.check-start", true) instanceof AbstractButton)) {
+            // 旧基线多轮长测偶发在范围点击后短暂切走检查页；仅对旧基线等待并重新进入一次，候选路径不变。
+            Thread.sleep(300);
+            ui(() -> { controller.getClass().getMethod("openCheckForm").invoke(controller); return null; });
+            awaitFor("legacy check form ready", 10, () -> named(root(), "quallens.check-scope-project", true) != null);
+            click("quallens.check-scope-project");
+            awaitFor("legacy check start control", 10, () -> named(root(), "quallens.check-start", true) instanceof AbstractButton);
+        }
         var label = ui(() -> ((AbstractButton) named(root(), "quallens.check-start", true)).getText());
         var locale = System.getenv("LANG");
         check((locale != null && locale.startsWith("zh") ? "开始检查" : "Start check").equals(label),
@@ -2650,16 +2672,20 @@ public class HostToolsCheck {
             return null;
         });
         click("quallens.design-continue-revision-fixture");
+        awaitFor("revision brief card", 20, () -> named(root(), "quallens.design-brief", true) != null &&
+            named(root(), "quallens.design-brief-revision", true) instanceof JTextArea);
         ui(() -> {
-            check(composerCommand(controller).getText().equals("改成库存设置"), "selecting a page preserves the draft");
-            var summary = (JLabel) named(root(), "quallens.design-summary", true);
-            check(summary.getText().contains("Settings") && summary.getText().contains("revision"),
-                "the composer shows the selected page and pinned version");
+            check(composerCommand(controller).getText().isBlank(), "revision moves the draft into the in-conversation card");
+            var revision = (JTextArea) named(root(), "quallens.design-brief-revision", true);
+            check(revision.getText().equals("改成库存设置"), "selecting a page preserves the draft inside the revision card");
+            check(allComponents(root()).stream().anyMatch(component -> component instanceof JLabel label &&
+                label.getText() != null && label.getText().contains("Settings flow") && label.getText().contains("2")),
+                "the revision card shows the selected page and pinned design version");
             var model = (JComboBox<?>) named(root(), "quallens.model-choice", true);
             check(model != null && model.getSelectedIndex() == 0, "the fixture starts without a model");
             return null;
         });
-        click("quallens.execute");
+        click("quallens.design-brief-submit");
         ui(() -> {
             var error = (JTextArea) named(root(), "quallens.command-error", false);
             var action = (JButton) named(root(), "quallens.command-error-action", false);
@@ -2668,13 +2694,12 @@ public class HostToolsCheck {
                 "short revision must show the model selection action; message=" + (error == null ? "<unavailable>" : error.getText()));
             return null;
         });
-        click("quallens.design-clear-target");
-        ui(() -> {
-            check(composerCommand(controller).getText().equals("改成库存设置"), "clearing the revision preserves the draft");
-            check(named(root(), "quallens.design-options-toggle", true).isVisible(), "clearing restores design settings");
-            return null;
-        });
-        passed.add("workbench: selects a page, pins the revision, shows the prior preview and preserves drafts without a model");
+        click("quallens.design-brief-adjust");
+        check(ui(() -> named(root(), "quallens.design-brief-palette-harmony", true) != null),
+            "revision card can expand inherited visual options");
+        click("quallens.design-brief-close");
+        awaitFor("closing design brief returns to result", 20, () -> named(root(), "quallens.design-brief", true) == null);
+        passed.add("workbench: selects a page, pins the revision in an in-conversation card, shows prior preview and preserves drafts without a model");
     }
     private static Window nativeComponentDialog() {
         return Arrays.stream(Window.getWindows()).filter(Window::isShowing)
@@ -3016,17 +3041,31 @@ public class HostToolsCheck {
         ui(() -> { controller.getClass().getMethod("showDocuments").invoke(controller); return null; });
         var previous = ui(HostToolsCheck::newest);
         click("quallens.docs-generate");
-        awaitFor("real docs task", 30, () -> newest() != previous);
-        var task = ui(HostToolsCheck::newest);
-        awaitFor("new docs report and its offline site are displayed", 180, () -> {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            if (attempt > 0) {
+                previous = ui(HostToolsCheck::newest);
+                click("quallens.docs-generate");
+            }
+            final var before = previous;
+            awaitFor("real docs task", 30, () -> newest() != before);
+            final var current = ui(HostToolsCheck::newest);
             try {
-                if (!Set.of("completed", "incomplete").contains(status(task))) return false;
-                if (named(root(), "quallens.docs-scroll", true) == null) return false;
-                var docs = visiblePage("quallens.docs-scroll");
-                return field(docs, "task") == task &&
-                    named(root(), "quallens.docs-site", true) instanceof JButton button && button.isEnabled();
-            } catch (Exception failure) { throw new IllegalStateException(failure); }
-        });
+                awaitFor("new docs report and its offline site are displayed", 180, () -> {
+                    try {
+                        if (!Set.of("completed", "incomplete").contains(status(current))) return false;
+                        if (named(root(), "quallens.docs-scroll", true) == null) return false;
+                        var docs = visiblePage("quallens.docs-scroll");
+                        return field(docs, "task") == current &&
+                            named(root(), "quallens.docs-site", true) instanceof JButton button && button.isEnabled();
+                    } catch (Exception failure) { throw new IllegalStateException(failure); }
+                });
+                break;
+            } catch (AssertionError timeout) {
+                // 旧基线清理受管示例的 VFS 事件会偶发取消当次文档任务；仅旧基线长测重试一次完整生成。
+                if (!legacySoakMode || attempt == 1 || !"cancelled".equals(ui(() -> status(current)))) throw timeout;
+                passed.add("legacy soak: cancelled docs generation retried once after VFS cleanup race");
+            }
+        }
         var site = ui(() -> ((com.google.gson.JsonObject) field(visiblePage("quallens.docs-scroll"), "run"))
             .getAsJsonObject("data").getAsJsonObject("site"));
         check(site.size() > 7 && site.has("search-index.json"), "real report contains a multipage offline site");
@@ -3313,9 +3352,13 @@ public class HostToolsCheck {
             "preflight reports official/local/pending sections");
         var summary = ((JTextArea) named(root(), "quallens.task-summary", true)).getText();
         check(!summary.isBlank(), "preflight summary is visible");
+        check(named(root(), "quallens.preflight", true) != null &&
+            named(root(), "quallens.preflight-filter-high", true) instanceof AbstractButton &&
+            named(root(), "quallens.preflight-source-design", true) instanceof AbstractButton,
+            "preflight uses structured overview with severity and source filters");
         Files.writeString(outputPath.resolve("preflight.json"), run.toString());
         screenshot("preflight-result");
-        passed.add("preflight: home entry runs a real preflight task with code/design/appgallery/crash sections and a visible summary");
+        passed.add("preflight: home entry runs a real preflight task with structured sections, severity/source filters and a visible summary");
     }
 
     /** 上架审核的 AppAnalyzer 输入失败路径：非法路径必须给出可见原因且表单可恢复。 */
@@ -3890,8 +3933,8 @@ public class HostToolsCheck {
         awaitFor("live UI design home", 30, () -> named(root(), "quallens.home-scroll", true) != null);
         Thread.sleep(500);
         ui(() -> { controller.getClass().getMethod("activateDesignConversation").invoke(controller); return null; });
-        awaitFor("live UI design options", 30, () -> named(root(), "quallens.design-options", true) != null &&
-            named(root(), "quallens.design-options", true).isVisible());
+        awaitFor("live UI design brief", 30, () -> named(root(), "quallens.design-brief-product", true) instanceof JTextField &&
+            named(root(), "quallens.design-brief-submit", true) instanceof AbstractButton);
         var beforeDesign = ui(HostToolsCheck::newest);
         ui(() -> {
             composerCommand(controller).setText("为门店店长设计设备管理首页，展示在线状态、告警和处理建议，包含添加设备和处理告警操作。需求信息完整，请直接生成，不要追问。");
@@ -4038,37 +4081,31 @@ public class HostToolsCheck {
 
         ui(() -> { ((JTextArea) named(root(), "quallens.command", true)).setText(""); return null; });
         ui(() -> { controller.getClass().getMethod("activateDesignConversation").invoke(controller); return null; });
-        awaitFor("UI design options", 30, () -> named(root(), "quallens.design-options", true) != null &&
-            named(root(), "quallens.design-options", true).isVisible());
-        click("quallens.design-options-toggle");
-        check(named(root(), "quallens.design-template", true) instanceof AbstractButton,
-            "UI design exposes a fill-in template action");
-        check(named(root(), "quallens.design-device-phone", true) instanceof JToggleButton &&
-            named(root(), "quallens.design-device-tablet", true) instanceof JToggleButton,
-            "UI design exposes multi-select device chips");
+        awaitFor("UI design brief card", 30, () -> named(root(), "quallens.design-brief", true) != null &&
+            named(root(), "quallens.design-brief-product", true) instanceof JTextField &&
+            named(root(), "quallens.design-brief-submit", true) instanceof AbstractButton);
         check(ui(() -> ((JTextArea) named(root(), "quallens.command", true)).getText().isBlank()),
-            "UI design leaves the input blank until the user asks for the template");
-        click("quallens.design-template");
+            "UI design leaves the composer free-form input blank");
+        check(named(root(), "quallens.design-brief-device-phone", true) instanceof JToggleButton &&
+            named(root(), "quallens.design-brief-device-tablet", true) instanceof JToggleButton,
+            "UI design exposes multi-select device chips");
+        check(named(root(), "quallens.design-brief-desc", true) instanceof JTextArea,
+            "UI design brief collects page description in the conversation");
+        click("quallens.design-brief-submit");
+        awaitFor("UI design guidance", 30, () -> named(root(), "quallens.design-brief-error", true) != null);
         check(ui(() -> {
-            var text = ((JTextArea) named(root(), "quallens.command", true)).getText();
-            return (text.contains("【产品/场景】") || text.contains("[Product/Scenario]")) &&
-                (text.contains("【页面描述】") || text.contains("[Page description]"));
-        }), "UI design inserts the brief template on explicit request");
-        ui(() -> {
-            var input = (JTextArea) named(root(), "quallens.command", true);
-            input.setText("设计一个登录页");
-            return null;
-        });
-        click("quallens.execute");
-        awaitFor("UI design guidance", 30, () -> named(root(), "quallens.command-error", true) != null &&
-            named(root(), "quallens.command-error", true).isVisible());
-        check(ui(() -> {
-            var text = ((JTextArea) named(root(), "quallens.command-error", true)).getText();
+            var error = named(root(), "quallens.design-brief-error", true);
+            // agent 运行在 IDE 系统类加载器，插件类只能在运行时经反射调用，不能直接 instanceof。
+            var text = "";
+            if (error != null && error.getClass().getName().equals("io.quallens.ui.WorkbenchNotice")) {
+                try { text = String.valueOf(error.getClass().getMethod("getMessage").invoke(error)); }
+                catch (ReflectiveOperationException ignored) { }
+            }
             return text.contains("还需要补充") || text.contains("Still needed");
         }),
             "UI design asks for missing target users, task and content");
         screenshot("ui-design-guidance");
-        passed.add("UI design: /design parameter bar and deterministic requirement completion guidance");
+        passed.add("UI design: in-conversation brief card, multi-select devices and deterministic requirement completion guidance");
 
         var previewArtifactDirectory = projectPath.resolve(".quallens/artifacts/ui-design/host-preview-1");
         Files.createDirectories(previewArtifactDirectory);

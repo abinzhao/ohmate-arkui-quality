@@ -366,7 +366,7 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
   const targetApi = input.targetApi === undefined ? 20 : input.targetApi;
   let project: DocsProjectMeta;
   try {
-    project = await readDocsProject(path.resolve(input.projectRoot), input.configurationFiles ?? {}, allFiles);
+    project = await readDocsProject(path.resolve(input.projectRoot), input.configurationFiles ?? {}, allFiles, locale);
   } catch (error) {
     project = { modules: [], pages: [], cards: [], dependencies: { modules: [], edges: [], packages: [], issues: [] },
       fingerprint: [], missing: [`工程声明读取失败：${error instanceof Error ? error.message : 'unknown'}`] };

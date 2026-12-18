@@ -18,25 +18,42 @@ private data class Suggestion(val label: String, val value: String, val file: Bo
     override fun toString() = label
 }
 
-private data class DesignChoice(val label: String, val value: String) {
-    override fun toString() = label
-}
-
 class ComposerPanel(private val submit: () -> Unit, private val files: (String, (List<String>) -> Unit) -> Unit,
                     private val referenceFile: (String) -> Unit, private val removeReference: () -> Unit,
                     selectModel: (String) -> Unit,
                     private val cancel: () -> Unit = {},
                     projectMenu: (JComponent) -> Unit = {},
                     moreMenu: (JComponent) -> Unit = {},
-                    importAttachment: () -> Unit = {}) : WorkbenchSurface(12) {
+                    importAttachment: () -> Unit = {}) : JPanel(BorderLayout(0, JBUI.scale(8))) {
     private val draft = ComposerDraft()
     private var modelDuplicates: Set<String> = emptySet()
-    private var designTemplate: String? = null
     private var focusWithin = false
+    private val contextIcon = JLabel(WorkbenchIcons.get("panel", 12, WorkbenchStyles.tertiary)).apply {
+        name = "quallens.context-icon"
+    }
+    private var contextGroup: JPanel? = null
+    private val card = object : JPanel(BorderLayout(0, 6)) {
+        override fun paintComponent(g: Graphics) {
+            val copy = g.create() as Graphics2D
+            copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            val arc = WorkbenchMetrics.radiusCard
+            copy.color = WorkbenchStyles.field
+            copy.fillRoundRect(0, 0, width, height, arc, arc)
+            copy.color = if (focusWithin) WorkbenchStyles.accent else WorkbenchStyles.line
+            copy.stroke = BasicStroke(com.intellij.ui.scale.JBUIScale.scale(if (focusWithin) 1.5f else 1f))
+            copy.drawRoundRect(0, 0, width - 1, height - 1, arc, arc)
+            copy.dispose()
+        }
+    }.apply {
+        name = "quallens.composer-card"; isOpaque = false; border = WorkbenchMetrics.inset(11, 12, 9, 12)
+    }
     var draftRevision = 0L; private set
     private var active = false
     private var activeAgent = false
     private var sending = false
+    private var designBriefVisible = false
+    private var lastActive = false
+    private var lastContextText = ""
     private var placeholderText = WorkbenchText.text(
         "直接与当前模型对话，/ 选择任务，@ 引用文件…",
         "Chat with the selected model, / for tasks, @ for files…")
@@ -73,7 +90,8 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     val task = JComboBox(choices.keys.toTypedArray()).apply { name = "quallens.task-choice" }
     val send = WorkbenchStyles.primary(WorkbenchStyles.icon(WorkbenchIcons.get("arrow-up", 16, WorkbenchStyles.onAccent),
         WorkbenchText.text("发送 · Enter", "Send · Enter"), "quallens.execute") { primaryAction() }).apply {
-        putClientProperty("quallens.round", true); putClientProperty("quallens.compact", Dimension(32, 32))
+        putClientProperty("quallens.idle-primary", true); putClientProperty("quallens.compact", Dimension(32, 32))
+        border = JBUI.Borders.empty()
     }
     /** 发送与停止共用一个主操作按钮；运行中只切换图标、名称和动作。 */
     val stop: JButton get() = send
@@ -82,13 +100,14 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     private val attach = WorkbenchStyles.icon(WorkbenchIcons.get("attachment", 14, WorkbenchStyles.muted),
         WorkbenchText.text("导入文本/Markdown/日志或图片（文本≤16 KiB，图片≤3 MiB）",
             "Import text/Markdown/log or an image (text ≤16 KiB, image ≤3 MiB)"), "quallens.attach") {}
+        .apply { putClientProperty("quallens.compact", Dimension(28, 28)); border = JBUI.Borders.empty() }
     private val slash = glyphButton("/", WorkbenchText.text("任务命令", "Task commands"), "quallens.slash")
     private val mention = glyphButton("@", WorkbenchText.text("引用工程文件", "Reference a project file"), "quallens.mention")
     /** 范围 chip：显示分析范围（当前工程 / 所选产品），点击打开范围菜单。 */
     val scope = WorkbenchStyles.button(WorkbenchText.text("当前工程", "This project"), "quallens.project-scope") { projectMenu(scopeAnchor()) }.apply {
-        icon = WorkbenchIcons.get("folder", 13, WorkbenchStyles.accent); iconTextGap = JBUI.scale(5)
-        putClientProperty("quallens.link", true); putClientProperty("quallens.round", true)
-        foreground = WorkbenchStyles.accent; font = WorkbenchStyles.font(11f); border = JBUI.Borders.empty(5, 9)
+        icon = WorkbenchIcons.get("folder", 12, WorkbenchStyles.accent); iconTextGap = JBUI.scale(5)
+        putClientProperty("quallens.outline", true)
+        foreground = WorkbenchStyles.text; font = WorkbenchStyles.font(11f); border = JBUI.Borders.empty(5, 8)
         toolTipText = WorkbenchText.text("分析范围：当前工程与产品", "Scope: this project and product")
     }
     private fun scopeAnchor(): JComponent = scope
@@ -97,82 +116,6 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     private val commandTag = WorkbenchStyles.label("", -2, true).apply { foreground = WorkbenchStyles.accent }
     private val tags = JPanel(WrapLayout().apply { hgap = JBUI.scale(4); vgap = JBUI.scale(3) }).apply {
         name = "quallens.selected-tags"; isOpaque = false; isVisible = false
-    }
-    private val designPalette = designChoice("quallens.design-palette", listOf(
-        WorkbenchKit.text("鸿蒙蓝", "Harmony blue") to "harmony",
-        WorkbenchKit.text("海盐蓝", "Sea blue") to "sea-blue", WorkbenchKit.text("青黛", "Teal") to "teal",
-        WorkbenchKit.text("琥珀", "Amber") to "amber", WorkbenchKit.text("珊瑚", "Coral") to "coral",
-        WorkbenchKit.text("翡翠", "Jade") to "jade"))
-    private val designTheme = designChoice("quallens.design-theme", listOf(
-        WorkbenchKit.text("跟随系统", "System") to "system", WorkbenchKit.text("浅色", "Light") to "light",
-        WorkbenchKit.text("深色", "Dark") to "dark"))
-    private val designStyle = designChoice("quallens.design-style", listOf(
-        WorkbenchKit.text("原生简洁", "Native") to "native", WorkbenchKit.text("空间层次", "Spatial") to "spatial",
-        WorkbenchKit.text("专业工具", "Professional") to "professional", WorkbenchKit.text("沉浸深色", "Immersive") to "immersive"))
-    private val designDeviceToggles = linkedMapOf<String, JToggleButton>()
-    private val designDevices = JPanel(WrapLayout().apply { hgap = JBUI.scale(4); vgap = JBUI.scale(3) }).apply {
-        name = "quallens.design-devices"; isOpaque = false
-        listOf("phone" to WorkbenchKit.text("手机", "Phone"), "foldable" to WorkbenchKit.text("折叠", "Fold"),
-            "tablet" to WorkbenchKit.text("平板", "Tablet"), "pc" to WorkbenchKit.text("电脑", "PC")).forEach { (id, label) ->
-            val toggle = WorkbenchStyles.toggle(label, id == "phone").apply {
-                name = "quallens.design-device-$id"
-                toolTipText = WorkbenchText.text("可同时选择多个设备", "Select one or more devices")
-                addActionListener {
-                    if (!refreshing) {
-                        if (designDeviceToggles.values.none { it.isSelected }) isSelected = true
-                        applyDesignOptions()
-                    }
-                }
-            }
-            designDeviceToggles[id] = toggle; add(toggle)
-        }
-    }
-    private val designScope = designChoice("quallens.design-scope", listOf(
-        WorkbenchKit.text("自动识别", "Auto") to "auto", WorkbenchKit.text("单页", "Single") to "single",
-        WorkbenchKit.text("整套", "Suite") to "suite"))
-    private val designTemplateButton = WorkbenchStyles.quiet(WorkbenchStyles.button(
-        WorkbenchKit.text("填入模板", "Use template"), "quallens.design-template") { insertDesignTemplate() }).apply {
-        putClientProperty("quallens.compact", Dimension(96, 30))
-        toolTipText = WorkbenchText.text("按当前选择填入设计需求模板", "Fill the design brief template for the current selection")
-        alignmentX = 0f
-    }
-    private val designPageType = designChoice("quallens.design-page-type", listOf(
-        WorkbenchKit.text("自动识别", "Auto") to "auto", WorkbenchKit.text("首页", "Home") to "home",
-        WorkbenchKit.text("列表", "List") to "list", WorkbenchKit.text("详情", "Detail") to "detail",
-        WorkbenchKit.text("表单", "Form") to "form", WorkbenchKit.text("仪表盘", "Dashboard") to "dashboard",
-        WorkbenchKit.text("设置", "Settings") to "settings", WorkbenchKit.text("引导", "Onboarding") to "onboarding"))
-    private var designOptionsOpen = false
-    private val designSummary = WorkbenchStyles.label("", -3).apply {
-        name = "quallens.design-summary"; foreground = WorkbenchStyles.muted
-    }
-    private val designAdjust = WorkbenchStyles.quiet(WorkbenchStyles.button(
-        WorkbenchKit.text("调整", "Adjust"), "quallens.design-options-toggle") {
-        designOptionsOpen = !designOptionsOpen
-        designOptions.isVisible = designOptionsOpen
-        revalidate()
-    }).apply {
-        font = WorkbenchStyles.font(10.5f)
-        accessibleContext.accessibleName = WorkbenchText.text("调整设计参数", "Adjust design options")
-    }
-    private val designClearTarget = WorkbenchStyles.quiet(WorkbenchStyles.button(
-        WorkbenchKit.text("取消修订", "Clear revision"), "quallens.design-clear-target") {
-        setDesignParent(null, null, null)
-    }).apply { isVisible = false }
-    private val designBar = object : JPanel(BorderLayout(JBUI.scale(8), 0)) {
-        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
-    }.apply {
-        name = "quallens.design-options"; isOpaque = false; isVisible = false
-        border = JBUI.Borders.empty(4, 0, 2, 0)
-        add(designSummary, BorderLayout.CENTER)
-        add(WorkbenchKit.horizontal(designAdjust, designClearTarget), BorderLayout.EAST)
-    }
-    private val designOptions = JPanel().apply {
-        name = "quallens.design-options-panel"; isOpaque = false
-        layout = BoxLayout(this, BoxLayout.Y_AXIS); isVisible = false; alignmentX = 0f
-        add(designRow(WorkbenchKit.text("视觉", "Visual"), designPalette, designTheme, designStyle))
-        add(designRow(WorkbenchKit.text("设备", "Devices"), designDevices))
-        add(designRow(WorkbenchKit.text("页面", "Page"), designScope, designPageType))
-        add(designTemplateButton)
     }
     // 图三/需求：命令与正文同一行展示；命令只显示中文描述，原始标识保留在提示中。
     private val commandChip = chip(commandTag, "quallens.remove-command") {
@@ -246,7 +189,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         override fun updateUI() {
             var choicesPopup: ModelPopup? = null
             setUI(object : BasicComboBoxUI() {
-                override fun createArrowButton() = WorkbenchStyles.icon(WorkbenchIcons.get("chevron", 10, WorkbenchStyles.accent), "", "", {}).apply {
+                override fun createArrowButton() = WorkbenchStyles.icon(WorkbenchIcons.get("chevron", 10, WorkbenchStyles.tertiary), "", "", {}).apply {
                     isFocusable = false; putClientProperty("quallens.ghost", true)
                 }
                 override fun createPopup(): ComboPopup = ModelPopup(comboBox).also { choicesPopup = it }
@@ -255,7 +198,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
                     // 使用与宽度测量相同的字体，避免宿主 renderer 再应用内边距而提前省略。
                     g.font = comboBox.font
                     g.color = if ((comboBox.selectedItem as? QualLensPreferences.ModelOptions)?.id.isNullOrEmpty())
-                        WorkbenchStyles.tertiary else WorkbenchStyles.accent
+                        WorkbenchStyles.tertiary else WorkbenchStyles.text
                     val metrics = g.fontMetrics
                     val label = modelLabel(comboBox.selectedItem)
                     val available = (bounds.width - JBUI.scale(4)).coerceAtLeast(0)
@@ -293,29 +236,30 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
                     }
                 })
             }
-            font = WorkbenchStyles.font(10.5f)
+            font = WorkbenchStyles.font(11.5f)
         }
         override fun paintComponent(g: Graphics) {
-            // 模型触发器是唯一的模型选择入口：浅蓝底、蓝色文字与下拉箭头。
+            // 模型触发器是唯一的模型选择入口：中性表面 + 描边，避免抢过主操作。
             val copy = g.create() as Graphics2D
             copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            copy.color = if (isPopupVisible) WorkbenchStyles.tint(WorkbenchStyles.accent) else WorkbenchStyles.selection
-            copy.fillRoundRect(0, 0, width, height, JBUI.scale(12), JBUI.scale(12))
-            copy.color = if (isFocusOwner) WorkbenchStyles.accent else WorkbenchStyles.tint(WorkbenchStyles.accent)
+            val arc = WorkbenchMetrics.radiusControl
+            copy.color = if (isPopupVisible) WorkbenchStyles.hover else WorkbenchStyles.card
+            copy.fillRoundRect(0, 0, width, height, arc, arc)
+            copy.color = if (isFocusOwner) WorkbenchStyles.accent else WorkbenchStyles.line
             copy.stroke = BasicStroke(JBUI.scale(if (isFocusOwner) 1.5f else 1f))
-            copy.drawRoundRect(1, 1, width - 3, height - 3, JBUI.scale(12), JBUI.scale(12))
+            copy.drawRoundRect(0, 0, width - 1, height - 1, arc, arc)
             super.paintComponent(copy); copy.dispose()
         }
         override fun getPreferredSize(): Dimension {
-            val height = JBUI.scale(32)
-            val natural = maxOf(JBUI.scale(72), getFontMetrics(font).stringWidth(modelLabel(selectedItem)) + height + JBUI.scale(24))
+            val height = JBUI.scale(30)
+            val natural = maxOf(JBUI.scale(70), getFontMetrics(font).stringWidth(modelLabel(selectedItem)) + height + JBUI.scale(22))
             return Dimension(minOf(JBUI.scale(180), natural), height)
         }
         override fun getMinimumSize() = JBUI.size(60, 26)
     }.apply {
         name = "quallens.model-choice"; accessibleContext.accessibleName = WorkbenchText.text("选择对话模型", "Choose conversation model")
         maximumRowCount = 7
-        font = WorkbenchStyles.font(10.5f); isOpaque = false; border = JBUI.Borders.empty(0, 7, 0, 2)
+        font = WorkbenchStyles.font(11.5f); isOpaque = false; border = JBUI.Borders.empty(0, 8, 0, 3)
     }
     val error = WorkbenchStyles.note("").apply { name = "quallens.command-error"; isVisible = false; foreground = WorkbenchStyles.danger }
     private var errorAction: (() -> Unit)? = null
@@ -346,38 +290,43 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     private var composingText = false
     private var committedAt = 0L
     init {
-        name = "quallens.composer"; layout = BorderLayout(0, JBUI.scale(6))
-        border = JBUI.Borders.empty(14, 12, 10, 12); background = WorkbenchStyles.input
-        add(JPanel(BorderLayout(0, JBUI.scale(3))).apply {
-            isOpaque = false
-            add(object : JPanel(WrapLayout().apply { hgap = JBUI.scale(4); vgap = 0 }) {
-                override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
-            }.apply {
-                isOpaque = false; add(context); add(scope)
-            }, BorderLayout.NORTH)
-            add(errorRow, BorderLayout.SOUTH)
-        }, BorderLayout.NORTH)
+        name = "quallens.composer"; isOpaque = false; background = WorkbenchStyles.canvas
+        val contextGroup = JPanel(BorderLayout(JBUI.scale(5), 0)).apply {
+            name = "quallens.composer-context"; isOpaque = false; isVisible = false
+            add(contextIcon, BorderLayout.WEST); add(context, BorderLayout.CENTER)
+        }
+        this.contextGroup = contextGroup
+        // 上下文与范围固定同一行展示，窄窗口下也不拆成两行。
+        val metaLeft = JPanel().apply {
+            isOpaque = false; alignmentX = 0f
+            layout = BoxLayout(this, BoxLayout.X_AXIS)
+            add(contextGroup); add(Box.createHorizontalStrut(JBUI.scale(8))); add(scope)
+        }
+        val metaRow = JPanel(BorderLayout()).apply {
+            name = "quallens.composer-meta"; isOpaque = false
+            border = JBUI.Borders.empty(0, 2, 0, 2)
+            add(metaLeft, BorderLayout.WEST)
+        }
+        add(metaRow, BorderLayout.NORTH)
+
         val tagAndDesign = JPanel(BorderLayout()).apply {
             isOpaque = false
             add(tags, BorderLayout.NORTH)
-            add(JPanel(BorderLayout()).apply {
-                isOpaque = false
-                add(designBar, BorderLayout.NORTH); add(designOptions, BorderLayout.CENTER)
-            }, BorderLayout.SOUTH)
         }
         inputRow.add(tagAndDesign, BorderLayout.NORTH); inputRow.add(commandHost, BorderLayout.WEST)
-        inputRow.add(inputScroll, BorderLayout.CENTER); add(inputRow, BorderLayout.CENTER)
+        inputRow.add(inputScroll, BorderLayout.CENTER)
         // 输入区工具条：左侧附件 / 命令 / 文件，右侧模型下拉与发送；窄宽度时模型单独占一行。
         val leading = listOf<JComponent>(attach, slash, mention)
-        val gap = { JBUI.scale(4) }
+        val toolGap = { JBUI.scale(2) }
+        val trailingGap = { JBUI.scale(6) }
         val bottom = object : JPanel(null) {
-            private fun trailingWidth() = send.preferredSize.width + gap()
+            private fun trailingWidth() = send.preferredSize.width + trailingGap()
             private fun visibleLeading(): List<JComponent> = leading.filter { it.isVisible }
             private fun separateModelRow(available: Int): Boolean {
                 val readable = minOf(model.preferredSize.width,
                     model.getFontMetrics(model.font).stringWidth(modelLabel(model.selectedItem)) + model.preferredSize.height + JBUI.scale(20))
                 val visible = visibleLeading()
-                val controls = visible.sumOf { it.preferredSize.width } + gap() * visible.size + trailingWidth() + JBUI.scale(12)
+                val controls = visible.sumOf { it.preferredSize.width } + toolGap() * visible.size + trailingWidth() + JBUI.scale(12)
                 return available < readable + controls
             }
             override fun getPreferredSize(): Dimension {
@@ -402,29 +351,30 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
                 var trailing = right - send.preferredSize.width
                 place(send, trailing)
                 var x = padding.left
-                visible.forEach { component -> place(component, x); x += component.preferredSize.width + gap() }
-                val modelRight = if (separate) right else trailing - gap()
-                val available = if (separate) right - padding.left else modelRight - (x - gap()) - JBUI.scale(8)
+                visible.forEach { component -> place(component, x); x += component.preferredSize.width + toolGap() }
+                val modelRight = if (separate) right else trailing - trailingGap()
+                val available = if (separate) right - padding.left else modelRight - (x - toolGap()) - JBUI.scale(8)
                 val modelWidth = minOf(model.preferredSize.width, available.coerceAtLeast(0))
                 model.setBounds(modelRight - modelWidth, if (separate) padding.top else rowTop + (rowHeight - model.preferredSize.height) / 2,
                     modelWidth, model.preferredSize.height)
             }
         }.apply {
             isOpaque = false
-            border = JBUI.Borders.emptyTop(6)
+            border = JBUI.Borders.emptyTop(9)
         }
-        model.background = WorkbenchStyles.input
+        model.background = WorkbenchStyles.field
         model.foreground = WorkbenchStyles.muted
         model.toolTipText = WorkbenchText.text("本地规则 · 扫描与文档无需模型", "Local rules · scans and docs need no model")
         leading.forEach(bottom::add); bottom.add(model)
-        bottom.add(send); add(bottom, BorderLayout.SOUTH)
+        bottom.add(send)
+        card.add(errorRow, BorderLayout.NORTH)
+        card.add(inputRow, BorderLayout.CENTER)
+        card.add(bottom, BorderLayout.SOUTH)
+        add(card, BorderLayout.CENTER)
         attach.addActionListener { importAttachment() }
         attach.accessibleContext.accessibleName = WorkbenchText.text("导入日志或文本副本", "Import a log or text copy")
-        tags.add(fileChip); tags.add(attachmentChip); updateDesignSummary(); updateTags()
+        tags.add(fileChip); tags.add(attachmentChip); updateTags()
         model.addActionListener { if (!refreshing) selectModel((model.selectedItem as? QualLensPreferences.ModelOptions)?.id ?: "") }
-        listOf(designPalette, designTheme, designStyle, designScope, designPageType).forEach { combo ->
-            combo.addActionListener { if (!refreshing) applyDesignOptions() }
-        }
         model.renderer = ListCellRenderer { _, value, _, selected, _ -> modelRow(value, selected) }
         popup.add(JBScrollPane(suggestions).apply {
             border = JBUI.Borders.empty(); horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
@@ -461,10 +411,10 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             override fun focusGained(e: FocusEvent) { token = null; complete() }
         })
         val focus = object : FocusAdapter() {
-            override fun focusGained(e: FocusEvent) { focusWithin = true; repaint() }
+            override fun focusGained(e: FocusEvent) { focusWithin = true; card.repaint() }
             override fun focusLost(e: FocusEvent) {
                 focusWithin = e.oppositeComponent?.let { SwingUtilities.isDescendingFrom(it, this@ComposerPanel) } == true
-                repaint()
+                card.repaint()
             }
         }
         listOf(command, model, send, scope, attach, slash, mention).forEach { it.addFocusListener(focus) }
@@ -512,134 +462,42 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         addComponentListener(object : ComponentAdapter() { override fun componentResized(e: ComponentEvent) { resizeInput() } })
         resizeInput()
     }
-    override fun paintComponent(g: Graphics) {
-        val copy = g.create() as Graphics2D
-        copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        val arc = JBUI.scale(16)
-        // 输入卡片投影：输入卡片下方一层柔和投影，深色主题下更淡。
-        copy.color = WorkbenchTokens.shadow
-        copy.fillRoundRect(1, JBUI.scale(3), width - 2, height - JBUI.scale(3), arc, arc)
-        copy.color = WorkbenchStyles.input
-        copy.fillRoundRect(1, 1, width - 2, height - JBUI.scale(3), arc, arc)
-        copy.color = if (focusWithin) WorkbenchStyles.accent else WorkbenchStyles.line
-        copy.stroke = BasicStroke(com.intellij.ui.scale.JBUIScale.scale(if (focusWithin) 1.5f else 1f))
-        copy.drawRoundRect(1, 1, width - 3, height - JBUI.scale(3) - 1, arc, arc)
-        copy.dispose()
-    }
     private fun glyphButton(glyph: String, tip: String, id: String) =
         WorkbenchStyles.button(glyph, id) { insertSymbol(glyph) }.apply {
             font = Font(Font.MONOSPACED, Font.PLAIN, WorkbenchStyles.font(13f).size)
             border = JBUI.Borders.empty()
             foreground = WorkbenchStyles.muted; toolTipText = tip; getAccessibleContext().accessibleName = tip
-            putClientProperty("quallens.ghost", true); putClientProperty("quallens.compact", Dimension(24, 24))
+            putClientProperty("quallens.ghost", true); putClientProperty("quallens.compact", Dimension(28, 28))
         }
-    private fun designLabel(text: String) = JLabel(text).apply {
-        font = WorkbenchStyles.font(10.5f); foreground = WorkbenchStyles.tertiary
-        border = JBUI.Borders.empty(0, 1, 0, 0)
-    }
-
-    private fun designRow(label: String, vararg controls: JComponent): JComponent =
-        JPanel(WrapLayout().apply { hgap = JBUI.scale(6); vgap = JBUI.scale(4) }).apply {
-            isOpaque = false; border = JBUI.Borders.empty(2, 0); alignmentX = 0f
-            add(designLabel(label)); controls.forEach(::add)
-        }
-
-    private fun updateDesignSummary() {
-        val revision = draft.designOptions.targetPageTitle
-        designAdjust.isVisible = revision == null
-        designClearTarget.isVisible = revision != null
-        if (revision != null) {
-            val parent = draft.designOptions.parentDesignId.orEmpty().take(8)
-            designSummary.text = WorkbenchText.text("仅修改：$revision · $parent", "Editing only: $revision · $parent")
-            designSummary.toolTipText = designSummary.text
-            designSummary.accessibleContext.accessibleName = designSummary.text
-            return
-        }
-        designSummary.toolTipText = null
-        val devices = designDeviceToggles.filterValues { it.isSelected }.keys.map {
-            when (it) {
-                "phone" -> WorkbenchKit.text("手机", "Phone")
-                "foldable" -> WorkbenchKit.text("折叠屏", "Foldable")
-                "tablet" -> WorkbenchKit.text("平板", "Tablet")
-                else -> WorkbenchKit.text("电脑", "PC")
-            }
-        }.ifEmpty { listOf(WorkbenchKit.text("手机", "Phone")) }
-        val labels = listOf(
-            selectedDesignLabel(designPalette, "鸿蒙蓝"),
-            selectedDesignLabel(designTheme, "跟随系统"),
-            selectedDesignLabel(designStyle, "原生简洁"),
-            devices.joinToString(" + "),
-            selectedDesignLabel(designScope, "自动识别")
-        )
-        designSummary.text = labels.joinToString(" · ")
-        designSummary.accessibleContext.accessibleName = WorkbenchText.text("设计参数：", "Design options: ") + designSummary.text
-    }
-
-    private fun selectedDesignLabel(combo: JComboBox<DesignChoice>, fallback: String): String =
-        (combo.selectedItem as? DesignChoice)?.label ?: fallback
-    private fun designChoice(name: String, values: List<Pair<String, String>>): JComboBox<DesignChoice> =
-        JComboBox(values.map { DesignChoice(it.first, it.second) }.toTypedArray()).apply {
-            this.name = name; font = WorkbenchStyles.font(10.5f); background = WorkbenchStyles.input
-            foreground = WorkbenchStyles.text; border = JBUI.Borders.empty(2, 6)
-            accessibleContext.accessibleName = values.first().first
-            putClientProperty("quallens.compact", Dimension(116, 30))
-        }
-    private fun selectedDesign(combo: JComboBox<DesignChoice>, fallback: String): String =
-        (combo.selectedItem as? DesignChoice)?.value ?: fallback
-    private fun applyDesignOptions() {
-        if (!designMode()) return
-        draft.updateDesignOptions {
-            it.palette = selectedDesign(designPalette, it.palette)
-            it.theme = selectedDesign(designTheme, it.theme)
-            it.style = selectedDesign(designStyle, it.style)
-            it.devices = designDeviceToggles.filterValues { toggle -> toggle.isSelected }.keys.toMutableList()
-                .ifEmpty { mutableListOf("phone") }
-            it.scope = selectedDesign(designScope, it.scope)
-            it.pageType = if (it.scope == "suite") "auto" else selectedDesign(designPageType, it.pageType)
-        }
-        designPageType.isEnabled = draft.designOptions.scope != "suite"
-        designPageType.toolTipText = if (designPageType.isEnabled) null
-            else WorkbenchText.text("整套页面由模板逐页描述", "Describe page types per page in the brief")
-        val next = DesignBriefGuide.template(draft.designOptions)
-        if (designTemplate != null && command.text == designTemplate) setTemplateText(next)
-        updateDesignSummary()
-        resizeInput()
-    }
     fun designMode(): Boolean = draft.command == "/design"
+    /** UI 设计需求卡页面显示时，输入区上方仍保留 UI 设计上下文标签。 */
+    fun setDesignBriefVisible(value: Boolean) {
+        if (designBriefVisible == value) return
+        designBriefVisible = value
+        applyContext()
+    }
+    private fun applyContext() {
+        val visible = lastActive || designBriefVisible
+        context.isVisible = visible; contextGroup?.isVisible = visible
+        if (designBriefVisible && !lastActive) {
+            context.text = WorkbenchText.text("UI 设计", "UI design")
+            context.toolTipText = WorkbenchText.text("UI 设计需求卡", "UI design brief")
+        } else {
+            context.text = lastContextText.take(24)
+            context.toolTipText = lastContextText
+        }
+    }
     fun designOptions(): DesignComposerOptions = draft.designOptions.copy(
         devices = draft.designOptions.devices.toMutableList())
-    private fun insertDesignTemplate() {
-        val next = DesignBriefGuide.template(draft.designOptions)
-        if (command.text.isNotBlank() && command.text != designTemplate) {
-            val choice = JOptionPane.showConfirmDialog(this,
-                WorkbenchText.text("替换当前输入为设计模板？", "Replace current input with the design template?"),
-                WorkbenchText.text("填入模板", "Use template"), JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE)
-            if (choice != JOptionPane.OK_OPTION) return
-        }
-        setTemplateText(next)
-    }
-    private fun setTemplateText(value: String) {
-        completing = true
-        try {
-            command.text = value; command.caretPosition = command.document.length
-        } finally { completing = false }
-        designTemplate = value
-        updatePlaceholder(); updateSend(); resizeInput()
+    /** UI 设计需求卡与输入区共享同一份设计参数；卡片修改后立即同步，自由输入也沿用。 */
+    fun updateDesignOptions(block: (DesignComposerOptions) -> Unit) {
+        draft.updateDesignOptions(block)
+        updateTags()
     }
     fun clearDraftText() {
         completing = true
-        try { command.text = ""; designTemplate = null } finally { completing = false }
+        try { command.text = "" } finally { completing = false }
         updatePlaceholder(); updateSend(); resizeInput()
-    }
-    fun setDesignParent(designId: String?, pageId: String?, pageTitle: String?) {
-        draft.updateDesignOptions {
-            it.parentDesignId = designId
-            it.targetPageId = pageId
-            it.targetPageTitle = pageTitle
-        }
-        designOptionsOpen = false
-        updateDesignSummary()
-        updateTags()
     }
     private fun insertSymbol(symbol: String) {
         val position = command.caretPosition.coerceIn(0, command.document.length)
@@ -663,10 +521,12 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         !composingText && (committedAt == 0L || System.nanoTime() - committedAt > 100_000_000)
     private fun resizeInput() {
         val metrics = command.getFontMetrics(command.font)
-        val available = (width - insets.left - insets.right - JBUI.scale(5)).coerceAtLeast(JBUI.scale(60))
+        val available = (card.width - card.insets.left - card.insets.right - JBUI.scale(5))
+            .takeIf { it > 0 } ?: (width - JBUI.scale(29)).coerceAtLeast(JBUI.scale(60))
         val fullHint = if (designMode()) WorkbenchText.text(
-            "描述页面目标、目标用户、核心内容与关键操作…", "Describe the page goal, users, content and key actions…")
-        else WorkbenchText.text("与当前模型对话，/ 选择任务，@ 引用文件…", "Chat with this model, / for tasks, @ for files…")
+            "也可以直接描述应用，我会自行规划页面…", "Or describe the app directly and I will plan the pages…")
+        else WorkbenchText.text("直接与当前模型对话，/ 选择任务，@ 引用工程文件…",
+            "Chat with this model, / for tasks, @ for files…")
         placeholderText = if (metrics.stringWidth(fullHint) <= available) fullHint
             else if (designMode()) WorkbenchText.text("补充页面需求…", "Describe the page…")
             else WorkbenchText.text("输入问题，/ 选任务…", "Ask, or / for tasks…")
@@ -759,35 +619,10 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             command.caretPosition = command.document.length; updateTags()
         } finally { completing = false }
     }
-    private fun selectDesign(combo: JComboBox<DesignChoice>, value: String) {
-        (0 until combo.itemCount).firstOrNull { (combo.getItemAt(it) as? DesignChoice)?.value == value }
-            ?.let { combo.selectedIndex = it }
-    }
-    private fun syncDesignControls() {
-        refreshing = true
-        try {
-            val options = draft.designOptions
-            selectDesign(designPalette, options.palette)
-            selectDesign(designTheme, options.theme)
-            selectDesign(designStyle, options.style)
-            selectDesign(designScope, options.scope)
-            selectDesign(designPageType, options.pageType)
-            designDeviceToggles.forEach { (id, toggle) -> toggle.isSelected = id in options.devices }
-            if (designDeviceToggles.values.none { it.isSelected }) designDeviceToggles["phone"]?.isSelected = true
-            designPageType.isEnabled = options.scope != "suite"
-            updateDesignSummary()
-        } finally { refreshing = false }
-    }
     fun choose(action: String) {
         val entry = choices.entries.firstOrNull { it.value == action } ?: return
         completing = true; popup.isVisible = false; token = null; completionGeneration++
         draft.selectCommand(action); task.selectedItem = entry.key
-        if (action == "/design") {
-            syncDesignControls()
-            designTemplate = null
-            designOptionsOpen = false
-            designOptions.isVisible = false
-        }
         updateTags()
         completing = false; command.requestFocusInWindow()
     }
@@ -823,8 +658,6 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         attachmentChip.isVisible = attachment != null
         imageChip.isVisible = imageAttachment != null
         tags.isVisible = fileChip.isVisible || attachmentChip.isVisible || imageChip.isVisible
-        designBar.isVisible = designMode()
-        designOptions.isVisible = designMode() && designOptionsOpen
         resizeInput(); updateSend(); revalidate(); repaint()
     }
     val selectedFile: String? get() = draft.file
@@ -857,7 +690,6 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         completing = true
         try {
             completionGeneration++; token = null; popup.isVisible = false
-            designTemplate = null
             draft.clear(); command.text = ""; reference.text = ""; task.selectedIndex = -1
             attachment = null; imageAttachment = null; showError(null); updateTags()
         }
@@ -868,7 +700,6 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         completing = true
         try {
             completionGeneration++; token = null; popup.isVisible = false
-            designTemplate = null
             draft.removeFile(); command.text = ""; reference.text = ""; attachment = null; imageAttachment = null; showError(null); updateTags()
         } finally { completing = false }
         command.requestFocusInWindow()
@@ -889,15 +720,17 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
         val stopping = active
         send.isEnabled = if (stopping) true else !sending && submissionText().isNotBlank()
         send.name = if (stopping) "quallens.stop" else "quallens.execute"
-        send.icon = WorkbenchIcons.get(if (stopping) "stop" else "arrow-up", if (stopping) 15 else 16,
-            if (stopping) WorkbenchStyles.text else WorkbenchStyles.onAccent)
+        val tone = if (stopping || send.isEnabled) WorkbenchStyles.onAccent else WorkbenchStyles.tertiary
+        send.foreground = tone
+        send.icon = WorkbenchIcons.get(if (stopping) "stop" else "arrow-up", if (stopping) 12 else 16, tone)
         send.toolTipText = if (stopping) WorkbenchText.text("停止当前任务", "Stop current task")
             else WorkbenchText.text("Enter 发送；Shift+Enter 换行", "Enter sends; Shift+Enter for a new line")
         send.accessibleContext.accessibleName = if (stopping) WorkbenchText.text("停止当前任务", "Stop current task") else WorkbenchText.text("发送", "Send")
     }
     fun update(active: Boolean, contextText: String, options: QualLensPreferences.Options, agent: Boolean = false, pending: Boolean = false) {
         this.active = active; activeAgent = agent; sending = pending
-        context.isVisible = active; context.text = contextText.take(32); context.toolTipText = contextText
+        lastActive = active; lastContextText = contextText
+        applyContext()
         refreshing = true
         modelDuplicates = ModelDisplay.duplicateNames(options.models)
         val models = listOf(QualLensPreferences.ModelOptions("", WorkbenchText.text("不使用模型", "No model"))) + options.models

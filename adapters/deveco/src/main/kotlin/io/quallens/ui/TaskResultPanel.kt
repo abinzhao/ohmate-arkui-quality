@@ -62,17 +62,18 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         }
     }.apply { isOpaque = false }
     private val resultCard = JPanel(BorderLayout(0, 10)).apply { isOpaque = false }
-    private val request = object : QualityText("", 13f) {
-        // 用户气泡贴合文字宽度，最长占内容列的 92%，长文本按该宽度换行。
+    private val request = object : QualityText("", 14f) {
+        // 用户气泡贴合文字宽度，最长占内容列的 72%；用真实视口宽度而不是单行文本的初始首选宽度。
         override fun getPreferredSize(): Dimension {
-            val full = super.getPreferredSize()
             val metrics = getFontMetrics(font)
             val natural = text.lines().maxOfOrNull { metrics.stringWidth(it) } ?: 0
-            val width = minOf(natural + insets.left + insets.right + WorkbenchMetrics.px(2), (full.width * .92).toInt())
-                .coerceAtLeast(WorkbenchMetrics.px(24))
-            if (width >= full.width) return full
-            val root = (ui as? javax.swing.plaf.TextUI)?.getRootView(this) ?: return full
-            root.setSize(width.toFloat(), Float.MAX_VALUE)
+            val span = (WorkbenchStyles.viewportSpan(this) ?: parent?.width?.takeIf { it > 0 } ?: WorkbenchMetrics.px(460))
+                .coerceAtLeast(WorkbenchMetrics.px(120))
+            val max = (span * .72).toInt().coerceAtLeast(WorkbenchMetrics.px(48))
+            val width = (natural + insets.left + insets.right + WorkbenchMetrics.px(2))
+                .coerceIn(WorkbenchMetrics.px(24), max)
+            val root = (ui as? javax.swing.plaf.TextUI)?.getRootView(this) ?: return super.getPreferredSize()
+            root.setSize((width - insets.left - insets.right).coerceAtLeast(1).toFloat(), Float.MAX_VALUE)
             return Dimension(width, kotlin.math.ceil(root.getPreferredSpan(javax.swing.text.View.Y_AXIS).toDouble()).toInt() +
                 insets.top + insets.bottom)
         }
@@ -139,6 +140,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     private var pendingText: String? = null
     private val conversation = ConversationPanel(retry, openModelSettings, previewDesign, continueDesign, exportDesign,
         openNativeComponent, reviewDesignContract)
+    private val preflight = PreflightPanel()
     private var conversationTask: io.quallens.service.QualityTask? = null
     private val meta = WorkbenchStyles.label("", -3).apply {
         name = "quallens.task-meta"; foreground = WorkbenchStyles.tertiary; horizontalAlignment = SwingConstants.RIGHT
@@ -179,16 +181,18 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     }.apply {
         isOpaque = false
         add(object : JPanel(BorderLayout()) {
-            // 用户消息气泡：浅底气泡，右下角收小为 4px。
+            // 用户消息气泡：与对话页统一为 14px 圆角、浅蓝底与细描边。
             override fun paintComponent(g: Graphics) {
                 val copy = g.create() as Graphics2D
                 copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-                copy.color = WorkbenchStyles.card
-                copy.fillRoundRect(0, 0, width, height, WorkbenchMetrics.px(32), WorkbenchMetrics.px(32))
-                copy.fillRoundRect(width - WorkbenchMetrics.px(16), height - WorkbenchMetrics.px(16), WorkbenchMetrics.px(16), WorkbenchMetrics.px(16), WorkbenchMetrics.px(8), WorkbenchMetrics.px(8))
+                val arc = WorkbenchMetrics.radiusBubble
+                copy.color = WorkbenchStyles.selection
+                copy.fillRoundRect(0, 0, width, height, arc, arc)
+                copy.color = WorkbenchStyles.line
+                copy.drawRoundRect(0, 0, width - 1, height - 1, arc, arc)
                 copy.dispose()
             }
-        }.apply { isOpaque = false; border = WorkbenchMetrics.inset(10, 14); add(request) }, BorderLayout.EAST)
+        }.apply { isOpaque = false; border = WorkbenchMetrics.inset(8, 14, 8, 14); add(request) }, BorderLayout.EAST)
     }
     init {
         name = "quallens.result"; isOpaque = false; border = WorkbenchMetrics.inset()
@@ -293,7 +297,8 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
                     add(navigateButton); add(definitionButton); add(referencesButton); add(callersButton) }, BorderLayout.SOUTH)
             }, BorderLayout.CENTER)
         }
-        content.add(scan, "scan"); content.add(readerCard, "reader"); content.add(conversation, "conversation"); content.add(evidenceBrowser, "evidence")
+        content.add(scan, "scan"); content.add(readerCard, "reader"); content.add(conversation, "conversation")
+        content.add(preflight, "preflight"); content.add(evidenceBrowser, "evidence")
         resultCard.add(JPanel(BorderLayout(0, WorkbenchMetrics.px(12))).apply {
             isOpaque = false; add(approval, BorderLayout.NORTH); add(content, BorderLayout.CENTER)
         }, BorderLayout.CENTER)
@@ -361,6 +366,8 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         timeline.update(run)
         status.foreground = QualityPresentation.color(task?.status)
         summary.text = if (task == null) "" else if (task.runtimeResult != null) task.message
+        else if (task.type == "preflight") (run?.getAsJsonObject("data")?.get("summary")?.asString
+            ?.takeIf { it.isNotBlank() } ?: WorkbenchText.localize(task.message))
         else if (!WorkbenchText.isChinese)
             englishSummary(task.type, task.status, run)
         else buildString {
@@ -397,6 +404,11 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         associateButton.isVisible = crashButton.isVisible
         associateButton.isEnabled = crashButton.isEnabled && task?.crashInput != null
         filters.isVisible = run?.get("taskType")?.asString == "scan"
+        val preflightRun = run?.takeIf { it.get("taskType")?.asString == "preflight" }
+        if (preflightRun != null) {
+            preflight.update(preflightRun)
+            if (resultTab.isSelected) (content.layout as CardLayout).show(content, "preflight")
+        }
         if (run == null) {
             view = null; (findings.model as DefaultListModel).clear()
             readerPager.update(0, reset = true)
@@ -482,6 +494,11 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         if (conversationTask != null) {
             conversation.update(conversationTask)
             (content.layout as CardLayout).show(content, "conversation"); revalidate(); return
+        }
+        val report = view?.report
+        if (report?.get("taskType")?.asString == "preflight") {
+            reading = "report"; preflight.update(report)
+            (content.layout as CardLayout).show(content, "preflight"); revalidate(); return
         }
         if (view?.report?.get("taskType")?.asString != "scan" && view != null) {
             reading = "report"; renderReader()

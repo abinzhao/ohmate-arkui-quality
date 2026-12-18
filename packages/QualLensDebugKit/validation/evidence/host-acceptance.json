@@ -9,7 +9,7 @@
   },
   "rebindNote": "2026-12-02 修复宿主文档重生成、预览替换与知识库窗口适配；隔离 DevEco 完整工具流、405 组演示矩阵、Quick Fix、问题包导入和流式审批通过后重绑当前四件套。",
   "lastRun": {
-    "at": "2026-12-18T03:27:34.340Z",
+    "at": "2026-12-18T12:00:24.342Z",
     "hostStream": "passed",
     "protocol": "passed",
     "hostToolsFunctional": "passed",
@@ -18,7 +18,7 @@
   "package": {
     "pluginZip": {
       "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.8.0.zip",
-      "sha256": "455c82fe3c3aa4929c053ad64d2db0a48fbb84d0b088bef88fd3b3e42f2fa34a"
+      "sha256": "37631a2cd681ac8156dc363606a3a2974336fb828e611e6f2f8f589e26debfe1"
     },
     "debugKitHar": {
       "path": "build/node/quallens-debug-kit.har",
@@ -26,7 +26,7 @@
     },
     "cliTgz": {
       "path": "dist/quallens-0.8.0/quallens-cli-0.8.0.tgz",
-      "sha256": "dc76fff29539cf60befb812bedaceedaad56175dfc0c21fbe34d3dfb1125b430"
+      "sha256": "d48677d5fb3a4f13fa256bea5b911ee85f49d8c992b8039cf521062f392ac473"
     }
   },
   "host": {
@@ -45,7 +45,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-12-18T03:14:08.745Z"
+      "verifiedAt": "2026-12-18T11:17:29.352Z"
     },
     {
       "id": "approval-during-stream",
@@ -57,7 +57,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-12-18T03:14:08.745Z"
+      "verifiedAt": "2026-12-18T11:17:29.352Z"
     },
     {
       "id": "cancel-stops-delta",
@@ -69,7 +69,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-12-18T03:14:08.745Z"
+      "verifiedAt": "2026-12-18T11:17:29.352Z"
     },
     {
       "id": "result-replaces-delta",
@@ -81,7 +81,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-12-18T03:14:08.745Z"
+      "verifiedAt": "2026-12-18T11:17:29.352Z"
     },
     {
       "id": "protocol-2.1-rejects-old",
@@ -92,7 +92,7 @@
       ],
       "reason": "real build/node/bridge.mjs subprocess rejected schemaVersion 2.0",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-12-18T03:14:09.604Z"
+      "verifiedAt": "2026-12-18T11:17:37.339Z"
     },
     {
       "id": "presentation-matrix",
@@ -107,13 +107,13 @@
       ],
       "reason": "current package presentation matrix EN/ZH passed",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-12-18T03:27:34.340Z"
+      "verifiedAt": "2026-12-18T12:00:24.342Z"
     }
   ],
   "hostTools": {
     "status": "passed",
     "command": "pnpm test:host --live-host --appgallery --ui-refinement",
-    "generatedAt": "2026-12-18T03:26:17.119Z",
+    "generatedAt": "2026-12-18T11:59:09.951Z",
     "scope": "isolated DevEco host: navigation, settings/tools/dependencies/analyzers, knowledge first body, docs catalog preview/copy, appgallery review/exports, conversation no-model preflight/ACK/history and plain-chat context",
     "limitations": "native Previewer rendering, physical IME, screen reader and pixel-level regression are separate checks"
   },

@@ -45,7 +45,8 @@ const metrics = {
     verify: (r, candidate) => r.reportReused === true &&
       (!candidate || (r.parserCalls === 0 && r.inputCollectionMs + r.ms <= r.taskMs)) }
 };
-const reportKinds = ['startup', 'knowledge', 'scan-pressure', 'host-soak', ...Object.keys(metrics)];
+// 用户 2026-12-18 决策：2 小时宿主长测移出 0.8.0 验收阻塞，发行必交收据为 12 类（不含 host-soak）。
+const reportKinds = ['startup', 'knowledge', 'scan-pressure', ...Object.keys(metrics)];
 const runConditions = ['machineSha256', 'sdkSha256', 'fixtureSha256', 'validationSha256'];
 const matched = (a, b, keys) => !!a && !!b && keys.every(key => a[key] !== undefined && a[key] === b[key]);
 export const subjectArtifacts = ['plugin', 'core', 'knowledge', 'hvigor', 'nodeBenchmark'];

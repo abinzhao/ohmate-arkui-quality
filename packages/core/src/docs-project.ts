@@ -43,7 +43,9 @@ function resolveImport(from: string, spec: string, known: Set<string>): string |
  * 页面、服务卡片与依赖只读取声明文件；符号使用关系来自已读取的源码 import。
  * 读取失败或字段缺失保留为 missing/issue，不根据目录结构猜测路由或卡片能力。
  */
-export async function readDocsProject(root: string, overrides: Record<string, string>, files: TextSnapshot[]): Promise<DocsProjectMeta> {
+export async function readDocsProject(root: string, overrides: Record<string, string>, files: TextSnapshot[],
+                                      locale: 'zh-CN' | 'en' = 'zh-CN'): Promise<DocsProjectMeta> {
+  const zh = locale === 'zh-CN';
   const fingerprint: [string, string][] = [];
   const missing: string[] = [];
   const known = new Set(files.map(file => file.file));
@@ -90,7 +92,7 @@ export async function readDocsProject(root: string, overrides: Record<string, st
   const moduleByPath = new Map<string, string>();
   for (const raw of profile?.modules ?? []) {
     const name = stringOf(raw?.name), srcPath = stringOf(raw?.srcPath);
-    if (!name || !srcPath) { missing.push('build-profile.json5: 模块缺少 name/srcPath'); continue; }
+    if (!name || !srcPath) { missing.push(zh ? 'build-profile.json5: 模块缺少 name/srcPath' : 'build-profile.json5: module is missing name/srcPath'); continue; }
     const modulePath = projectPath(srcPath);
     moduleByPath.set(modulePath, name);
     modules.push({ name, path: modulePath, type: '', pages: 0, dependencies: [] });
@@ -99,7 +101,7 @@ export async function readDocsProject(root: string, overrides: Record<string, st
     const declarationText = await read(`${module.path}/src/main/module.json5`);
     const declaration = parseJson5(declarationText);
     const moduleDeclaration = objectOf(declaration?.module) as DocsModuleDeclaration | undefined;
-    if (!moduleDeclaration) { missing.push(`${module.name}: module.json5 未读取或无法解析`); continue; }
+    if (!moduleDeclaration) { missing.push(zh ? `${module.name}: module.json5 未读取或无法解析` : `${module.name}: module.json5 could not be read or parsed`); continue; }
     module.type = stringOf(moduleDeclaration.type);
     const pageProfile = /^\$profile:([A-Za-z0-9_-]+)$/.exec(stringOf(moduleDeclaration.pages))?.[1] ?? 'main_pages';
     const pageText = await read(`${module.path}/src/main/resources/base/profile/${pageProfile}.json`);
@@ -115,8 +117,8 @@ export async function readDocsProject(root: string, overrides: Record<string, st
       const entry = /@Entry\b[\s\S]{0,400}?\bstruct\s+([A-Za-z_$][\w$]*)/.exec(text)?.[1];
       const imports = exists ? reachableImports(file) : [];
       const pageMissing: string[] = [];
-      if (declared && !exists) pageMissing.push(`${file} 未在工程输入中找到`);
-      if (exists && !/@Entry\b/.test(text)) pageMissing.push('未检测到 @Entry');
+      if (declared && !exists) pageMissing.push(zh ? `${file} 未在工程输入中找到` : `${file} was not found in the project inputs`);
+      if (exists && !/@Entry\b/.test(text)) pageMissing.push(zh ? '未检测到 @Entry' : 'No @Entry detected');
       pages.push({ id: stableHash([module.name, route]).slice(0, 20), module: module.name, route, file, exists,
         entry, components: [], imports, missing: pageMissing });
     };
@@ -129,7 +131,7 @@ export async function readDocsProject(root: string, overrides: Record<string, st
         addPage(file.slice(prefix.length).replace(/\.ets$/, ''), false);
       }
       if (!pages.some(page => page.module === module.name) && ['entry', 'feature'].includes(module.type))
-        missing.push(`${module.name}: 未找到页面声明或 @Entry`);
+        missing.push(zh ? `${module.name}: 未找到页面声明或 @Entry` : `${module.name}: no page declarations or @Entry found`);
     }
     module.pages = pages.filter(page => page.module === module.name).length;
     // 卡片名称与描述允许引用 $string 资源；仅解析工程内 base 字符串，缺失时保留原引用。
@@ -194,11 +196,11 @@ export async function readDocsProject(root: string, overrides: Record<string, st
   for (const lockFile of [...new Set(lockFiles)]) {
     const lock = parseJson5(await read(lockFile));
     if (!lock) continue;
-    if (![2, 3].includes(Number(lock.lockfileVersion))) { missing.push(`${lockFile}: 未支持的锁文件版本`); continue; }
+    if (![2, 3].includes(Number(lock.lockfileVersion))) { missing.push(zh ? `${lockFile}: 未支持的锁文件版本` : `${lockFile}: unsupported lockfile version`); continue; }
     for (const raw of Object.values(objectOf(lock.packages) ?? {})) {
       const pkg = objectOf(raw);
       const name = stringOf(pkg?.name), version = stringOf(pkg?.version);
-      if (!name || !version) { missing.push(`${lockFile}: 锁定记录缺少名称/版本`); continue; }
+      if (!name || !version) { missing.push(zh ? `${lockFile}: 锁定记录缺少名称/版本` : `${lockFile}: lock entry is missing name/version`); continue; }
       packages.push({ name, version, source: stringOf(pkg?.registryType) || 'unknown',
         integrity: stringOf(pkg?.integrity) !== '', owner: lockFile });
     }
@@ -213,19 +215,19 @@ export async function readDocsProject(root: string, overrides: Record<string, st
     for (const scope of ['dependencies', 'devDependencies', 'dynamicDependencies'])
       for (const [name, raw] of Object.entries(objectOf(manifest[scope]) ?? {})) {
         const spec = stringOf(raw);
-        if (!spec) { dependencyIssues.push({ code: 'DEPENDENCY-SPEC', message: `${manifestFile}: ${name} 依赖规格无效`, file: manifestFile }); continue; }
+        if (!spec) { dependencyIssues.push({ code: 'DEPENDENCY-SPEC', message: zh ? `${manifestFile}: ${name} 依赖规格无效` : `${manifestFile}: invalid dependency spec for ${name}`, file: manifestFile }); continue; }
         if (spec.startsWith('file:')) {
           const target = projectPath(path.posix.join(path.posix.dirname(manifestFile), spec.slice(5)));
           const targetName = moduleByPath.get(target);
-          if (!targetName) { dependencyIssues.push({ code: 'DEPENDENCY-LOCAL', message: `${manifestFile}: ${name} 本地依赖未解析`, file: manifestFile }); continue; }
+          if (!targetName) { dependencyIssues.push({ code: 'DEPENDENCY-LOCAL', message: zh ? `${manifestFile}: ${name} 本地依赖未解析` : `${manifestFile}: unresolved local dependency ${name}`, file: manifestFile }); continue; }
           const key = `${ownerName}->${targetName}`;
           if (!edgeKeys.has(key)) { edgeKeys.add(key); edges.push({ from: ownerName, to: targetName }); }
           continue;
         }
         if (/^(?:\*|latest|next|https?:|git[:+])/.test(spec))
-          dependencyIssues.push({ code: 'DEPENDENCY-UNPINNED', message: `${manifestFile}: ${name} 使用不固定来源 ${spec}`, file: manifestFile });
+          dependencyIssues.push({ code: 'DEPENDENCY-UNPINNED', message: zh ? `${manifestFile}: ${name} 使用不固定来源 ${spec}` : `${manifestFile}: ${name} uses an unpinned source ${spec}`, file: manifestFile });
         else if (!packages.some(pkg => pkg.name === name))
-          dependencyIssues.push({ code: 'DEPENDENCY-LOCK', message: `${manifestFile}: ${name} 没有已读锁定版本`, file: manifestFile });
+          dependencyIssues.push({ code: 'DEPENDENCY-LOCK', message: zh ? `${manifestFile}: ${name} 没有已读锁定版本` : `${manifestFile}: no loaded locked version for ${name}`, file: manifestFile });
       }
   }
   for (const module of modules) module.dependencies = edges.filter(edge => edge.from === module.name).map(edge => edge.to);
@@ -239,13 +241,13 @@ export async function readDocsProject(root: string, overrides: Record<string, st
       if (next === start) { cycle = true; break; }
       if (!visited.has(next)) { visited.add(next); pending.push(...(graph.get(next) ?? [])); }
     }
-    if (cycle) dependencyIssues.push({ code: 'DEPENDENCY-CYCLE', message: `${start} 参与本地模块依赖循环` });
+    if (cycle) dependencyIssues.push({ code: 'DEPENDENCY-CYCLE', message: zh ? `${start} 参与本地模块依赖循环` : `${start} participates in a local module dependency cycle` });
   }
   for (const name of new Set(packages.map(pkg => pkg.name))) {
     const versions = new Set(packages.filter(pkg => pkg.name === name).map(pkg => pkg.version));
-    if (versions.size > 1) dependencyIssues.push({ code: 'DEPENDENCY-DUPLICATE', message: `${name} 存在 ${versions.size} 个锁定版本` });
+    if (versions.size > 1) dependencyIssues.push({ code: 'DEPENDENCY-DUPLICATE', message: zh ? `${name} 存在 ${versions.size} 个锁定版本` : `${name} has ${versions.size} locked versions` });
   }
   for (const pkg of packages) if (pkg.source === 'ohpm' && !pkg.integrity)
-    dependencyIssues.push({ code: 'DEPENDENCY-INTEGRITY', message: `${pkg.name}@${pkg.version} 缺少完整性记录`, file: pkg.owner });
+    dependencyIssues.push({ code: 'DEPENDENCY-INTEGRITY', message: zh ? `${pkg.name}@${pkg.version} 缺少完整性记录` : `${pkg.name}@${pkg.version} is missing integrity metadata`, file: pkg.owner });
   return { modules, pages, cards, dependencies: { modules, edges, packages, issues: dependencyIssues }, fingerprint, missing };
 }

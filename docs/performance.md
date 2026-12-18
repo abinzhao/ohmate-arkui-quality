@@ -20,6 +20,6 @@
 
 知识库专项先运行 `pnpm build:node`，再用 Node 22 运行 `node scripts/benchmark-knowledge.mjs [当前知识包] [旧版知识包]`。默认当前包为 `build/node/knowledge.json.gz`，文件名用于兼容既有资源清单；加载器按文件头区分旧 gzip JSON 与索引包。每个包使用 5 个独立进程，分别记录冷加载最大值、六轮混合查询 P95、活动 RSS，以及查询后空闲 1 秒并 GC 后的最大增量 RSS。0.8.0 门禁同时要求 800 ms、120 ms、60 MiB 三项绝对预算，及同条件基线 110% 内、查询结果摘要一致。用 `pnpm performance:gate --knowledge <对照报告>` 从原始样本复算；该用例不代表全量目录导出或两小时宿主的内存。
 
-持久宿主在构建插件和 `validationHostTools` 后执行 `pnpm test:host --live-host --workbench --soak-ms 7200000`。只打开仓库登记的验证工程，先走一轮工作台，随后在同一隔离 DevEco 进程反复验证扫描、导航、设计审阅和离线文档。基线、1h、2h 分别留至少 60 秒的无任务窗口，显式记录 JVM GC，之后采三次 RSS、堆用量、线程和子进程；进行中的工作台轮次也采进程树 RSS。计时从基线 GC 起，预热、末次样本与退出清理另计。
+持久宿主在构建插件和 `validationHostTools` 后仍可执行 `pnpm test:host --live-host --workbench --soak-ms 7200000`。该两小时宿主长测按用户 2026-12-18 决策已移出 0.8.0 验收阻塞（REL-01 必需收据为 12 类，不含 `host-soak`），保留为可选稳定性验证入口。只打开仓库登记的验证工程，先走一轮工作台，随后在同一隔离 DevEco 进程反复验证扫描、导航、设计审阅和离线文档。基线、1h、2h 分别留至少 60 秒的无任务窗口，显式记录 JVM GC，之后采三次 RSS、堆用量、线程和子进程；进行中的工作台轮次也采进程树 RSS。计时从基线 GC 起，预热、末次样本与退出清理另计。
 
-在输出目录用 `pnpm performance:gate --host-soak <host-soak.json>` 复算。1h 宿主 RSS 取三个样本中位数，较基线增加不得超过 120 MB；宿主 RSS、进程树 RSS 或 GC 后堆在三个窗口连续不重叠上移则判失败。关闭真实工程并保持 IDE 进程在运行时，复核插件线程和子进程自然释放；IDE 退出后的夹具清理单独登记。身份变动、采样缺失或短跑不能计为通过；不足两小时的短跑只用于校验采集链路。
+在输出目录用 `pnpm performance:gate --host-soak <host-soak.json>` 复算。1h 宿主 RSS 取三个样本中位数，较基线增加不得超过 120 MB；宿主 RSS、进程树 RSS 或 GC 后堆在三个窗口连续不重叠上移则判失败。关闭真实工程并保持 IDE 进程在运行时，复核插件线程和子进程自然释放；IDE 退出后的夹具清理单独登记。身份变动、采样缺失或短跑不能计为通过；不足两小时的短跑只用于校验采集链路。0.8.0 发行性能收据由 `pnpm performance:gate --release docs/internals/iteration-0.8.0-release-performance.json` 复算，覆盖启动、知识、压力扫描、Node 八项与宿主 5 MiB 报告共 12 类。

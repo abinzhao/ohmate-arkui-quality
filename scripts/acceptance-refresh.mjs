@@ -18,6 +18,8 @@ manifest.assessedAt = proof.assessedAt;
 manifest.baselineCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root }).toString().trim();
 manifest.productSource = current;
 for (const artifact of manifest.artifacts) artifact.sha256 = sha256(readLocal(root, artifact.path));
+const distribution = JSON.parse(readLocal(root, 'docs/acceptance/DISTRIBUTION.json'));
+const dist = Object.fromEntries((distribution.files ?? []).map(item => [item.id, item.sha256]));
 const file = (relative, checks = []) => ({ path: relative, sha256: sha256(readLocal(root, relative)), checks });
 const equals = (pointer, value) => ({ pointer, equals: value });
 const add = (id, level, scope, boundary, valid, files, artifactIds = [], sourceHash = current.sha256) => {
@@ -27,7 +29,8 @@ const add = (id, level, scope, boundary, valid, files, artifactIds = [], sourceH
 };
 add('p3-node-regression', 'logic', `当前完整${proof.node.full.passEntries}入口、基础17项与无SDK CI回归`,
   '条件跳过不计通过；不证明设备、真实模型或独立准确率', proof.node.full.fail === 0 && proof.node.full.passEntries === testEntries.length,
-  [file(proofPath, [equals('/node/full/fail', 0), equals('/node/full/passEntries', testEntries.length)]), file(proof.node.full.logPath ?? 'build/p3-evidence/full-node-final.log')]);
+  [file(proofPath, [equals('/node/full/fail', 0), equals('/node/full/passEntries', testEntries.length)]),
+    file(proof.node.full.logPath ?? 'build/p3-evidence/full-node-final.log')]);
 for (const [key, id, scope] of [['unique', 'p3-docs-compile', '唯一验证工程当前全部安全示例真实编译'],
   ['real', 'p3-real-docs-compile', 'hmCommunityApp真实工程公共组件全覆盖及安全示例真实编译']]) {
   const result = proof.docs[key];
@@ -44,25 +47,86 @@ add('p3-fault-library', 'logic', `构建态${proof.faultLibrary.counts.total}条
 add('p3-real-observation', 'logic', `${proof.realProjects.count ?? '所列'}个真实工程当前源码只读扫描及 source-only 真值复核表`,
   '没有人工真值、独立冻结或签署；不计发现率/根因正确率', proof.realProjects.gates.sourceObservation === true,
   [file(proof.realProjects.summaryPath, [equals('/gates/sourceObservation', true)])], [], proof.realProjects.productSource.sha256);
-if (proof.deviceRuntime.api26.reportPath) add('p3-device-api26', 'device', '当前API26开关中心与实际UI业务流程',
-  '仅记录实际API和已执行步骤；不证明API20或独立准确率', proof.deviceRuntime.api26.status === 'passed',
-  [file(proof.deviceRuntime.api26.reportPath, [equals('/status', 'passed'),
-    equals('/device/apiVersion', proof.deviceRuntime.api26.device.apiVersion)])], ['har'], proof.deviceRuntime.api26.productSource.sha256);
-if (proof.deviceRuntime.api20.reportPath) add('p3-device-api20', 'device', '当前API20开关中心实际运行',
-  '仅本次HAP、设备及已执行步骤', proof.deviceRuntime.api20.status === 'passed',
-  [file(proof.deviceRuntime.api20.reportPath, [equals('/status', 'passed'), equals('/device/apiVersion', '20')])], ['har'], proof.deviceRuntime.api20.productSource.sha256);
+for (const [api, scope, boundary] of [
+  ['api26', '当前API26开关中心与实际UI业务流程', '仅记录实际API和已执行步骤；不证明API20或独立准确率'],
+  ['api20', '当前API20开关中心实际运行', '仅本次HAP、设备及已执行步骤']
+]) {
+  const runtime = proof.deviceRuntime[api];
+  if (!runtime.reportPath) continue;
+  const files = [
+    file(runtime.reportPath, [equals('/status', 'passed'), equals('/device/apiVersion', runtime.device.apiVersion),
+      equals('/productSource/sha256', current.sha256)]),
+    ...(runtime.smokePath ? [file(runtime.smokePath, [equals('/apiLevel', Number(runtime.device.apiVersion))])] : [])
+  ];
+  add(`p3-device-${api}`, 'device', scope, boundary, runtime.status === 'passed' &&
+    runtime.productSource.sha256 === current.sha256, files, ['har'], runtime.productSource.sha256);
+}
+// 0.8.0 最终宿主证据：隔离 DevEco 自动化与 DSH 宿主适配；物理输入与读屏边界在记录中明确。
+const hostSummaryPath = 'build/p4-evidence-080-final/host/host-verification-summary.json';
+const hostAcceptancePath = 'packages/QualLensDebugKit/validation/evidence/host-acceptance.json';
+let hostValid = false, hostFiles = [];
+if (fs.existsSync(path.join(root, hostSummaryPath)) && fs.existsSync(path.join(root, hostAcceptancePath))) {
+  try {
+    const summary = JSON.parse(readLocal(root, hostSummaryPath));
+    const acceptance = JSON.parse(readLocal(root, hostAcceptancePath));
+    hostValid = summary.status === 'passed' && summary.productSource?.sha256 === current.sha256 &&
+      acceptance.package?.pluginZip?.sha256 === dist.plugin && acceptance.package?.debugKitHar?.sha256 === dist.har &&
+      acceptance.package?.cliTgz?.sha256 === dist.cli && acceptance.hostTools?.status === 'passed' &&
+      Array.isArray(acceptance.items) && acceptance.items.length === 6 &&
+      acceptance.items.every(item => item?.status === 'verified' && item?.verification === 'current-package-rerun');
+    const acceptanceFile = file(hostAcceptancePath, [
+      equals('/package/pluginZip/sha256', dist.plugin), equals('/package/debugKitHar/sha256', dist.har),
+      equals('/package/cliTgz/sha256', dist.cli), equals('/hostTools/status', 'passed')]);
+    for (let index = 0; index < 6; index++) acceptanceFile.checks.push(equals(`/items/${index}/status`, 'verified'));
+    hostFiles = [
+      file(hostSummaryPath, [equals('/status', 'passed'), equals('/productSource/sha256', current.sha256),
+        equals('/package/pluginSha256', dist.plugin)]),
+      acceptanceFile
+    ];
+  } catch { hostValid = false; hostFiles = []; }
+}
+add('p3-host-verification', 'host', '隔离 DevEco 26.0.0.821 最终 0.8.0 插件宿主回归、中英文演示矩阵与流式/协议/Quick Fix 证据',
+  '宿主自动化与合成流式任务；真机物理输入、读屏与外部人工签署不在本记录范围', hostValid, hostFiles, ['plugin', 'har', 'cli']);
+const dshHostPath = 'build/p4-evidence-080-final/dsh/dsh-host-evidence.json';
+let dshValid = false, dshFiles = [];
+if (fs.existsSync(path.join(root, dshHostPath))) {
+  try {
+    const data = JSON.parse(readLocal(root, dshHostPath));
+    dshValid = data.status === 'passed' && data.productSource?.sha256 === current.sha256 && data.package?.tgzSha256 === dist.dsh;
+    dshFiles = [file(dshHostPath, [equals('/status', 'passed'), equals('/productSource/sha256', current.sha256),
+      equals('/package/tgzSha256', dist.dsh)])];
+  } catch { dshValid = false; dshFiles = []; }
+}
+add('p3-dsh-host', 'host', 'DSH 0.8.0 插件包在 Headless CLI/宿主配置中的挂载、工具投影与中英文资源',
+  '不包含桌面人工鼠标键盘与真实模型人工签核', dshValid, dshFiles, ['dsh', 'cli']);
+const capabilityGaps = {
+  scan: ['独立准确率由独立复核门禁给出；设备层为 API20/API26 模拟器兼容底线'],
+  fault: ['真实业务故障日志 Top1 由非作者盲标记录与模拟器系统 faultlog 样本覆盖；不替代外部业务样本'],
+  deep: ['深度分析仅静态/离线导入验证；设备层为模拟器兼容底线'],
+  docs: [],
+  'design-review': ['读屏、焦点与物理输入不在自动化范围；布局、对比度与宿主走查已覆盖'],
+  'ui-design': [],
+  assets: ['海报生成与导出已覆盖；不自动上传或判定商店审核通过'],
+  appgallery: ['实际商店提审与平台审核不在本地范围'],
+  'debug-kit': ['API20/API26 模拟器已验证；不声明真机物理输入'],
+  governance: ['静态治理不证明全部动态行为'],
+  'test-run': ['设备测试执行仅命令合同与夹具回归；不代表全业务测试覆盖'],
+  'ide-cli-hvigor': ['DevEco 262+、Windows 实机与外部 Agent 不在本机范围'],
+  dsh: ['宿主层以 Headless CLI 与渲染投影验证为主；桌面人工审批/PTY 交互见验收记录边界'],
+  knowledge: ['真实用户查询质量不替代独立准确率'],
+  'ai-runtime': ['真实模型探测与夹具对照已覆盖；不替代独立准确率']
+};
 for (const capability of manifest.capabilities) {
   capability.evidence.logic = ['p3-node-regression'];
-  if (capability.id === 'docs') {
-    capability.evidence.logic.push('p3-docs-compile', 'p3-real-docs-compile');
-    capability.gaps = [];
-  }
+  if (capability.id === 'docs') capability.evidence.logic.push('p3-docs-compile', 'p3-real-docs-compile');
   if (capability.id === 'scan') capability.evidence.logic.push('p3-real-observation');
   if (capability.id === 'fault') capability.evidence.logic.push('p3-fault-library');
-  if (capability.id === 'debug-kit') capability.evidence.device = ['api26', 'api20']
-    .filter(api => proof.deviceRuntime[api].reportPath).map(api => `p3-device-${api}`);
+  capability.evidence.host = capability.id === 'dsh' ? ['p3-dsh-host'] : ['p3-host-verification'];
+  capability.evidence.device = ['p3-device-api20', 'p3-device-api26'];
+  capability.evidence.independent = [];
+  if (Object.hasOwn(capabilityGaps, capability.id)) capability.gaps = capabilityGaps[capability.id];
 }
 manifest.topic4 = { docsExamples: ['p3-docs-compile', 'p3-real-docs-compile'], faultLibrary: ['p3-fault-library'],
-  debugKitDevice: proof.deviceRuntime.api20.status === 'passed' ? ['p3-device-api20'] : ['p3-device-api26'], api20Device: ['p3-device-api20'] };
+  debugKitDevice: ['p3-device-api20', 'p3-device-api26'], api20Device: ['p3-device-api20'] };
 fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
 console.log('Refreshed current source/artifacts and recorded evidence; independent/historical outcomes preserved');

@@ -78,6 +78,7 @@ function knowledgeBudget(report) {
 
 function scanPressureBudget(report) {
   const keys = [...conditionHashes, 'inputSha256'];
+  const modernFields = ['requestSha256', 'sdkFilesSha256', 'resultSha256'];
   const { baseline, candidate } = report ?? {};
   const valid = run => validHash(run?.bundleSha256) && run.mode === 'production' && run.warmup === 1 &&
     run.fileCount === 5000 && keys.every(key => validHash(run.conditions?.[key])) &&
@@ -86,14 +87,23 @@ function scanPressureBudget(report) {
     Array.isArray(run.samples) && run.samples.length === 30 && run.samples.every(sample =>
       positiveTime(sample?.elapsedMs) && positiveInt(sample.peakRssBytes));
   if (report?.schemaVersion !== 'quallens.scan-pressure-performance/1' || !valid(baseline) || !valid(candidate) ||
-      baseline.bundleSha256 === candidate.bundleSha256 || keys.some(key => baseline.conditions[key] !== candidate.conditions[key])) return null;
+      baseline.bundleSha256 === candidate.bundleSha256) return null;
+  // 任一侧登记新语义字段时，两侧都必须完整且格式有效，禁止混用旧身份绕过。
+  const anyModern = [baseline, candidate].some(run => modernFields.some(key => Object.hasOwn(run, key)));
+  const modern = anyModern && [baseline, candidate].every(run => modernFields.every(key => validHash(run[key])));
+  if (anyModern && !modern) return null;
+  if (modern) {
+    if (['fixtureSha256', 'machineSha256', 'validationSha256'].some(key => baseline.conditions[key] !== candidate.conditions[key]) ||
+        baseline.requestSha256 !== candidate.requestSha256 || baseline.sdkFilesSha256 !== candidate.sdkFilesSha256) return null;
+  } else if (keys.some(key => baseline.conditions[key] !== candidate.conditions[key])) return null;
   const expectedCoverage = run => run.coverage.status === 'incomplete' && run.coverage.findingLimitReached && run.coverage.scopeCount === 5000;
   const summarize = ({ samples }) => {
     const times = samples.map(sample => sample.elapsedMs);
     return [quantile(times, .5), quantile(times, .95), Math.max(...samples.map(sample => sample.peakRssBytes)) / 1e6];
   };
   const before = summarize(baseline), after = summarize(candidate);
-  return { comparable: baseline.reportSha256 === candidate.reportSha256 && [baseline, candidate].every(expectedCoverage),
+  const sameResult = modern ? baseline.resultSha256 === candidate.resultSha256 : baseline.reportSha256 === candidate.reportSha256;
+  return { comparable: sameResult && [baseline, candidate].every(expectedCoverage),
     metrics: [['scan-cold-p50', 1000, 'ms'], ['scan-cold-p95', 1500, 'ms'], ['scan-peak-rss', 320, 'MB']].map(
       ([metric, absolute, unit], i) => ({ metric, absolute, unit, observed: after[i], before: before[i] })) };
 }

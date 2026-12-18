@@ -93,6 +93,17 @@ export async function hostSoak({ java, jar, studio, host, output, config, projec
       ...(disposal ? { disposal } : {}) });
   };
   const tick = async () => { await takeSample(); await persist(); };
+  // 仅保留最近 8 份验证报告，避免长测轮次无限积累导致历史刷新反复解析上百 MiB JSON。
+  const pruneProjectRuns = async () => {
+    const runs = path.join(project, '.quallens/runs');
+    const entries = await fs.readdir(runs, { withFileTypes: true }).catch(() => []);
+    const files = await Promise.all(entries.filter(entry => entry.isFile() && entry.name.endsWith('.json')).map(async entry => {
+      const file = path.join(runs, entry.name);
+      return { file, mtime: (await fs.stat(file).catch(() => null))?.mtimeMs ?? 0 };
+    }));
+    files.sort((a, b) => b.mtime - a.mtime);
+    for (const item of files.slice(8)) await fs.unlink(item.file).catch(() => {});
+  };
   const waitTo = async target => {
     while (elapsed() < target) {
       await delay(Math.min(target - elapsed(), 20_000), undefined, { signal });
@@ -157,6 +168,7 @@ export async function hostSoak({ java, jar, studio, host, output, config, projec
       });
       if (ids) await fs.appendFile(path.join(output, 'threads.txt'), '\n' + ids);
       rounds.push({ round: rounds.length + 1, startedMs, finishedMs: elapsed(), status: 'passed' });
+      await pruneProjectRuns();
       await tick();
       console.log(`Host soak round ${rounds.length}: ${Math.floor(elapsed() / 60000)} min elapsed`);
       due = Math.min(elapsed() + (spaced ? 60_000 : 0), target - quiet - 45_000);

@@ -15,7 +15,7 @@ const COMMIT = /^[a-f0-9]{40}$/;
 const CHECK_META = {
   'source-version': { title: '版本单一源与目标冻结', requirements: ['REL-05'] },
   'release-consistency': { title: '四件套、发行回执与发行说明一致性', requirements: ['REL-03', 'REL-05'] },
-  'performance-receipts': { title: 'REL-01 发行性能清单与 13 类正式收据', requirements: ['REL-01', 'REL-02', 'REL-03'] },
+  'performance-receipts': { title: 'REL-01 发行性能清单与 12 类正式收据', requirements: ['REL-01', 'REL-02', 'REL-03'] },
   'acceptance-matrix': { title: '当前验收矩阵与 P0/课题出口', requirements: ['REL-03'] },
   'host-device-matrix': { title: '能力矩阵宿主与设备层级', requirements: ['REL-02'] },
   'host-evidence': { title: '宿主与模型证据绑定当前产物', requirements: ['REL-02'] },
@@ -71,13 +71,13 @@ export function classifyReleaseCheck({ result, targetVersion, currentVersion, no
 
 export function classifyPerformanceGate({ manifestExists, openItems = [], exitCode, stderr = '' }) {
   if (!manifestExists) return { status: 'pending', reason: 'PERFORMANCE_MANIFEST_MISSING',
-    action: '为该目标版本建立 release-performance 清单并装配 13 类正式收据' };
+    action: '为该目标版本建立 release-performance 清单并装配 12 类正式收据' };
   const detail = { openItems: Array.isArray(openItems) ? openItems.map(item => bound(item, 300)).slice(0, 8) : [],
     output: bound(String(stderr).trim().split('\n')[0] ?? '', 300) };
   if (exitCode === 0) return { status: 'ready', reason: 'REL01_PERFORMANCE_PASSED' };
   if (exitCode === 1) return { status: 'failed', reason: 'REL01_PERFORMANCE_FAILED', details: detail };
   if (exitCode === 2) return { status: 'pending', reason: 'REL01_RECEIPTS_INCOMPLETE', details: detail,
-    action: '恢复 S5 长测并装配 host-soak 与其余正式收据后复算 REL-01' };
+    action: '装配其余正式收据后复算 REL-01' };
   return { status: 'failed', reason: 'PERFORMANCE_GATE_ERROR', details: { ...detail, exitCode } };
 }
 

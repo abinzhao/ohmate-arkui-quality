@@ -73,3 +73,10 @@
 2. S4 全通过后执行先基线、后候选各 2 小时长测（新兼容模式已分别通过短诊断），核验 1h/2h GC 后趋势、工程自然释放、宿主退出零遗留与进程树相对预算。
 3. 装配 `host-soak` 收据并严格复算 REL-01 为 0 后才签收 M2；M3 已优化高保真并完成浏览器验收，但产品实装仍等待设计确认与 M2 签收；随后按文件边界并行 M3/M4，最后 M5、M6。
 4. 证据摘要见 m2-soak-compat 归档与总索引。
+
+## 6. 2026-12-18 续跑与验证 JAR 加固
+
+- **原始收据缺失复核**：冻结批次中 `receipt-hostReport.json` 引用的两个 `quallens-tools-host-*` 临时输出已被清理，`host-soak` 从未采集；在 `quallens-c-m2-dwMHef/manifest.json` 上复算原为 hostReport 与 host-soak 两类不完整。冻结验证 JAR 原摘要 `785d45407c081d7ee4d1c84d3f72127714a655e1508c026a3d533d06a06854b5`。
+- **首次续跑问题**：重采基线 5 MiB 报告时两次分别出现 `OutOfMemoryError: Java heap space` 与 `shown.get(20s)` 投影超时、候选一次同样堆溢出与一次 `timeout: displayed workbench`。将验证工程 `.quallens/runs`（100 份、80 MB）与 `.quallens/artifacts`（348 MB）归档移出至 `build/backup-quallens-debugkit/` 后，候选 30 轮恢复通过（28 秒）；历史报告堆积与宿主 2 GB 堆上限共同放大了旧基线 HTML 投影的波动，失败原件均保留在对应临时输出目录与日志。
+- **旧基线长测第 21 轮失败与夹具加固**：旧 JAR（`785d4540…`）下基线 2 小时长测在 27 分钟第 21 轮失败：`workbenchProjectScan` 点击 `quallens.check-scope-project` 后读取 `quallens.check-start` 得到空值（旧基线控件偶发短暂离开可见树）。仅在 `soak-workbench-legacy` 路径增加：`newTask()` 后留 300 ms 事件队列排空、进入检查表单前等待范围与开始控件同时可见、点击范围后若开始控件不在则等待并重入表单一次；候选严格路径与全部断言不变。新 JAR 摘要 `952c8cde8a9082b2dff8d6017ec44cf685d898946dc177fdf29e6ff5517c9d05`。
+- **冻结清单更新**：`manifest.json` 的 `validation.sha256` 更新为 `952c8cde…`（旧清单备份 `manifest-before-jar952c.json`，旧 JAR 备份 `artifacts/quallens-host-tools-785d4540.jar`）；用新 JAR 重采并重新装配 `hostReport`（基线 30 轮 4 分 08 秒、候选 30 轮 42 秒，conditions.validationSha256 均为 `952c8cde…`）与 `startup`（基线 30 样本 43 秒、候选 30 样本 38 秒），旧收据保留为 `*-old-785d.json`；Node、压力与知识收据不绑定验证 JAR，保持原取证。`host-soak` 收据待两侧 2 小时采集完成后装配。

@@ -88,6 +88,14 @@ async function measure(bundle, diagnostics = false) {
   const reportSha256 = stableHash({ inputHash: run.inputHash, scope: run.scope, status: run.status, missing: run.missing,
     errors: run.errors, findings: run.findings, evidence: run.evidence.map(({ id, source, sourceVersion, contentHash, result, missing }) =>
       ({ id, source, sourceVersion, contentHash, result, missing })), dimensions: run.data.qualityDimensions, excluded: run.data.excluded });
+  // 0.8.0 新增规则版本与平台补丁进入 SDK 哈希后，内部 inputHash 随版本变化；
+  // 同条件对照改用原始请求身份、SDK 声明文件指纹与实际结果语义分别核对。
+  const requestSha256 = stableHash({ fixtureSha256, scanScope: 'project', selectedModules: ['largefixture'], targetApi: 26 });
+  const sdkFilesSha256 = stableHash(run.evidence.filter(entry => typeof entry.source === 'string' && entry.source.startsWith('SDK/'))
+    .map(entry => [entry.source, entry.contentHash, entry.result ?? null, [...(entry.missing ?? [])].sort()])
+    .sort((a, b) => a[0].localeCompare(b[0])));
+  const resultSha256 = stableHash({ status: run.status, scope: run.scope, missing: run.missing, errors: run.errors,
+    findings: run.findings, dimensions: run.data.qualityDimensions, excluded: run.data.excluded });
   const { sdkDeclarationsHash, parserVersion } = run.environment;
   assert.match(sdkDeclarationsHash, /^[a-f0-9]{64}$/);
   assert.ok(parserVersion);
@@ -98,7 +106,8 @@ async function measure(bundle, diagnostics = false) {
   return { schemaVersion: runSchema, mode: diagnostics ? 'diagnostic' : 'production', bundleSha256: sha256(await fs.readFile(bundle)),
     releaseConditions: releaseConditions(),
     warmup: 1, fileCount: files.length, conditions: { fixtureSha256, inputSha256: run.inputHash, sdkSha256: sdkDeclarationsHash,
-      validationSha256, machineSha256 }, parserVersion, coverage: coverage(run), reportSha256, idleRssBytes, samples,
+      validationSha256, machineSha256 }, parserVersion, coverage: coverage(run), reportSha256, requestSha256, sdkFilesSha256,
+    resultSha256, idleRssBytes, samples,
     ...(diagnostics ? { gc, memorySamples, memoryPhases } : {}) };
 }
 

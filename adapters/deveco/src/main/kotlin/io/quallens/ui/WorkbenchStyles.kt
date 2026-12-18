@@ -10,6 +10,8 @@ object WorkbenchStyles {
     val canvas = WorkbenchTokens.canvas
     val surface = WorkbenchTokens.surface
     val input = WorkbenchTokens.input
+    val field = WorkbenchTokens.field
+    val pane = WorkbenchTokens.pane
     val card = WorkbenchTokens.card
     val history = WorkbenchTokens.history
     val elevated = WorkbenchTokens.elevated
@@ -61,14 +63,14 @@ object WorkbenchStyles {
     fun quiet(button: JButton) = button.apply { putClientProperty("quallens.ghost", true); foreground = accent }
     /** 现场状态提示：左侧强调线 + 浅底，状态色区分信息、警告与通过。 */
     fun notice(title: String, text: String = "", color: Color = accent) = WorkbenchNotice(title, text, color)
-    /** 搜索输入：浅底圆角 + 前置图标；输入框本身保持宿主文本组件以支持 IME 与读屏。 */
+    /** 搜索输入：深底圆角 + 前置图标；输入框本身保持宿主文本组件以支持 IME 与读屏。 */
     fun searchField(field: JTextField) = object : WorkbenchSurface(10) {
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         override fun getMinimumSize() = Dimension(0, preferredSize.height)
     }.apply {
-        background = card; layout = BorderLayout(JBUI.scale(8), 0); border = JBUI.Borders.empty(6, 12)
-        add(JLabel(WorkbenchIcons.get("search", 15, tertiary)), BorderLayout.WEST)
-        field.isOpaque = false; field.border = JBUI.Borders.empty(2, 0); field.background = card
+        background = WorkbenchTokens.field; layout = BorderLayout(JBUI.scale(8), 0); border = JBUI.Borders.empty(7, 10)
+        add(JLabel(WorkbenchIcons.get("search", 14, tertiary)), BorderLayout.WEST)
+        field.isOpaque = false; field.border = JBUI.Borders.empty(1, 0); field.background = WorkbenchTokens.field
         add(field, BorderLayout.CENTER)
     }
     /** 来源链接样式：浅蓝底等宽文字，点击定位到源码。 */
@@ -225,15 +227,17 @@ internal class WorkbenchButton(text: String) : JButton(text) {
     override fun paintComponent(g: Graphics) {
         val copy = g.create() as Graphics2D
         copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        if (!isEnabled) copy.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, .45f)
         val primary = getClientProperty("quallens.primary") == true
+        val idlePrimary = primary && !isEnabled && getClientProperty("quallens.idle-primary") == true
+        if (!isEnabled && !idlePrimary) copy.composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, .45f)
         val ghost = getClientProperty("quallens.ghost") == true
         val link = getClientProperty("quallens.link") == true
         val outline = getClientProperty("quallens.outline") == true
         val radius = if (getClientProperty("quallens.round") == true) WorkbenchMetrics.radiusPill
             else WorkbenchMetrics.radiusControl
-        // 按钮：默认浅底无描边；primary 蓝底；ghost 仅悬停时出现底色。
+        // 按钮：默认浅底无描边；primary 蓝底；ghost 仅悬停时出现底色；空闲主操作保持暗底描边可辨。
         val fill = when {
+            idlePrimary -> WorkbenchStyles.card
             primary -> if (model.isRollover || model.isPressed) WorkbenchStyles.primaryHover else WorkbenchStyles.primaryFill
             link -> if (model.isRollover || model.isPressed) WorkbenchStyles.tint(WorkbenchStyles.accent) else WorkbenchStyles.selection
             ghost -> if (model.isRollover || model.isPressed) WorkbenchStyles.hover else null
@@ -241,6 +245,10 @@ internal class WorkbenchButton(text: String) : JButton(text) {
             else -> if (model.isRollover || model.isPressed) WorkbenchStyles.hover else WorkbenchStyles.card
         }
         if (fill != null) { copy.color = fill; copy.fillRoundRect(0, 0, width, height, radius, radius) }
+        if (idlePrimary && !isFocusOwner) {
+            copy.color = WorkbenchStyles.line
+            copy.drawRoundRect(0, 0, width - 1, height - 1, radius, radius)
+        }
         if (outline && !isFocusOwner) { copy.color = WorkbenchStyles.line; copy.drawRoundRect(0, 0, width - 1, height - 1, radius, radius) }
         if (isFocusOwner) {
             copy.color = WorkbenchStyles.accent; copy.stroke = BasicStroke(JBUI.scale(2f))

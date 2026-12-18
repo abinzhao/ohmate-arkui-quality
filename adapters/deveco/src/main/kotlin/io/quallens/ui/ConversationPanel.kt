@@ -18,6 +18,63 @@ object StreamPaintBudget {
     fun nextAllowed(renderMs: Long): Long = (renderMs * 2).coerceIn(MIN_MS, MAX_MS)
 }
 
+/** 当前轮状态指示：分析中为环形呼吸点，终态为小圆点。 */
+private class StatusOrb : JComponent() {
+    var running = false
+    var tone: Color = WorkbenchStyles.accent
+    init { isOpaque = false; name = "quallens.conversation-orb" }
+    override fun getPreferredSize() = JBUI.size(16, 16)
+    override fun getMinimumSize() = preferredSize
+    override fun getMaximumSize() = preferredSize
+    override fun paintComponent(g: Graphics) {
+        val copy = g.create() as Graphics2D
+        copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+        if (running) {
+            val size = WorkbenchMetrics.px(16)
+            copy.color = Color(tone.red, tone.green, tone.blue, 64)
+            copy.fillOval(0, 0, size, size)
+            copy.color = tone
+            copy.stroke = BasicStroke(WorkbenchMetrics.px(1.5f))
+            copy.drawOval(1, 1, size - 3, size - 3)
+            val dot = WorkbenchMetrics.px(6)
+            copy.fillOval((width - dot) / 2, (height - dot) / 2, dot, dot)
+        } else {
+            val dot = WorkbenchMetrics.px(6)
+            copy.color = tone
+            copy.fillOval(WorkbenchMetrics.px(1), (height - dot) / 2, dot, dot)
+        }
+        copy.dispose()
+    }
+}
+
+/** 设计结果卡左侧预览占位：统一 12px 卡片语汇，不伪造真实截图内容。 */
+private class DesignPreviewTile : JPanel(BorderLayout()) {
+    init {
+        isOpaque = false; name = "quallens.design-preview-tile"
+        border = WorkbenchMetrics.inset(9, 8, 9, 8)
+        add(JLabel(WorkbenchIcons.get("panel", 26, WorkbenchStyles.accent)).apply {
+            horizontalAlignment = SwingConstants.CENTER
+        }, BorderLayout.CENTER)
+        add(JLabel("HTML", SwingConstants.CENTER).apply {
+            font = WorkbenchStyles.font(-3f); foreground = WorkbenchStyles.tertiary
+        }, BorderLayout.SOUTH)
+    }
+    override fun getPreferredSize() = JBUI.size(84, 112)
+    override fun getMinimumSize() = preferredSize
+    override fun getMaximumSize() = preferredSize
+    override fun paintComponent(g: Graphics) {
+        val copy = g.create() as Graphics2D
+        copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+        val arc = WorkbenchMetrics.radiusControl
+        copy.color = WorkbenchStyles.field
+        copy.fillRoundRect(0, 0, width, height, arc, arc)
+        copy.color = WorkbenchStyles.line
+        copy.drawRoundRect(0, 0, width - 1, height - 1, arc, arc)
+        copy.dispose()
+        super.paintComponent(g)
+    }
+}
+
 /** Bounded conversation history shares the result viewport; tool observations remain expandable. */
 class ConversationPanel(private val retry: () -> Unit = {}, private val openModelSettings: () -> Unit = {},
                         private val previewDesign: (JsonObject) -> Unit = {},
@@ -25,27 +82,49 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
                         private val exportDesign: (JsonObject) -> Unit = {},
                         private val openNativeComponent: (JsonObject, String, List<String>) -> Unit = { _, _, _ -> },
                         private val reviewDesignContract: (JsonObject) -> Unit = {}) :
-    JPanel(BorderLayout(0, WorkbenchMetrics.px(16))) {
+    JPanel(BorderLayout(0, WorkbenchMetrics.px(12))) {
     private val history = JPanel().apply {
         name = "quallens.conversation-history"; isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
     }
-    private val response = WorkbenchHtmlPane().apply { name = "quallens.conversation-answer"; isOpaque = false; isEditable = false }
+    private val response = WorkbenchHtmlPane().apply {
+        name = "quallens.conversation-answer"; isOpaque = false; isEditable = false
+        border = WorkbenchMetrics.inset(0, 0, 8, 0)
+    }
     private val designGallery = WorkbenchKit.vertical().apply { name = "quallens.conversation-designs"; isVisible = false }
     private val observations = WorkbenchHtmlPane().apply { name = "quallens.conversation-tools"; isOpaque = false; isEditable = false }
     private val context = WorkbenchHtmlPane().apply { name = "quallens.conversation-context"; isOpaque = false }
-    private val status = WorkbenchStyles.label("", -3).apply {
+    private val status = JLabel("").apply {
         name = "quallens.conversation-status"; foreground = WorkbenchStyles.tertiary
+        font = WorkbenchStyles.font(-1.5f)
+    }
+    private val statusOrb = StatusOrb().apply { isVisible = false }
+    private val statusChip = WorkbenchBadge("", WorkbenchStyles.selection, WorkbenchStyles.line, WorkbenchStyles.accent, 6, 7, 2, true).apply {
+        name = "quallens.conversation-status-chip"; isVisible = false
     }
     private val latest = WorkbenchStyles.quiet(WorkbenchStyles.button(
         WorkbenchText.text("回到最新", "Jump to latest"), "quallens.conversation-latest") {
         followLatest = true; scrollToLatest()
     }).apply { isVisible = false; font = WorkbenchStyles.font(10.5f) }
+    private val statusLeft = JPanel(FlowLayout(FlowLayout.LEFT, WorkbenchMetrics.px(6), 0)).apply {
+        isOpaque = false; add(statusOrb); add(status); add(statusChip)
+    }
     private val statusRow = object : JPanel(BorderLayout(WorkbenchMetrics.px(8), 0)) {
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         override fun getMinimumSize() = Dimension(0, preferredSize.height)
     }.apply {
-        isOpaque = false
-        add(status, BorderLayout.CENTER); add(latest, BorderLayout.EAST)
+        name = "quallens.conversation-status-row"; isOpaque = false
+        border = WorkbenchMetrics.inset(0, 0, 8, 0)
+        add(statusLeft, BorderLayout.CENTER); add(latest, BorderLayout.EAST)
+    }
+    private val leadLabel = JLabel("").apply { foreground = WorkbenchStyles.text; font = WorkbenchStyles.font(0.5f) }
+    private val typingDots = WorkbenchTypingDots()
+    private val analysisLead = JPanel(FlowLayout(FlowLayout.LEFT, WorkbenchMetrics.px(6), 0)).apply {
+        name = "quallens.conversation-lead"; isOpaque = false; isVisible = false
+        border = WorkbenchMetrics.inset(0, 0, 8, 0)
+        add(leadLabel); add(typingDots)
+    }
+    private val progressLine = WorkbenchProgressLine().apply {
+        border = WorkbenchMetrics.inset(0, 0, 9, 0); isVisible = false
     }
     private val errorNotice = WorkbenchStyles.notice("", "", WorkbenchStyles.danger).apply {
         name = "quallens.conversation-error"; isVisible = false
@@ -63,37 +142,68 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
         override fun getMinimumSize() = Dimension(0, preferredSize.height)
     }.apply {
         isOpaque = false; isVisible = false
+        border = WorkbenchMetrics.inset(0, 0, 8, 0)
         add(errorNotice, BorderLayout.NORTH); add(errorActions, BorderLayout.SOUTH)
     }
     private val toggle = WorkbenchStyles.quiet(WorkbenchStyles.button("", "quallens.conversation-expand") {
         expanded = !expanded; renderTools()
-    }).apply { foreground = WorkbenchStyles.muted; font = WorkbenchStyles.font(11f); border = WorkbenchMetrics.inset(4, 2) }
-    private val toolBox = JPanel(BorderLayout(0, WorkbenchMetrics.px(12))).apply {
-        isOpaque = false
-        add(JPanel(BorderLayout()).apply {
-            isOpaque = false
-            border = JBUI.Borders.compound(JBUI.Borders.customLine(WorkbenchStyles.line, 0, 0, 1, 0), WorkbenchMetrics.inset(0, 0, 12, 0))
-            add(toggle, BorderLayout.WEST)
-        }, BorderLayout.NORTH)
-        add(JPanel(BorderLayout(0, WorkbenchMetrics.px(10))).apply {
-            isOpaque = false; add(context, BorderLayout.NORTH); add(observations, BorderLayout.CENTER)
+    }).apply {
+        foreground = WorkbenchStyles.muted; font = WorkbenchStyles.font(-1.5f)
+        border = WorkbenchMetrics.inset(4, 6, 4, 6); iconTextGap = WorkbenchMetrics.px(5)
+    }
+    private val stepBadge = WorkbenchBadge("", WorkbenchStyles.card, WorkbenchStyles.line, WorkbenchStyles.tertiary, 5, 6, 1, false).apply {
+        isVisible = false
+    }
+    private val toolFoot = object : JPanel(BorderLayout(WorkbenchMetrics.px(6), 0)) {
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+        override fun getMinimumSize() = Dimension(0, preferredSize.height)
+        override fun paintComponent(g: Graphics) {
+            g.color = WorkbenchStyles.line
+            g.fillRect(0, 0, width, WorkbenchMetrics.hairline)
+            super.paintComponent(g)
+        }
+    }.apply {
+        isOpaque = false; border = WorkbenchMetrics.inset(8, 0, 2, 0)
+        add(JPanel(FlowLayout(FlowLayout.LEFT, WorkbenchMetrics.px(2), 0)).apply {
+            isOpaque = false; add(toggle); add(stepBadge)
         }, BorderLayout.CENTER)
     }
-    private val currentTurn = object : JPanel() {
+    private val toolContent = JPanel(BorderLayout(0, WorkbenchMetrics.px(10))).apply {
+        isOpaque = false; isVisible = false
+        add(context, BorderLayout.NORTH); add(observations, BorderLayout.CENTER)
+    }
+    private val toolBox = JPanel(BorderLayout(0, WorkbenchMetrics.px(6))).apply {
+        name = "quallens.conversation-tools-box"; isOpaque = false; isVisible = false
+        add(toolFoot, BorderLayout.NORTH); add(toolContent, BorderLayout.CENTER)
+    }
+    private var turnCardMode = false
+    private val turnSurface = object : JPanel() {
+        override fun paintComponent(g: Graphics) {
+            if (turnCardMode) {
+                val copy = g.create() as Graphics2D
+                copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                val arc = WorkbenchMetrics.radiusCard
+                copy.color = WorkbenchStyles.card
+                copy.fillRoundRect(0, 0, width, height, arc, arc)
+                copy.color = WorkbenchStyles.line
+                copy.drawRoundRect(0, 0, width - 1, height - 1, arc, arc)
+                copy.dispose()
+            }
+            super.paintComponent(g)
+        }
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         override fun getMinimumSize() = Dimension(0, preferredSize.height)
     }.apply {
-        isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
-        add(statusRow); add(Box.createVerticalStrut(WorkbenchMetrics.px(8)))
-        add(errorBox); add(Box.createVerticalStrut(WorkbenchMetrics.px(8)))
-        add(response); add(Box.createVerticalStrut(WorkbenchMetrics.px(8)))
-        add(designGallery); add(Box.createVerticalStrut(WorkbenchMetrics.px(8)))
-        add(toolBox)
+        name = "quallens.conversation-turn"; isOpaque = false
+        layout = BoxLayout(this, BoxLayout.Y_AXIS)
+        add(statusRow); add(analysisLead); add(progressLine); add(errorBox)
+        add(response); add(designGallery); add(toolBox)
         components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
+        isVisible = false
     }
     private val answerSurface = JPanel(BorderLayout()).apply {
         name = "quallens.conversation-answer-surface"; layout = BorderLayout()
-        isOpaque = false; border = WorkbenchMetrics.inset(12, 0, 8, 0); add(currentTurn, BorderLayout.CENTER)
+        isOpaque = false; add(turnSurface, BorderLayout.CENTER)
     }
     private var expanded = false
     private var current: QualityTask? = null
@@ -149,13 +259,23 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
         if (!streamOnly) renderHistory(messages, data)
         if (!streamOnly) renderDesigns(data)
         context.text = conversationHtml(contextDetails(data))
-        val answer = data?.get("answer")?.asString?.takeIf { it.isNotEmpty() }
-            ?: stream.takeIf { it.isNotEmpty() && currentStatus in setOf("queued", "running") }
-            ?: if (currentStatus in setOf("queued", "running")) WorkbenchText.text("正在分析问题…", "Analyzing your question…")
-            else if (currentStatus == "completed") WorkbenchText.text("本轮未形成回答。可补充证据或重新执行。", "No answer in this turn. Add evidence or retry.")
-            else null
+        val running = currentStatus in setOf("queued", "running")
+        val rawAnswer = data?.get("answer")?.asString?.takeIf { it.isNotEmpty() }
+            ?: stream.takeIf { it.isNotEmpty() && running }
+        val fallback = when {
+            running -> null
+            currentStatus == "completed" -> WorkbenchText.text("本轮未形成回答。可补充证据或重新执行。", "No answer in this turn. Add evidence or retry.")
+            else -> null
+        }
+        val answer = rawAnswer ?: fallback
         response.isVisible = answer != null
         if (answer != null) response.text = conversationHtml(TaskCommand.markdown(clipped(answer)))
+        leadLabel.text = if (currentStatus == "queued") WorkbenchText.text("等待分析问题…", "Waiting to analyze…")
+            else WorkbenchText.text("正在分析你的问题…", "Analyzing your question…")
+        analysisLead.isVisible = running && rawAnswer == null
+        typingDots.setActive(analysisLead.isVisible)
+        progressLine.isVisible = running
+        progressLine.setActive(running)
         val steps = report?.getAsJsonObject("data")?.getAsJsonArray("steps")
         toolText = steps?.joinToString("\n\n") {
             val step = it.asJsonObject
@@ -192,6 +312,8 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
     override fun removeNotify() {
         streamTimer?.stop()
         streamTimer = null
+        progressLine.setActive(false)
+        typingDots.setActive(false)
         super.removeNotify()
     }
 
@@ -203,11 +325,37 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
         all.takeLast(12).forEach { entry ->
             val message = entry.asJsonObject
             history.add(messageView(message.get("content")?.asString ?: "", message.get("role")?.asString == "user"))
-            history.add(Box.createVerticalStrut(WorkbenchMetrics.px(20)))
+            history.add(Box.createVerticalStrut(WorkbenchMetrics.px(12)))
         }
         val prompt = data?.get("prompt")?.asString.orEmpty()
         if (prompt.isNotBlank()) history.add(messageView(prompt, true))
     }
+
+    private fun designOptionChips(options: JsonObject?, pageCount: Int): List<String> = listOfNotNull(
+        designOptionLabel(options, "palette")?.let { WorkbenchText.text("配色 ", "Palette ") + it },
+        designOptionLabel(options, "theme")?.let { WorkbenchText.text("主题 ", "Theme ") + it },
+        designOptionLabel(options, "style")?.let { WorkbenchText.text("风格 ", "Style ") + it },
+        designDeviceSummary(options)?.let { WorkbenchText.text("设备 ", "Device ") + it },
+        designOptionLabel(options, "scope")?.let { WorkbenchText.text("范围 ", "Scope ") + it },
+        WorkbenchText.text("$pageCount 页", "$pageCount pages")
+    )
+
+    private fun designAction(text: String, icon: String? = null, id: String, primary: Boolean = false,
+                             outline: Boolean = false, action: () -> Unit): JButton =
+        WorkbenchStyles.button(text, id, action).apply {
+            if (icon != null) this.icon = WorkbenchIcons.get(icon, 12,
+                if (primary) WorkbenchStyles.onAccent else WorkbenchStyles.muted)
+            iconTextGap = WorkbenchMetrics.px(4); font = WorkbenchStyles.font(-1.5f, primary)
+            border = WorkbenchMetrics.inset(5, 8)
+            if (primary) {
+                putClientProperty("quallens.primary", true); putClientProperty("quallens.idle-primary", true)
+                foreground = WorkbenchStyles.onAccent
+            } else if (outline) {
+                putClientProperty("quallens.outline", true); foreground = WorkbenchStyles.muted
+            } else {
+                putClientProperty("quallens.ghost", true); foreground = WorkbenchStyles.muted
+            }
+        }
 
     private fun renderDesigns(data: JsonObject?) {
         designGallery.removeAll()
@@ -225,6 +373,8 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
             val contract = design.getAsJsonObject("contractArtifact")
             val title = design.get("title")?.asString ?: WorkbenchText.text("UI 设计", "UI design")
             val version = design.get("version")?.asInt ?: 1
+            val designId = design.get("designId")?.asString
+            val designKey = designId ?: version.toString()
             val pages = design.getAsJsonArray("pages")?.mapNotNull {
                 val page = it.asJsonObject
                 val id = page.get("id")?.takeUnless { value -> value.isJsonNull }?.asString
@@ -233,10 +383,10 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
                 if (id.isNullOrBlank() || label.isNullOrBlank()) null else DesignPageChoice(id, label, components)
             }.orEmpty()
             val pageCount = pages.size.coerceAtLeast(1)
-            val designId = design.get("designId")?.asString
-            val picker = javax.swing.JComboBox(pages.toTypedArray()).apply {
-                name = "quallens.design-pages-$designId"
+            val picker = JComboBox(pages.toTypedArray()).apply {
+                name = "quallens.design-pages-$designKey"
                 accessibleContext.accessibleName = WorkbenchText.text("选择要修订的页面", "Choose a page to revise")
+                font = WorkbenchStyles.font(-1.5f)
                 if (designId != null) {
                     val selected = pages.firstOrNull { it.id == designSelection[designId] }
                     if (selected != null) selectedItem = selected
@@ -250,39 +400,32 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
             val covered = compliance?.count { it.asJsonObject.get("status")?.asString == "covered" } ?: 0
             val gaps = compliance?.count { it.asJsonObject.get("status")?.asString == "gap" } ?: 0
             val pending = compliance?.count { it.asJsonObject.get("status")?.asString == "needs-device-verification" } ?: 0
-            val actions = object : JPanel(WrapLayout().apply { hgap = WorkbenchMetrics.px(6); vgap = WorkbenchMetrics.px(4) }) {
+            val actions = object : JPanel(WrapLayout().apply { hgap = WorkbenchMetrics.px(5); vgap = WorkbenchMetrics.px(5) }) {
                 override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
             }.apply {
-                isOpaque = false
-                add(WorkbenchKit.primary(WorkbenchKit.text("预览完整 UI", "Preview full UI"), "eye",
-                    "quallens.design-preview-${design.get("designId")?.asString ?: version}") {
-                    html?.let(previewDesign)
-                }.apply { isEnabled = html != null })
-                if (previous != null) add(WorkbenchKit.ghost(WorkbenchKit.text("查看修改前", "Preview before revision"),
-                    "eye", "quallens.design-before-$designId") { previewDesign(previous) })
-                add(WorkbenchKit.ghost(WorkbenchKit.text("导出 HTML", "Export HTML"), "download",
-                    "quallens.design-export-${design.get("designId")?.asString ?: version}") {
-                    html?.let(exportDesign)
-                }.apply { isEnabled = html != null })
-                add(WorkbenchKit.ghost(WorkbenchKit.text("说明文档", "Spec doc"), "eye",
-                    "quallens.design-doc-${design.get("designId")?.asString ?: version}") {
-                    doc?.let(previewDesign)
-                }.apply { isEnabled = doc != null })
-                add(WorkbenchKit.ghost(WorkbenchKit.text("导出 MD", "Export MD"), "download",
-                    "quallens.design-export-md-${design.get("designId")?.asString ?: version}") {
-                    markdown?.let(exportDesign)
-                }.apply { isEnabled = markdown != null })
-                if (contract != null) add(WorkbenchKit.ghost(WorkbenchKit.text("按此设计审阅", "Review this design"),
-                    "scan", "quallens.design-review-$designId") { reviewDesignContract(contract) })
+                isOpaque = false; border = WorkbenchMetrics.inset(9, 0, 0, 0)
+                add(designAction(WorkbenchText.text("预览完整 UI", "Preview full UI"), "eye",
+                    "quallens.design-preview-$designKey", primary = true) { html?.let(previewDesign) }.apply { isEnabled = html != null })
+                if (previous != null) add(designAction(WorkbenchText.text("查看修改前", "Preview before revision"),
+                    "eye", "quallens.design-before-$designId", outline = true) { previewDesign(previous) })
+                add(designAction(WorkbenchText.text("说明文档", "Spec doc"), "eye",
+                    "quallens.design-doc-$designKey", outline = true) { doc?.let(previewDesign) }.apply { isEnabled = doc != null })
+                add(designAction(WorkbenchText.text("导出 HTML", "Export HTML"), "download",
+                    "quallens.design-export-$designKey", outline = true) { html?.let(exportDesign) }.apply { isEnabled = html != null })
+                add(designAction(WorkbenchText.text("导出 MD", "Export MD"), "download",
+                    "quallens.design-export-md-$designKey", outline = true) { markdown?.let(exportDesign) }.apply { isEnabled = markdown != null })
+                if (contract != null) add(designAction(WorkbenchText.text("按此设计审阅", "Review this design"),
+                    "scan", "quallens.design-review-$designId", outline = true) { reviewDesignContract(contract) })
                 if (pages.isNotEmpty() && designId != null) {
+                    picker.putClientProperty("quallens.compact", Dimension(104, 28))
                     add(picker)
-                    add(WorkbenchKit.ghost(WorkbenchKit.text("修改所选页", "Revise selected page"), "spark",
-                        "quallens.design-continue-$designId") {
+                    add(designAction(WorkbenchText.text("修改所选页", "Revise selected page"), "pen",
+                        "quallens.design-continue-$designId", outline = true) {
                         (picker.selectedItem as? DesignPageChoice)?.let { continueDesign(designId, it.id, it.title) }
                     })
                     if (contract != null && pages.any { it.components.isNotEmpty() }) {
-                        val generate = WorkbenchKit.ghost(WorkbenchKit.text("生成原生组件", "Generate native component"),
-                            "spark", "quallens.design-component-$designId") {
+                        val generate = designAction(WorkbenchText.text("生成原生组件", "Generate native component"),
+                            "spark", "quallens.design-component-$designId", outline = true) {
                             (picker.selectedItem as? DesignPageChoice)?.takeIf { it.components.isNotEmpty() }
                                 ?.let { openNativeComponent(contract, it.title, it.components) }
                         }
@@ -291,22 +434,77 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
                     }
                 }
             }
-            val card = WorkbenchKit.card(WorkbenchKit.vertical(
-                WorkbenchKit.horizontal(
-                    WorkbenchKit.vertical(
-                        WorkbenchKit.label("$title · ${WorkbenchText.text("第 $version 版", "Version $version")}", 12f, true, WorkbenchStyles.text),
-                        WorkbenchKit.description(designOptionSummary(options, pageCount))
-                    ),
-                    WorkbenchKit.label(design.get("designId")?.asString?.take(8).orEmpty(), 9f, false, WorkbenchStyles.tertiary)
-                ),
-                WorkbenchKit.gap(5),
-                if (assumptions.isBlank()) WorkbenchKit.gap(0) else WorkbenchKit.description(
-                    WorkbenchText.text("设计假设：", "Assumptions: ") + assumptions),
-                if (compliance == null || compliance.size() == 0) WorkbenchKit.gap(0) else WorkbenchKit.description(
-                    WorkbenchText.text("规范：已覆盖 $covered · 待补齐 $gaps · 待真机 $pending",
-                        "Checks: covered $covered · gaps $gaps · device pending $pending")),
-                WorkbenchKit.gap(7), actions
-            )).apply { name = "quallens.design-card-${design.get("designId")?.asString ?: version}" }
+            val titleRow = JPanel(BorderLayout(WorkbenchMetrics.px(6), 0)).apply {
+                isOpaque = false
+                add(JPanel(FlowLayout(FlowLayout.LEFT, WorkbenchMetrics.px(6), 0)).apply {
+                    isOpaque = false
+                    add(JLabel(title).apply {
+                        name = "quallens.design-title"; foreground = WorkbenchStyles.text
+                        font = WorkbenchStyles.font(0.5f, true)
+                    })
+                    add(WorkbenchBadge(WorkbenchText.text("第 $version 版", "Version $version"),
+                        WorkbenchStyles.selection, WorkbenchStyles.line, WorkbenchStyles.accent, 6, 6, 2, true))
+                }, BorderLayout.CENTER)
+                add(JLabel(designId?.take(8).orEmpty()).apply {
+                    font = java.awt.Font(java.awt.Font.MONOSPACED, java.awt.Font.PLAIN, WorkbenchStyles.font(-2.5f).size)
+                    foreground = WorkbenchStyles.tertiary
+                }, BorderLayout.EAST)
+            }
+            val chips = JPanel(WrapLayout().apply { hgap = WorkbenchMetrics.px(4); vgap = WorkbenchMetrics.px(4) }).apply {
+                isOpaque = false; border = WorkbenchMetrics.inset(7, 0, 4, 0)
+                designOptionChips(options, pageCount).forEach { label ->
+                    add(WorkbenchBadge(label, WorkbenchStyles.card, WorkbenchStyles.line, WorkbenchStyles.muted, 5, 6, 2, false))
+                }
+            }
+            val info = JPanel().apply {
+                isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS); alignmentX = 0f
+                add(titleRow); add(chips)
+                if (assumptions.isBlank()) add(WorkbenchKit.gap(2)) else add(WorkbenchKit.description(
+                    WorkbenchText.text("设计假设：", "Assumptions: ") + assumptions).apply { alignmentX = 0f })
+                if (compliance != null && compliance.size() > 0) {
+                    val checks = JPanel(FlowLayout(FlowLayout.LEFT, WorkbenchMetrics.px(10), 0)).apply {
+                        isOpaque = false; alignmentX = 0f
+                        fun item(value: String, color: Color) = JLabel("● $value").apply {
+                            font = WorkbenchStyles.font(-2.5f); foreground = color
+                        }
+                        add(item(WorkbenchText.text("已覆盖 $covered", "Covered $covered"), WorkbenchStyles.success))
+                        add(item(WorkbenchText.text("待补齐 $gaps", "Gaps $gaps"), WorkbenchStyles.warning))
+                        add(item(WorkbenchText.text("待真机 $pending", "Device $pending"), WorkbenchStyles.tertiary))
+                    }
+                    add(WorkbenchKit.gap(6)); add(checks)
+                }
+                add(WorkbenchKit.gap(0))
+                components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
+            }
+            val main = JPanel(BorderLayout(WorkbenchMetrics.px(11), 0)).apply {
+                isOpaque = false
+                add(DesignPreviewTile(), BorderLayout.WEST); add(info, BorderLayout.CENTER)
+            }
+            val card = object : JPanel(BorderLayout()) {
+                override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+                override fun getMinimumSize() = Dimension(0, preferredSize.height)
+                override fun paintComponent(g: Graphics) {
+                    val copy = g.create() as Graphics2D
+                    copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                    val arc = WorkbenchMetrics.radiusCard
+                    copy.color = WorkbenchStyles.card
+                    copy.fillRoundRect(0, 0, width, height, arc, arc)
+                    copy.color = WorkbenchStyles.line
+                    copy.drawRoundRect(0, 0, width - 1, height - 1, arc, arc)
+                    copy.dispose(); super.paintComponent(g)
+                }
+            }.apply {
+                name = "quallens.design-card-$designKey"; isOpaque = false
+                border = WorkbenchMetrics.inset(11, 12, 10, 12)
+                add(main, BorderLayout.CENTER)
+                add(object : JPanel(BorderLayout()) {
+                    override fun paintComponent(g: Graphics) {
+                        g.color = WorkbenchStyles.line
+                        g.fillRect(0, 0, width, WorkbenchMetrics.hairline)
+                        super.paintComponent(g)
+                    }
+                }.apply { isOpaque = false; add(actions, BorderLayout.CENTER) }, BorderLayout.SOUTH)
+            }
             designGallery.add(card); designGallery.add(WorkbenchKit.gap(8))
         }
         designGallery.revalidate(); designGallery.repaint()
@@ -314,19 +512,6 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
 
     private data class DesignPageChoice(val id: String, val title: String, val components: List<String>) {
         override fun toString() = title
-    }
-
-    private fun designOptionSummary(options: JsonObject?, pageCount: Int): String {
-        return listOfNotNull(
-            designOptionLabel(options, "palette")?.let {
-                WorkbenchText.text("配色 ", "Palette ") + it },
-            designOptionLabel(options, "theme")?.let { WorkbenchText.text("主题 ", "Theme ") + it },
-            designOptionLabel(options, "style")?.let {
-                WorkbenchText.text("风格 ", "Style ") + it },
-            designDeviceSummary(options)?.let { WorkbenchText.text("设备 ", "Device ") + it },
-            designOptionLabel(options, "scope")?.let { WorkbenchText.text("范围 ", "Scope ") + it },
-            WorkbenchText.text("$pageCount 页", "$pageCount pages")
-        ).joinToString(" · ")
     }
 
     private fun designDeviceSummary(options: JsonObject?): String? {
@@ -424,10 +609,17 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
     }
 
     private fun renderStatus() {
-        if (current == null) { status.text = ""; latest.isVisible = false; return }
+        if (current == null) {
+            status.text = ""; latest.isVisible = false; statusOrb.isVisible = false
+            statusChip.isVisible = false; turnSurface.isVisible = false
+            setTurnCard(false)
+            return
+        }
+        turnSurface.isVisible = true
         val provider = current?.conversation?.get("provider")?.takeIf { it.isJsonObject }?.asJsonObject
         val model = provider?.get("name")?.asString?.takeIf { it.isNotBlank() }
             ?: provider?.get("model")?.asString?.takeIf { it.isNotBlank() }
+            ?: WorkbenchText.text("未配置模型", "No model configured")
         val state = when (currentStatus) {
             "queued" -> WorkbenchText.text("等待执行", "Queued")
             "running" -> WorkbenchText.text("正在分析", "Analyzing")
@@ -439,10 +631,40 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
         val timing = elapsed?.let { seconds ->
             WorkbenchText.text("${seconds / 60} 分 ${seconds % 60} 秒", "${seconds / 60}m ${seconds % 60}s")
         }
-        status.text = listOfNotNull(model ?: WorkbenchText.text("未配置模型", "No model configured"), state, timing).joinToString(" · ")
-        status.foreground = QualityPresentation.color(currentStatus)
-        status.accessibleContext.accessibleName = status.text
-        latest.isVisible = !followLatest && currentStatus in setOf("queued", "running")
+        val full = listOfNotNull(model, state, timing).joinToString(" · ")
+        val running = currentStatus in setOf("queued", "running")
+        status.accessibleContext.accessibleName = full
+        status.toolTipText = full
+        statusOrb.isVisible = true
+        if (running) {
+            status.text = model
+            status.font = WorkbenchStyles.font(-0.5f, true)
+            status.foreground = WorkbenchStyles.text
+            statusChip.update(state, WorkbenchStyles.selection, WorkbenchStyles.line, WorkbenchStyles.accent)
+            statusChip.isVisible = true
+            statusOrb.running = true; statusOrb.tone = WorkbenchStyles.accent; statusOrb.repaint()
+        } else {
+            status.text = full
+            status.font = WorkbenchStyles.font(-1.5f)
+            status.foreground = WorkbenchStyles.tertiary
+            statusChip.isVisible = false
+            statusOrb.running = false
+            statusOrb.tone = when (currentStatus) {
+                "completed" -> WorkbenchStyles.success
+                "failed", "incomplete" -> WorkbenchStyles.danger
+                else -> WorkbenchStyles.tertiary
+            }
+            statusOrb.repaint()
+        }
+        latest.isVisible = !followLatest && running
+        setTurnCard(running)
+    }
+
+    private fun setTurnCard(card: Boolean) {
+        if (turnCardMode == card) return
+        turnCardMode = card
+        turnSurface.border = if (card) WorkbenchMetrics.inset(12, 14, 8, 14) else WorkbenchMetrics.inset()
+        turnSurface.revalidate(); turnSurface.repaint()
     }
 
     private fun renderError(message: String?) {
@@ -473,24 +695,27 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
             hasSteps -> WorkbenchText.text("分析过程", "Process")
             else -> WorkbenchText.text("上下文", "Context")
         }
-        toggle.text += if (hasSteps) WorkbenchText.text(" · $stepCount 步", " · $stepCount steps") else ""
-        toggle.icon = WorkbenchIcons.get(if (expanded) "chevron" else "chevron-right", 12, WorkbenchStyles.muted)
-        toggle.iconTextGap = WorkbenchMetrics.px(6)
+        toggle.icon = WorkbenchIcons.get(if (expanded) "chevron" else "chevron-right", 10, WorkbenchStyles.muted)
         toggle.accessibleContext.accessibleName = toggle.text +
+            if (hasSteps) WorkbenchText.text("，$stepCount 步", ", $stepCount steps") else "" +
             if (expanded) WorkbenchText.text("，收起过程与上下文", ", collapse steps and context")
             else WorkbenchText.text("，展开过程与上下文", ", expand steps and context")
+        stepBadge.isVisible = hasSteps
+        if (hasSteps) stepBadge.update(WorkbenchText.text("$stepCount 步", "$stepCount steps"))
         observations.isVisible = expanded && hasSteps
         context.isVisible = expanded
+        toolContent.isVisible = expanded && (hasSteps || context.text.isNotBlank())
         if (expanded) observations.text = WorkbenchStyles.html(TaskCommand.markdown(toolText.take(64000)))
         revalidate(); repaint()
     }
 
-    /** 用户消息气泡按内容收缩，最多占内容列的 72%。 */
+    /** 用户消息气泡按内容收缩，最多占内容列的 72%；紧凑内边距与统一 14px 圆角。 */
     private fun messageView(text: String, user: Boolean): JComponent {
         val content = WorkbenchHtmlPane().apply {
             name = if (user) "quallens.conversation-user-text" else "quallens.conversation-previous-answer"
             isOpaque = false
-            this.text = conversationHtml(TaskCommand.markdown(clipped(text)))
+            val body = TaskCommand.markdown(clipped(text))
+            this.text = if (user) conversationHtml(body, compactParagraph = true, fontSize = 14f) else conversationHtml(body)
         }
         if (!user) return object : JPanel(BorderLayout()) {
             override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
@@ -498,19 +723,19 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
         }.apply {
             isOpaque = false; add(content); alignmentX = 0f
         }
-        val bubble = WorkbenchSurface(14, false).apply {
+        val bubble = WorkbenchSurface(14, true).apply {
             name = "quallens.conversation-user-bubble"; layout = BorderLayout()
-            background = WorkbenchStyles.selection; border = WorkbenchMetrics.inset(10, 14); add(content)
+            background = WorkbenchStyles.selection; border = WorkbenchMetrics.inset(8, 14, 8, 14); add(content)
         }
         return object : JPanel(null) {
             init { isOpaque = false; add(bubble); alignmentX = 0f }
             private fun span() = (this@ConversationPanel.width.takeIf { it > 0 }
                 ?: WorkbenchStyles.viewportSpan(this@ConversationPanel) ?: WorkbenchMetrics.px(460))
             private fun widthForBubble(): Int {
-                val max = (span() * .72).toInt().coerceAtLeast(WorkbenchMetrics.px(80))
-                val metrics = getFontMetrics(WorkbenchStyles.font(13.5f))
+                val max = (span() * .72).toInt().coerceAtLeast(WorkbenchMetrics.px(60))
+                val metrics = getFontMetrics(WorkbenchStyles.font(14f))
                 val natural = text.lines().maxOfOrNull { metrics.stringWidth(it) } ?: 0
-                return (natural + WorkbenchMetrics.px(56)).coerceIn(WorkbenchMetrics.px(80), max)
+                return (natural + WorkbenchMetrics.px(40)).coerceIn(WorkbenchMetrics.px(60), max)
             }
             fun bubbleHeight(): Int {
                 val root = (content.ui as javax.swing.plaf.TextUI).getRootView(content)
@@ -559,10 +784,16 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
         followLatest = true; latest.isVisible = false
     }
 
-    private fun conversationHtml(body: String) = WorkbenchStyles.html("<html><body>${body.removePrefix("<html><body>").removeSuffix("</body></html>")}</body></html>",
-        "body { margin: 0; font-size: ${WorkbenchStyles.font(13.5f).size}px; } " +
-            "h1 { font-size: ${WorkbenchStyles.font(20f).size}px; margin-top: 6px; margin-bottom: 20px; } " +
-            "h2 { font-size: ${WorkbenchStyles.font(17f).size}px; margin-top: 20px; margin-bottom: 10px; } " +
-            "h3 { font-size: ${WorkbenchStyles.font(14f).size}px; margin-top: 16px; margin-bottom: 7px; } " +
-            "p { margin-bottom: 12px; } table, pre { margin-bottom: 14px; }")
+    private fun conversationHtml(body: String, compactParagraph: Boolean = false, fontSize: Float = 13.5f) =
+        WorkbenchStyles.html("<html><body>${body.removePrefix("<html><body>").removeSuffix("</body></html>")}</body></html>",
+            "body { margin: 0; font-size: ${WorkbenchStyles.font(fontSize).size}px; line-height: 1.65; } " +
+                "h1 { font-size: ${WorkbenchStyles.font(18f).size}px; margin-top: 4px; margin-bottom: 12px; } " +
+                "h2 { font-size: ${WorkbenchStyles.font(15f).size}px; margin-top: 16px; margin-bottom: 8px; } " +
+                "h3 { font-size: ${WorkbenchStyles.font(fontSize).size}px; margin-top: 12px; margin-bottom: 6px; } " +
+                "p { margin: 0 0 ${if (compactParagraph) 4 else 10}px; } p:last-child { margin-bottom: 0; } " +
+                "ul, ol { margin: 4px 0 10px 18px; } li { margin-bottom: 4px; } " +
+                "pre { background: ${WorkbenchStyles.rgb(WorkbenchStyles.field)}; border: 1px solid ${WorkbenchStyles.rgb(WorkbenchStyles.line)}; padding: 10px; margin: 8px 0 12px; } " +
+                "code { background: ${WorkbenchStyles.rgb(WorkbenchStyles.card)}; } " +
+                "blockquote { background: ${WorkbenchStyles.rgb(WorkbenchStyles.card)}; border-left: 2px solid ${WorkbenchStyles.rgb(WorkbenchStyles.accent)}; padding: 8px 10px; margin: 8px 0 12px; } " +
+                "table, pre { margin-bottom: 12px; }")
 }

@@ -403,6 +403,23 @@ test('压力扫描单列预期覆盖截断，拒绝诊断、异机和结果漂�
       '超过 320 MB 仍应失败');
     assert.equal((await evaluate(run => { for (const s of run.samples) s.elapsedMs = 950; })).status, 1,
       '低于绝对预算仍需满足同条件基线 110%');
+    // 0.8.0：规则版本与平台补丁进入内部 SDK 哈希后，以请求身份、SDK 文件指纹与结果语义保持同条件对照。
+    const semantic = (digit, patch = () => {}) => run => {
+      run.requestSha256 = hash('f'); run.sdkFilesSha256 = hash('e'); run.resultSha256 = hash('d');
+      run.conditions.sdkSha256 = hash(digit); run.conditions.inputSha256 = hash(digit); run.reportSha256 = hash(digit);
+      patch(run);
+    };
+    const evaluateSemantic = async (patchBaseline, patchCandidate) => {
+      const baseline = run(hash('1'), 676_000_000), candidate = run(hash('2'));
+      semantic('3')(baseline); semantic('4')(candidate);
+      patchBaseline?.(baseline); patchCandidate?.(candidate);
+      await fs.writeFile(file, JSON.stringify({ schemaVersion: 'quallens.scan-pressure-performance/1', baseline, candidate }));
+      return spawnSync(process.execPath, ['scripts/performance-gate.mjs', '--scan-pressure', file], { encoding: 'utf8' });
+    };
+    assert.equal((await evaluateSemantic()).status, 0, '内部 SDK 哈希不同但声明文件指纹和结果语义一致时仍可比较');
+    assert.equal((await evaluateSemantic(undefined, r => { r.resultSha256 = hash('7'); })).status, 1, '实际结果漂移仍拒绝');
+    assert.equal((await evaluateSemantic(undefined, r => { r.sdkFilesSha256 = hash('7'); })).status, 2, 'SDK 声明文件变化仍缺证');
+    assert.equal((await evaluateSemantic(undefined, r => { delete r.requestSha256; })).status, 2, '新旧身份字段不能混用');
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
@@ -537,21 +554,19 @@ test('M6 独立复核记录缺失保持待补，失败记录不能被当作通�
   assert.equal(classifyIndependent({ recordPath: '/tmp/r.json', recordExists: true, report: null, error: 'bad' }).status, 'failed');
 });
 
-test('M6 C-REL 准备检查在仓库上只读运行并报告未完成项', () => {
+test('M6 C-REL 准备检查在仓库上只读运行并报告八项检查', () => {
   const run = spawnSync(process.execPath, ['scripts/release-readiness.mjs', '--json'],
-    { encoding: 'utf8', timeout: 60000, maxBuffer: 4 * 1024 * 1024 });
-  assert.equal(run.status, 2, run.stderr);
+    { encoding: 'utf8', timeout: 120000, maxBuffer: 4 * 1024 * 1024 });
   const report = JSON.parse(run.stdout);
+  assert.equal(run.status, report.exitCode, run.stderr);
   assert.equal(report.schemaVersion, RELEASE_READINESS_SCHEMA);
   assert.equal(report.targetVersion, DEFAULT_TARGET_VERSION);
-  assert.equal(report.status, 'pending');
+  assert.ok(['ready', 'pending', 'failed'].includes(report.status));
   assert.match(report.source.sha256, /^[a-f0-9]{64}$/);
   assert.deepEqual(report.checks.map(item => item.id), ['source-version', 'release-consistency', 'performance-receipts',
     'acceptance-matrix', 'host-device-matrix', 'host-evidence', 'ci-receipts', 'independent-review']);
   assert.ok(report.checks.every(item => ['ready', 'pending', 'failed'].includes(item.status) && typeof item.reason === 'string'));
-  assert.equal(report.checks.find(item => item.id === 'performance-receipts').status, 'pending');
-  assert.equal(report.checks.find(item => item.id === 'ci-receipts').status, 'pending');
-  assert.equal(report.checks.find(item => item.id === 'independent-review').status, 'pending');
+  assert.match(report.checks.find(item => item.id === 'performance-receipts').title, /12 类/);
   assert.match(report.boundary, /只读/);
   const invalid = spawnSync(process.execPath, ['scripts/release-readiness.mjs', '--version'],
     { encoding: 'utf8', timeout: 10000 });

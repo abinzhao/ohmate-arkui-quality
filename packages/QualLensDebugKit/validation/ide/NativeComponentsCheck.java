@@ -90,6 +90,16 @@ public class NativeComponentsCheck {
         matcher.appendTail(decoded);
         return decoded.toString();
     }
+    static void maybeSnapshot(JComponent component, String name) {
+        String directory = System.getenv("QUALLENS_NATIVE_SNAPSHOTS");
+        if (directory == null) return;
+        try {
+            java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(Math.max(1, component.getWidth()),
+                Math.max(1, component.getHeight()), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            java.awt.Graphics2D graphics = image.createGraphics(); component.printAll(graphics); graphics.dispose();
+            javax.imageio.ImageIO.write(image, "png", java.nio.file.Path.of(directory, name).toFile());
+        } catch (java.io.IOException failure) { throw new RuntimeException(failure); }
+    }
     static Component named(Container root, String name) {
         for (var child : root.getComponents()) {
             if (name.equals(child.getName())) return child;
@@ -766,15 +776,19 @@ public class NativeComponentsCheck {
                 var entries = com.google.gson.JsonParser.parseString("{\"items\":[{\"id\":\"doc\",\"source\":\"source.md\",\"sourceHash\":\"hash\"}],\"total\":1,\"offset\":0}").getAsJsonObject();
                 knowledge.showResult(entries);
                 check(knowledge.getEntries().getSelectedIndex() == 0, "first catalog entry is selected by default");
-                var renderedEntry = (JTextArea) knowledge.getEntries().getCellRenderer().getListCellRendererComponent(
+                var renderedEntry = knowledge.getEntries().getCellRenderer().getListCellRendererComponent(
                     knowledge.getEntries(), knowledge.getEntries().getModel().getElementAt(0), 0, false, false);
-                check(renderedEntry.getText().equals("source.md"), "catalog item does not repeat the source as title and snippet");
+                check(renderedEntry instanceof JComponent &&
+                    "source.md".equals(renderedEntry.getAccessibleContext().getAccessibleName()),
+                    "catalog item does not repeat the source as title and snippet");
                 check(queries.getLast().get("operation").getAsString().equals("knowledge.read") &&
                     queries.getLast().get("sourceHash").getAsString().equals("hash"), "default selection auto-reads with bound hash");
                 var knowledgePage = new com.google.gson.JsonObject();
                 knowledgePage.addProperty("text", "---\nname: catalog-metadata-fixture\n---\n\n# Readable heading\nBody");
                 knowledgePage.addProperty("sourceHash", "hash");
                 knowledge.showResult(knowledgePage);
+                knowledge.setSize(980, 660); layout(knowledge);
+                maybeSnapshot(knowledge, "knowledge-page.png");
                 var original = (JEditorPane) named(knowledge, "quallens.knowledge-original");
                 var metadata = (AbstractButton) named(knowledge, "quallens.knowledge-metadata");
                 check(original.getText().contains("Readable heading") && !original.getText().contains("catalog-metadata-fixture"),
@@ -805,6 +819,94 @@ public class NativeComponentsCheck {
                 ((AbstractButton) named(knowledge, "quallens.knowledge-catalog")).doClick(0);
                 check(knowledge.getEntries().getModel().getSize() == 1 && knowledge.getEntries().getModel().getElementAt(0).get("type").getAsString().equals("document"),
                     "global search shows document hits on the catalog tab");
+                var briefSubmissions = new java.util.ArrayList<DesignBriefGuide.BriefDraft>();
+                var briefChanges = new java.util.ArrayList<DesignComposerOptions>();
+                var briefCancelled = new AtomicInteger();
+                var brief = new DesignBriefPanel(draft -> { briefSubmissions.add(draft); return kotlin.Unit.INSTANCE; },
+                    nextOptions -> { briefChanges.add(nextOptions); return kotlin.Unit.INSTANCE; },
+                    () -> { briefCancelled.incrementAndGet(); return kotlin.Unit.INSTANCE; });
+                brief.startNew(new DesignComposerOptions("harmony", "system", "native",
+                    new java.util.ArrayList<>(java.util.List.of("phone")), "auto", "auto", "zh-CN", null, null, null));
+                brief.setSize(740, 900); layout(brief);
+                maybeSnapshot(brief, "design-brief-empty.png");
+                check(named(brief, "quallens.design-brief-product") instanceof JTextField &&
+                    named(brief, "quallens.design-brief-users") instanceof JTextField &&
+                    named(brief, "quallens.design-brief-desc") instanceof JTextArea,
+                    "UI design brief collects product, users and page description in the conversation");
+                check(named(brief, "quallens.design-brief-device-phone") instanceof JToggleButton &&
+                    named(brief, "quallens.design-brief-device-tablet") instanceof JToggleButton,
+                    "UI design brief keeps multi-select device chips");
+                ((JButton) named(brief, "quallens.design-brief-submit")).doClick(0);
+                check(named(brief, "quallens.design-brief-error") instanceof WorkbenchNotice notice &&
+                    (notice.getMessage().contains("还需要补充") || notice.getMessage().contains("Still needed")),
+                    "brief card blocks empty submission with existing guidance text");
+                ((JTextField) named(brief, "quallens.design-brief-product")).setText("门店设备管理");
+                ((JTextField) named(brief, "quallens.design-brief-users")).setText("门店店长与巡店员");
+                ((JTextArea) named(brief, "quallens.design-brief-desc")).setText("首页展示门店设备总览与告警，顶部提供搜索与筛选入口，点击告警进入设备详情。");
+                ((JToggleButton) named(brief, "quallens.design-brief-device-tablet")).doClick(0);
+                ((JToggleButton) named(brief, "quallens.design-brief-theme-dark")).doClick(0);
+                check(!briefChanges.isEmpty() && briefChanges.get(briefChanges.size() - 1).getDevices().contains("tablet"),
+                    "brief card syncs multi-select devices to design options");
+                brief.setSize(740, 900); layout(brief);
+                maybeSnapshot(brief, "design-brief-filled.png");
+                ((JButton) named(brief, "quallens.design-brief-submit")).doClick(0);
+                check(briefSubmissions.size() == 1, "complete brief card submits through the existing design callback");
+                var submitted = briefSubmissions.get(0);
+                check(submitted.getProduct().equals("门店设备管理") && submitted.getUsers().equals("门店店长与巡店员") &&
+                    submitted.getOptions().getDevices().contains("tablet") && submitted.getOptions().getTheme().equals("dark"),
+                    "submitted brief carries structured fields and options");
+                var submittedPrompt = DesignBriefGuide.INSTANCE.prompt(submitted);
+                check((submittedPrompt.contains("【产品/场景】") || submittedPrompt.contains("[Product/Scenario]")) &&
+                    (submittedPrompt.contains("【页面描述】") || submittedPrompt.contains("[Page description]")) &&
+                    submittedPrompt.contains("门店设备管理") && submittedPrompt.contains("首页展示门店设备总览"),
+                    "brief card serializes into the existing template prompt format");
+                check(DesignBriefGuide.INSTANCE.missing(submitted).isEmpty(), "complete structured brief passes deterministic validation");
+                brief.startRevision("design-1", "settings", "Settings", "Settings flow", 2,
+                    new DesignComposerOptions("harmony", "system", "native",
+                        new java.util.ArrayList<>(java.util.List.of("phone")), "auto", "auto", "zh-CN", "design-1", "settings", "Settings"),
+                    "改成库存设置");
+                brief.setSize(740, 900); layout(brief);
+                check(((JTextArea) named(brief, "quallens.design-brief-revision")).getText().equals("改成库存设置"),
+                    "revision brief preserves the typed requirement");
+                ((JButton) named(brief, "quallens.design-brief-submit")).doClick(0);
+                check(briefSubmissions.size() == 2 && "settings".equals(briefSubmissions.get(1).getOptions().getTargetPageId()),
+                    "revision brief submits against the pinned page target");
+                ((JButton) named(brief, "quallens.design-brief-close")).doClick(0);
+                check(briefCancelled.get() == 1, "brief card close cancels UI design mode");
+                var preflightRun = com.google.gson.JsonParser.parseString("{\"runId\":\"preflight-fixture\",\"taskType\":\"preflight\",\"status\":\"completed\",\"inputHash\":\"h\",\"startedAt\":\"2026-01-01T00:00:00Z\",\"finishedAt\":\"2026-01-01T00:00:01Z\",\"environment\":{},\"missing\":[],\"errors\":[],\"evidence\":[],\"scope\":[\"entry/A.ets\"],\"findings\":[" +
+                    "{\"id\":\"f1\",\"severity\":\"high\",\"ruleId\":\"RULE-A\",\"category\":\"structure\",\"file\":\"entry/A.ets\",\"line\":12,\"column\":3,\"message\":\"高风险问题 A\",\"messageEn\":\"High risk A\",\"suggestion\":\"修复 A\",\"suggestionEn\":\"Fix A\"}," +
+                    "{\"id\":\"f2\",\"severity\":\"high\",\"ruleId\":\"RULE-A\",\"category\":\"structure\",\"file\":\"entry/B.ets\",\"line\":8,\"column\":1,\"message\":\"高风险问题 A\",\"messageEn\":\"High risk A\",\"suggestion\":\"修复 A\",\"suggestionEn\":\"Fix A\"}," +
+                    "{\"id\":\"f3\",\"severity\":\"medium\",\"ruleId\":\"DESIGN-B\",\"category\":\"attribute\",\"file\":\"entry/C.ets\",\"line\":22,\"column\":2,\"message\":\"需复核问题 B\",\"messageEn\":\"Review B\",\"suggestion\":\"修复 B\",\"suggestionEn\":\"Fix B\"}," +
+                    "{\"id\":\"f4\",\"severity\":\"low\",\"ruleId\":\"DESIGN-B\",\"category\":\"attribute\",\"file\":\"entry/D.ets\",\"line\":30,\"column\":6,\"message\":\"低风险变体 B1\",\"messageEn\":\"Low variant B1\",\"suggestion\":\"修复 B\",\"suggestionEn\":\"Fix B\"}],\"data\":{" +
+                    "\"summary\":\"代码 2 · 设计 2 组 · 上架 0 需整改 · 故障证据待补\",\"sections\":{\"code\":{\"status\":\"completed\",\"findings\":2,\"gaps\":[],\"detail\":\"10 个源码快照 · 2 项发现\"}," +
+                    "\"design\":{\"status\":\"completed\",\"findings\":2,\"gaps\":[\"缺少真机证据\"],\"detail\":\"3 个文件 · 1 组问题\"}," +
+                    "\"appgallery\":{\"status\":\"completed\",\"findings\":0,\"gaps\":[],\"detail\":\"5 项检查\"},\"crash\":{\"status\":\"no-evidence\",\"findings\":0,\"gaps\":[\"未提供崩溃日志\"],\"detail\":\"未提供故障证据\"}}," +
+                    "\"report\":{\"official\":[\"未导入官方 AppAnalyzer 报告；官方体检项保持待补\"],\"local\":[\"代码：2 项发现（高 2）\",\"设计：1 组问题\"],\"pending\":[\"缺少真机证据\",\"未提供崩溃日志\",\"需人工复核策略\"]}}}").getAsJsonObject();
+                var preflightPanel = new PreflightPanel();
+                preflightPanel.update(preflightRun);
+                preflightPanel.setSize(740, 1100); layout(preflightPanel);
+                maybeSnapshot(preflightPanel, "preflight-panel.png");
+                check(named(preflightPanel, "quallens.preflight-filter-high") instanceof JToggleButton &&
+                    named(preflightPanel, "quallens.preflight-filter-medium") instanceof JToggleButton &&
+                    named(preflightPanel, "quallens.preflight-source-design") instanceof JToggleButton,
+                    "preflight exposes severity and source filters");
+                check(named(preflightPanel, "quallens.preflight-group-RULE-A") != null &&
+                    named(preflightPanel, "quallens.preflight-group-DESIGN-B") != null,
+                    "preflight groups findings by rule with severity labels");
+                var preflightCount = named(preflightPanel, "quallens.preflight-count");
+                check(preflightCount instanceof JLabel && ((JLabel) preflightCount).getText().contains("3") &&
+                    ((JLabel) preflightCount).getText().contains("4"),
+                    "preflight shows grouped counts");
+                ((JToggleButton) named(preflightPanel, "quallens.preflight-filter-high")).doClick(0);
+                check(named(preflightPanel, "quallens.preflight-group-RULE-A") != null &&
+                    named(preflightPanel, "quallens.preflight-group-DESIGN-B") == null,
+                    "preflight severity filter hides other groups");
+                ((JButton) named(preflightPanel, "quallens.preflight-clear")).doClick(0);
+                check(named(preflightPanel, "quallens.preflight-group-DESIGN-B") != null,
+                    "preflight reset restores all groups");
+                ((JButton) named(preflightPanel, "quallens.preflight-pending-toggle")).doClick(0);
+                check(named(preflightPanel, "quallens.preflight-pending-list") instanceof JScrollPane pendingList &&
+                    pendingList.isVisible(), "preflight expands pending evidence on demand");
                 var references = new java.util.ArrayList<String>();
                 var evidence = new EvidencePanel(id -> { references.add(id); return kotlin.Unit.INSTANCE; });
                 var report = com.google.gson.JsonParser.parseString(
@@ -910,6 +1012,8 @@ public class NativeComponentsCheck {
                     "{\"startedAt\":\"2026-11-10T10:00:00Z\",\"finishedAt\":\"2026-11-10T10:00:05Z\"," +
                     "\"data\":{\"history\":[],\"prompt\":\"测试圆角气泡\",\"answer\":\"# 结论先行\\n\\n正文与 `code`\\n\\n> 引用\"}}").getAsJsonObject());
                 referenceConversation.update(conversationTask, true);
+                referenceConversation.setSize(740, 720); layout(referenceConversation);
+                maybeSnapshot(referenceConversation, "conversation-complete.png");
                 check(named(referenceConversation, "quallens.conversation-user-bubble") instanceof WorkbenchSurface,
                     "user bubble is a native rounded surface");
                 check(!(named(referenceConversation, "quallens.conversation-answer-surface") instanceof WorkbenchSurface),
@@ -1007,6 +1111,16 @@ public class NativeComponentsCheck {
                 check(site.isEnabled(), "a generated report can preview the static site in place");
                 site.doClick(0);
                 check(sitePreviews.get() == 1, "full site preview stays in the unified documents page");
+                var preflightTask = new QualityTask("Release preflight", false, "preflight", false);
+                preflightTask.setStatus("completed"); preflightTask.setResult(preflightRun);
+                var preflightState = new WorkbenchUiState(); preflightState.select(preflightTask);
+                resultPanel.setReport(new ReportView(preflightRun, java.util.List.of(), "", java.util.List.of()));
+                resultPanel.update(preflightState, false, null);
+                resultPanel.setSize(740, 980); layout(resultPanel);
+                maybeSnapshot(resultPanel, "preflight-result-panel.png");
+                check(named(resultPanel, "quallens.preflight") instanceof PreflightPanel &&
+                    named(resultPanel, "quallens.preflight-filter-high") != null,
+                    "preflight task result uses the structured filterable findings panel");
                 var timelineRun = com.google.gson.JsonParser.parseString(
                     "{\"taskType\":\"scan\",\"status\":\"incomplete\",\"inputHash\":\"h\",\"findings\":[],\"evidence\":[" +
                     "{\"id\":\"source:entry/src/main/ets/Index.ets:abc\",\"source\":\"entry/src/main/ets/Index.ets\",\"contentHash\":\"abc\"}]," +

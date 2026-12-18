@@ -107,4 +107,65 @@ object DesignBriefGuide {
     fun guidance(missing: List<String>): String = WorkbenchText.text(
         "还需要补充：${missing.joinToString("、")}。也可以直接描述应用，我会自行规划页面。",
         "Still needed: ${missing.joinToString(", ")}. You can also describe the app directly and I will plan the pages.")
+
+    fun styleLabelText(value: String): String = styleLabel(value)
+    fun themeLabelText(value: String): String = themeLabel(value)
+    fun deviceLabelText(value: String): String = deviceLabel(value)
+    fun paletteLabelText(value: String): String = when (value) {
+        "harmony" -> WorkbenchText.text("鸿蒙蓝", "Harmony blue")
+        "sea-blue" -> WorkbenchText.text("海盐蓝", "Sea blue")
+        "teal" -> WorkbenchText.text("青黛", "Teal")
+        "amber" -> WorkbenchText.text("琥珀", "Amber")
+        "coral" -> WorkbenchText.text("珊瑚", "Coral")
+        "jade" -> WorkbenchText.text("翡翠", "Jade")
+        "custom" -> WorkbenchText.text("自定义", "Custom")
+        else -> value
+    }
+
+    /** 对话内需求卡的结构化草稿；提交时仍序列化为既有的模板文本与 DesignComposerOptions。 */
+    data class BriefDraft(
+        var product: String = "",
+        var users: String = "",
+        var description: String = "",
+        var constraints: String = "",
+        var revisionText: String = "",
+        var options: DesignComposerOptions = DesignComposerOptions()
+    ) {
+        val revising: Boolean get() = options.targetPageId != null
+        fun copyDeep(): BriefDraft = BriefDraft(product, users, description, constraints, revisionText,
+            options.copy(devices = options.devices.toMutableList()))
+        fun allDevicesSelected(): List<String> = options.devices.toMutableList()
+    }
+
+    fun prompt(draft: BriefDraft): String {
+        val options = draft.options
+        val all = listOf("phone", "foldable", "tablet", "pc").joinToString(" / ", transform = ::deviceLabel)
+        val selected = devices(options).joinToString(" + ", transform = ::deviceLabel)
+        val deviceHint = if (WorkbenchText.isChinese) "$all（可多选；当前：$selected）" else "$all (multi-select; current: $selected)"
+        val lines = mutableListOf(
+            WorkbenchText.text("【产品/场景】", "[Product/Scenario] ") + draft.product.trim(),
+            WorkbenchText.text("【目标用户】", "[Target users] ") + draft.users.trim(),
+            WorkbenchText.text("【支持设备】", "[Supported devices] ") + deviceHint,
+            WorkbenchText.text("【页面描述】", "[Page description] ") + draft.description.trim(),
+            WorkbenchText.text("【风格/主题】", "[Style/Theme] ") + styleLabel(options.style) + "；" + themeLabel(options.theme)
+        )
+        if (draft.constraints.isNotBlank()) lines += WorkbenchText.text("【约束】", "[Constraints] ") + draft.constraints.trim()
+        return lines.joinToString("\n")
+    }
+
+    fun missing(draft: BriefDraft): List<String> {
+        if (draft.revising) return if (draft.revisionText.isBlank()) listOf(WorkbenchText.text("修改要求", "what to change")) else emptyList()
+        return missing(prompt(draft), draft.options)
+    }
+
+    fun missingField(missing: List<String>, field: String): Boolean = missing.any { label ->
+        when (field) {
+            "product" -> label.contains("产品") || label.contains("product", true) || label.contains("scenario", true)
+            "users" -> label.contains("用户") || label.contains("target", true) || label.contains("scenario", true)
+            "description" -> label.contains("页面") || label.contains("page", true) || label.contains("任务", true) ||
+                label.contains("内容", true) || label.contains("task", true) || label.contains("content", true)
+            "revision" -> label.contains("修改") || label.contains("change", true)
+            else -> false
+        }
+    }
 }

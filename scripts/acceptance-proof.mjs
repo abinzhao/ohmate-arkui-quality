@@ -64,19 +64,27 @@ const catalog = JSON.parse(execFileSync(process.execPath, [path.join(root, 'buil
 const counts = catalog.data?.data?.counts ?? catalog.data?.counts ?? catalog.counts ?? catalog;
 if (!Number.isInteger(counts.total) || !Number.isInteger(counts.mechanisms)) throw Error('ACCEPTANCE_PROOF_FAULT_LIBRARY');
 
-function device(relative) {
+function device(relative, smokeRelative) {
   if (!relative) return { reportPath: null, status: 'not-run', device: { apiVersion: null }, productSource: null };
   const reportPath = path.relative(root, path.resolve(root, relative)).split(path.sep).join('/');
   const report = JSON.parse(read(reportPath));
-  return {
+  const row = {
     reportPath,
     status: report.status === 'passed' ? 'passed' : report.status === 'failed' ? 'failed' : 'incomplete',
     device: { apiVersion: String(report.device?.apiVersion ?? '') },
     productSource: report.productSource ?? null
   };
+  if (smokeRelative) {
+    const smokePath = path.relative(root, path.resolve(root, smokeRelative)).split(path.sep).join('/');
+    const smoke = JSON.parse(read(smokePath));
+    if (!smoke.steps?.length || smoke.steps.some(step => step.status !== 'passed'))
+      throw Error(`ACCEPTANCE_PROOF_DEVICE_SMOKE: ${smokePath}`);
+    row.smokePath = smokePath;
+  }
+  return row;
 }
-const api26 = device(value('api26'));
-const api20 = device(value('api20'));
+const api26 = device(value('api26'), value('api26-smoke'));
+const api20 = device(value('api20'), value('api20-smoke'));
 const hashFile = relative => createHash('sha256').update(readLocal(root, relative)).digest('hex');
 
 const proof = {

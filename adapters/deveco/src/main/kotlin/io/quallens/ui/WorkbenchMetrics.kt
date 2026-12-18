@@ -11,12 +11,14 @@ object WorkbenchMetrics {
     const val radiusSmallValue = 6
     const val radiusControlValue = 8
     const val radiusCardValue = 12
+    const val radiusBubbleValue = 14
     const val radiusPanelValue = 16
     const val radiusSheetValue = 20
 
     val radiusSmall: Int get() = JBUI.scale(radiusSmallValue)
     val radiusControl: Int get() = JBUI.scale(radiusControlValue)
     val radiusCard: Int get() = JBUI.scale(radiusCardValue)
+    val radiusBubble: Int get() = JBUI.scale(radiusBubbleValue)
     val radiusPanel: Int get() = JBUI.scale(radiusPanelValue)
     val radiusSheet: Int get() = JBUI.scale(radiusSheetValue)
     val radiusPill: Int get() = JBUI.scale(999)

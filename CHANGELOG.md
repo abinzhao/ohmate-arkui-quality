@@ -4,10 +4,10 @@
 
 完整内容见 [0.8.0 发行说明](docs/releases/0.8.0.md)。
 
-- **新增功能**：本地分析新增 SDK 声明版本规则、跨文件必填参数索引、故障样例分层与递归脱敏、知识版本/符号/focus 回读、文档增量缓存与设备证据绑定、AppAnalyzer 合并、统一报告摘要与 HTML/Markdown 导出；Debug Kit 新增 API 门控能力矩阵、Trace、资源事件与 FaultLog API21 保护；Agent 新增 Prompt Registry/有限修正、TokenMeter 校准、引用拒答、工具 DAG 与审批分级、结构化会话与长线程检索、记忆过滤与可复算对照、阶段投影；DSH 新增 preflight、设计设备证据、Skill/故障规则预检与任务进度取消五个只读工具。
-- **体验优化**：IDE 按高保真令牌更新浅/深/高对比语义色、圆角/排版与响应式矩阵（22 页 × 6 宽度 × 3 字号 × 3 主题）；对比度 11 组 ≥4.5:1、可访问名称与宽窗利用率通过；DSH 卡片/侧栏/阅读路径与中英文词典同步。
-- **问题修复**：AppAnalyzer 读取失败保留本地结果并标 incomplete；设计设备证据不匹配保持未验证；截图与栅格失败统一提示；自动记忆提取不再覆盖手写条目。
-- **其它变更**：四件套统一为 0.8.0；新增只读 `release:readiness`；本次为本地候选，M2 长测、稳定宿主、真机、真实模型对照、CI 回执、非作者独立复核与对外发布未完成，见 [0.8.0 验收记录](docs/acceptance/0.8.0.md)。
+- **新增功能**：本地分析新增 SDK 声明版本规则（`ARKUI-SDK-DECLARATION-VERSION`）、跨文件必填参数索引（`ARKUI-CROSS-FILE-REQUIRED-PARAM`）、故障样例分层/八字段复现/Freeze 补证约束与递归脱敏、知识版本适用性与符号/focus 回读、文档增量缓存与设备证据绑定、AppAnalyzer 官方报告按 provenance 合并、统一报告摘要与 Markdown/HTML 导出；Debug Kit 新增 API 门控能力矩阵、LeakWatch API20 门控、FaultLog API21 保护、SystemTrace 成对启停与有界资源事件；MCP/CLI 增加工具能力描述、资源列表/读取、进度通知与受控读缓存；Agent Runtime 新增版本化 Prompt Registry 与任务 profile、TokenMeter 校准、引用拒答、工具 DAG/幂等重试/审批分级、结构化会话与长线程检索、记忆过滤与可复算对照、阶段投影；DSH 新增 `quallens_preflight`、`quallens_design_evidence`、`quallens_skill_preflight`、`quallens_fault_preflight`、`quallens_task` 五个只读/受限工具；发布工程新增只读 `release:readiness` 检查。
+- **体验优化**：IDE 按高保真令牌统一语义色、深色与高对比主题、圆角/间距/控件高度与排版，完成 22 页 × 6 宽度 × 3 字号 × 3 主题响应式矩阵、11 组语义色对比度与可访问名称检查；对话页收敛为用户气泡、紧凑分析卡与固定输入区，知识库改为页签与搜索工具栏/结构化详情，UI 设计改为对话内可编辑需求卡，发布前体检改为结构化筛选与聚合面板，组件/方法静态文档语言跟随 IDE；DSH 卡片/侧栏/阅读路径与中英文词典、报告终端摘要及错误恢复提示同步。
+- **问题修复**：AppAnalyzer 读取失败保留本地结果并标记 `incomplete`；设计设备证据按合同指纹/设备/时间/运行级别筛选；截图与栅格失败恢复提示；自动记忆提取不再覆盖用户手写条目并拒绝临时路径/凭据/无依据候选；只读工具并行/串行回退与取消终态不被迟到结果覆盖；修复上架审核结果页在主题/字号切换时触发的 `WideSelectionListUI` 初始化 NPE。
+- **其它变更**：四件套统一为 0.8.0，最低兼容 HarmonyOS 6.0.0（API20）；版本单一源由 `version-bump --check` 校验。本版完成 0.8.0 本地全量验收（12 类发行性能收据、双本地 CI 分线、隔离 DevEco 宿主中英文各 405 组合演示矩阵、API20/API26 模拟器、真实模型探测与全链路、按用户授权模拟的非作者独立复核）；按用户 2026-12-18 决策，2 小时宿主长测移出验收阻塞、设备项由模拟器完成、非作者盲标签署模拟执行；最终源码与四件套身份、验收边界与对外发行状态见 [0.8.0 验收记录](docs/acceptance/0.8.0.md)及发布回执。
 
 ## 0.7.1
 

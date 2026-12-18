@@ -74,6 +74,9 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
             controller::refreshRuntimeDevices, controller::updateBuildMode, controller::updateDebugKitRequest)
     }
     val history by deferredPage("history") { HistoryPanel(controller::selectTask, controller::refreshHistory) }
+    val designBrief by deferredPage("design-brief") {
+        DesignBriefPanel(controller::submitDesignBrief, controller::designBriefOptionsChanged, controller::cancelDesignBrief)
+    }
     /** 高级结果页：对话、工程配置、接入、构建与工具任务继续复用完整报告与审批能力。 */
     val result: TaskResultPanel by deferredPage("result") {
         TaskResultPanel(controller::navigateFinding, controller::retryTask, controller::exportReport,
@@ -108,7 +111,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     }.apply { isOpaque = false; background = WorkbenchStyles.canvas }
     private val composerHost = JPanel(BorderLayout()).apply {
         name = "quallens.composer-host"; isOpaque = false
-        border = JBUI.Borders.empty(8, 10, 10, 10)
+        border = JBUI.Borders.empty(4, 12, 12, 12)
         add(composer, BorderLayout.CENTER)
     }
     private data class BackEntry(val page: String, val task: QualityTask?)
@@ -202,7 +205,8 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         deferredPages[next]?.value
         page = next
         (pages.layout as CardLayout).show(pages, next)
-        composerHost.isVisible = next in setOf("home", "check-result", "fault-result", "appgallery-result", "design-review-result", "assets-result", "history", "result")
+        composerHost.isVisible = next in setOf("home", "check-result", "fault-result", "appgallery-result", "design-review-result", "assets-result", "history", "result", "design-brief")
+        composer.setDesignBriefVisible(next == "design-brief")
         if (firstEntry) controller.pageCreated(next)
         updateTitle(controller.state.selectedTask)
         refreshLayout()
@@ -287,6 +291,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
             "docs-running" -> WorkbenchText.text("组件/方法文档", "Component/method docs")
             "runtime" -> WorkbenchText.text("运行与调试", "Run and debug")
             "history" -> WorkbenchText.text("历史报告", "History")
+            "design-brief" -> WorkbenchText.text("UI 设计", "UI design")
             "settings" -> WorkbenchText.text("设置", "Settings")
             "runtime-tools" -> WorkbenchText.text("分析与工具", "Analysis & tools")
             "evolution" -> WorkbenchText.text("改进候选", "Improvement candidates")

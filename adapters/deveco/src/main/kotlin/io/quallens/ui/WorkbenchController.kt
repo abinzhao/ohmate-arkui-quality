@@ -197,10 +197,13 @@ class WorkbenchController(private val project: Project) : Disposable {
     }
     fun activateDesignConversation() {
         if (!leaveSettings()) return
-        panel.showPage("home")
         panel.composer.choose("/design")
-        panel.composer.command.requestFocusInWindow()
+        panel.composer.clearDraftText()
+        panel.designBrief.startNew(panel.composer.designOptions())
+        panel.showPage("design-brief")
+        panel.composer.setDesignBriefVisible(true)
         refresh()
+        panel.designBrief.focusFirst()
     }
     fun openAssetsFormFromAppGallery() = safe {
         val task = state.selectedTask ?: error("请选择当前上架审核结果")
@@ -591,12 +594,19 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun showDocuments() {
         if (!leaveSettings()) return
         val previous = state.selectedTask
-        val latest = service.tasks.lastOrNull { it.type == "docs" && it.result != null }
-        if (latest != null && state.selectedTask?.type != "docs") {
-            state.select(latest); projected = null
+        val locale = WorkbenchText.contentLocale
+        fun taskLocale(task: QualityTask): String? = task.result?.getAsJsonObject("data")?.get("locale")?.asString
+        val docsTasks = service.tasks.filter { it.type == "docs" && it.result != null }
+        val latest = docsTasks.lastOrNull()
+        val matching = docsTasks.lastOrNull { taskLocale(it) == locale }
+        val selectedMatches = state.selectedTask?.type == "docs" && taskLocale(state.selectedTask!!) == locale
+        if (matching != null && !selectedMatches) {
+            state.select(matching); projected = null
         }
         panel.showPage("docs", previous)
         refresh()
+        // 静态文档语言必须跟随 IDE；仅存在旧语言归档时按当前语言重建，避免中文 IDE 展示英文文档。
+        if (latest != null && matching == null) safe { launch("docs") { service.generateDocs() } }
     }
     fun startDocs() = safe { launch("docs") { service.generateDocs() } }
     fun previewComponentFromReport(run: JsonObject, id: String) = previews.component(run, id)
@@ -1838,9 +1848,54 @@ class WorkbenchController(private val project: Project) : Disposable {
         JOptionPane.showMessageDialog(panel, WorkbenchText.text("已导出到：$target", "Exported to: $target"))
     }
     fun continueDesign(designId: String, pageId: String, pageTitle: String) {
+        val designs = state.selectedTask?.result?.getAsJsonObject("data")?.getAsJsonArray("designs")
+        val design = designs?.lastOrNull { it.isJsonObject && it.asJsonObject.get("designId")?.asString == designId }?.asJsonObject
+        val title = design?.get("title")?.asString ?: WorkbenchText.text("UI 设计", "UI design")
+        val version = design?.get("version")?.asInt ?: 1
+        val draftText = panel.composer.command.text.trim()
         panel.composer.choose("/design")
-        panel.composer.setDesignParent(designId, pageId, pageTitle)
-        panel.composer.command.requestFocusInWindow()
+        panel.composer.clearDraftText()
+        val inherited = panel.composer.designOptions().apply {
+            parentDesignId = designId; targetPageId = pageId; targetPageTitle = pageTitle
+        }
+        panel.composer.updateDesignOptions {
+            it.parentDesignId = designId; it.targetPageId = pageId; it.targetPageTitle = pageTitle
+        }
+        panel.designBrief.startRevision(designId, pageId, pageTitle, title, version, inherited, draftText)
+        panel.showPage("design-brief")
+        panel.composer.setDesignBriefVisible(true)
+        refresh()
+        panel.designBrief.focusFirst()
+    }
+    /** 需求卡提交：复用既有模板文本与设计参数走 UI 设计会话，不新增后端字段。 */
+    fun submitDesignBrief(draft: DesignBriefGuide.BriefDraft) {
+        val options = draft.options.copy(devices = draft.options.devices.ifEmpty { mutableListOf("phone") }.toMutableList())
+        if (options.targetPageId != null) {
+            val prompt = draft.revisionText.trim()
+            if (prompt.isEmpty()) {
+                panel.designBrief.showValidation(listOf(WorkbenchText.text("修改要求", "what to change")))
+                return
+            }
+            sendConversation(prompt, options)
+            return
+        }
+        val missing = DesignBriefGuide.missing(draft.copy(options = options))
+        if (missing.isNotEmpty()) {
+            panel.designBrief.showValidation(missing)
+            return
+        }
+        sendConversation(DesignBriefGuide.prompt(draft.copy(options = options)), options)
+    }
+    fun designBriefOptionsChanged(options: DesignComposerOptions) {
+        panel.composer.updateDesignOptions {
+            it.palette = options.palette; it.theme = options.theme; it.style = options.style
+            it.devices = options.devices.toMutableList()
+            it.scope = options.scope; it.pageType = options.pageType
+        }
+    }
+    fun cancelDesignBrief() {
+        panel.composer.clearDraft()
+        if (!panel.back()) { panel.showPage("home"); refresh() }
     }
     fun exportAssets() = safe {
         val run = state.report ?: error("没有可导出的发布素材")

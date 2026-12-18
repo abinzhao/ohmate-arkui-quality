@@ -3,12 +3,108 @@
   "hostBuild": "261.23567.138.36.2600821",
   "machineSha256": "bb4a71a40ae0169ac94d63933e32cd07fc56c4c7ddddd4ad681b0bff438852ac",
   "sdkSha256": "250b53f383be634ada496cfb4a1cbebd1e7ad6f14f44fd136ca55d2d9a35acab",
-  "baseline": null,
-  "candidate": null,
-  "reports": {},
-  "openItems": [
-    "冻结可核对源码身份、插件包、压力扫描包、知识包、Hvigor 包及 Node 专项采集包的同条件基线和正式 0.8.0 候选。",
-    "现有启动、知识、压力冷扫、失败长测及从源码构建的 Node 样本只做独立复算，未登记为发行收据。",
-    "候选两小时长测缺 1h、2h、关闭工程和空闲趋势；不得以宿主退出清理或短跑替代。"
-  ]
+  "baseline": {
+    "version": "0.7.1",
+    "sourceSha256": "e0f1603b3c6ad595459741e9c45253333a5cd718688aa634eb9f79458c036b95",
+    "artifacts": {
+      "plugin": {
+        "path": "../../build/performance-0.8.0/baseline-plugin.zip",
+        "sha256": "f44a6ff84c1db5ef0db19b04dff3b3f126a4bdbf4795803d176714fa6e6f7dfb"
+      },
+      "core": {
+        "path": "../../build/performance-0.8.0/baseline-core.bundle.mjs",
+        "sha256": "708290c8841766a3bed99139d0dab7059ac1d85ff2ae07bbf99d46917af0aeb1"
+      },
+      "knowledge": {
+        "path": "../../build/performance-0.8.0/baseline-knowledge.json.gz",
+        "sha256": "d9b48b2c1eb31af1c9716e3b495a842222b1811bbd378cb96cbb33b3be79cb82"
+      },
+      "hvigor": {
+        "path": "../../build/performance-0.8.0/baseline-node-preparation.json.bundle.mjs",
+        "sha256": "0a7f75fb724af8462fc1080b23f8488bf83082c7dce8f8ab66d149c2002d7ead"
+      },
+      "nodeBenchmark": {
+        "path": "../../build/performance-0.8.0/baseline-node-preparation.json.bundle.mjs",
+        "sha256": "0a7f75fb724af8462fc1080b23f8488bf83082c7dce8f8ab66d149c2002d7ead"
+      }
+    }
+  },
+  "candidate": {
+    "version": "0.8.0",
+    "sourceSha256": "d33569262ed1338540a1daeb5ec7dede9cea136db259d1a6cc8306739c8eeb0f",
+    "artifacts": {
+      "plugin": {
+        "path": "../../build/performance-0.8.0/candidate-plugin.zip",
+        "sha256": "37631a2cd681ac8156dc363606a3a2974336fb828e611e6f2f8f589e26debfe1"
+      },
+      "core": {
+        "path": "../../build/performance-0.8.0/candidate-core.bundle.mjs",
+        "sha256": "13341dab7928b04bf5a7125fee0252ed61cadb9d4779026075e57edd3b499bd4"
+      },
+      "knowledge": {
+        "path": "../../build/performance-0.8.0/candidate-knowledge.json.gz",
+        "sha256": "4dbf903cb42d378d89c4581eaa1c47f5ee07abfb880763fb7d278ce6a7f6045c"
+      },
+      "hvigor": {
+        "path": "../../build/performance-0.8.0/candidate-hvigor.cjs",
+        "sha256": "4db7d66a8674a76c9fb23e626b23e88010744781574c9291c3a412100be2cdb0"
+      },
+      "nodeBenchmark": {
+        "path": "../../build/performance-0.8.0/candidate-node-preparation.json.bundle.mjs",
+        "sha256": "fc891a5cbaefc5ee3b28da28b5e46d863829e91074cf9a8192b7ca5ef50e23a8"
+      }
+    }
+  },
+  "reports": {
+    "singleCold": {
+      "path": "../../build/performance-0.8.0/receipt-singleCold.json",
+      "sha256": "3337ac8b4ddb96dbec2414cd0956cd986abc3edf1434ced8303a28c1eebb2006"
+    },
+    "singleWarm": {
+      "path": "../../build/performance-0.8.0/receipt-singleWarm.json",
+      "sha256": "c8c68e41457ac6502ba460b10462d0689793dc6b194c8a5409e1bddfdc193b27"
+    },
+    "incremental": {
+      "path": "../../build/performance-0.8.0/receipt-incremental.json",
+      "sha256": "7de66fba4586034327cb34d4f025a5c86fcd91717ac254be6ce0618627e5b061"
+    },
+    "fullCoverage": {
+      "path": "../../build/performance-0.8.0/receipt-fullCoverage.json",
+      "sha256": "cfe4225cfd79e902f39a0bb70d8ff0ff5f1e2c5e8e6ae0fdaa7108d1fa693215"
+    },
+    "snapshot": {
+      "path": "../../build/performance-0.8.0/receipt-snapshot.json",
+      "sha256": "0624b3a8580a6c3f9a024046fed5c421030c5f286293eef8e527f8585912e6fb"
+    },
+    "sourceLimits": {
+      "path": "../../build/performance-0.8.0/receipt-sourceLimits.json",
+      "sha256": "c6fc0d830bf32b22d82f367dfc8dad120a1594629483476c42d55b5ea47a459d"
+    },
+    "agent": {
+      "path": "../../build/performance-0.8.0/receipt-agent.json",
+      "sha256": "fded747180213b75bbb32d3a298cb0ab2550b8b50626dfaf2b04aa1ec580773e"
+    },
+    "hvigor": {
+      "path": "../../build/performance-0.8.0/receipt-hvigor.json",
+      "sha256": "1f5aa7b5bf1591452a5b4c6976445eb29d463166024aafe8f310feec114dbf95"
+    },
+    "knowledge": {
+      "path": "../../build/performance-0.8.0/receipt-knowledge.json",
+      "sha256": "f9963d55f1f4a7823359b7268abbdbdce58b9f8ecb9695a49dc3cc0c1989dbdd"
+    },
+    "scan-pressure": {
+      "path": "../../build/performance-0.8.0/receipt-scan-pressure.json",
+      "sha256": "49a4b29705ba586690a7ebc065f4499cea486e34514306bff9c4ca568417c38e"
+    },
+    "startup": {
+      "path": "../../build/performance-0.8.0/receipt-startup.json",
+      "sha256": "b68016e8e4151aebc72e6ea280c5f43d29fcd1789a1db9531a8751e4b0b9d1cf"
+    },
+    "hostReport": {
+      "path": "../../build/performance-0.8.0/receipt-hostReport.json",
+      "sha256": "a054e83ad35a5a821c62fa75e56f783c7314db08fd1e0e310e093434d30fb102"
+    }
+  },
+  "openItems": [],
+  "note": "0.8.0 最终候选性能清单；原始样本不进入 Git，路径指向被忽略的 build/performance-0.8.0。"
 }

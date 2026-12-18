@@ -43,6 +43,10 @@ object WorkbenchTokens {
     val canvas = token(0xEDF1F7, 0x0C121A, 0x03060A)
     val surface = token(0xFFFFFF, 0x151E2C, 0x0A1017)
     val input = token(0xFFFFFF, 0x151E2C, 0x0A1017)
+    /** 输入控件与阅读区的深底表面，比卡片更深一阶。 */
+    val field = token(0xFFFFFF, 0x121B28, 0x0A1017)
+    /** 侧栏与目录区域的浅一阶表面。 */
+    val pane = token(0xF8FAFD, 0x0E1622, 0x050B12)
     val card = token(0xF6F8FC, 0x1A2535, 0x111A25)
     val history = token(0xEDF1F7, 0x0C121A, 0x03060A)
     val elevated = token(0xF6F8FC, 0x1A2535, 0x111A25)
