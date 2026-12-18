@@ -16,6 +16,11 @@ function normalizeHar(source, destination, root) {
     execFileSync('tar', ['-xzf', source, '-C', stage], { stdio: 'ignore', windowsHide: true });
     const entries = execFileSync('tar', ['-tf', source], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
       .trim().split('\n').filter(Boolean).sort();
+    // OHPM 校验包内 changelog.md 必须包含当前版本段落；统一以仓库根 CHANGELOG.md 为来源，
+    // 避免 Debug Kit 子目录变更日志落后于产品版本导致中心仓发布被拒绝。
+    const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8')
+      .replace(/^# .*\r?\n/, '# Changelog\n');
+    fs.writeFileSync(path.join(stage, 'package/changelog.md'), changelog);
     const fixed = new Date('2000-01-01T00:00:00Z');
     for (const entry of entries) {
       const file = path.join(stage, entry);

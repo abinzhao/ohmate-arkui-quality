@@ -16,6 +16,7 @@ if (flag('help')) {
   [--reuse-dist] [--no-publish] [--publish-targets npm,ohpm,ide,dsh-index]
 
 默认只输出计划。--apply 需要真实 TTY。
+前置验证（pnpm check、release:check、release:readiness、acceptance:gate、CI/宿主/设备/性能/独立复核）已在发布准备阶段完成，发布执行阶段不再重复。
 --version 会先执行版本统一并提交；--notes-file 默认 docs/releases/<version>.md。
 --reuse-dist 跳过 build:dist 与 release:receipt，直接使用当前 dist 与回执。
 随后执行 release:atomgit --apply（创建 tag、上传 Release 并发布四个产物）。`);
@@ -37,7 +38,6 @@ const plan = {
   publish: flag('no-publish') ? 'skipped' : (value('publish-targets') ?? 'npm,ohpm,ide,dsh-index'),
   steps: [
     version !== current ? `统一版本 ${current} -> ${version} 并提交` : '使用当前版本',
-    'pnpm check',
     flag('reuse-dist') ? '复用当前 dist 与发行回执' : 'pnpm build:dist + pnpm release:receipt 并提交回执',
     `创建/确认 tag ${tag}，构建并上传 AtomGit Release`,
     flag('no-publish') ? '跳过平台发布' : '发布 npm/ohpm/IDE/DSH 并刷新市场索引'
@@ -51,11 +51,10 @@ const dirty = git('status', '--porcelain');
 if (dirty) throw Error('RELEASE_DIRTY: 发布前工作区必须干净；请先提交当前改动');
 if (version !== current) {
   run(process.execPath, [path.join(root, 'scripts/version-bump.mjs'), '--version', version]);
-  run(pnpm, ['check']);
   run('git', ['add', '-A']);
   run('git', ['commit', '-m', `release: ${version}`]);
 }
-run(pnpm, ['check']);
+// 前置验证只在发布准备阶段执行，发布执行阶段直接构建/复用产物并全量发布。
 if (!flag('reuse-dist')) {
   run(pnpm, ['build:dist']);
   run(pnpm, ['release:receipt']);

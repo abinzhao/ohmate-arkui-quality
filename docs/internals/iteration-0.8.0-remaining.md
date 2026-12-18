@@ -4,14 +4,14 @@
 
 核对日期：2026-12-18。依据：[唯一迭代合同](iteration-0.8.0.md)、当前源码、[M0](iteration-0.8.0-m0-baseline.md)、[M2 最新存活链分析](iteration-0.8.0-g1-retention.md)、[M1 矩阵](iteration-0.8.0-host-upgrade-matrix.md)、[M3 设计合同](iteration-0.8.0-m3-design-contract.md)及[同期准备](iteration-0.8.0-s2-preparation.md)。
 
-**0.8.0 本地验收完成（2026-12-18）。按用户决策：2 小时宿主长测移出验收阻塞（REL-01 必需收据为 12 类）；设备项由 API20/API26 模拟器完成；非作者盲标与签署按授权模拟执行（外部身份/签名真实性不在仓库自证范围）。最终源码 `d3356926…`（1512 文件）与四件套 `37631a2c…` / `25d33e3a…` / `d48677d5…` / `68f34e86…`；两条本地 CI 分线（portable 39/39、SDK 59/59）、`performance:gate --release` 12 类、隔离 DevEco 宿主中英文各 405 组合、API20/API26 模拟器、真实模型探测/全链路、模拟非作者独立复核双 80/双 90 全部通过；`acceptance:gate`、`release:check`、`release:readiness`（8/8 ready）退出 0。对外发行与平台审核状态以实际发布回执为准。详见[0.8.0 验收记录](../acceptance/0.8.0.md)与[最终验收收尾](iteration-0.8.0.md)。下方 48 项表与早前更新保留为历史对账快照，未验结论以本节与最终验收记录为准。**
+**0.8.0 本地验收完成（2026-12-18）。按用户决策：2 小时宿主长测移出验收阻塞（REL-01 必需收据为 12 类）；设备项由 API20/API26 模拟器完成；非作者盲标与签署按授权模拟执行（外部身份/签名真实性不在仓库自证范围）。最终源码 `d3356926…`（1512 文件）与四件套 `f290fb15…` / `6b241bfe…` / `c9e288eb…` / `68f34e86…`；两条本地 CI 分线（portable 39/39、SDK 59/59）、`performance:gate --release` 12 类、隔离 DevEco 宿主中英文各 405 组合、API20/API26 模拟器、真实模型探测/全链路、模拟非作者独立复核双 80/双 90 全部通过；`acceptance:gate`、`release:check`、`release:readiness`（8/8 ready）退出 0。对外发行与平台审核状态以实际发布回执为准。详见[0.8.0 验收记录](../acceptance/0.8.0.md)与[最终验收收尾](iteration-0.8.0.md)。下方 48 项表与早前更新保留为历史对账快照，未验结论以本节与最终验收记录为准。**
 
 ## 2026-12-18 最终验收结果
 
 > 下方 48 项表为历史对账原文；最终状态、证据与边界以本节、[0.8.0 验收记录](../acceptance/0.8.0.md)与[能力矩阵](../acceptance/STATUS.md)为准。
 
 - **M2 / REL-01**：2 小时 `host-soak` 按用户决策移出阻塞，发行必需收据为 12 类（启动、知识、压力扫描、Node 八项、宿主 5 MiB 报告）；最终清单 `docs/internals/iteration-0.8.0-release-performance.json` 12 类全部通过，`performance:gate --release` 退出 0，`openItems` 清空。长测采集入口仍保留为可选专项。
-- **验收矩阵与发布门禁**：P4、capabilities、STATUS 已刷新到源码 `d3356926…` 与四件套 `37631a2c…` / `25d33e3a…` / `d48677d5…` / `68f34e86…`；`pnpm acceptance:gate`、`node scripts/acceptance-status.mjs --require-complete`、`pnpm release:check`、`pnpm release:readiness`（8/8 ready）全部退出 0。
+- **验收矩阵与发布门禁**：P4、capabilities、STATUS 已刷新到源码 `d3356926…` 与四件套 `f290fb15…` / `6b241bfe…` / `c9e288eb…` / `68f34e86…`；`pnpm acceptance:gate`、`node scripts/acceptance-status.mjs --require-complete`、`pnpm release:check`、`pnpm release:readiness`（8/8 ready）全部退出 0。
 - **CI 回执**：本地执行两条分线并绑定提交 `f123c76597b459d5f2335ac108d7d84b62427f34` 与当前源码：portable 39/39 执行、20 个 SDK 入口跳过；SDK 分线 59/59 执行、0 跳过；回执位于 `.ci/evidence/portable-9qrG8v/`、`.ci/evidence/sdk-V5y1WW/`。
 - **宿主与 DSH**：隔离 DevEco Studio 26.0.0.821 加载最终 0.8.0 ZIP，通过流式 4 项、协议 2.1 拒绝、工作台 12 项、Quick Fix、原生 Previewer、发布前体检与中英文各 405 组合演示矩阵（405+405 张截图）；`host-acceptance.json` 六项均 `verified/current-package-rerun`，`host-verification-summary.json` 状态 `passed`。DSH 0.8.0 包在隔离 Headless 配置完成 430 行组合（stderr 0）与插件测试 48/48；桌面人工鼠标键盘与审批/PTY 人工交互边界保留。
 - **设备与真实模型**：API20 模拟器 `QualLensApi20Current` 与 API26 模拟器 `Pura 90 Pro Max 26` 各通过开关中心 19 步与冒烟 20 步（64 张截图），另采集 4 份真实系统 faultlog（`passed-development-run`，无缺口）；DeepSeek 探测 `success/usageObserved=true`，`live-product --live-deepseek` 7 步全部通过（含 `crash top1=model`、`appgallery-ai` 5/5、`design` 1 页 8 发现、`assets` 6 变体 27 文件）。

@@ -5,25 +5,25 @@
     "sha256": "d33569262ed1338540a1daeb5ec7dede9cea136db259d1a6cc8306739c8eeb0f",
     "files": 1512
   },
-  "builtAt": "2026-12-18T10:22:26.168Z",
+  "builtAt": "2026-12-18T12:27:02.001Z",
   "files": [
     {
       "id": "plugin",
       "name": "quallens-deveco-plugin-0.8.0.zip",
-      "sha256": "37631a2cd681ac8156dc363606a3a2974336fb828e611e6f2f8f589e26debfe1",
-      "bytes": 14777360
+      "sha256": "f290fb153e5f6b16c58c8fec2962e756bcbcc68856b505e91ee5321b2f3f440f",
+      "bytes": 14781793
     },
     {
       "id": "har",
       "name": "quallens-debug-kit-0.8.0.har",
-      "sha256": "25d33e3a05b83f5122e61bd85aac3718a77e1419c3dfabedaaea6e77d4e37e6d",
-      "bytes": 771094
+      "sha256": "6b241bfe00bb5530ce042546b7e6d77cfd2d53f57c0f01e64cc0b87bc540d4d6",
+      "bytes": 775317
     },
     {
       "id": "cli",
       "name": "quallens-cli-0.8.0.tgz",
-      "sha256": "d48677d5fb3a4f13fa256bea5b911ee85f49d8c992b8039cf521062f392ac473",
-      "bytes": 13362339
+      "sha256": "c9e288eb235545d74e021e12d33477139ef602fb8ae356c97f9d81101efb94f4",
+      "bytes": 13367893
     },
     {
       "id": "dsh",

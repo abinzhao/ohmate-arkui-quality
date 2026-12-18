@@ -52,10 +52,10 @@ shasum -a 256 -c SHA256SUMS
 
 ```sh
 pnpm release:atomgit            # 只输出计划，不创建标签、不构建、不上传
-pnpm release:atomgit --apply    # 真实 TTY + ATOMGIT_TOKEN；依次创建标签、构建四件套并上传 Release 附件
+pnpm release:atomgit --apply    # 真实 TTY + ATOMGIT_TOKEN；依次创建标签、构建/复用四件套、上传 Release 附件并全量发布各平台
 ```
 
-`--apply` 默认要求工作区干净，可用 `--allow-dirty` 显式放宽；`--skip-build` 复用现有 `dist/quallens-<version>`。已存在的标签、Release 与同名附件会跳过，缺失附件会补传并在结束时核对附件列表。仓库可用 `ATOMGIT_OWNER`/`ATOMGIT_REPO` 或 `--owner/--repo` 指定，默认从 AtomGit 远程地址解析。
+`--apply` 默认要求工作区干净，可用 `--allow-dirty` 显式放宽；`--skip-build` 复用现有 `dist/quallens-<version>`。发布流程分为准备阶段与发布执行阶段：`pnpm check`、`release:check`、`release:readiness`、`acceptance:gate`、CI、宿主/设备/性能/独立复核等前置验证只在准备阶段完成一次并确认通过；发布执行阶段不再重复前置验证，只创建标签/Release、上传附件并发布 npm、ohpm、IDE 插件市场与 dsh-index。已存在的标签、Release 与同名附件会跳过，缺失附件会补传并在结束时核对附件列表。仓库可用 `ATOMGIT_OWNER`/`ATOMGIT_REPO` 或 `--owner/--repo` 指定，默认从 AtomGit 远程地址解析。
 
 ## 获取发行文件
 

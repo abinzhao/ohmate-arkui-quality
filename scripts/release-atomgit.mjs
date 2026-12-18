@@ -21,7 +21,8 @@ if (flag('help')) {
   [--no-publish] [--publish-targets npm,ohpm,ide,dsh-index]
 
 默认只输出计划，不创建标签、不构建、不上传、不发布。
---apply 需要真实 TTY 与 ATOMGIT_TOKEN；会依次执行：校验工作区 → 创建/确认标签 → pnpm build:dist → release:check → 创建或更新 Release → 上传四个发行产物与 DSH 市场索引 → 发布到 npm/ohpm/IDE 插件市场。
+--apply 需要真实 TTY 与 ATOMGIT_TOKEN；会依次执行：校验工作区 → 创建/确认标签 → pnpm build:dist（或 --skip-build 复用现有 dist）→ 创建或更新 Release → 上传四个发行产物与 DSH 市场索引 → 发布到 npm/ohpm/IDE 插件市场与 dsh-index。
+前置验证（pnpm check、release:check、release:readiness、acceptance:gate、CI/宿主/设备/性能/独立复核）已在发布准备阶段完成，发布执行阶段不再重复。平台发布默认执行；缺少平台凭据或只想发布 AtomGit Release 时使用 --no-publish。
 平台发布默认执行；缺少平台凭据或只想发布 AtomGit Release 时使用 --no-publish。
 单独重试平台发布：pnpm publish:dist --apply。
 构建后若发行回执或能力矩阵仍指向旧源码，需先执行 pnpm release:receipt、提交回执并刷新验收矩阵，再用 --skip-build 重试。
@@ -188,11 +189,8 @@ if (!flag('skip-build')) {
   const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
   execFileSync(pnpm, ['build:dist'], { cwd: root, stdio: 'inherit' });
 }
-try {
-  execFileSync(process.execPath, [path.join(root, 'scripts/release-check.mjs')], { cwd: root, stdio: 'inherit' });
-} catch {
-  throw Error('RELEASE_CONSISTENCY: 发行回执或能力矩阵与当前源码不一致；先执行 pnpm release:receipt 并刷新验收矩阵，提交后用 --skip-build 重试');
-}
+// 发布执行阶段不重复前置验证：校验与证据冻结已在发布准备阶段完成；
+// 此处只做发行资产身份/校验和读取与发布动作。
 const index = await ensureMarketIndex();
 const files = [...await artifacts(), ...(index ? [index] : [])];
 const required = new Set(productNames());

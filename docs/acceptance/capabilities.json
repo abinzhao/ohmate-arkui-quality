@@ -1,7 +1,7 @@
 {
   "schemaVersion": "quallens.capability-matrix/1",
   "assessedAt": "2026-12-18T12:09:53.724Z",
-  "baselineCommit": "f123c76597b459d5f2335ac108d7d84b62427f34",
+  "baselineCommit": "3604be39e1e4c0c76040fab4ecf89b2c0939d513",
   "productSource": {
     "sha256": "d33569262ed1338540a1daeb5ec7dede9cea136db259d1a6cc8306739c8eeb0f",
     "files": 1512
@@ -10,17 +10,17 @@
     {
       "id": "plugin",
       "path": "dist/quallens-0.8.0/quallens-deveco-plugin-0.8.0.zip",
-      "sha256": "37631a2cd681ac8156dc363606a3a2974336fb828e611e6f2f8f589e26debfe1"
+      "sha256": "f290fb153e5f6b16c58c8fec2962e756bcbcc68856b505e91ee5321b2f3f440f"
     },
     {
       "id": "har",
       "path": "dist/quallens-0.8.0/quallens-debug-kit-0.8.0.har",
-      "sha256": "25d33e3a05b83f5122e61bd85aac3718a77e1419c3dfabedaaea6e77d4e37e6d"
+      "sha256": "6b241bfe00bb5530ce042546b7e6d77cfd2d53f57c0f01e64cc0b87bc540d4d6"
     },
     {
       "id": "cli",
       "path": "dist/quallens-0.8.0/quallens-cli-0.8.0.tgz",
-      "sha256": "d48677d5fb3a4f13fa256bea5b911ee85f49d8c992b8039cf521062f392ac473"
+      "sha256": "c9e288eb235545d74e021e12d33477139ef602fb8ae356c97f9d81101efb94f4"
     },
     {
       "id": "cli-runtime",
@@ -441,7 +441,7 @@
       "files": [
         {
           "path": "build/p4-evidence-080-final/host/host-verification-summary.json",
-          "sha256": "7f81a18765f98d254787e8bafb85752c4398b5683078f404b5f379222a3c704d",
+          "sha256": "3919303fd07ceec74bbc8ed23d14fd294a2023d8144b97f2e20cc42326e7b8eb",
           "checks": [
             {
               "pointer": "/status",
@@ -453,25 +453,25 @@
             },
             {
               "pointer": "/package/pluginSha256",
-              "equals": "37631a2cd681ac8156dc363606a3a2974336fb828e611e6f2f8f589e26debfe1"
+              "equals": "f290fb153e5f6b16c58c8fec2962e756bcbcc68856b505e91ee5321b2f3f440f"
             }
           ]
         },
         {
           "path": "packages/QualLensDebugKit/validation/evidence/host-acceptance.json",
-          "sha256": "d977dada753c0d9f6c6e42022630402343359b073c9ac40a71dbaef0000dbbc0",
+          "sha256": "b891e4356e3e2d20a3ed92a311e3c8f343611242a46b3410332199762fdecad1",
           "checks": [
             {
               "pointer": "/package/pluginZip/sha256",
-              "equals": "37631a2cd681ac8156dc363606a3a2974336fb828e611e6f2f8f589e26debfe1"
+              "equals": "f290fb153e5f6b16c58c8fec2962e756bcbcc68856b505e91ee5321b2f3f440f"
             },
             {
               "pointer": "/package/debugKitHar/sha256",
-              "equals": "25d33e3a05b83f5122e61bd85aac3718a77e1419c3dfabedaaea6e77d4e37e6d"
+              "equals": "6b241bfe00bb5530ce042546b7e6d77cfd2d53f57c0f01e64cc0b87bc540d4d6"
             },
             {
               "pointer": "/package/cliTgz/sha256",
-              "equals": "d48677d5fb3a4f13fa256bea5b911ee85f49d8c992b8039cf521062f392ac473"
+              "equals": "c9e288eb235545d74e021e12d33477139ef602fb8ae356c97f9d81101efb94f4"
             },
             {
               "pointer": "/hostTools/status",
