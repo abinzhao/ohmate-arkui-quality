@@ -44,7 +44,8 @@ export function classifySourceVersion({ version, target, lockstepOk, lockstepOut
 
 const REFRESH_CODES = new Set(['RECEIPT_SOURCE', 'P4_SOURCE_STALE', 'MATRIX_SOURCE_STALE', 'ACCEPTANCE_STATUS_FAILED',
   'P4_MISSING', 'MATRIX_MISSING', 'RECEIPT_MISSING', 'RECEIPT_VERSION', 'REL01_PERFORMANCE:2', 'REL01_PERFORMANCE:0']);
-const refreshCode = code => REFRESH_CODES.has(code) || /^(?:RECEIPT_ARTIFACT|MATRIX_ARTIFACT_MISSING|MATRIX_ARTIFACT_STALE|DIST_MISSING)/.test(code);
+// 干净检出还没有 dist 与校验清单时属于可重新构建的缺证；只有清单失配等冲突才算失败。
+const refreshCode = code => REFRESH_CODES.has(code) || /^(?:RECEIPT_ARTIFACT|MATRIX_ARTIFACT_MISSING|MATRIX_ARTIFACT_STALE|DIST_MISSING|DIST_CHECKSUMS_MISSING|DIST_SUMS_MISSING)/.test(code);
 
 export function classifyReleaseCheck({ result, targetVersion, currentVersion, notesReady, acceptanceReady }) {
   if (!result || !['passed', 'failed'].includes(result.status) || !Array.isArray(result.errors))
