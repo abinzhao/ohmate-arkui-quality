@@ -75,14 +75,24 @@ fs.writeFileSync(path.join(out, 'NOTICE'), fs.readFileSync(path.join(root, 'NOTI
   [...dependencies].sort(([a], [b]) => a.localeCompare(b)).map(([name, text]) => `\n--- ${name} ---\n${text}\n`).join(''));
 fs.copyFileSync(path.join(root, 'scripts/restore.mjs'), path.join(out, 'restore.mjs'));
 const meta = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-const har = ensureKit(root);
-const kitMeta = JSON.parse(execFileSync('tar', ['-xOzf', har, 'package/oh-package.json5'], { encoding: 'utf8', maxBuffer: 65536 }));
-if (kitMeta.name !== '@quallens/debug-kit' || kitMeta.version !== meta.version || kitMeta.compatibleSdkVersion !== 20 ||
-  kitMeta.metadata?.byteCodeHar !== true || kitMeta.metadata?.debug !== true || fs.statSync(har).size > 1024 * 1024)
-  throw Error('KIT_IDENTITY: HAR身份与发行版本不一致');
-fs.copyFileSync(har, path.join(out, 'quallens-debug-kit.har'));
-fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify({ schemaVersion: '1.0', version: meta.version,
-  kit: { available: true, name: kitMeta.name, minimumApi: kitMeta.compatibleSdkVersion, byteCodeHar: true },
-  files: Object.fromEntries(['bridge.mjs', 'quallens.mjs', 'launcher.mjs', 'hvigor-plugin.cjs', 'LICENSE', 'NOTICE', 'restore.mjs', 'knowledge.json.gz', 'heavy-tools.json.gz', 'quallens-debug-kit.har'].map(name =>
-    [name, createHash('sha256').update(fs.readFileSync(path.join(out, name))).digest('hex')])) }, null, 2));
-console.log(`随附 Bridge/Core/CLI 构建完成；${dependencies.size}项依赖许可原文已收录`);
+const kitFiles = ['bridge.mjs', 'quallens.mjs', 'launcher.mjs', 'hvigor-plugin.cjs', 'LICENSE', 'NOTICE', 'restore.mjs', 'knowledge.json.gz', 'heavy-tools.json.gz'];
+if (process.argv.includes('--js-only')) {
+  // 便携 CI 只需可执行的 JS 与知识包；不构建 Debug Kit HAR，也不声明 kit 可用。
+  fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify({ schemaVersion: '1.0', version: meta.version,
+    kit: { available: false },
+    files: Object.fromEntries(kitFiles.map(name =>
+      [name, createHash('sha256').update(fs.readFileSync(path.join(out, name))).digest('hex')])) }, null, 2));
+  console.log(`CI JS 构建完成（未构建 Debug Kit HAR）；${dependencies.size}项依赖许可原文已收录`);
+} else {
+  const har = ensureKit(root);
+  const kitMeta = JSON.parse(execFileSync('tar', ['-xOzf', har, 'package/oh-package.json5'], { encoding: 'utf8', maxBuffer: 65536 }));
+  if (kitMeta.name !== '@quallens/debug-kit' || kitMeta.version !== meta.version || kitMeta.compatibleSdkVersion !== 20 ||
+    kitMeta.metadata?.byteCodeHar !== true || kitMeta.metadata?.debug !== true || fs.statSync(har).size > 1024 * 1024)
+    throw Error('KIT_IDENTITY: HAR身份与发行版本不一致');
+  fs.copyFileSync(har, path.join(out, 'quallens-debug-kit.har'));
+  fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify({ schemaVersion: '1.0', version: meta.version,
+    kit: { available: true, name: kitMeta.name, minimumApi: kitMeta.compatibleSdkVersion, byteCodeHar: true },
+    files: Object.fromEntries([...kitFiles, 'quallens-debug-kit.har'].map(name =>
+      [name, createHash('sha256').update(fs.readFileSync(path.join(out, name))).digest('hex')])) }, null, 2));
+  console.log(`随附 Bridge/Core/CLI 构建完成；${dependencies.size}项依赖许可原文已收录`);
+}

@@ -9,24 +9,24 @@
   },
   "rebindNote": "2026-12-02 修复宿主文档重生成、预览替换与知识库窗口适配；隔离 DevEco 完整工具流、405 组演示矩阵、Quick Fix、问题包导入和流式审批通过后重绑当前四件套。",
   "lastRun": {
-    "at": "2026-12-02T05:54:17.982Z",
+    "at": "2026-12-18T03:27:34.340Z",
     "hostStream": "passed",
     "protocol": "passed",
     "hostToolsFunctional": "passed",
-    "presentation": "passed:405-combinations"
+    "presentation": "passed:en+zh"
   },
   "package": {
     "pluginZip": {
-      "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.2.8.zip",
-      "sha256": "8ea21b81229b42be327ff18d056c37289fc10e85b45b62f0c0008bd11dda4ad5"
+      "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.8.0.zip",
+      "sha256": "455c82fe3c3aa4929c053ad64d2db0a48fbb84d0b088bef88fd3b3e42f2fa34a"
     },
     "debugKitHar": {
-      "path": "dist/quallens-0.2.8/quallens-debug-kit-0.2.8.har",
-      "sha256": "401bd69af1ae9c5a3f09b1086a06f4c0911ee3033362ac2e006b30ca97da1de8"
+      "path": "build/node/quallens-debug-kit.har",
+      "sha256": "25d33e3a05b83f5122e61bd85aac3718a77e1419c3dfabedaaea6e77d4e37e6d"
     },
     "cliTgz": {
-      "path": "dist/quallens-0.2.8/quallens-cli-0.2.8.tgz",
-      "sha256": "4f6836ca2df5829719008dcfb4a88c01e4b9e2fd81e08328b23ffdbfaf434372"
+      "path": "dist/quallens-0.8.0/quallens-cli-0.8.0.tgz",
+      "sha256": "dc76fff29539cf60befb812bedaceedaad56175dfc0c21fbe34d3dfb1125b430"
     }
   },
   "host": {
@@ -45,7 +45,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-12-02T05:54:18.000Z"
+      "verifiedAt": "2026-12-18T03:14:08.745Z"
     },
     {
       "id": "approval-during-stream",
@@ -57,7 +57,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-12-02T05:54:18.000Z"
+      "verifiedAt": "2026-12-18T03:14:08.745Z"
     },
     {
       "id": "cancel-stops-delta",
@@ -69,7 +69,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-12-02T05:54:18.000Z"
+      "verifiedAt": "2026-12-18T03:14:08.745Z"
     },
     {
       "id": "result-replaces-delta",
@@ -81,7 +81,7 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-12-02T05:54:18.000Z"
+      "verifiedAt": "2026-12-18T03:14:08.745Z"
     },
     {
       "id": "protocol-2.1-rejects-old",
@@ -92,7 +92,7 @@
       ],
       "reason": "real build/node/bridge.mjs subprocess rejected schemaVersion 2.0",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-12-02T05:54:18.000Z"
+      "verifiedAt": "2026-12-18T03:14:09.604Z"
     },
     {
       "id": "presentation-matrix",
@@ -101,17 +101,19 @@
       "evidence": [
         "host-ui/presentation-current.txt",
         "host-ui/presentation-en.txt",
-        "host-ui/presentation-zh.txt"
+        "host-ui/presentation-zh.txt",
+        "host-ui/presentation-en.json",
+        "host-ui/presentation-zh.json"
       ],
       "reason": "current package presentation matrix EN/ZH passed",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-12-02T05:54:18.000Z"
+      "verifiedAt": "2026-12-18T03:27:34.340Z"
     }
   ],
   "hostTools": {
     "status": "passed",
     "command": "pnpm test:host --live-host --appgallery --ui-refinement",
-    "generatedAt": "2026-11-19T16:47:51.589Z",
+    "generatedAt": "2026-12-18T03:26:17.119Z",
     "scope": "isolated DevEco host: navigation, settings/tools/dependencies/analyzers, knowledge first body, docs catalog preview/copy, appgallery review/exports, conversation no-model preflight/ACK/history and plain-chat context",
     "limitations": "native Previewer rendering, physical IME, screen reader and pixel-level regression are separate checks"
   },

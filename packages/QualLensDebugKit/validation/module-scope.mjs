@@ -8,6 +8,8 @@ import { contentHash } from '../../contracts/src/index.ts';
 import { quallensQuality } from '../../hvigor-plugin/src/index.ts';
 
 const projectRoot = path.resolve('packages/QualLensDebugKit');
+// 便携 CI 无真实 ETS 解析器时，扫描只能返回缺证，依赖解析器读取原生声明的用例跳过。
+const parserAvailable = (() => { try { core.discoverParser(); return true; } catch { return false; } })();
 
 test('source discovery excludes test/compiler caches that mirror src/main/ets paths', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-source-discovery-'));
@@ -73,7 +75,8 @@ test('parameterFile and @param local dependency are resolved without scanning ex
   assert.equal(scope.unresolvedDependencies.length, 0);
 });
 
-test('project scan binds a local Native declaration package without selecting it as a module', async () => {
+test('project scan binds a local Native declaration package without selecting it as a module',
+  { skip: !parserAvailable && 'Requires the real ETS parser and SDK' }, async () => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-native-declaration-'));
   try {
     const root = path.join(temp, 'project');

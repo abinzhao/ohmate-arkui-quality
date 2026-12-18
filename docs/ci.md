@@ -15,6 +15,7 @@ Runner及工作流规则见[平台总览](https://docs.atomgit.com/docs/help/hom
 ## 必过项与证据
 
 - Node主版本必须为22；完整SDK验证使用API26。
+- `scripts/ci-verify.mjs` 在安装依赖后先执行 `pnpm build:ci-node`（`scripts/build.mjs --js-only`）生成 Bridge/CLI/Hvigor JS 与知识包，不构建 Debug Kit HAR；缺少 DevEco CLI 的 CI Runner 因此也能运行协议与套件回归。
 - 两条分线均要求已执行检查零失败。入口按名称对账，遗漏、重复或错跳时不出通过回执。
 - 每次执行单独保存到 `.ci/evidence/<分线>-*/`。成功回执 `result.json` 绑定实际 commit、源码摘要、SDK 元数据摘要，并登记基础回归跳过项、完整套件跳过入口及日志中的条件性子测试。通用回执的 SDK 验证字段为 `not-run`。
 - [DISTRIBUTION.json](acceptance/DISTRIBUTION.json)绑定本机实际重建发行产物的源码、版本与包hash，源码变化而未重建会阻断CI。该回执不声称云端重建或下载验真发行包。

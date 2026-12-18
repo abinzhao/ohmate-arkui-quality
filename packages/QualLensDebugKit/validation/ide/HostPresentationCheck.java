@@ -376,6 +376,7 @@ public class HostPresentationCheck {
         var preferencesClass = Class.forName("io.quallens.service.QualLensPreferences", true, pluginLoader);
         var preferences = ui(() -> project.getService(preferencesClass));
         var originalOptions = ui(() -> preferencesClass.getMethod("getState").invoke(preferences));
+        Throwable primary = null;
         try {
             var layoutOptions = ui(() -> {
                 var options = preferencesClass.getMethod("getState").invoke(preferences);
@@ -499,18 +500,33 @@ public class HostPresentationCheck {
                 }
             }
         } catch (Throwable failure) {
-            ui(() -> { screenshot(root, output.resolve("failure.png")); return null; });
-            throw failure;
+            primary = failure;
+            try {
+                var trace = new java.io.StringWriter();
+                failure.printStackTrace(new java.io.PrintWriter(trace));
+                Files.writeString(output.resolve("verify-failure.txt"), trace.toString());
+                ui(() -> { screenshot(root, output.resolve("failure.png")); return null; });
+            } catch (Throwable extra) { primary.addSuppressed(extra); }
         } finally {
-            ui(() -> {
-                preferencesClass.getMethod("loadState", originalOptions.getClass()).invoke(preferences, originalOptions);
-                laf.setCurrentUIThemeLookAndFeel(originalTheme);
-                settings.setOverrideLafFonts(originalOverride); settings.setFontSize2D(originalFont);
-                laf.updateUI(); settings.fireUISettingsChanged(); window.setType(originalType, null);
-                window.stretchWidth(originalWidth - root.getWidth());
-                ((JTextArea) named(root, "quallens.command")).setText("");
-                return null;
-            });
+            // 恢复阶段若再抛平台异常，保留首个失败并记为 suppressed，避免掩盖真实失败原因。
+            try {
+                ui(() -> {
+                    preferencesClass.getMethod("loadState", originalOptions.getClass()).invoke(preferences, originalOptions);
+                    laf.setCurrentUIThemeLookAndFeel(originalTheme);
+                    settings.setOverrideLafFonts(originalOverride); settings.setFontSize2D(originalFont);
+                    laf.updateUI(); settings.fireUISettingsChanged(); window.setType(originalType, null);
+                    window.stretchWidth(originalWidth - root.getWidth());
+                    ((JTextArea) named(root, "quallens.command")).setText("");
+                    return null;
+                });
+            } catch (Throwable restoreFailure) {
+                if (primary != null) primary.addSuppressed(restoreFailure);
+                else primary = restoreFailure;
+            }
+        }
+        if (primary != null) {
+            if (primary instanceof Exception exception) throw exception;
+            throw new RuntimeException(primary);
         }
     }
     public static void agentmain(String argument, Instrumentation instrumentation) {

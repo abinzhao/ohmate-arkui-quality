@@ -47,6 +47,8 @@ function run(name, args) {
   return text;
 }
 run('install', ['install', '--frozen-lockfile', '--ignore-scripts']);
+// 便携与 SDK 分线都缺少 DevEco CLI，不能构建 Debug Kit HAR；仅构建测试所需的 JS 运行包。
+run('build-node', ['build:ci-node']);
 run('check', ['check']);
 const regression = run('regression', fullSdk ? ['test'] : ['run', 'test', 'regression.mjs', '--portable']);
 const number = (text, key) => Number(new RegExp(`^# ${key} (\\d+)$`, 'm').exec(text)?.[1]);

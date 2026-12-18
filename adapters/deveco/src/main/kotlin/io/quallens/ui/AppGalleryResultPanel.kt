@@ -205,7 +205,8 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
             override fun actionPerformed(e: java.awt.event.ActionEvent) { selectedFinding()?.let(open) }
         })
         findingsScroll.verticalScrollBar.addAdjustmentListener { maybeLoadMore() }
-        findings.addPropertyChangeListener("font") { resizeFindings() }
+        // LAF 切换时字体在 ListUI 安装过程中更新，此时查询 cellBounds 会触发平台提前布局；延后到安装完成后重算高度。
+        findings.addPropertyChangeListener("font") { SwingUtilities.invokeLater { resizeFindings() } }
         addHierarchyListener { event ->
             if (event.changeFlags and java.awt.event.HierarchyEvent.SHOWING_CHANGED.toLong() != 0L) resetReportScroll()
         }

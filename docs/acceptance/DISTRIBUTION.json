@@ -2,16 +2,16 @@
   "schemaVersion": "quallens.distribution-source/2",
   "version": "0.8.0",
   "productSource": {
-    "sha256": "69668ce79292975eb3c8e163579846e91544cdc2ff543eb4830ea1b46002972b",
+    "sha256": "39e84a0915b0f023eb912e12d8c2595463d2642c080032f6d8d6663e9eaf15c1",
     "files": 1509
   },
-  "builtAt": "2026-12-17T18:52:23.602Z",
+  "builtAt": "2026-12-18T03:08:16.082Z",
   "files": [
     {
       "id": "plugin",
       "name": "quallens-deveco-plugin-0.8.0.zip",
-      "sha256": "ab62635af00ec35e4b7c755a8e721121c4a86800b0a515210c32d3efe15ed120",
-      "bytes": 14617650
+      "sha256": "455c82fe3c3aa4929c053ad64d2db0a48fbb84d0b088bef88fd3b3e42f2fa34a",
+      "bytes": 14617722
     },
     {
       "id": "har",

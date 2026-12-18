@@ -52,6 +52,7 @@
     "knowledge:import-appgallery": "pnpm preflight && node scripts/import-appgallery.mjs",
     "heavy:import": "pnpm preflight && node scripts/vendor-heavy.mjs",
     "build:node": "pnpm preflight && node scripts/build.mjs",
+    "build:ci-node": "pnpm preflight && node scripts/build.mjs --js-only",
     "build:ide": "pnpm preflight && node scripts/gradle.mjs pluginZip",
     "build:dist": "pnpm build:dsh && pnpm build:ide && pnpm package:dist",
     "package:dist": "pnpm preflight && node scripts/package-dist.mjs",

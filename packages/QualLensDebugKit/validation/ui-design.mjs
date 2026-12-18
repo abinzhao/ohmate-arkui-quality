@@ -5,6 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import * as core from '../../core/src/index.ts';
 
+// 便携 CI 没有真实 ETS 解析器时跳过依赖解析器的设计复核用例，其余渲染与合同用例继续执行。
+const parserAvailable = (() => { try { core.discoverParser(); return true; } catch { return false; } })();
+
 const options = {
   palette: 'teal', theme: 'dark', style: 'spatial', devices: ['phone'], scope: 'single', pageType: 'home', locale: 'zh-CN'
 };
@@ -258,7 +261,8 @@ test('project palette reads the workspace colors instead of a fixed palette', as
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
-test('UI design links device evidence to the normalized contract hash and keeps manual boundaries', async () => {
+test('UI design links device evidence to the normalized contract hash and keeps manual boundaries',
+  { skip: !parserAvailable && 'Requires the real ETS parser' }, async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-ui-evidence-'));
   const write = async (file, value) => {
     const target = path.join(root, file);

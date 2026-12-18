@@ -224,7 +224,8 @@ if (!writeReceipt) {
     const status = execFileSync(process.execPath, [path.join(root, 'scripts/acceptance-status.mjs')], {
       cwd: root, encoding: 'utf8', timeout: 300000, maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe']
     });
-    if (status.trim()) console.log(status.trim());
+    // --json 时 stdout 只保留机器可读 JSON，诊断状态改走 stderr。
+    if (status.trim()) (json ? process.stderr : process.stdout).write(status.trim() + '\n');
   } catch (error) {
     errors.push('ACCEPTANCE_STATUS_FAILED');
     const output = `${error.stdout ?? ''}${error.stderr ?? ''}`.trim();

@@ -1,11 +1,11 @@
 {
   "schemaVersion": "quallens.acceptance-remediation/1",
-  "version": "0.7.1",
-  "baselineCommit": "3f0797e022e1e52a730186ce0de47089952f6df1",
-  "assessedAt": "2026-12-11T17:59:56.754Z",
+  "version": "0.8.0",
+  "baselineCommit": "43827c62e80a1dfc23f6a6b04471beb3acb38335",
+  "assessedAt": "2026-12-18T03:13:17.167Z",
   "productSource": {
-    "sha256": "e0f1603b3c6ad595459741e9c45253333a5cd718688aa634eb9f79458c036b95",
-    "files": 1488
+    "sha256": "39e84a0915b0f023eb912e12d8c2595463d2642c080032f6d8d6663e9eaf15c1",
+    "files": 1509
   },
   "node": {
     "version": "v22.22.0",
@@ -13,19 +13,19 @@
       "passEntries": 59,
       "skipEntries": 0,
       "failEntries": 0,
-      "tests": 795,
-      "pass": 787,
+      "tests": 854,
+      "pass": 847,
       "fail": 0,
-      "skipped": 8,
-      "logPath": "build/p4-evidence-071/full-node.log",
-      "logHash": "9f135764829d0b04e95066f6d7e4ae3d349c5dd233f01c1e55bd52f703669614"
+      "skipped": 7,
+      "logPath": "build/p4-evidence-080/full-node.log",
+      "logHash": "d46b87418eda0fbc221330f42f19c64395f6c75648702a86274d22d04346e895"
     },
     "portable": {
       "passEntries": 46,
       "skipEntries": 13,
       "failEntries": 0,
-      "logPath": "build/p4-evidence-071/portable-node.log",
-      "logHash": "6e9afea78ac49478a9a80bf8ebccf852e71eb028f81881b5db578899049c7c67"
+      "logPath": "build/p4-evidence-080/portable-node.log",
+      "logHash": "45428a1e469f6fd2ee9a70a1c2f0f8b9aa00499278fe8d5b8d9da726e398ac82"
     }
   },
   "docs": {
@@ -42,8 +42,8 @@
         "publicComponents": 10,
         "publicComponentsWithExample": 10
       },
-      "manifestPath": "build/p4-evidence-071/unique-docs/component-docs.json",
-      "logPath": "build/p4-evidence-071/unique-docs.log"
+      "manifestPath": "build/p4-evidence-080/unique-docs/component-docs.json",
+      "logPath": "build/p4-evidence-080/unique-docs.log"
     },
     "real": {
       "compilation": {
@@ -58,8 +58,8 @@
         "publicComponents": 109,
         "publicComponentsWithExample": 109
       },
-      "manifestPath": "build/p4-evidence-071/real-docs/component-docs.json",
-      "logPath": "build/p4-evidence-071/real-docs.log"
+      "manifestPath": "build/p4-evidence-080/real-docs/component-docs.json",
+      "logPath": "build/p4-evidence-080/real-docs.log"
     }
   },
   "faultLibrary": {
@@ -69,10 +69,10 @@
     }
   },
   "realProjects": {
-    "summaryPath": "build/p4-evidence-071/real-projects/summary.json",
+    "summaryPath": "build/p4-evidence-080/real-projects/summary.json",
     "productSource": {
-      "sha256": "e0f1603b3c6ad595459741e9c45253333a5cd718688aa634eb9f79458c036b95",
-      "files": 1488
+      "sha256": "39e84a0915b0f023eb912e12d8c2595463d2642c080032f6d8d6663e9eaf15c1",
+      "files": 1509
     },
     "count": 2,
     "gates": {
@@ -97,5 +97,5 @@
       "productSource": null
     }
   },
-  "boundary": "Node/docs/real-project evidence re-executed on 0.7.1; device runs: API26=not-run, API20=not-run. Device evidence only covers the executed steps on the recorded device."
+  "boundary": "Node/docs/real-project evidence re-executed on 0.8.0; device runs: API26=not-run, API20=not-run. Device evidence only covers the executed steps on the recorded device."
 }

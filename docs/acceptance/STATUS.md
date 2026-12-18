@@ -1,8 +1,8 @@
 # 当前验收出口与能力矩阵
 
-评估时间：2026-12-11T17:59:56.754Z；基线提交：`3f0797e022e1e52a730186ce0de47089952f6df1`。
+评估时间：2026-12-18T03:13:17.167Z；基线提交：`43827c62e80a1dfc23f6a6b04471beb3acb38335`。
 
-产品源码身份：`e0f1603b3c6ad595459741e9c45253333a5cd718688aa634eb9f79458c036b95`（1488 份文件）。
+产品源码身份：`39e84a0915b0f023eb912e12d8c2595463d2642c080032f6d8d6663e9eaf15c1`（1509 份文件）。
 
 矩阵一致性：**passed**；独立真实工程评测：**unverified**；P0 整体：**incomplete**。
 
@@ -35,8 +35,8 @@
 | v026-api20-crash | 未验证 | API20 候选 HAP 安装与启动；真实 JS Crash、上一会话、ZIP 和发行 Bridge | 仅本次 HAP 和取证路径；不包含系统保存选择器落盘、桌面结果页、开关中心完整走查或独立准确率。；build/p4-evidence-026/api20-crash-scope.json 无法安全核验 |
 | v026-host-tools | 未验证 | DevEco 261 英文隔离宿主：导航、设置、治理、历史、知识与文档预览 | 不包含问题包桌面结果页、全量布局、物理输入、读屏、真实模型、Windows 或 DevEco 262。；build/p4-evidence-026/host-acceptance.json 无法安全核验 |
 | v027-host-stream | 未验证 | 发行 ZIP 在隔离 DevEco 261 工作台的流式刷新、结果替换、流中审批及取消 | 使用合成 Agent 事件驱动真实界面；不证明远端模型、物理输入或读屏。；build/p4-evidence-027/host-stream/host-ui/host-stream.json 无法安全核验 |
-| p3-device-api26 | 历史证据 | 当前API26开关中心与实际UI业务流程 | 仅记录实际API和已执行步骤；不证明API20或独立准确率；未绑定当前产品源码 |
-| p3-device-api20 | 历史证据 | 当前API20开关中心实际运行 | 仅本次HAP、设备及已执行步骤；未绑定当前产品源码 |
+| p3-device-api26 | 未验证 | 当前API26开关中心与实际UI业务流程 | 仅记录实际API和已执行步骤；不证明API20或独立准确率；build/p4-evidence-060/api26/device-switch.json 无法安全核验 |
+| p3-device-api20 | 未验证 | 当前API20开关中心实际运行 | 仅本次HAP、设备及已执行步骤；build/p4-evidence-060/api20/device-switch.json 无法安全核验 |
 | p3-node-regression | 已验证（所述范围） | 当前完整59入口、基础17项与无SDK CI回归 | 条件跳过不计通过；不证明设备、真实模型或独立准确率 |
 | p3-docs-compile | 已验证（所述范围） | 唯一验证工程当前全部安全示例真实编译 | 不支持契约单列；两个编译入口均保留类型错误负向控制；不证明设备交互 |
 | p3-real-docs-compile | 已验证（所述范围） | hmCommunityApp真实工程公共组件全覆盖及安全示例真实编译 | 不支持契约单列；两个编译入口均保留类型错误负向控制；不证明设备交互 |
