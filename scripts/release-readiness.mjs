@@ -51,7 +51,9 @@ export function classifyReleaseCheck({ result, targetVersion, currentVersion, no
   if (!result || !['passed', 'failed'].includes(result.status) || !Array.isArray(result.errors))
     return { status: 'failed', reason: 'RELEASE_CHECK_INVALID' };
   const errors = result.errors.filter(code => typeof code === 'string');
-  const hard = errors.filter(code => !refreshCode(code));
+  // 干净检出没有 dist 时，提交回执与本地空产物集的条目数差异同样属于待重建缺证。
+  const missingDist = errors.some(code => code.startsWith('DIST_MISSING'));
+  const hard = errors.filter(code => !refreshCode(code) && !(missingDist && code === 'RECEIPT_FILES'));
   if (hard.length) return { status: 'failed', reason: 'RELEASE_CHECK_FAILED', details: { errors: hard } };
   const missingDocs = [];
   if (!notesReady) missingDocs.push(`docs/releases/${targetVersion}.md`);

@@ -458,6 +458,9 @@ test('M6 C-REL 准备检查区分 ready、pending 与 failed，不把缺证当�
   assert.equal(classifyReleaseCheck({ result: { ...releaseBase, status: 'failed',
     errors: ['RECEIPT_SOURCE', 'DIST_CHECKSUM_MISMATCH:plugin'] },
   targetVersion: '0.8.0', currentVersion: '0.8.0', notesReady: true, acceptanceReady: true }).status, 'failed');
+  assert.equal(classifyReleaseCheck({ result: { ...releaseBase, status: 'failed',
+    errors: ['DIST_MISSING:quallens-deveco-plugin-0.8.0.zip', 'DIST_CHECKSUMS_MISSING', 'DIST_SUMS_MISSING', 'RECEIPT_FILES'] },
+  targetVersion: '0.8.0', currentVersion: '0.8.0', notesReady: true, acceptanceReady: true }).status, 'pending');
   assert.equal(classifyReleaseCheck({ result: releaseBase, targetVersion: '0.8.0', currentVersion: '0.8.0',
     notesReady: false, acceptanceReady: true }).reason, 'RELEASE_DOCS_MISSING');
   assert.equal(classifyReleaseCheck({ result: null }).status, 'failed');
