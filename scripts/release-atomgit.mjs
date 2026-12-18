@@ -173,7 +173,6 @@ console.log(JSON.stringify({
     '校验工作区（--apply 时要求干净）',
     `创建或确认标签 ${tag}`,
     flag('skip-build') ? '跳过构建，使用现有 dist' : '执行 pnpm build:dist（IDE ZIP、CLI TGZ、Debug Kit HAR、DSH TGZ）',
-    '执行 release:check（版本、产物、回执、能力矩阵一致性）',
     '创建或更新 Release',
     '上传缺失的发行产物、DSH 市场索引并校验附件列表',
     flag('no-publish') ? '跳过平台发布（--no-publish）' : '发布到 npm、ohpm、IDE 插件市场并刷新 DSH 市场索引'
