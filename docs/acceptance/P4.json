@@ -1,8 +1,8 @@
 {
   "schemaVersion": "quallens.acceptance-remediation/1",
   "version": "0.8.0",
-  "baselineCommit": "43827c62e80a1dfc23f6a6b04471beb3acb38335",
-  "assessedAt": "2026-12-18T03:13:17.167Z",
+  "baselineCommit": "1fe5ed6209a78398fb70cf980c08ef3676f50990",
+  "assessedAt": "2026-12-18T03:59:12.216Z",
   "productSource": {
     "sha256": "39e84a0915b0f023eb912e12d8c2595463d2642c080032f6d8d6663e9eaf15c1",
     "files": 1509
@@ -81,21 +81,27 @@
   },
   "deviceRuntime": {
     "api26": {
-      "reportPath": null,
-      "status": "not-run",
+      "reportPath": "build/p4-evidence-080/api26/device-switch.json",
+      "status": "passed",
       "device": {
-        "apiVersion": null
+        "apiVersion": "26"
       },
-      "productSource": null
+      "productSource": {
+        "sha256": "39e84a0915b0f023eb912e12d8c2595463d2642c080032f6d8d6663e9eaf15c1",
+        "files": 1509
+      }
     },
     "api20": {
-      "reportPath": null,
-      "status": "not-run",
+      "reportPath": "build/p4-evidence-080/api20/device-switch.json",
+      "status": "passed",
       "device": {
-        "apiVersion": null
+        "apiVersion": "20"
       },
-      "productSource": null
+      "productSource": {
+        "sha256": "39e84a0915b0f023eb912e12d8c2595463d2642c080032f6d8d6663e9eaf15c1",
+        "files": 1509
+      }
     }
   },
-  "boundary": "Node/docs/real-project evidence re-executed on 0.8.0; device runs: API26=not-run, API20=not-run. Device evidence only covers the executed steps on the recorded device."
+  "boundary": "Node/docs/real-project evidence re-executed on 0.8.0; device runs: API26=passed, API20=passed. Device evidence only covers the executed steps on the recorded device."
 }

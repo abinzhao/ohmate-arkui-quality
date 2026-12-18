@@ -1,7 +1,7 @@
 {
   "schemaVersion": "quallens.capability-matrix/1",
-  "assessedAt": "2026-12-18T03:13:17.167Z",
-  "baselineCommit": "43827c62e80a1dfc23f6a6b04471beb3acb38335",
+  "assessedAt": "2026-12-18T03:59:12.216Z",
+  "baselineCommit": "1fe5ed6209a78398fb70cf980c08ef3676f50990",
   "productSource": {
     "sha256": "39e84a0915b0f023eb912e12d8c2595463d2642c080032f6d8d6663e9eaf15c1",
     "files": 1509
@@ -9,18 +9,18 @@
   "artifacts": [
     {
       "id": "plugin",
-      "path": "dist/quallens-0.7.1/quallens-deveco-plugin-0.7.1.zip",
-      "sha256": "f44a6ff84c1db5ef0db19b04dff3b3f126a4bdbf4795803d176714fa6e6f7dfb"
+      "path": "dist/quallens-0.8.0/quallens-deveco-plugin-0.8.0.zip",
+      "sha256": "455c82fe3c3aa4929c053ad64d2db0a48fbb84d0b088bef88fd3b3e42f2fa34a"
     },
     {
       "id": "har",
-      "path": "dist/quallens-0.7.1/quallens-debug-kit-0.7.1.har",
-      "sha256": "9c98ec55898f17a5d368175686c754fc1cb90f6be01f4cbf91f21253397238c8"
+      "path": "dist/quallens-0.8.0/quallens-debug-kit-0.8.0.har",
+      "sha256": "25d33e3a05b83f5122e61bd85aac3718a77e1419c3dfabedaaea6e77d4e37e6d"
     },
     {
       "id": "cli",
-      "path": "dist/quallens-0.7.1/quallens-cli-0.7.1.tgz",
-      "sha256": "4c61daeae9d73aede8aea32b9b4b577931a553fb67d9af8273007d2ba1a6d69e"
+      "path": "dist/quallens-0.8.0/quallens-cli-0.8.0.tgz",
+      "sha256": "dc76fff29539cf60befb812bedaceedaad56175dfc0c21fbe34d3dfb1125b430"
     },
     {
       "id": "cli-runtime",
@@ -29,8 +29,8 @@
     },
     {
       "id": "dsh",
-      "path": "dist/quallens-0.7.1/quallens-dsh-plugin-0.7.1.tgz",
-      "sha256": "902f8a2ffb267dfd55e7b5bbd3888d793afc01fab1bf11816e8c2899fc7a3c02"
+      "path": "dist/quallens-0.8.0/quallens-dsh-plugin-0.8.0.tgz",
+      "sha256": "af8153d40659ffb5c12957fa47d47dac7dc71c8a859d7e298d62a13dd1da8c61"
     }
   ],
   "evidence": [
@@ -204,60 +204,6 @@
       ]
     },
     {
-      "id": "p3-device-api26",
-      "level": "device",
-      "scope": "当前API26开关中心与实际UI业务流程",
-      "boundary": "仅记录实际API和已执行步骤；不证明API20或独立准确率",
-      "status": "verified",
-      "productSourceHash": "6a00dfe154dc5982e7a5a42466279815a6712e49ca5cd0b7ffb79eab626bc716",
-      "files": [
-        {
-          "path": "build/p4-evidence-060/api26/device-switch.json",
-          "sha256": "21fc065edf582d88a03e05254df76d41192663862f144aa1642c02f27eb793dc",
-          "checks": [
-            {
-              "pointer": "/status",
-              "equals": "passed"
-            },
-            {
-              "pointer": "/device/apiVersion",
-              "equals": "26"
-            }
-          ]
-        }
-      ],
-      "artifactIds": [
-        "har"
-      ]
-    },
-    {
-      "id": "p3-device-api20",
-      "level": "device",
-      "scope": "当前API20开关中心实际运行",
-      "boundary": "仅本次HAP、设备及已执行步骤",
-      "status": "verified",
-      "productSourceHash": "6a00dfe154dc5982e7a5a42466279815a6712e49ca5cd0b7ffb79eab626bc716",
-      "files": [
-        {
-          "path": "build/p4-evidence-060/api20/device-switch.json",
-          "sha256": "b610e48200b1af836b8a1dd119cff69fa6b5e757b517d53e9c7cb058bfe2794f",
-          "checks": [
-            {
-              "pointer": "/status",
-              "equals": "passed"
-            },
-            {
-              "pointer": "/device/apiVersion",
-              "equals": "20"
-            }
-          ]
-        }
-      ],
-      "artifactIds": [
-        "har"
-      ]
-    },
-    {
       "id": "p3-node-regression",
       "level": "logic",
       "scope": "当前完整59入口、基础17项与无SDK CI回归",
@@ -267,7 +213,7 @@
       "files": [
         {
           "path": "docs/acceptance/P4.json",
-          "sha256": "18f1013358f7732c15b0f658c878ed82376cea41d24fe323dd5c3da2a4187c19",
+          "sha256": "a3acadd01dc2e09453fe51c44c11cbfe1df56e75394da0a1e8578eb687972096",
           "checks": [
             {
               "pointer": "/node/full/fail",
@@ -365,7 +311,7 @@
       "files": [
         {
           "path": "docs/acceptance/P4.json",
-          "sha256": "18f1013358f7732c15b0f658c878ed82376cea41d24fe323dd5c3da2a4187c19",
+          "sha256": "a3acadd01dc2e09453fe51c44c11cbfe1df56e75394da0a1e8578eb687972096",
           "checks": [
             {
               "pointer": "/faultLibrary/counts/total",
@@ -402,6 +348,60 @@
         }
       ],
       "artifactIds": []
+    },
+    {
+      "id": "p3-device-api26",
+      "level": "device",
+      "scope": "当前API26开关中心与实际UI业务流程",
+      "boundary": "仅记录实际API和已执行步骤；不证明API20或独立准确率",
+      "status": "verified",
+      "productSourceHash": "39e84a0915b0f023eb912e12d8c2595463d2642c080032f6d8d6663e9eaf15c1",
+      "files": [
+        {
+          "path": "build/p4-evidence-080/api26/device-switch.json",
+          "sha256": "4be83fbf4cf1806922f43db4608551149896d7df16ca0ad14b77f188d918e13f",
+          "checks": [
+            {
+              "pointer": "/status",
+              "equals": "passed"
+            },
+            {
+              "pointer": "/device/apiVersion",
+              "equals": "26"
+            }
+          ]
+        }
+      ],
+      "artifactIds": [
+        "har"
+      ]
+    },
+    {
+      "id": "p3-device-api20",
+      "level": "device",
+      "scope": "当前API20开关中心实际运行",
+      "boundary": "仅本次HAP、设备及已执行步骤",
+      "status": "verified",
+      "productSourceHash": "39e84a0915b0f023eb912e12d8c2595463d2642c080032f6d8d6663e9eaf15c1",
+      "files": [
+        {
+          "path": "build/p4-evidence-080/api20/device-switch.json",
+          "sha256": "85e380efab7ea250144015d731e206bc2720167b2b8f97f455f5e0aa141bf26a",
+          "checks": [
+            {
+              "pointer": "/status",
+              "equals": "passed"
+            },
+            {
+              "pointer": "/device/apiVersion",
+              "equals": "20"
+            }
+          ]
+        }
+      ],
+      "artifactIds": [
+        "har"
+      ]
     }
   ],
   "capabilities": [
@@ -580,7 +580,10 @@
           "p3-node-regression"
         ],
         "host": [],
-        "device": [],
+        "device": [
+          "p3-device-api26",
+          "p3-device-api20"
+        ],
         "independent": []
       },
       "gaps": [
@@ -723,7 +726,7 @@
       "p3-fault-library"
     ],
     "debugKitDevice": [
-      "p3-device-api26"
+      "p3-device-api20"
     ],
     "api20Device": [
       "p3-device-api20"

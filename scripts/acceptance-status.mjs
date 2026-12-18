@@ -204,7 +204,8 @@ export function renderMatrix(report) {
   return lines.join('\n');
 }
 const script = fileURLToPath(import.meta.url);
-if (path.resolve(process.argv[1] ?? '') === script) {
+// 被验证 runner 打包后 argv[1] 也是 bundle 入口；只在直接执行本脚本时进入 CLI。
+if (path.basename(process.argv[1] ?? '') === 'acceptance-status.mjs' && path.resolve(process.argv[1] ?? '') === script) {
   const root = path.resolve(path.dirname(script), '..');
   const manifest = JSON.parse(readLocal(root, 'docs/acceptance/capabilities.json', 2 * 1024 * 1024));
   const report = inspectMatrix(root, manifest);

@@ -1,6 +1,7 @@
 // Shared entry list so the runner and acceptance refresh agree on what "full run" means.
 export const sdkEntries = new Set(['appgallery.mjs', 'design.mjs', 'docs.mjs', 'repair.mjs', 'rules.mjs', 'api20.mjs',
-  'governance.mjs', 'quickfix.mjs', 'cli.mjs', 'p1-quality.mjs', 'p2-scan.mjs', 'p2-fix.mjs', 'p2-timeline.mjs']);
+  'governance.mjs', 'quickfix.mjs', 'cli.mjs', 'p1-quality.mjs', 'p2-scan.mjs', 'p2-fix.mjs', 'p2-timeline.mjs',
+  'api26.mjs', 'design-material.mjs', 'preflight.mjs', 'pc.mjs', 'startup.mjs', 'offline-privacy.mjs', 'cplusplus.mjs']);
 export const entries = [
   'appgallery.mjs',
   'design.mjs',

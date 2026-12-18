@@ -359,4 +359,5 @@ function main() {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) main();
+if (process.argv[1] && path.basename(process.argv[1]) === 'release-readiness.mjs' &&
+    path.resolve(process.argv[1]) === import.meta.filename) main();

@@ -332,7 +332,8 @@ export async function packageDistribution(root, offlineArchives) {
   } finally { await fs.rm(stage, { recursive: true, force: true }); }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
+if (process.argv[1] && path.basename(process.argv[1]) === 'package-dist.mjs' &&
+    path.resolve(process.argv[1]) === import.meta.filename) {
   if (process.argv.length !== 2 && !(process.argv.length === 4 && process.argv[2] === '--offline-archives'))
     throw Error('用法：pnpm package:dist [--offline-archives <已下载的完整归档目录>]');
   console.log(JSON.stringify(await packageDistribution(path.resolve(import.meta.dirname, '..'),

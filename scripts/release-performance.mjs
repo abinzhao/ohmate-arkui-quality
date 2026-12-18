@@ -215,7 +215,8 @@ export function assembleReleaseReceipt(file, kind, inputs, output) {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
+if (process.argv[1] && path.basename(process.argv[1]) === 'release-performance.mjs' &&
+    path.resolve(process.argv[1]) === import.meta.filename) {
   const [mode, file, kind, output, ...inputs] = process.argv.slice(2);
   if (mode === '--precheck' && file && !kind)
     process.exitCode = releasePerformance(path.resolve(file), path.join(import.meta.dirname, 'performance-gate.mjs'), undefined, process.stdout, []);
