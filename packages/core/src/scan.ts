@@ -133,7 +133,7 @@ export async function scan(input: ScanInput, captureBuildInputs?: (inputs: ScanB
   // with the single-run scan even though each batch loads different declarations.
   const sdkIdentity = cache ? await sdkDeclarationFingerprint(input.sdkDeclarationsPath, sdkEtsRoot()) : '';
   const identityFor = (sdk: { version: string | null; api: string | null; platformVersion: string | null }) => stableHash({
-    schema: 'quallens.scan-cache/1', rules: RULE_VERSION, astSemantics: 2,
+    schema: 'quallens.scan-cache/1', rules: RULE_VERSION, astSemantics: 3,
     parser: { version: parser.version, sdkVersion: parser.sdkVersion },
     sdk: { version: sdk.version, api: sdk.api, platformVersion: sdk.platformVersion, fingerprint: sdkIdentity, root: qualitySdkRoot(input.sdkDeclarationsPath) },
     options: { maxDepth: input.maxDepth ?? 5, maxBuildComponents: input.maxBuildComponents ?? 80,

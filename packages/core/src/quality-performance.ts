@@ -122,7 +122,7 @@ export function analyzePerformanceAst(analysis: QualityAnalysis, parser: ArkPars
           '持有 BuilderNode 的组件应在销毁时调用 dispose，并核对 disposeTree 与异步回调；当前只核对本地直接调用。',
           'Dispose BuilderNode at teardown and review disposeTree and async callbacks; only direct local calls were checked.',
           'hmos-arkui-performance-analysis/references/component/buildernode-and-global-reuse.md');
-      for (const method of node.members ?? []) {
+      if (decorators(node).includes('Entry')) for (const method of node.members ?? []) {
         if (method.kind !== k.MethodDeclaration || !['aboutToAppear', 'onPageShow'].includes(text(method.name))) continue;
         all(method.body, child => {
           if (child.kind !== k.CallExpression) return;

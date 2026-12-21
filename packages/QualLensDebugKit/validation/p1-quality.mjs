@@ -464,7 +464,7 @@ Size        Rss         Pss         Clean       Dirty       Clean       Dirty   
 });
 test('performance rules flag object props, startup sync work, BuilderNode disposal and cachedCount review', async () => {
   const text = `class Model { value: string = '' }
-  @ComponentV2 struct Page {
+  @Entry @ComponentV2 struct Page {
     @Prop model: Model = new Model()
     @Param items: string[] = []
     node: BuilderNode = new BuilderNode(getContext(this))

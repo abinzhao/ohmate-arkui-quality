@@ -55,6 +55,33 @@ test('启动性能画像：同步工作、重模块静态导入与 Web 预加载
   assert.ok(performance.missing.some(message => message.includes('不证明实际卡顿')));
 });
 
+for (const decorator of ['Component', 'ComponentV2']) {
+  test(`非 Entry 的 ${decorator} 生命周期同步调用不进入启动画像`, async () => {
+    const run = await analyze('entry/src/main/ets/components/SyncHelper.ets', `@${decorator}
+struct SyncHelper {
+  aboutToAppear(): void { JSON.parse('{"count":1}'); }
+  onPageShow(): void { JSON.stringify([1, 2]); }
+  build() { Text('helper') }
+}
+`);
+    assert.deepEqual(ids(run), [], '普通组件的同步生命周期不是首页启动证据');
+  });
+}
+test('Entry 文件中的普通子组件同步生命周期不冒充入口组件启动风险', async () => {
+  const run = await analyze('entry/src/main/ets/pages/EntryWithHelper.ets', `@Entry
+@ComponentV2
+struct EntryWithHelper {
+  build() { SyncChild() }
+}
+@ComponentV2
+struct SyncChild {
+  aboutToAppear(): void { JSON.parse('{"count":1}'); }
+  build() { Text('child') }
+}
+`);
+  assert.deepEqual(ids(run), [], '必须限定调用所在的 Entry 组件，而非只看整个文件');
+});
+
 test('启动规则只针对 @Entry 首页，且预连接后不再提示 Web 预加载', async () => {
   const component = await analyze('entry/src/main/ets/components/Helper.ets', `import { http } from '@kit.NetworkKit';
 import { webview } from '@kit.ArkWeb';
