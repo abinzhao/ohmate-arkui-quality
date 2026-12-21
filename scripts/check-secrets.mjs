@@ -7,8 +7,7 @@ const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'ut
   .filter(Boolean)
   .filter(file => !file.startsWith('packages/core/resources/'))
   .filter(file => !file.startsWith('packages/toolchain/resources/heavy/'))
-  .filter(file => file !== 'scripts/check-secrets.mjs')
-  .filter(file => fs.existsSync(`${root}/${file}`));
+  .filter(file => file !== 'scripts/check-secrets.mjs');
 
 const patterns = [
   { name: '签名口令', re: /"(?:keyPassword|storePassword)"\s*:\s*"[^"\s][^"]*"/ },
@@ -19,8 +18,14 @@ const patterns = [
 ];
 
 const findings = [];
+let scanned = 0;
 for (const file of files) {
-  const text = fs.readFileSync(`${root}/${file}`, 'utf8');
+  const absolute = `${root}/${file}`;
+  const metadata = fs.lstatSync(absolute, { throwIfNoEntry: false });
+  if (!metadata || (!metadata.isFile() && !metadata.isSymbolicLink())) continue;
+  // Git 记录的是链接路径；不读取链接指向的目录或仓库外文件。
+  const text = metadata.isSymbolicLink() ? fs.readlinkSync(absolute) : fs.readFileSync(absolute, 'utf8');
+  scanned += 1;
   if (text.includes('\0')) continue;
   const lines = text.split('\n');
   for (const { name, re } of patterns) {
@@ -35,4 +40,4 @@ if (findings.length) {
   for (const finding of findings) console.error(`- ${finding}`);
   process.exit(1);
 }
-console.log(`敏感信息检查通过：${files.length} 个跟踪文件，未发现凭据、私钥或真实设备序列号。`);
+console.log(`敏感信息检查通过：${scanned} 个跟踪文件，未发现凭据、私钥或真实设备序列号。`);

@@ -7,7 +7,7 @@ import { entries as suiteEntries, sdkEntries } from './test-entries.mjs';
 // C-REL 冻结前准备检查：只读汇总本地已有证据与缺口。
 // 不构建、不升版本、不发布，不访问网络、真实宿主或设备，认证人员或独立准确率。
 export const RELEASE_READINESS_SCHEMA = 'quallens.release-readiness/1';
-export const DEFAULT_TARGET_VERSION = '0.8.0';
+export const DEFAULT_TARGET_VERSION = '0.8.1';
 const root = path.resolve(import.meta.dirname, '..');
 const VERSION = /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/;
 const HASH = /^[a-f0-9]{64}$/;
@@ -341,7 +341,7 @@ function main() {
     const flag = args[index], value = args[index + 1];
     if (flag === '--json') continue;
     if (!['--version', '--ci-evidence', '--review-record'].includes(flag) || !value || value.startsWith('--')) {
-      console.error('用法：pnpm release:readiness [--json] [--version 0.8.0] [--ci-evidence <目录>] [--review-record <记录>]');
+      console.error(`用法：pnpm release:readiness [--json] [--version ${DEFAULT_TARGET_VERSION}] [--ci-evidence <目录>] [--review-record <记录>]`);
       process.exit(1);
     }
     if (flag === '--version') options.targetVersion = value;

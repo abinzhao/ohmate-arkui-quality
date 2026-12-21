@@ -16,7 +16,7 @@ Install `dist/dsh/quallens-dsh-plugin-0.7.1.tgz` through the DSH Desktop Plugins
 dsh plugin --profile desktop add ./dist/dsh/quallens-dsh-plugin-0.7.1.tgz
 ```
 
-The DSH plugin accepts QualLens CLI `>=0.2.0 <0.8.0`; versions outside this range are rejected with an explicit version error.
+The DSH plugin accepts QualLens CLI `>=0.2.0 <0.9.0`; versions outside this range are rejected with an explicit version error.
 
 The bundle patch contributes four rows: `quallens` (service), `quallens-tools`, `quallens-skill`, and `quallens-client`. The last row must keep the bare package name `@quallens/dsh-plugin`: the client-module host scans enabled rows for `dsh.client` metadata, so a subpath name never serves `./client` and both the tool cards and the panel stay absent.
 

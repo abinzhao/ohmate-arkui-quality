@@ -9,6 +9,31 @@ import { execFileSync, spawnSync } from 'node:child_process';
 const { listCleanTargets, cleanRepository } = await import(pathToFileURL(path.resolve('scripts/clean.mjs')).href);
 const productDocuments = ['docs/internals/technical-design.md', 'docs/internals/milestones.md',
   'docs/internals/product-design.md', 'docs/internals/acceptance-report.md'];
+test('secret scan checks tracked files and link targets without following directory symlinks', async () => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-secret-scan-'));
+  const repo = path.join(temp, 'repo');
+  const external = path.join(temp, 'outside');
+  const marker = ['-----BEGIN', 'PRIVATE KEY-----'].join(' ');
+  try {
+    await fs.mkdir(repo);
+    await fs.mkdir(external);
+    await fs.writeFile(path.join(external, 'sample.txt'), marker);
+    await fs.writeFile(path.join(repo, 'sample.txt'), 'public sample');
+    await fs.symlink(external, path.join(repo, 'directory-link'), 'dir');
+    await fs.symlink(path.join(external, 'sample.txt'), path.join(repo, 'file-link'), 'file');
+    execFileSync('git', ['init', '-q', repo]);
+    execFileSync('git', ['add', '--', 'sample.txt', 'directory-link', 'file-link'], { cwd: repo });
+    const scan = () => spawnSync(process.execPath, [path.resolve('scripts/check-secrets.mjs')], { cwd: repo, encoding: 'utf8' });
+    const clean = scan();
+    assert.equal(clean.status, 0, clean.stderr);
+    await fs.writeFile(path.join(repo, 'sample.txt'), marker);
+    const flagged = scan();
+    assert.equal(flagged.status, 1);
+    assert.match(flagged.stderr, /sample\.txt:1 私钥/);
+    assert.doesNotMatch(flagged.stderr, /file-link|directory-link/);
+  } finally { await fs.rm(temp, { recursive: true, force: true }); }
+});
+
 test('facts check accepts CRLF checkouts and still rejects stale snapshots', async () => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-facts-'));
   const facts = 'docs/_generated/facts.md';

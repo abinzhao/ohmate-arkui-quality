@@ -1,6 +1,6 @@
 # QualLens Debug Kit HAR 接入指南
 
-适用于 QualLens Debug Kit 0.8.0，最低兼容 API20，推荐使用 API26 工具链。
+适用于 QualLens Debug Kit 0.8.1，最低兼容 API20，推荐使用 API26 工具链。
 
 ## 目录
 
@@ -17,7 +17,7 @@
 
 ## 1. 产物说明
 
-`quallens-debug-kit-0.8.0.har` 是 HarmonyOS byteCodeHar，包含：
+`quallens-debug-kit-0.8.1.har` 是 HarmonyOS byteCodeHar，包含：
 
 - 应用内调试面板与悬浮入口；
 - 网络请求记录、Mock 规则和 HAR 导出；
@@ -42,7 +42,7 @@ Debug Kit 发布到 ohpm 中心仓后，可直接在消费模块的 `oh-package.
 ```json5
 {
   "dependencies": {
-    "@quallens/debug-kit": "^0.8.0"
+    "@quallens/debug-kit": "^0.8.1"
   }
 }
 ```
@@ -51,14 +51,14 @@ Debug Kit 发布到 ohpm 中心仓后，可直接在消费模块的 `oh-package.
 ohpm install
 ```
 
-可以用 `ohpm info @quallens/debug-kit@0.8.0` 确认中心仓版本；若查不到，改用下面的本地 HAR 方式。
+可以用 `ohpm info @quallens/debug-kit@0.8.1` 确认中心仓版本；若查不到，改用下面的本地 HAR 方式。
 
-未使用中心仓或需要固定本地文件时，可从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载已发布的 HAR，对照发行页校验 SHA-256，放到工程内，例如 `entry/libs/quallens-debug-kit-0.8.0.har`，然后在消费模块的 `oh-package.json5` 中声明：
+未使用中心仓或需要固定本地文件时，可从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载已发布的 HAR，对照发行页校验 SHA-256，放到工程内，例如 `entry/libs/quallens-debug-kit-0.8.1.har`，然后在消费模块的 `oh-package.json5` 中声明：
 
 ```json5
 {
   "dependencies": {
-    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.8.0.har"
+    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.8.1.har"
   }
 }
 ```
