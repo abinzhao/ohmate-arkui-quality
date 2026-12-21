@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -55,6 +55,50 @@ test('clean preserves unstaged product plans and can retain delivery artifacts',
     await assert.rejects(fs.access(path.join(temp, 'build')), { code: 'ENOENT' });
   } finally { await fs.rm(temp, { recursive: true, force: true }); }
 });
+test('clean preserves untracked rules, documentation and files selected only by suffix', async () => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-clean-source-'));
+  const retained = ['CLAUDE.md', 'AGENTS.override.md', 'README.en.md', 'PRODUCT.md', 'notes.md', 'session.log', 'input.zip',
+    'tests/new.test.mjs', 'demo/source.ts', 'fixtures/source.ts', 'acceptance/reviewer.json', 'evidence/current.json',
+    'scripts/local-helper.mjs', 'packages/QualLensDebugKit/.quallens/reports/current.json'];
+  try {
+    execFileSync('git', ['init', '-q', temp]);
+    await fs.mkdir(path.join(temp, 'build'));
+    for (const file of retained) {
+      await fs.mkdir(path.dirname(path.join(temp, file)), { recursive: true });
+      await fs.writeFile(path.join(temp, file), 'owned by the developer, not by this cleanup');
+    }
+    await fs.writeFile(path.join(temp, '.gitignore'), 'scripts/local-helper.mjs\n');
+    const targets = await cleanRepository(temp, { dist: false, dryRun: true });
+    assert.deepEqual(targets, ['build'], 'only known generated directories may enter the cleanup plan');
+    await fs.access(path.join(temp, 'build'));
+    await cleanRepository(temp, { dist: false });
+    for (const file of retained) assert.equal(await fs.readFile(path.join(temp, file), 'utf8'),
+      'owned by the developer, not by this cleanup', file);
+  } finally { await fs.rm(temp, { recursive: true, force: true }); }
+});
+
+test('clean stops rather than reporting success when a planned target gains tracked source', async () => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-clean-drift-'));
+  let remove;
+  const originalRm = fs.rm.bind(fs);
+  try {
+    execFileSync('git', ['init', '-q', temp]);
+    for (const name of ['scripts', 'build', 'coverage']) await fs.mkdir(path.join(temp, name));
+    remove = mock.method(fs, 'rm', async (target, options) => {
+      await originalRm(target, options);
+      if (target === path.join(temp, 'build')) {
+        await fs.writeFile(path.join(temp, 'coverage', 'new-source.ts'), 'export const retained = true;');
+        execFileSync('git', ['add', 'coverage/new-source.ts'], { cwd: temp });
+      }
+    });
+    await assert.rejects(cleanRepository(temp, { dist: false }), /CLEAN_TARGET_CHANGED/);
+    assert.equal(await fs.readFile(path.join(temp, 'coverage/new-source.ts'), 'utf8'), 'export const retained = true;');
+  } finally {
+    remove?.mock.restore();
+    await originalRm(temp, { recursive: true, force: true });
+  }
+});
+
 test('AtomGit release dry-run plans tag, build and four artifacts without side effects', () => {
   const result = spawnSync(process.execPath,
     ['scripts/release-atomgit.mjs', '--owner', 'fixture', '--repo', 'fixture'],
