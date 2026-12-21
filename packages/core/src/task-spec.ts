@@ -89,14 +89,16 @@ function docsCoverage(run: QualityRun, data: DocsData): TaskCoverage[] {
   const symbols = data.symbols ?? [];
   const examples = data.examples ?? [];
   const passed = examples.filter(item => item.status === 'passed').length;
+  const failed = examples.filter(item => item.status === 'failed').length;
   const unverified = examples.filter(item => item.status === 'unverified').length;
   const unsupported = examples.filter(item => item.status === 'unsupported').length;
   return [
     { id: 'contracts', label: '公开契约', status: symbols.length ? 'checked' : 'missing',
       checkedFiles: symbols.length, totalFiles: symbols.length, missing: symbols.length ? [] : ['没有公开契约'] },
-    { id: 'examples', label: '示例编译', status: examples.length === 0 ? 'missing' : unverified || unsupported ? 'partial' : 'checked',
+    { id: 'examples', label: '示例编译', status: examples.length === 0 ? 'missing' : failed ? 'failed' : unverified || unsupported ? 'partial' : 'checked',
       checkedFiles: passed, totalFiles: examples.length,
-      missing: unverified || unsupported ? [`${unverified} 个待确认，${unsupported} 个不支持`] : [] },
+      missing: failed || unverified || unsupported ?
+        [`${failed ? `${failed} 个编译失败，` : ''}${unverified} 个待确认，${unsupported} 个不支持`] : [] },
     { id: 'site', label: '离线站点', status: data.html ? 'checked' : 'missing',
       missing: data.html ? [] : ['没有生成 HTML'] }
   ];

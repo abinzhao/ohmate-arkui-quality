@@ -7,8 +7,8 @@ import { spawnDeveco } from './cli-path.mjs';
 import { randomUUID } from 'node:crypto';
 import { contentHash } from '../../contracts/src/index.ts';
 import { executeTask, discoverFiles, projectContext, withinRoot, redact, DOCS_MANIFEST_SCHEMA, exampleStruct, docs,
-  renderDocsJson, renderDocsOutputs, previewNativeComponent, stageNativeComponent } from '../../core/src/index.ts';
-import { exampleCompilePlan, attributeExampleBuild, verifyExamples } from '../../hvigor-plugin/src/examples.ts';
+  renderDocsJson, renderDocsOutputs, attachTaskReport, previewNativeComponent, stageNativeComponent } from '../../core/src/index.ts';
+import { exampleCompilePlan, attributeExampleBuild, recordExampleCompilation, verifyExamples } from '../../hvigor-plugin/src/examples.ts';
 import * as compiler from '../../hvigor-plugin/src/examples.ts';
 
 // Real docs extraction over this project's components/utils. Compilation itself runs only with --live-build.
@@ -121,6 +121,102 @@ test('文档按全局身份与单文件内容 hash 增量提取，输出与冷�
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
+for (const directory of ['models', 'utils']) {
+  test(`docs regenerate cached examples when an imported type changes under ${directory}`, async () => {
+    const cacheRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-docs-type-cache-'));
+    const cacheDirectory = path.join(cacheRoot, 'cache');
+    const componentFile = 'entry/src/main/ets/components/DocItemCard.ets';
+    const typeFile = `entry/src/main/ets/${directory}/DocItem.ets`;
+    const componentText = `import { DocItem } from '../${directory}/DocItem';\n@ComponentV2\n` +
+      'export struct DocItemCard {\n  @Require @Param item: DocItem;\n  build() { Text(this.item.name) }\n}\n';
+    const snap = (file, text) => ({ file, text, revision: 'type-cache', contentHash: contentHash(text) });
+    const input = typeText => ({ projectRoot: project, files: [snap(componentFile, componentText), snap(typeFile, typeText)] });
+    const sample = run => run.data.examples.find(example => run.data.symbols
+      .find(symbol => symbol.id === example.symbolId)?.name === 'DocItemCard');
+    try {
+      const first = await docs({ ...input('export interface DocItem {\n  name: string;\n}\n'), cacheDirectory });
+      assert.equal(sample(first).status, 'unverified');
+      const changed = input('export interface DocItem {\n  name: string;\n  count: number;\n}\n');
+      const warm = await docs({ ...changed, cacheDirectory });
+      const cold = await docs(changed);
+      assert.match(sample(cold).text, /count:\s*1/, 'cold generation includes the new required field');
+      assert.match(sample(warm).text, /count:\s*1/, 'a cached component must use the changed type contract');
+      assert.equal(sample(warm).text, sample(cold).text);
+      assert.notEqual(warm.inputHash, first.inputHash, 'type inputs must invalidate the previous compilation identity');
+      assert.equal(warm.inputHash, cold.inputHash);
+      assert.equal(sample(warm).inputHash, warm.inputHash);
+      assert.ok(warm.evidence.some(item => item.source === typeFile && item.contentHash === changed.files[1].contentHash),
+        'compilation must be able to recheck the type source');
+      if (directory === 'models') assert.equal(warm.data.incremental.parsedFiles, 0,
+        'regenerating examples must not reparse the unchanged component contract');
+    } finally { await fs.rm(cacheRoot, { recursive: true, force: true }); }
+  });
+}
+
+test('docs reject an imported type snapshot whose text no longer matches its hash', async () => {
+  const componentFile = 'entry/src/main/ets/components/InvalidTypeCard.ets';
+  const typeFile = 'entry/src/main/ets/models/InvalidDocItem.ets';
+  const text = "import { InvalidDocItem } from '../models/InvalidDocItem';\n@ComponentV2\n" +
+    'export struct InvalidTypeCard {\n  @Require @Param item: InvalidDocItem;\n  build() { Text(this.item.name) }\n}\n';
+  const run = await docs({ projectRoot: project, files: [
+    { file: componentFile, text, revision: 'type-hash', contentHash: contentHash(text) },
+    { file: typeFile, text: 'export interface InvalidDocItem {\n  name: string;\n}\n', revision: 'type-hash', contentHash: '0'.repeat(64) }
+  ] });
+  assert.equal(run.status, 'incomplete');
+  assert.ok(run.errors.some(error => error.includes(`HASH: ${typeFile}`)), 'unverified type bytes cannot produce trusted examples');
+  assert.ok(run.data.examples.every(example => !example.text));
+});
+
+test('a failed example is projected as failed coverage rather than a checked zero', async () => {
+  const file = 'entry/src/main/ets/utils/FailedCoverage.ets';
+  const text = 'export function failedExample(): void {}\n';
+  const run = await docs({ projectRoot: project,
+    files: [{ file, text, revision: 'failed-coverage', contentHash: contentHash(text) }] });
+  assert.equal(run.data.examples.length, 1);
+  run.data.examples[0].status = 'failed';
+  run.status = 'failed';
+  attachTaskReport(run);
+  const coverage = run.report.coverage.find(item => item.id === 'examples');
+  assert.equal(coverage.status, 'failed');
+  assert.equal(coverage.checkedFiles, 0);
+  assert.equal(coverage.totalFiles, 1);
+  assert.ok(coverage.missing.some(message => message.includes('编译失败')));
+});
+
+for (const scenario of [
+  { name: 'success', exitCode: 0, namedErrors: 0, statuses: ['passed', 'passed'], coverage: 'checked', passed: 2 },
+  { name: 'all failed', exitCode: 1, namedErrors: 2, statuses: ['failed', 'failed'], coverage: 'failed', passed: 0 },
+  { name: 'partially attributed failure', exitCode: 1, namedErrors: 1, statuses: ['failed', 'unverified'], coverage: 'failed', passed: 0 }
+]) {
+  test(`docs compilation recording refreshes the task report after ${scenario.name}`, async () => {
+    const file = 'entry/src/main/ets/utils/CompilationReport.ets';
+    const text = 'export function first(): void {}\nexport function second(): void {}\n';
+    const run = await docs({ projectRoot: project,
+      files: [{ file, text, revision: 'compile-report', contentHash: contentHash(text) }] });
+    assert.equal(run.data.examples.length, 2);
+    attachTaskReport(run);
+    const originalStatus = run.status;
+    const log = run.data.examples.slice(0, scenario.namedErrors)
+      .map(example => `ERROR ${example.file}:1:1 compilation failed`).join('\n');
+    recordExampleCompilation(run, run.data.examples,
+      { product: 'default', buildMode: 'debug', exitCode: scenario.exitCode }, log);
+    const manifest = JSON.parse(run.data.json);
+    assert.deepEqual(run.data.examples.map(example => example.status), scenario.statuses);
+    assert.equal(manifest.status, scenario.exitCode === 0 ? originalStatus : 'failed');
+    assert.equal(run.report.status, manifest.status, 'the machine task report cannot retain the pre-compilation status');
+    const coverage = run.report.coverage.find(item => item.id === 'examples');
+    assert.equal(coverage.status, scenario.coverage);
+    assert.equal(coverage.checkedFiles, scenario.passed);
+    assert.equal(coverage.totalFiles, 2);
+    assert.equal(manifest.summary.examples.passed, scenario.passed);
+    assert.equal(run.report.verification.status, 'not-run', 'example compilation is not a same-condition quality retest');
+    if (scenario.exitCode !== 0) assert.ok(coverage.missing.some(message => message.includes('编译失败')));
+    else assert.deepEqual(coverage.missing, []);
+    assert.ok(run.data.html.includes(scenario.exitCode === 0 ? '编译通过' : '编译失败'));
+    assert.ok(run.data.markdown.includes(scenario.exitCode === 0 ? '编译通过' : '编译失败'));
+  });
+}
+
 test('example synthesis preserves generic and callback constructor parameters and tries union alternatives', async () => {
   const text = `export class Cache {
     constructor(opts: Map<string, number> | string, size: number) {}
@@ -219,10 +315,9 @@ async function compileHere(run, symbolIds) {
       retain = true; throw result.error;
     }
     const log = (result.stdout ?? '') + (result.stderr ?? '');
-    const firstErrors = attributeExampleBuild(groups.flatMap(g => g.examples), result.status, log);
-    run.environment.exampleCompilation = { product: 'default', buildMode: 'debug', contextHash: context.inputHash, exitCode: result.status };
-    renderDocsOutputs(run);
-    return { exitCode: result.status, log, firstErrors };
+    const receipt = recordExampleCompilation(run, groups.flatMap(group => group.examples),
+      { product: 'default', buildMode: 'debug', contextHash: context.inputHash, exitCode: result.status }, log);
+    return { exitCode: result.status, log, firstErrors: receipt.firstErrors };
   } finally {
     if (!retain) {
       for (const change of changes.reverse()) {
@@ -493,6 +588,10 @@ if (process.argv.includes('--live-build')) test('real Hvigor build compiles ever
   if (result.exitCode !== 0) console.log(result.log.split('\n').filter(l => /ERROR|error:/.test(l)).slice(0, 40).join('\n'));
   assert.equal(result.exitCode, 0);
   assert.equal(counts.failed + counts.unverified, 0);
+  assert.equal(run.report.status, run.status, 'real compilation refreshes the task report');
+  const coverage = run.report.coverage.find(item => item.id === 'examples');
+  assert.equal(coverage.checkedFiles, counts.passed);
+  assert.equal(coverage.status, counts.unsupported ? 'partial' : 'checked');
   if (process.argv.includes('--export')) {
     const directory = path.resolve(process.argv[process.argv.indexOf('--export') + 1]);
     assert.equal((await fs.stat(directory)).isDirectory(), true, 'export directory must already exist');
@@ -510,6 +609,9 @@ if (process.argv.includes('--live-build')) test('real Hvigor build compiles ever
   assert.ok(broken.data.examples.every(e => e === target || e.status !== 'passed'),
     'a selected-symbol build must not mark other examples as compiled');
   assert.equal(JSON.parse(broken.data.json).compilation.exitCode, failed.exitCode);
+  assert.equal(broken.report.status, 'failed');
+  assert.equal(broken.report.coverage.find(item => item.id === 'examples').status, 'failed');
+  await assert.rejects(fs.access(path.join(project, '.quallens/docs-validation')), { code: 'ENOENT' });
 });
 
 if (process.argv.includes('--generated-handoff')) {

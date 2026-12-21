@@ -486,6 +486,12 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
     const cachedExamples = new Map<string, ArkExample>();
     if (!reusableExamples || reusable.size < files.length || !files.length)
       typeDefinitions = discoverTypeDefinitions(allFiles, parser);
+    const documentFiles = new Set(files.map(snapshot => snapshot.file));
+    for (const snapshot of allFiles.filter(snapshot => !documentFiles.has(snapshot.file))) {
+      run.evidence.push({ id: `source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`, source: snapshot.file,
+        sourceVersion: snapshot.revision, inputHash, contentHash: snapshot.contentHash, createdAt: startedAt,
+        environment: run.environment, result: 'example-context', missing: [] });
+    }
     run.missing.push(...parser.configWarnings);
     let parsedFiles = 0;
     for (const snapshot of files) {

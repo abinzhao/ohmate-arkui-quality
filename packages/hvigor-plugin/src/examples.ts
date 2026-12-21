@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { contentHash, type QualityRun } from '@quallens/contracts';
-import { type DocsData, type ArkExample, discoverParser, projectContext, withinRoot, renderDocsOutputs, integrationPlan } from '@quallens/core';
+import { type DocsData, type ArkExample, discoverParser, projectContext, withinRoot, renderDocsOutputs, attachTaskReport, integrationPlan } from '@quallens/core';
 import { applyIntegration } from './integration.js';
 import { spawnDeveco, stopProcessTree } from './process.js';
 
@@ -95,6 +95,21 @@ export function attributeExampleBuild(examples: ArkExample[], exitCode: number, 
   }
   return firstErrors;
 }
+/** 记录实际编译结果，并让文档输出使用同一份示例状态。 */
+export function recordExampleCompilation(run: QualityRun, tested: ArkExample[], compilation: {
+  product?: string; buildMode?: string; targetApi?: number | null; contextHash?: string; parserVersion?: string;
+  exitCode: number; targets?: string[]; sdk?: ReturnType<typeof exampleCompilerSdk>;
+}, log: string) {
+  const firstErrors = attributeExampleBuild(tested, compilation.exitCode, log);
+  if (compilation.exitCode !== 0) run.status = 'failed';
+  const receipt = { ...compilation, inputHash: run.inputHash,
+    examples: tested.map(example => ({ symbolId: example.symbolId, inputHash: example.inputHash, status: example.status })),
+    firstErrors };
+  run.environment.exampleCompilation = receipt;
+  renderDocsOutputs(run);
+  attachTaskReport(run);
+  return receipt;
+}
 /** 只在临时副本编译；进程参数为数组，日志有界，取消/超时会终止拥有的构建子进程。 */
 export async function verifyExamples(root: string, run: QualityRun, options: {
   product?: string; buildMode?: string; signal?: AbortSignal; command?: string; timeoutMs?: number; symbolIds?: readonly string[];
@@ -129,11 +144,12 @@ export async function verifyExamples(root: string, run: QualityRun, options: {
       path.relative(root, source).split(path.sep).every(p => !['build', '.git', '.idea', '.hvigor', '.preview'].includes(p)) &&
       (!path.relative(root, source).startsWith('.quallens' + path.sep) ||
         ['hvigor-plugin.cjs', 'integration.json'].includes(path.relative(root, source).split(path.sep)[1])) });
+    // 先校验副本仍符合提取时的输入；后续构建准备会有意改写副本的 Hvigor 入口。
+    await checkSources(scratch);
     // 临时副本仅编译示例；移除已验证的受管理接入，避免 verifyExamples 构建递归调用自身。
     if (await fs.stat(path.join(scratch, '.quallens/integration.json')).then(() => true, () => false))
       await applyIntegration(scratch, await integrationPlan(scratch, { product, action: 'remove' }));
     await copyExampleBuildDependency(root, scratch);
-    await checkSources(scratch);
     const targets: string[] = [];
     for (const group of groups) {
       options.signal?.throwIfAborted();
@@ -202,14 +218,10 @@ export async function verifyExamples(root: string, run: QualityRun, options: {
     const sdk = await readExampleCompilerSdk(scratch, options.buildMode ?? 'debug');
     options.signal?.throwIfAborted();
     const tested = groups.flatMap(group => group.examples);
-    const firstErrors = attributeExampleBuild(tested, exitCode, log);
-    if (exitCode !== 0) run.status = 'failed';
-    const receipt = { product, buildMode: options.buildMode ?? 'debug', targetApi: selectedProduct.targetApi,
-      contextHash: context.inputHash, parserVersion, inputHash: run.inputHash, exitCode, targets, sdk,
-      examples: tested.map(example => ({ symbolId: example.symbolId, inputHash: example.inputHash, status: example.status })),
-      firstErrors };
-    run.environment.exampleCompilation = receipt;
-    renderDocsOutputs(run);
+    const receipt = recordExampleCompilation(run, tested, {
+      product, buildMode: options.buildMode ?? 'debug', targetApi: selectedProduct.targetApi,
+      contextHash: context.inputHash, parserVersion, exitCode, targets, sdk
+    }, log);
     return { exitCode, log, examples: data.examples, environment: receipt };
   } finally { await fs.rm(temp, { recursive: true, force: true }); }
 }
