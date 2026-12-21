@@ -16,6 +16,46 @@ const projectAt = process.argv.indexOf('--project');
 const project = path.resolve(projectAt >= 0 ? process.argv[projectAt + 1] : 'packages/QualLensDebugKit');
 if (projectAt >= 0 && (!process.argv[projectAt + 1] || !process.argv.includes('--live-build')))
   throw Error('A real --project requires --live-build');
+
+test('示例按声明读取同一行字段、忽略旧注释并省略可空剩余参数', async () => {
+  const file = 'entry/src/main/ets/utils/Issue73.ts';
+  const text = `export interface Info {
+    title: string;
+    size: number; flag: boolean;
+  }
+  export type Mode = 'live';
+  export function show(arg: Info, mode: Mode, ...names: string[]): void {}
+  // export type Mode = 'removed';`;
+  const run = await docs({ projectRoot: project, files: [{ file, text, revision: 'review', contentHash: contentHash(text) }] });
+  const sample = run.data.examples.find(e => e.symbolId === run.data.symbols.find(s => s.name === 'show').id);
+  assert.equal(sample.status, 'unverified');
+  assert.match(sample.text, /Subject\(\{ title: 'QualLens example', size: 1, flag: true \}, 'live'\);/);
+});
+
+test('示例类型绑定不依赖文件顺序，调用别名避开来源类型', async () => {
+  const make = (name, text) => ({ file: 'entry/src/main/ets/utils/' + name + '.ts', text, revision: 'review', contentHash: contentHash(text) });
+  const local = make('Sample', `import { Info as OtherInfo } from './Right';
+    export interface Info {
+      title: string;
+    }
+    export interface Subject {
+      count: number;
+    }
+    export function show(a: Info, b: OtherInfo, c: Subject): void {}`);
+  const right = make('Right', 'export interface Info {\n flag: boolean;\n}');
+  const wrong = make('Wrong', 'export interface Info {\n cost: number;\n}');
+  const render = async files => {
+    const run = await docs({ projectRoot: project, files });
+    return run.data.examples.find(e => e.symbolId === run.data.symbols.find(s => s.name === 'show').id);
+  };
+  const a = await render([local, right, wrong]), b = await render([wrong, right, local]);
+  assert.equal(a.status, 'unverified');
+  assert.equal(a.text, b.text);
+  assert.match(a.text, /import \{ show as (?!Subject \})\w+ \} from '\.\.\/utils\/Sample';/);
+  assert.doesNotMatch(a.text, /utils\/Wrong/);
+  assert.match(a.text, /\(\{ title: 'QualLens example' \}, \{ flag: true \}, \{ count: 1 \}\);/);
+});
+
 async function generate() {
   const { files } = await discoverFiles(project);
   return executeTask('docs', { projectRoot: project, files, product: 'default', locale: 'zh-CN' });

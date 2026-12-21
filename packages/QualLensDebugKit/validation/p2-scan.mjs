@@ -6,6 +6,7 @@ import path from 'node:path';
 import { contentHash } from '../../contracts/src/index.ts';
 import { archiveScan, buildCrossFileIndex, executeTask, discoverFiles, planScanBatches, mergeScanRuns, qualityGate, scanBatched, ScanCache } from '../../core/src/index.ts';
 import { projectScanCacheDirectory } from '../../agent-runtime/src/tools/project-scan.ts';
+import { mergeOfficialFindings } from '../../core/src/quality-merge.ts';
 
 const json = value => JSON.stringify(value, null, 2);
 
@@ -339,6 +340,38 @@ test('discoverFiles cursor resumes exactly after the previous batch', async () =
     assert.equal(collected.length, 3);
     await assert.rejects(discoverFiles(root, { startAfter: '../escape' }), /LIMIT/);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('分批发现按同一个路径顺序越过目录、同名前缀文件和无序根', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-cursor-order-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  for (const file of ['a/a.ts', 'a-b.ts', 'z.ts']) {
+    await fs.mkdir(path.dirname(path.join(root, file)), { recursive: true });
+    await fs.writeFile(path.join(root, file), 'export const value = 1;');
+  }
+  for (const roots of [undefined, ['z.ts', 'a', 'a-b.ts', 'a/a.ts']]) {
+    const visited = [];
+    let cursor;
+    for (let i = 0; i < 4; i++) {
+      const batch = await discoverFiles(root, { roots, startAfter: cursor, maxFiles: 1 });
+      visited.push(...batch.files.map(file => file.file));
+      if (!batch.truncated) break;
+      cursor = batch.next;
+    }
+    assert.deepEqual(visited, ['a-b.ts', 'a/a.ts', 'z.ts']);
+  }
+});
+
+test('官方与本地发现同位置不影响完整性，实际缺证仍不完整', () => {
+  const finding = ruleId => ({ file: 'Fixture.ets', range: { start: 0, end: 1 }, ruleId, evidence: [] });
+  const run = () => ({ taskType: 'scan', status: 'completed', findings: [finding('LOCAL')],
+    missing: [], errors: [], data: {}, environment: {}, evidence: [] });
+  const merged = mergeOfficialFindings(run(), [finding('OFFICIAL')], { status: 'completed' });
+  assert.equal(merged.run.status, 'completed');
+  assert.equal(merged.summary.conflicts, 1);
+  assert.deepEqual(merged.run.findings.map(item => item.provenance), ['local', 'official']);
+  assert.deepEqual(merged.run.missing, []);
+  assert.equal(mergeOfficialFindings(run(), [], { status: 'unavailable' }).run.status, 'incomplete');
 });
 
 test('batched scans share one cache generation without evicting other batches', async () => {

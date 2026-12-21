@@ -9,6 +9,7 @@ export { DOCS_MANIFEST_SCHEMA, exampleStruct, renderDocsOutputs, renderDocsHtml,
 
 export interface PublicParameter {
   name: string; type: string; optional: boolean; defaultValue?: string;
+  rest?: 'array' | 'unsupported';
   decorators: string[]; role: 'parameter' | 'event' | 'slot';
 }
 export interface PublicSymbol {
@@ -71,78 +72,118 @@ function arrayType(type: string): boolean {
 
 interface DocsTypeField { name: string; type: string; optional: boolean }
 interface DocsTypeDefinition {
-  file: string; kind: 'interface' | 'type' | 'class' | 'enum';
+  file: string; name: string; kind: 'interface' | 'type' | 'class' | 'enum'; exportName?: string;
   fields?: DocsTypeField[]; ctor?: DocsTypeField[]; members?: string[]; alias?: string; unsafeSample?: boolean;
 }
-interface SampleValue { expression: string; imports: Set<string> }
+interface DocsTypeScope {
+  local: Map<string, DocsTypeDefinition | null>;
+  exported: Map<string, DocsTypeDefinition | null>;
+  imports: Map<string, { file: string; name: string } | null>;
+}
+interface DocsTypeIndex {
+  scopes: Map<string, DocsTypeScope>;
+  implementations: Map<DocsTypeDefinition, DocsTypeDefinition | null>;
+}
+interface SampleValue { expression: string; imports: Set<DocsTypeDefinition> }
 
-function typeFields(body: string): DocsTypeField[] {
-  const clean = body.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-  return [...clean.matchAll(/^\s*(?:readonly\s+)?([A-Za-z_$][\w$]*)\??\s*:\s*([^;\n]+);?\s*$/gm)]
-    .map(match => ({ name: match[1], type: match[2].trim(), optional: /\?\s*:/.test(match[0]) }));
+function resolveDocsType(index: DocsTypeIndex, file: string, name: string): DocsTypeDefinition | undefined {
+  const scope = index.scopes.get(file);
+  if (scope?.local.has(name)) return scope.local.get(name) ?? undefined;
+  const imported = scope?.imports.get(name);
+  return imported ? index.scopes.get(imported.file)?.exported.get(imported.name) ?? undefined : undefined;
 }
 
-/** Project-local types only build bounded preview data; they never infer runtime behavior. */
-function discoverTypeDefinitions(files: TextSnapshot[], parser: ArkParser): Map<string, DocsTypeDefinition> {
-  const result = new Map<string, DocsTypeDefinition>();
-  const implementations = new Map<string, DocsTypeDefinition>();
+function restKind(node: AstNode, ast: AstNode, k: ArkParser['SyntaxKind']): PublicParameter['rest'] {
+  if (!node.dotDotDotToken) return undefined;
+  let type = node.type;
+  while (type?.kind === k.ParenthesizedType || type?.kind === k.TypeOperator && type.operator === k.ReadonlyKeyword)
+    type = type.type;
+  if (type?.kind === k.ArrayType || type?.kind === k.TypeReference &&
+      /^(?:Array|ReadonlyArray)$/.test(type.typeName.getText(ast)) && type.typeArguments?.length === 1) return 'array';
+  return 'unsupported';
+}
+
+/** 只在声明所属文件内或显式相对导入后查找类型；重复声明和不明绑定不猜测。 */
+function discoverTypeDefinitions(files: TextSnapshot[], parser: ArkParser): DocsTypeIndex {
+  const index: DocsTypeIndex = { scopes: new Map(), implementations: new Map() };
+  const paths = new Map(files.map(snapshot => [projectPath(snapshot.file), snapshot.file]));
+  const candidates: { definition: DocsTypeDefinition; names: string[] }[] = [];
+  const setUnique = <T,>(map: Map<string, T | null>, name: string, value: T) => {
+    map.set(name, map.has(name) ? null : value);
+  };
   for (const snapshot of files) {
     if (!/\.(ets|ts)$/.test(snapshot.file) || snapshot.text.length > 512 * 1024) continue;
-    const text = snapshot.text;
-    for (const match of text.matchAll(/export\s+type\s+([A-Za-z_$][\w$]*)\s*=\s*([^;\n]+);/g)) {
-      const alias = match[2].trim();
-      // Only a finite literal union or a primitive alias can become a sample;
-      // function/object expressions and arbitrary source are never executed.
-      if (alias.split('|').every(part => samplePrimitive(part.trim()) !== undefined))
-        result.set(match[1], { file: snapshot.file, kind: 'type', alias });
-    }
-    for (const match of text.matchAll(/export\s+interface\s+([A-Za-z_$][\w$]*)\s*(?:extends\s+[^\{]+)?\{([\s\S]*?)\n\}/g))
-      result.set(match[1], { file: snapshot.file, kind: 'interface', fields: typeFields(match[2]),
-        unsafeSample: /\bextends\b/.test(match[0].slice(0, match[0].indexOf('{'))) || /^\s*[A-Za-z_$][\w$]*\??\s*\(/m.test(match[2]) });
-    for (const match of text.matchAll(/export\s+type\s+([A-Za-z_$][\w$]*)\s*=\s*\{([\s\S]*?)\n\}/g))
-      result.set(match[1], { file: snapshot.file, kind: 'type', fields: typeFields(match[2]) });
-    if (/\bexport\s+(?:(?:default|abstract)\s+)*class\b/.test(text)) {
-      const ast = parser.parse(snapshot.file, text), k = parser.SyntaxKind;
-      for (const node of ast.parseDiagnostics.length ? [] : ast.statements ?? []) {
-        if (node.kind !== k.ClassDeclaration || !node.name ||
-          !node.modifiers?.some((m: AstNode) => m.kind === k.ExportKeyword)) continue;
-        const className = node.name.getText(ast);
+    const ast = parser.parse(snapshot.file, snapshot.text, false), k = parser.SyntaxKind;
+    if (ast.parseDiagnostics.length) continue;
+    const scope: DocsTypeScope = { local: new Map(), exported: new Map(), imports: new Map() };
+    index.scopes.set(snapshot.file, scope);
+    const has = (node: AstNode, kind: number) => node?.modifiers?.some((item: AstNode) => item.kind === kind) === true;
+    const isProperty = (member: AstNode) => member.kind === k.PropertySignature && member.name?.kind === k.Identifier && !!member.type;
+    for (const node of ast.statements ?? []) {
+      if (node.kind === k.ImportDeclaration) {
+        const clause = node.importClause;
+        const specifier = node.moduleSpecifier?.text;
+        if (!clause || typeof specifier !== 'string') continue;
+        const base = path.posix.normalize(path.posix.join(path.posix.dirname(projectPath(snapshot.file)), specifier));
+        const matches = (specifier.startsWith('./') || specifier.startsWith('../')) ?
+          (/\.(ets|ts)$/.test(base) ? [base] : [base + '.ets', base + '.ts', base + '/Index.ets', base + '/index.ts'])
+            .map(candidate => paths.get(candidate)).filter((candidate): candidate is string => candidate !== undefined) : [];
+        const from = matches.length === 1 ? matches[0] : undefined;
+        const addImport = (local: string, name: string) => {
+          if (from && !scope.imports.has(local)) scope.imports.set(local, { file: from, name });
+          else scope.imports.set(local, null);
+        };
+        if (clause.name) addImport(clause.name.getText(ast), 'default');
+        for (const binding of clause.namedBindings?.elements ?? [])
+          addImport(binding.name.getText(ast), (binding.propertyName ?? binding.name).getText(ast));
+        continue;
+      }
+      if (node.name?.kind !== k.Identifier) continue;
+      const name = node.name.getText(ast);
+      const exportName = has(node, k.ExportKeyword) ? (has(node, k.DefaultKeyword) ? 'default' : name) : undefined;
+      const base = { file: snapshot.file, name, exportName };
+      let definition: DocsTypeDefinition;
+      if (node.kind === k.InterfaceDeclaration || node.kind === k.TypeAliasDeclaration) {
+        const isInterface = node.kind === k.InterfaceDeclaration;
+        const members: AstNode[] | undefined = isInterface ? node.members : node.type?.members;
+        definition = { ...base, kind: isInterface ? 'interface' : 'type',
+          fields: members?.filter(isProperty).map(member => ({ name: member.name.getText(ast),
+            type: member.type.getText(ast), optional: !!member.questionToken })),
+          alias: !isInterface && !members ? node.type?.getText(ast) : undefined,
+          unsafeSample: !!node.typeParameters?.length || !!node.heritageClauses?.length || members?.some(member => !isProperty(member)) };
+      } else if (node.kind === k.ClassDeclaration) {
         const constructors = node.members.filter((member: AstNode) => member.kind === k.Constructor);
         const ctor = constructors.find((member: AstNode) => member.body) ?? constructors[0];
         const heritage: AstNode[] = node.heritageClauses ?? [];
-        const definition: DocsTypeDefinition = { file: snapshot.file, kind: 'class',
+        definition = { ...base, kind: 'class',
           ctor: ctor?.parameters.map((param: AstNode): DocsTypeField => ({
-            name: param.name.getText(ast), type: param.type?.getText(ast) ?? '', optional: !!param.questionToken || !!param.initializer
+            name: param.name.getText(ast), type: param.type?.getText(ast) ?? '',
+            optional: !!param.questionToken || !!param.initializer || restKind(param, ast, k) === 'array'
           })),
-          unsafeSample: !!node.typeParameters?.length || node.modifiers.some((m: AstNode) => m.kind === k.AbstractKeyword) ||
+          unsafeSample: /\.d\.ts$/.test(snapshot.file) || has(node, k.DeclareKeyword) ||
+            !!node.typeParameters?.length || has(node, k.AbstractKeyword) ||
             (!ctor && heritage.some(clause => clause.token === k.ExtendsKeyword)) ||
-            ctor?.modifiers?.some((m: AstNode) => [k.PrivateKeyword, k.ProtectedKeyword].includes(m.kind)) ||
-            ctor?.parameters.some((p: AstNode) => !!p.dotDotDotToken || p.name.kind !== k.Identifier) };
-        result.set(className, definition);
-        const implemented = heritage.filter(clause => clause.token === k.ImplementsKeyword)
+            has(ctor, k.PrivateKeyword) || has(ctor, k.ProtectedKeyword) ||
+            ctor?.parameters.some((p: AstNode) => restKind(p, ast, k) === 'unsupported' || p.name.kind !== k.Identifier) };
+        const names = heritage.filter(clause => clause.token === k.ImplementsKeyword)
           .flatMap(clause => clause.types.map((item: AstNode) => item.getText(ast)));
-        for (const imported of text.matchAll(/import\s+(?:type\s+)?\{([^}]+)\}\s+from\s+['"]([^'"]+)['"]/g)) {
-          if (!imported[2].startsWith('.')) continue;
-          for (const binding of imported[1].split(',')) {
-            const [name, alias] = binding.trim().split(/\s+as\s+/);
-            if (name !== className || !implemented.includes(alias ?? name)) continue;
-            const source = path.posix.normalize(path.posix.join(path.posix.dirname(snapshot.file), imported[2])).replace(/\.(ets|ts)$/, '');
-            implementations.set(`${source}:${name}`, definition);
-          }
-        }
-      }
-    }
-    for (const match of text.matchAll(/export\s+enum\s+([A-Za-z_$][\w$]*)\s*\{([\s\S]*?)\n\}/g)) {
-      const members = match[2].split(',').map(value => value.trim().split('=')[0].trim())
-        .filter(value => /^[A-Za-z_$][\w$]*$/.test(value));
-      if (members.length) result.set(match[1], { file: snapshot.file, kind: 'enum', members });
+        if (exportName && !definition.unsafeSample && names.length) candidates.push({ definition, names });
+      } else if (node.kind === k.EnumDeclaration) {
+        definition = { ...base, kind: 'enum', members: node.members.filter((member: AstNode) => member.name.kind === k.Identifier)
+          .map((member: AstNode) => member.name.getText(ast)), unsafeSample: /\.d\.ts$/.test(snapshot.file) || has(node, k.DeclareKeyword) };
+      } else continue;
+      setUnique(scope.local, name, definition);
+      if (exportName) setUnique(scope.exported, exportName, definition);
     }
   }
-  for (const [name, definition] of result) if (definition.kind === 'interface') {
-    const concrete = implementations.get(`${definition.file.replace(/\.(ets|ts)$/, '')}:${name}`);
-    if (concrete) result.set(name, concrete);
+  for (const { definition, names } of candidates) for (const name of new Set(names)) {
+    const source = index.scopes.get(definition.file);
+    const declared = resolveDocsType(index, definition.file, name);
+    if (declared?.kind !== 'interface' || declared.name !== definition.name ||
+        !source?.imports.has(name) || source.exported.get(definition.exportName!) !== definition) continue;
+    index.implementations.set(declared, index.implementations.has(declared) ? null : definition);
   }
-  return result;
+  return index;
 }
 
 function samplePrimitive(type: string): string | undefined {
@@ -170,14 +211,15 @@ function splitUnion(type: string): string[] {
   return [...parts, type.slice(start).trim()];
 }
 
-function sampleType(type: string, definitions: Map<string, DocsTypeDefinition>, seen = new Set<string>(), depth = 0): SampleValue | undefined {
+function sampleType(type: string, file: string, index: DocsTypeIndex, binding: (definition: DocsTypeDefinition) => string,
+  seen = new Set<DocsTypeDefinition>(), depth = 0): SampleValue | undefined {
   if (depth > 4) return undefined;
   const value = type.trim().replace(/^readonly\s+/, '');
   const union = splitUnion(value);
   if (union.length > 1) {
     for (const candidate of union) {
       if (!candidate || candidate === 'null' || candidate === 'undefined') continue;
-      const sample = sampleType(candidate, definitions, seen, depth);
+      const sample = sampleType(candidate, file, index, binding, seen, depth);
       if (sample) return sample;
     }
     return undefined;
@@ -187,18 +229,27 @@ function sampleType(type: string, definitions: Map<string, DocsTypeDefinition>, 
   if (value.includes('=>')) return undefined; // A callback returning T[] is not an array parameter.
   const array = /^(?:Array|ReadonlyArray)<(.+)>$/.exec(value) ?? /^(.+)\[\]$/.exec(value);
   if (array) return { expression: '[]', imports: new Set() };
-  const name = /^([A-Za-z_$][\w$]*)/.exec(value)?.[1];
-  if (!name || seen.has(name)) return undefined;
-  const definition = definitions.get(name);
-  if (!definition) return undefined;
-  if (definition.unsafeSample) return undefined;
-  if (definition.alias) return sampleType(definition.alias, definitions, new Set([...seen, name]), depth + 1);
-  if (definition.kind === 'enum') return { expression: `${name}.${definition.members![0]}`, imports: new Set([name]) };
-  const imports = new Set<string>([name]);
+  if (!/^[A-Za-z_$][\w$]*$/.test(value)) return undefined;
+  const declared = resolveDocsType(index, file, value);
+  if (!declared) return undefined;
+  const definition = index.implementations.get(declared) ?? declared;
+  if (definition.unsafeSample || seen.has(definition)) return undefined;
+  const next = new Set([...seen, definition]);
+  const sampleMember = (memberType: string) => sampleType(memberType, definition.file, index, binding, next, depth + 1);
+  if (definition.alias) return sampleMember(definition.alias);
+  if (definition.kind === 'enum') return definition.exportName && definition.members?.length ?
+    { expression: `${binding(definition)}.${definition.members[0]}`, imports: new Set([definition]) } : undefined;
+  const imports = new Set<DocsTypeDefinition>();
   if (definition.kind === 'class') {
+    if (!definition.exportName) return undefined;
+    const name = binding(definition);
+    imports.add(definition);
     const args: string[] = [];
-    for (const parameter of definition.ctor ?? []) {
-      const sample = sampleType(parameter.type, definitions, new Set([...seen, name]), depth + 1);
+    const parameters = definition.ctor ?? [];
+    let count = parameters.length;
+    while (count && parameters[count - 1].optional) count--;
+    for (const parameter of parameters.slice(0, count)) {
+      const sample = sampleMember(parameter.type);
       if (!sample && !parameter.optional) return undefined;
       if (sample) { args.push(sample.expression); sample.imports.forEach(item => imports.add(item)); }
       else args.push('undefined');
@@ -208,7 +259,7 @@ function sampleType(type: string, definitions: Map<string, DocsTypeDefinition>, 
   const fields: string[] = [];
   if (!definition.fields?.length) return undefined;
   for (const field of definition.fields ?? []) {
-    const sample = sampleType(field.type, definitions, new Set([...seen, name]), depth + 1);
+    const sample = sampleMember(field.type);
     if (!sample) {
       if (field.optional) continue;
       return undefined;
@@ -227,7 +278,7 @@ function sampleType(type: string, definitions: Map<string, DocsTypeDefinition>, 
  * 每个示例是独立页面：@Entry 页面预览支持点击等交互，@Preview 提供静态组件预览。
  * struct 不导出：SDK 对导出的 @Entry 组件给出组件预览模式告警。编译不执行业务方法，调用必须由用户点击触发。
  */
-function example(symbol: PublicSymbol, inputHash: string, definitions: Map<string, DocsTypeDefinition>): ArkExample {
+function example(symbol: PublicSymbol, inputHash: string, definitions: DocsTypeIndex): ArkExample {
   const marker = '/src/main/ets/';
   const index = symbol.file.indexOf(marker);
   const directory = index >= 0 ? symbol.file.slice(0, index) + marker + 'quallens_examples' : 'quallens_examples';
@@ -235,10 +286,27 @@ function example(symbol: PublicSymbol, inputHash: string, definitions: Map<strin
   let relative = path.posix.relative(directory, symbol.file).replace(/\.(ets|ts)$/, '');
   if (!relative.startsWith('.')) relative = './' + relative;
   const result: ArkExample = { symbolId: symbol.id, file, text: '', status: 'unverified', inputHash };
-  const args: string[] = [], typeImports = new Set<string>(); let slot = false;
+  const scope = definitions.scopes.get(symbol.file);
+  const names = new Set(['Error', 'Object', 'String', 'Promise', 'FontWeight', 'HorizontalAlign',
+    'Column', 'Text', 'Button', 'Divider', 'Entry', 'Preview', 'ComponentV2', 'Local', 'Builder',
+    'subject', 'result', 'error', 'undefined', exampleStruct(symbol.id)]);
+  const allocate = (base: string) => {
+    let name = base;
+    for (let suffix = 2; names.has(name); suffix++) name = `${base}${suffix}`;
+    names.add(name);
+    return name;
+  };
+  const subjectName = allocate(scope?.local.has('Subject') || scope?.imports.has('Subject') ? 'QualLensSubject' : 'Subject');
+  const bindings = new Map<DocsTypeDefinition, string>(), typeImports = new Set<DocsTypeDefinition>();
+  const binding = (definition: DocsTypeDefinition) => {
+    let name = bindings.get(definition);
+    if (!name) { name = allocate(definition.name); bindings.set(definition, name); }
+    return name;
+  };
+  const args: string[] = []; let slot = false;
   const unsupported: string[] = symbol.unsupported ? [symbol.unsupported] : [];
   function sample(type: string): string | undefined {
-    const value = sampleType(type, definitions);
+    const value = sampleType(type, symbol.file, definitions, binding);
     value?.imports.forEach(item => typeImports.add(item));
     return value?.expression;
   }
@@ -257,6 +325,8 @@ function example(symbol: PublicSymbol, inputHash: string, definitions: Map<strin
     return '';
   }
   for (const p of symbol.parameters) {
+    if (p.rest === 'array') continue;
+    if (p.rest === 'unsupported') { unsupported.push(`${p.name}: ${p.type || '未知类型'} 无安全剩余参数示例`); continue; }
     if (symbol.kind === 'component') {
       if (p.role === 'event') continue;
       if (p.role === 'slot') { slot = true; args.push(`${p.name}: this.sampleContent`); continue; }
@@ -270,16 +340,19 @@ function example(symbol: PublicSymbol, inputHash: string, definitions: Map<strin
   let call = '', setup = '';
   if (symbol.kind === 'component') {
     if (!symbol.decorators.includes('ComponentV2')) unsupported.push('当前可编译示例只声明 V2 组件支持');
-    call = `Subject(${args.length ? `{ ${args.join(', ')} }` : ''})`;
-  } else if (symbol.kind === 'function') call = `Subject(${args.join(', ')})`;
-  else if (symbol.static) call = `Subject.${(symbol.memberPath ?? [symbol.name.split('.').at(-1)!]).join('.')}(${args.join(', ')})`;
+    call = `${subjectName}(${args.length ? `{ ${args.join(', ')} }` : ''})`;
+  } else if (symbol.kind === 'function') call = `${subjectName}(${args.join(', ')})`;
+  else if (symbol.static) call = `${subjectName}.${(symbol.memberPath ?? [symbol.name.split('.').at(-1)!]).join('.')}(${args.join(', ')})`;
   else {
     const parameters = symbol.constructorParameters ?? [];
     // Keep the class's own defaults rather than inventing optional DI or callbacks.
     let argumentCount = parameters.length;
     while (argumentCount > 0 && parameters[argumentCount - 1].optional) argumentCount--;
-    const constructorArgs = parameters.slice(0, argumentCount).map(p => p.optional ? 'undefined' : value(p));
-    setup = `      const subject: Subject = new Subject(${constructorArgs.join(', ')});\n`;
+    const constructorArgs = parameters.slice(0, argumentCount).map(p => {
+      if (p.rest === 'unsupported') { unsupported.push(`${p.name}: ${p.type || '未知类型'} 无安全构造参数示例`); return ''; }
+      return p.optional ? 'undefined' : value(p);
+    });
+    setup = `      const subject: ${subjectName} = new ${subjectName}(${constructorArgs.join(', ')});\n`;
     call = `subject.${symbol.name.split('.').at(-1)}(${args.join(', ')})`;
   }
   const declared = symbol.returnType.replace(/\s/g, '');
@@ -298,15 +371,17 @@ function example(symbol: PublicSymbol, inputHash: string, definitions: Map<strin
     `    } catch (error) {\n      this.exampleOutput = error instanceof Error ? error.message : '调用失败 / Call failed';\n` +
     `    } finally {\n      this.exampleRunning = false;\n    }\n  }\n`;
   const title = symbol.name.replace(/[\\']/g, '\\$&').replace(/[\u0000-\u001f\u2028\u2029]/g, ' ');
-  const typeImportLines = [...typeImports].sort().map(name => {
-    const definition = definitions.get(name);
-    if (!definition) return '';
+  const typeImportLines = [...typeImports].map(definition => {
+    const name = binding(definition), exported = definition.exportName!;
     let specifier = path.posix.relative(path.posix.dirname(file), definition.file).replace(/\.(ets|ts)$/, '');
     if (!specifier.startsWith('.')) specifier = './' + specifier;
-    return `import { ${name} } from '${specifier}';`;
-  }).filter(Boolean);
-  result.text = [symbol.defaultExport ? `import Subject from '${relative}';` :
-    `import { ${symbol.exportName} as Subject } from '${relative}';`, ...typeImportLines].join('\n') +
+    const imported = exported === 'default' ? name : `{ ${exported === name ? name : `${exported} as ${name}`} }`;
+    return `import ${imported} from ${JSON.stringify(specifier)};`;
+  }).sort();
+  const from = "'" + relative.replace(/[\\']/g, '\\$&').replace(/[\u0000-\u001f\u2028\u2029]/g,
+    char => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`) + "'";
+  result.text = [symbol.defaultExport ? `import ${subjectName} from ${from};` :
+    `import { ${symbol.exportName} as ${subjectName} } from ${from};`, ...typeImportLines].join('\n') +
     `\n\n@Entry\n@Preview({ title: '${title}' })\n@ComponentV2\nstruct ${exampleStruct(symbol.id)} {\n` +
     (slot ? "  @Builder\n  sampleContent() {\n    Text('QualLens slot example')\n  }\n" : '') +
     invocation +
@@ -321,7 +396,7 @@ function example(symbol: PublicSymbol, inputHash: string, definitions: Map<strin
   return result;
 }
 /** 源码 AST 提取只覆盖配置根中的公开契约，错误和不支持项逐项保留。 */
-interface DocsCacheFile { schema: 'quallens.docs-cache/1'; identity: string; files: Record<string, {
+interface DocsCacheFile { schema: 'quallens.docs-cache/1'; identity: string; exampleInputHash?: string; files: Record<string, {
   contentHash: string; symbols: PublicSymbol[]; examples: ArkExample[] }> }
 async function readDocsCache(directory: string | undefined) {
   if (!directory) return { cache: undefined as DocsCacheFile | undefined, corrupt: false };
@@ -337,12 +412,13 @@ async function readDocsCache(directory: string | undefined) {
     return { cache: undefined, corrupt: (error as NodeJS.ErrnoException).code !== 'ENOENT' };
   }
 }
-async function writeDocsCache(directory: string | undefined, identity: string, files: DocsCacheFile['files']): Promise<void> {
+async function writeDocsCache(directory: string | undefined, identity: string, exampleInputHash: string,
+  files: DocsCacheFile['files']): Promise<void> {
   if (!directory) return;
   try {
     const target = path.resolve(directory), file = path.join(target, 'docs-cache.json');
     await fs.mkdir(target, { recursive: true });
-    const body = JSON.stringify({ schema: 'quallens.docs-cache/1', identity, files });
+    const body = JSON.stringify({ schema: 'quallens.docs-cache/1', identity, exampleInputHash, files });
     if (Buffer.byteLength(body) > 16 * 1024 * 1024) return;
     const tmp = `${file}.${randomUUID()}.tmp`;
     await fs.writeFile(tmp, body, { flag: 'wx' });
@@ -373,8 +449,11 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
   }
   // 依赖锁只推进独立依赖世代：文档输入身份排除锁文件，避免锁刷新使文档/报告失效。
   const configurationFiles = project.fingerprint.filter(([file]) => !file.endsWith('oh-package-lock.json5'));
-  const inputHash = stableHash({ files, roots: input.roots ?? ['components', 'component', 'utils'], targetApi,
-    configurationHash: input.configurationHash, configurationFiles, locale });
+  // 类型构造与页面关系还读取文档根外的源码；编译身份须绑定这些输入。
+  const sourceInputs = allFiles.map(snapshot => [snapshot.file, snapshot.contentHash]);
+  const exampleVersion = 2;
+  const inputHash = stableHash({ files, sourceInputs, roots: input.roots ?? ['components', 'component', 'utils'], targetApi,
+    configurationHash: input.configurationHash, configurationFiles, locale, exampleVersion });
   const run: QualityRun = { schemaVersion: SCHEMA_VERSION, runId: randomUUID(), taskType: 'docs', producer: `core@${CORE_VERSION}`,
     projectId: contentHash(path.resolve(input.projectRoot)), scope: files.map(s => s.file), inputHash,
     environment: { coreVersion: CORE_VERSION, targetApi }, status: 'completed', startedAt, finishedAt: '',
@@ -383,32 +462,38 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
     pages: project.pages, cards: project.cards, dependencies: project.dependencies }; run.data = data;
   run.missing.push(...project.missing);
   if (!files.length) run.missing.push('配置 components/utils 根中没有源码');
-  let typeDefinitions = new Map<string, DocsTypeDefinition>();
+  let typeDefinitions: DocsTypeIndex = { scopes: new Map(), implementations: new Map() };
   const extractStarted = performance.now();
   try {
+    for (const snapshot of allFiles) {
+      if (contentHash(snapshot.text) !== snapshot.contentHash) throw Error(`HASH: ${snapshot.file}`);
+      if (path.isAbsolute(snapshot.file) || snapshot.file.split(/[\\/]/).includes('..')) throw Error('PATH');
+    }
     const parser = discoverParser(input.parserPath), k = parser.SyntaxKind;
     run.environment.parserVersion = parser.sdkVersion;
     const cacheIdentity = stableHash({ roots: input.roots ?? ['components', 'component', 'utils'], targetApi,
-      configurationFiles, configurationHash: input.configurationHash, locale, parserVersion: parser.sdkVersion });
+      configurationFiles, configurationHash: input.configurationHash, locale, parserVersion: parser.sdkVersion, exampleVersion });
     const loadedCache = await readDocsCache(input.cacheDirectory);
     const cache = loadedCache.corrupt ? undefined : loadedCache.cache;
     const cacheValid = !!cache && cache.identity === cacheIdentity;
+    // 契约按文件复用；示例还依赖跨文件类型，旧缓存无该身份时只复用契约。
+    const reusableExamples = cacheValid && cache!.exampleInputHash === inputHash;
     const reusable = new Set<string>();
     if (cacheValid) for (const snapshot of files) {
       const entry = cache!.files[snapshot.file];
       if (entry && entry.contentHash === snapshot.contentHash) reusable.add(snapshot.file);
     }
     const cachedExamples = new Map<string, ArkExample>();
-    if (reusable.size < files.length || !files.length) typeDefinitions = discoverTypeDefinitions(allFiles, parser);
+    if (!reusableExamples || reusable.size < files.length || !files.length)
+      typeDefinitions = discoverTypeDefinitions(allFiles, parser);
     run.missing.push(...parser.configWarnings);
     let parsedFiles = 0;
     for (const snapshot of files) {
-      if (contentHash(snapshot.text) !== snapshot.contentHash) throw Error(`HASH: ${snapshot.file}`);
-      if (path.isAbsolute(snapshot.file) || snapshot.file.split(/[\\/]/).includes('..')) throw Error('PATH');
       if (reusable.has(snapshot.file)) {
         const entry = cache!.files[snapshot.file];
         data.symbols.push(...structuredClone(entry.symbols));
-        for (const sample of entry.examples) cachedExamples.set(sample.symbolId, { ...structuredClone(sample), inputHash });
+        if (reusableExamples) for (const sample of entry.examples)
+          cachedExamples.set(sample.symbolId, { ...structuredClone(sample), inputHash });
         run.evidence.push({ id: `source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`, source: snapshot.file,
           sourceVersion: snapshot.revision, inputHash, contentHash: snapshot.contentHash, createdAt: startedAt,
           environment: run.environment, result: 'reused-cache', missing: [] });
@@ -423,9 +508,11 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
         .map(m => text(m.expression).split('(')[0]);
       const parameter = (n: AstNode): PublicParameter => {
         const ds = decorators(n);
+        const rest = restKind(n, file, k);
         return { name: text(n.name), type: text(n.type) || (n.initializer?.kind === k.StringLiteral ? 'string' :
           n.initializer?.kind === k.NumericLiteral ? 'number' : ''),
-        optional: !!n.questionToken || !!n.initializer, defaultValue: n.initializer ? text(n.initializer) : undefined,
+        optional: !!n.questionToken || !!n.initializer || rest === 'array', ...(rest ? { rest } : {}),
+        defaultValue: n.initializer ? text(n.initializer) : undefined,
         decorators: ds, role: ds.includes('Event') ? 'event' : ds.includes('BuilderParam') ? 'slot' : 'parameter' };
       };
       const collect = (n: AstNode, kind: PublicSymbol['kind'], exportName: string, name: string, parameters: PublicParameter[],
@@ -551,7 +638,7 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
         const symbol = data.symbols.find(item => item.id === sample.symbolId);
         if (symbol && cacheFiles[symbol.file]) cacheFiles[symbol.file].examples.push(sample);
       }
-      await writeDocsCache(input.cacheDirectory, cacheIdentity, cacheFiles);
+      await writeDocsCache(input.cacheDirectory, cacheIdentity, inputHash, cacheFiles);
     }
   } catch (error) {
     run.errors.push(error instanceof Error ? error.message : '文档提取失败');

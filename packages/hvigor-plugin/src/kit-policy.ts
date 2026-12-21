@@ -59,20 +59,18 @@ export function registerKitPolicy(node: QualityNode): KitBuildState {
         child.getContext?.(id) as unknown as KitContext | undefined).find(Boolean);
       if (!context) return;
       const dependencies = context.getDependenciesOpt();
+      const dynamic = context.getDynamicDependenciesOpt();
       const profile = context.getBuildProfileOpt();
       // 对无Kit工程不改写配置；已配置工程所有业务模块使用相同构建值。
-      if (state.policy!.integrated || dependencies[DEBUG_KIT_PACKAGE]) {
-        if (!state.policy!.integrated && dependencies[DEBUG_KIT_PACKAGE])
-          throw Error('NOT_INTEGRATED: 存在Kit依赖但debugKit.enabled未声明');
-        const next = transformKitModule(state.policy!, profile, dependencies);
+      if (state.policy!.integrated || Object.hasOwn(dependencies ?? {}, DEBUG_KIT_PACKAGE) ||
+        Object.hasOwn(dynamic ?? {}, DEBUG_KIT_PACKAGE)) {
+        const next = transformKitModule(state.policy!, profile, dependencies, dynamic);
         context.setBuildProfileOpt(next.profile);
         context.setDependenciesOpt(next.dependencies);
-        const dynamic = { ...context.getDynamicDependenciesOpt() };
-        if (!state.policy!.kitEnabled) delete dynamic[DEBUG_KIT_PACKAGE];
-        context.setDynamicDependenciesOpt(dynamic);
+        context.setDynamicDependenciesOpt(next.dynamicDependencies);
         state.modules.push({ name: context.getModuleName!(), type: context.getModuleType!(), context,
-          root: child.getNodeDir().filePath, originalDependencies: Object.keys(dependencies),
-          effectiveDependencies: Object.keys(next.dependencies) });
+          root: child.getNodeDir().filePath, originalDependencies: Object.keys({ ...dependencies, ...dynamic }),
+          effectiveDependencies: Object.keys({ ...next.dependencies, ...next.dynamicDependencies }) });
       }
     }));
   });

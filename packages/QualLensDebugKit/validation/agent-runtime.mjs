@@ -10,8 +10,61 @@ import { readSpill } from '../../agent-runtime/src/context/spill.ts';
 import { KnowledgeIndex, projectTaskReport } from '../../core/src/index.ts';
 import { contentHash } from '../../contracts/src/index.ts';
 import { spawn } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
+import { SourceReader } from '../../agent-runtime/src/tools/source.ts';
 
 const projectRoot = path.resolve('packages/QualLensDebugKit');
+const dagNode = (id, options = {}) => ({ id, toolId: id, effect: 'read', args: {}, ...options });
+
+test('工具 DAG 等待读节点排空，独占期间不启动其它节点', async () => {
+  const active = new Set(), exclusive = 'writer', overlaps = [];
+  const result = await runtime.executeToolDag([dagNode('slow'), dagNode('fast'),
+    dagNode(exclusive, { effect: 'edit', dependsOn: ['fast'] }),
+    dagNode('reader', { dependsOn: ['fast'] })], async node => {
+    if (node.id === exclusive && active.size || active.has(exclusive)) overlaps.push(node.id);
+    active.add(node.id);
+    await delay(node.id === 'slow' ? 35 : 1);
+    active.delete(node.id);
+    return node.id;
+  }, { maxConcurrent: 2 });
+  assert.deepEqual(overlaps, []);
+  assert.equal(result.stats.completed, 4);
+  assert.equal(result.stats.maxConcurrent, 2);
+});
+
+test('工具 DAG 不用占位参数去重动态节点，并等待重复节点自身依赖', async () => {
+  const result = await runtime.executeToolDag([dagNode('x'), dagNode('y'),
+    dagNode('a', { toolId: 'reader', dependsOn: ['x'], resolveArgs: r => ({ value: r.x }) }),
+    dagNode('b', { toolId: 'reader', dependsOn: ['y'], resolveArgs: r => ({ value: r.y }) }),
+    dagNode('baseline', { toolId: 'same', args: { value: 'static' } }),
+    dagNode('copy', { toolId: 'same', args: { value: 'static' }, dependsOn: ['rejected'] }),
+    dagNode('rejected')], async n => {
+    if (n.id === 'rejected') { await delay(15); throw Error('fixture'); }
+    return n.args.value ?? n.id;
+  }, { defaultRetries: 0 });
+  assert.deepEqual([result.outcomes.a.result, result.outcomes.b.result], ['x', 'y']);
+  assert.equal(result.outcomes.copy.status, 'skipped');
+});
+
+test('工具 DAG 不因同签名节点先于自己的依赖声明而生成环', async () => {
+  const result = await runtime.executeToolDag([dagNode('a', { toolId: 'reader', dependsOn: ['b'] }),
+    dagNode('b', { toolId: 'reader' }), dagNode('unrelated')], async n => n.id);
+  assert.equal(result.stats.completed, 3);
+  assert.equal(result.outcomes.a.result, 'b');
+  assert.equal(result.outcomes.a.duplicateOf, 'b');
+});
+
+test('源码搜索大小写归一且能返回子目录 POSIX 路径', async t => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-source-search-')));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.mkdir(path.join(root, 'src'));
+  await fs.writeFile(path.join(root, 'src', 'Sample.ts'), 'export const Component = 1;');
+  const reader = new SourceReader(root, []);
+  const signal = new AbortController().signal;
+  assert.deepEqual((await reader.search('Component', signal)).matches.map(item => item.file), ['src/Sample.ts']);
+  assert.deepEqual((await reader.search('SAMPLE', signal)).matches.map(item => item.file), ['src/Sample.ts']);
+});
+
 const knowledge = new KnowledgeIndex({ schemaVersion: '1.0', sources: [
   { paths: ['reference/rules.md'], text: '# ArkTS\nUse typed declarations.', hash: contentHash('# ArkTS\nUse typed declarations.'), kind: 'skill-reference' }
 ] });

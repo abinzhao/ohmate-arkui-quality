@@ -16,6 +16,10 @@ import { RESULT_OPERATIONS } from '../../dsh-plugin/src/operations.ts';
 import { diffCards } from '../../dsh-plugin/src/client/diff.ts';
 import { prefersBrowserPreview, reportUrl } from '../../dsh-plugin/src/client/report.ts';
 import { registerResultRoutes } from '../../dsh-plugin/src/routes.ts';
+import { queryArguments, requireCliValue } from '../../dsh-plugin/src/query-arguments.ts';
+import { createHash } from 'node:crypto';
+import { docsSiteBrowser } from '../../core/src/docs-site-browser.ts';
+import { parseArguments } from '../../cli/src/arguments.ts';
 import { isTestPath } from '../../core/src/test-files.ts';
 import { isExcludedPath, readQualityExclude } from '../../core/src/quality-exclude.ts';
 import { fetchProjectContext, hydrateFromCache, hydrateResults } from '../../dsh-plugin/src/client/results.ts';
@@ -317,6 +321,7 @@ test('DSH shell quoting and project root discovery', async () => {
   assert.equal(quotePosix("a'b"), "'a'\\''b'");
   assert.equal(quotePowerShell("a'b"), "'a''b'");
   assert.match(buildCommand(['/a b', "x'y"], 'darwin'), /'\/a b' 'x'\\''y'/);
+  assert.equal(buildCommand(['C:\\Program Files\\node.exe', "a'b"], 'win32'), "& 'C:\\Program Files\\node.exe' 'a''b'");
   const files = new Set(['/p/build-profile.json5', '/p/oh-package.json5', '/p/hvigorfile.ts']);
   const root = await findProjectRoot('/p/sub', async candidate => files.has(candidate));
   assert.equal(root, '/p');
@@ -812,6 +817,17 @@ test('DSH client context and hydration read the host routes', async () => {
   } finally { globalThis.fetch = realFetch; }
 });
 
+test('DSH 查询按字面传递文本并在 CLI 前校验标识符', () => {
+  for (const query of ['--format', '--', '带 空格的文本']) {
+    const parsed = parseArguments(queryArguments({ kind: 'docs', action: 'search', query }));
+    assert.deepEqual(parsed.args, [query]);
+    assert.deepEqual(parsed.options, { format: 'json' });
+  }
+  assert.throws(() => queryArguments({ kind: 'rules', action: 'read', id: '--format' }), /id/);
+  assert.throws(() => queryArguments({ kind: 'docs', action: 'read', id: 'entry', hash: '--format' }), /hash/);
+  assert.throws(() => requireCliValue('--format', 'product', 128), /product/);
+});
+
 test('DSH report route rejects symlinks that escape .quallens', async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-dsh-report-'));
   const outside = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-dsh-outside-'));
@@ -821,6 +837,7 @@ test('DSH report route rejects symlinks that escape .quallens', async t => {
   });
   await fs.mkdir(path.join(root, '.quallens'), { recursive: true });
   await fs.writeFile(path.join(root, '.quallens', 'report.html'), '<h1>report</h1>');
+  await fs.writeFile(path.join(root, '.quallens', 'poster.png'), 'poster fixture');
   await fs.writeFile(path.join(outside, 'secret.txt'), 'outside-secret');
   let symlinked = true;
   try { await fs.symlink(path.join(outside, 'secret.txt'), path.join(root, '.quallens', 'leak.html')); }
@@ -830,18 +847,31 @@ test('DSH report route rejects symlinks that escape .quallens', async t => {
   const ctx = { get: name => name === 'workspaceRegistry' ? { list: () => [{ path: root }] } :
     name === 'webServer' ? server : undefined };
   assert.equal(typeof registerResultRoutes(ctx, () => undefined), 'function');
-  const request = async target => new Promise(resolve => {
+  const request = async (target, headers = {}) => new Promise(resolve => {
     const res = {
       status: 0, headers: {},
       writeHead(status, headers) { this.status = status; this.headers = headers; },
-      end(body) { resolve({ status: this.status, body: Buffer.isBuffer(body) ? body.toString() : String(body) }); }
+      end(body) { resolve({ status: this.status, headers: this.headers,
+        body: Buffer.isBuffer(body) ? body.toString() : String(body) }); }
     };
     handler({ method: 'GET', url: `/api/quallens/report?root=${encodeURIComponent(root)}&path=${encodeURIComponent(target)}`,
-      headers: { host: '127.0.0.1:1234' } }, res);
+      headers: { host: '127.0.0.1:1234', ...headers } }, res);
   });
   const normal = await request('.quallens/report.html');
   assert.equal(normal.status, 200);
   assert.equal(normal.body, '<h1>report</h1>');
+  assert.match(normal.headers['content-security-policy'], /(?:^|; )sandbox\b/);
+  assert.doesNotMatch(normal.headers['content-security-policy'], /allow-same-origin|script-src[^;]*unsafe-inline/);
+  const ui = await fs.readFile('packages/core/src/ui-design/render.ts', 'utf8');
+  for (const script of [docsSiteBrowser, /<script>(.*?)<\/script>/s.exec(ui)[1]]) {
+    const hash = createHash('sha256').update(script).digest('base64');
+    assert.ok(normal.headers['content-security-policy'].includes(`'sha256-${hash}'`));
+  }
+  assert.equal((await request('.quallens/report.html', { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate' })).status, 403);
+  assert.equal((await request('.quallens/report.html', {
+    'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', origin: 'dsh-app://app' })).status, 200);
+  assert.equal((await request('.quallens/poster.png', {
+    'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'image' })).status, 200);
   assert.equal((await request('.quallens/missing.html')).status, 404);
   assert.equal((await request('../outside.txt')).status, 403);
   if (symlinked) {

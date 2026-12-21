@@ -12,8 +12,62 @@ import { stableHash } from '../../contracts/src/index.ts';
 import { discoverParser } from '../../core/src/parser.ts';
 import { qualitySdk } from '../../core/src/quality-sdk.ts';
 import { QualityAnalysis, MAX_QUALITY_FINDINGS } from '../../core/src/quality-analysis.ts';
+import { importSummaries } from '../../core/src/quality-deprecated.ts';
+import { buildPolicy, transformKitModule, DEBUG_KIT_PACKAGE } from '../../core/src/build-policy.ts';
 
 const projectRoot = 'packages/QualLensDebugKit';
+test('扫描继续分析只有声明的 ArkUI 方法和生命周期', async () => {
+  const reuse = await inspect('@Component struct Partial { build(); aboutToReuse(); }');
+  assert.notEqual(reuse.status, 'failed');
+  const shutdown = await inspect("@Entry @Component struct Partial { aboutToDisappear(); aboutToAppear(); build() { Text('x') } }");
+  assert.notEqual(shutdown.status, 'failed');
+});
+
+test('只有实际 Worker 的同作用域清理才豁免泄漏提醒', async () => {
+  const source = `import { worker } from '@kit.ArkTS';
+    @Component struct A {
+      w = new worker.ThreadWorker('worker.ets');
+      aboutToDisappear() { const w = { terminate() {} }; w.terminate(); }
+      build() { Text('a') }
+    }
+    @Component struct B {
+      w = new worker.ThreadWorker('worker.ets');
+      aboutToDisappear() { this.w.terminate(); }
+      build() { Text('b') }
+    }`;
+  const result = await inspect(source);
+  assert.equal(result.findings.filter(f => f.ruleId === 'ARKUI-WORKER-NOT-TERMINATED').length, 1);
+});
+
+test('Kit 别名导入使用公开导出名定位 SDK 声明', () => {
+  const parser = discoverParser();
+  const source = parser.parse('Test.ets', "import { router as localRouter } from '@kit.ArkUI';");
+  assert.deepEqual(importSummaries(parser, [source]), [{ specifier: '@kit.ArkUI', bindings: ['router'] }]);
+});
+
+test('废弃 API 告警只命中导入绑定，不命中同名字段或属性键', async () => {
+  const result = await inspect(`import { ActionExtensionAbility } from '@kit.AbilityKit';
+    class Sample {
+      ActionExtensionAbility: number = 1;
+      value(): number { return this.ActionExtensionAbility; }
+    }
+    const sample = { ActionExtensionAbility: 1 };
+    const imported = ActionExtensionAbility;`);
+  const findings = result.findings.filter(f => f.ruleId.startsWith('ARKTS-DEPRECATED-API'));
+  assert.equal(findings.length, 1);
+});
+
+test('只有动态 Debug Kit 依赖时仍执行集成及生产剥离策略', () => {
+  const dynamic = { [DEBUG_KIT_PACKAGE]: '1.0.0', local: '1.0.0' };
+  assert.throws(() => transformKitModule(buildPolicy('{}', 'default', 'release'), {}, {}, dynamic), /NOT_INTEGRATED/);
+  const off = transformKitModule(buildPolicy('{debugKit:{enabled:true}}', 'default', 'release'), {}, {}, dynamic);
+  assert.deepEqual(off.dynamicDependencies, { local: '1.0.0' });
+  const on = transformKitModule(buildPolicy('{debugKit:{enabled:true}}', 'default', 'debug'), {}, {}, dynamic);
+  assert.deepEqual(on.dynamicDependencies, dynamic);
+  assert.deepEqual(on.profile.buildOption.arkOptions.runtimeOnly.packages, [DEBUG_KIT_PACKAGE]);
+  assert.equal(dynamic[DEBUG_KIT_PACKAGE], '1.0.0');
+});
+
 test('finding capacity preserves checked coverage and dimension gaps after the limit', () => {
   const run = { findings: [], missing: [], status: 'completed' };
   const quality = new QualityAnalysis(run, 'project');

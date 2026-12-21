@@ -10,5 +10,7 @@ export function quotePowerShell(value: string): string {
 
 export function buildCommand(argv: readonly string[], platform: NodeJS.Platform = process.platform): string {
   const quote = platform === 'win32' ? quotePowerShell : quotePosix;
-  return argv.map(quote).join(' ');
+  if (!argv.length) return '';
+  const command = argv.map(quote).join(' ');
+  return platform === 'win32' ? `& ${command}` : command;
 }

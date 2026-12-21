@@ -10,7 +10,8 @@
  *
  * Security shape: GET only, one prefix under `/api/quallens`, the same trust
  * fence DSH's own `/api` gateway applies (loopback host or a registered trusted
- * host, no cross-site fetch, `Origin` must match `Host`). The results route reads
+ * host, matching browser origin). Only the desktop preview and raster thumbnails
+ * have limited cross-site exceptions. The results route reads
  * only `<workspace>/.quallens/dsh/results/<operation>.json`; the report route
  * serves a file under `<workspace>/.quallens/` and nothing else, because the
  * panel's HTML reports and PNG posters are rendered by the host instead of the
@@ -35,19 +36,27 @@ const MAX_REPORT_BYTES = 32 * 1024 * 1024;
 /** What the report route may serve, keyed by lower-case extension. */
 const REPORT_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.md': 'text/markdown; charset=utf-8',
-  '.txt': 'text/plain; charset=utf-8',
-  '.log': 'text/plain; charset=utf-8',
+  '.htm': 'text/html; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
 };
+const raster = new Set(['.png', '.jpg', '.jpeg', '.webp']);
+// 只允许产品内置的文档/设计交互脚本；不从工作区内容动态生成信任哈希。
+const previewScripts = [
+  "'sha256-zbtAxFghZpFlupZ0Fplm1EMF5+FQJjAhiPWIC3aSZgc='",
+  "'sha256-Xll6MgVsgXK7N0pFW3ZL6qRY9NxrAkTPFFF8giwvcgs='",
+].join(' ');
+function reportPolicy(extension: string): string {
+  const html = extension === '.html' || extension === '.htm';
+  return [
+    "default-src 'none'", html ? 'sandbox allow-scripts' : 'sandbox',
+    `script-src ${html ? previewScripts : "'none'"}`, "style-src 'unsafe-inline'", "img-src 'self' data: blob:",
+    "connect-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+  ].join('; ');
+}
 
 /** One result the panel can restore. */
 export interface ResultEntry {
@@ -78,34 +87,26 @@ function isLoopback(hostname: string): boolean {
   return parts.length === 4 && parts[0] === '127';
 }
 
-/**
- * The request came from this app's own page, not from another origin.
- * @param req - incoming request.
- * @param trustedHosts - host authorities the deployment admits besides loopback.
- * @param allowCrossSite - accept the loads a report page makes from the app
- *   origin: a top-level navigation, or an image/script/style/font/iframe
- *   subresource. Only the report route opts in, and it serves GET reads of one
- *   file under `.quallens/`.
- * @returns whether the request may proceed.
- */
-function isTrustedRequest(req: any, trustedHosts: readonly string[], allowCrossSite = false): boolean {
+/** 限制报告的浏览上下文，通用 API 继续使用同源约束。 */
+function isTrustedRequest(req: any, trustedHosts: readonly string[], reportExtension?: string): boolean {
   const host = header(req.headers ?? {}, 'host');
   if (!host) return false;
   let authority: URL;
-  try { authority = new URL(`http://${host}`); } catch { return false; }
+  try { authority = new URL(`${req.socket?.encrypted ? 'https' : 'http'}://${host}`); } catch { return false; }
   if (!isLoopback(authority.hostname) && !trustedHosts.includes(authority.host)) return false;
   const site = header(req.headers ?? {}, 'sec-fetch-site');
   const mode = header(req.headers ?? {}, 'sec-fetch-mode');
   const dest = header(req.headers ?? {}, 'sec-fetch-dest') ?? '';
-  // A report page and its images are loaded by the app's own document, whose
-  // origin is `dsh-app://app` (or the host origin on the Web). Those requests
-  // carry that origin, so they are admitted by the flag rather than by the
-  // same-origin rule; the route itself only reads GET `.quallens` files.
-  const embeddable = allowCrossSite && (mode === 'navigate' || ['image', 'style', 'font', 'script', 'iframe'].includes(dest));
-  if (site === 'cross-site' && !embeddable) return false;
   const origin = header(req.headers ?? {}, 'origin');
+  if (reportExtension !== undefined) {
+    const image = raster.has(reportExtension);
+    if (dest && dest !== 'document' && !(image && dest === 'image')) return false;
+    if (origin === 'dsh-app://app' && (mode === 'navigate' || image && dest === 'image')) return true;
+    // 无 Origin 的 img 请求只能跨站读取不执行脚本的位图，不能用于 HTML 或 SVG。
+    if (site === 'cross-site' && image && dest === 'image' && mode === 'no-cors' && origin === undefined) return true;
+  }
+  if (site === 'cross-site') return false;
   if (origin === undefined) return true;
-  if (embeddable) return true;
   try { return new URL(origin).origin === authority.origin; } catch { return false; }
 }
 
@@ -234,9 +235,9 @@ export function registerResultRoutes(ctx: any, lastRoot: () => string | undefine
     let url: URL;
     try { url = new URL(req.url ?? '/', 'http://dsh.internal'); } catch { send(res, 400, { ok: false, error: 'bad request' }); return; }
     const route = url.pathname.replace(/^\/api\/quallens\/?/, '');
-    // The report route is opened by a Browser tab, which arrives as a top-level
-    // navigation rather than a page fetch.
-    if (!isTrustedRequest(req, trustedHosts(), route === 'report')) { send(res, 403, { ok: false, error: 'forbidden' }); return; }
+    const requested = route === 'report' ? (url.searchParams.get('path') ?? '').trim() : undefined;
+    const extension = requested === undefined ? undefined : path.extname(requested).toLowerCase();
+    if (!isTrustedRequest(req, trustedHosts(), extension)) { send(res, 403, { ok: false, error: 'forbidden' }); return; }
     if (req.method !== 'GET') { send(res, 405, { ok: false, error: 'method not allowed' }); return; }
     if (route === 'context') {
       // Cheap, CLI-free answer to "should this plugin show up here at all?".
@@ -255,7 +256,6 @@ export function registerResultRoutes(ctx: any, lastRoot: () => string | undefine
       // posters a Browser tab or an <img> thumbnail needs, and nothing else.
       const root = await resolveRoot(ctx, url.searchParams.get('root'), lastRoot());
       if (!root) { send(res, 400, { ok: false, error: 'unknown workspace' }); return; }
-      const requested = (url.searchParams.get('path') ?? '').trim();
       if (!requested) { send(res, 400, { ok: false, error: 'missing path' }); return; }
       const absolute = path.resolve(root, requested);
       const fence = path.join(root, '.quallens');
@@ -263,12 +263,19 @@ export function registerResultRoutes(ctx: any, lastRoot: () => string | undefine
         send(res, 403, { ok: false, error: 'outside .quallens' });
         return;
       }
+      if (!extension || !Object.hasOwn(REPORT_TYPES, extension)) {
+        send(res, 415, { ok: false, error: 'unsupported preview type' });
+        return;
+      }
       const safe = await readFencedFile(fence, absolute);
       if (!safe.ok) { send(res, safe.status, { ok: false, error: safe.error }); return; }
       res.writeHead(200, {
-        'content-type': REPORT_TYPES[path.extname(absolute).toLowerCase()] ?? 'application/octet-stream',
+        'content-type': REPORT_TYPES[extension],
         'content-length': safe.body.length,
         'cache-control': 'no-store',
+        'content-security-policy': reportPolicy(extension),
+        'cross-origin-resource-policy': raster.has(extension) ? 'cross-origin' : 'same-origin',
+        'referrer-policy': 'no-referrer',
         // A report may reference sibling posters by relative path; those are
         // same-directory reads, so no cross-origin allowance is needed.
         'x-content-type-options': 'nosniff',

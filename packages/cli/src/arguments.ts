@@ -226,7 +226,7 @@ export function parseArguments(argv: string[]): Command {
   let positional = false;
   for (let i = 0; i < argv.length; i++) {
     const word = argv[i];
-    if (word === '--') { positional = true; continue; }
+    if (!positional && word === '--') { positional = true; continue; }
     if (positional || !word.startsWith('--')) { words.push(word); continue; }
     const match = /^--([a-z][a-z-]*)(?:=(.*))?$/.exec(word);
     if (!match) argument('无效选项');

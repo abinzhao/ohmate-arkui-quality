@@ -68,13 +68,13 @@ export async function executeToolDag<T>(nodes: ToolDagNode[], execute: (node: To
     }
   }
   // 先做全图环检测，保证错误在第一次执行之前出现。
-  const visiting = new Set<string>(), visited = new Set<string>();
+  const visiting = new Set<string>(), visited = new Set<string>(), topological: ToolDagNode[] = [];
   const visit = (id: string) => {
     if (visited.has(id)) return;
     if (visiting.has(id)) throw Error('TOOL_DAG_CYCLE');
     visiting.add(id);
     for (const dependency of byId.get(id)!.dependsOn ?? []) visit(dependency);
-    visiting.delete(id); visited.add(id);
+    visiting.delete(id); visited.add(id); topological.push(byId.get(id)!);
   };
   for (const node of nodes) visit(node.id);
 
@@ -82,8 +82,10 @@ export async function executeToolDag<T>(nodes: ToolDagNode[], execute: (node: To
   const signatures = new Map<string, string>();
   const duplicates: string[] = [];
   const duplicateOf = new Map<string, string>();
-  for (const node of nodes) {
-    const key = `${node.toolId}:${stableHash(node.args)}`;
+  // 加入的每条边只指向拓扑序中已处理的节点，因此不会制造依赖环。
+  for (const node of topological) {
+    if (node.resolveArgs || isExclusive(node) && node.idempotent !== true) continue;
+    const key = stableHash([node.toolId, node.args, node.effect, [...(node.resourceLocks ?? [])].sort()]);
     const existing = signatures.get(key);
     if (existing && (isRead(node) || node.idempotent === true)) {
       duplicates.push(node.id); duplicateOf.set(node.id, existing); continue;
@@ -166,7 +168,7 @@ export async function executeToolDag<T>(nodes: ToolDagNode[], execute: (node: To
           changed = true; continue;
         }
         const canonical = duplicateOf.get(id);
-        if (canonical && outcomes[canonical]) {
+        if (canonical && deps.every(dep => outcomes[dep]?.status === 'completed')) {
           pending.delete(id);
           const source = outcomes[canonical];
           if (source.status === 'completed') resolve(node, { id, status: 'completed', attempts: 0, duplicateOf: canonical,
@@ -187,7 +189,8 @@ export async function executeToolDag<T>(nodes: ToolDagNode[], execute: (node: To
         (dependencies.get(id) ?? []).every(dep => outcomes[dep]?.status === 'completed')).map(id => byId.get(id)!);
       const exclusive = ready.find(node => isExclusive(node));
       const slots = maxConcurrent - active.size;
-      const selected = exclusive ? [exclusive] : slots > 0 ? ready.slice(0, slots) : [];
+      const exclusiveRunning = [...active.keys()].some(id => isExclusive(byId.get(id)!));
+      const selected = exclusiveRunning ? [] : exclusive ? active.size ? [] : [exclusive] : slots > 0 ? ready.slice(0, slots) : [];
       if (!selected.length) {
         if (!active.size) {
           if (!pending.size) break;

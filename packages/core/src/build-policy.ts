@@ -38,10 +38,17 @@ export function buildPolicy(text: string, product: string, buildMode: string, re
 }
 
 // Hvigor的公开配置是可扩展对象，复制后再变换，避免daemon内共享引用污染下一次构建。
-export function transformKitModule(policy: BuildPolicy, profile: Record<string, any>, dependencies: Record<string, string>) {
+export function transformKitModule(policy: BuildPolicy, profile: Record<string, any>, dependencies: Record<string, string>,
+  dynamicDependencies: Record<string, string> = {}) {
   const next: Record<string, any> = JSON.parse(JSON.stringify(profile));
   const deps = { ...dependencies };
-  if (!policy.kitEnabled) delete deps[DEBUG_KIT_PACKAGE];
+  const dynamic = { ...dynamicDependencies };
+  const hasKit = Object.hasOwn(deps, DEBUG_KIT_PACKAGE) || Object.hasOwn(dynamic, DEBUG_KIT_PACKAGE);
+  if (!policy.integrated && hasKit) throw Error('NOT_INTEGRATED: 存在Kit依赖但debugKit.enabled未声明');
+  if (!policy.kitEnabled) {
+    delete deps[DEBUG_KIT_PACKAGE];
+    delete dynamic[DEBUG_KIT_PACKAGE];
+  }
   function patch(option: Record<string, any>) {
     option.arkOptions ??= {};
     const ark = option.arkOptions;
@@ -50,7 +57,7 @@ export function transformKitModule(policy: BuildPolicy, profile: Record<string, 
       ark.branchElimination = true;
       if (ark.runtimeOnly?.packages)
         ark.runtimeOnly.packages = ark.runtimeOnly.packages.filter((p: string) => p !== DEBUG_KIT_PACKAGE);
-    } else if (deps[DEBUG_KIT_PACKAGE]) {
+    } else if (hasKit) {
       ark.runtimeOnly = { ...ark.runtimeOnly, packages: [...new Set([...(ark.runtimeOnly?.packages ?? []), DEBUG_KIT_PACKAGE])] };
     }
   }
@@ -61,5 +68,5 @@ export function transformKitModule(policy: BuildPolicy, profile: Record<string, 
     if (target.buildOption) patch(target.buildOption);
     if (target.config?.buildOption) patch(target.config.buildOption);
   }
-  return { profile: next, dependencies: deps };
+  return { profile: next, dependencies: deps, dynamicDependencies: dynamic };
 }

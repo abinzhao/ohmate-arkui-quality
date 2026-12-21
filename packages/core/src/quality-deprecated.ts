@@ -72,7 +72,8 @@ export function importSummaries(parser: ArkParser, sources: AstNode[]): ImportSu
     if (!specifier) continue;
     const bindings: string[] = [];
     if (statement.importClause?.name) bindings.push(statement.importClause.name.text);
-    for (const binding of statement.importClause?.namedBindings?.elements ?? []) bindings.push(binding.name.text);
+    for (const binding of statement.importClause?.namedBindings?.elements ?? [])
+      bindings.push((binding.propertyName ?? binding.name).text);
     summaries.push({ specifier, bindings });
   }
   return summaries;
@@ -213,6 +214,12 @@ export function analyzeDeprecatedApi(analysis: QualityAnalysis, parser: ArkParse
     }
     return false;
   };
+  // 非计算属性名和声明名不引用外层导入；对象简写则确实读取对应绑定。
+  const reference = (node: AstNode): boolean => {
+    const parent = node.parent;
+    return !(parent?.name === node && parent.kind !== k.ShorthandPropertyAssignment) &&
+      !(parent?.kind === k.BindingElement && parent.propertyName === node);
+  };
   const visit = (node: AstNode) => {
     if (node.kind === k.PropertyAccessExpression && node.expression?.kind === k.Identifier) {
       const binding = imports.get(text(node.expression));
@@ -226,7 +233,7 @@ export function analyzeDeprecatedApi(analysis: QualityAnalysis, parser: ArkParse
         }
       }
     }
-    if (node.kind === k.Identifier && !importName(node) && !shadowed(text(node), node)) {
+    if (node.kind === k.Identifier && reference(node) && !importName(node) && !shadowed(text(node), node)) {
       const binding = imports.get(text(node));
       if (binding && !binding.namespace && binding.imported) {
         const symbol = catalog.modules.get(binding.module)?.get(binding.imported);

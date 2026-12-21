@@ -18,6 +18,44 @@ const analyze = async (operation, files = [], extra = {}) => {
 };
 const rules = result => result.findings.map(f => f.ruleId);
 const main = 'entry/src/main/ets/';
+test('依赖治理保留工程外路径缺口、根模块自引用和可核验条目', async () => {
+  const result = await analyze('dependencies', [
+    json('oh-package.json5', { dependencies: { self: 'file:.' } }),
+    json('entry/oh-package.json5', { parameterFile: '../../outside.json5',
+      dependencies: { outside: 'file:../../outside', sibling: 'file:../shared' } }),
+    json('shared/oh-package.json5', { dependencies: { demo: '2.0.0' } })
+  ]);
+  assert.ok(result.missing.some(x => x.includes('参数')));
+  assert.ok(result.missing.some(x => x.includes('outside')));
+  assert.ok(rules(result).includes('DEPENDENCY-CYCLE'));
+  assert.ok(result.details.edges.some(e => e.from === 'entry' && e.to.includes('shared')));
+  assert.ok(result.details.declarations.some(e => e.name === 'demo'));
+});
+
+test('锁定版本来自声明所属模块或明确维护的统一锁文件', async () => {
+  const manifest = name => json(name + '/oh-package.json5', { dependencies: { demo: '2.0.0' } });
+  const lock = (name, version, extra = {}) => json((name ? name + '/' : '') + 'oh-package-lock.json5',
+    { lockfileVersion: 3, specifiers: { 'demo@2.0.0': 'demo@' + version },
+      packages: { ['demo@' + version]: { name: 'demo', version } }, ...extra });
+  const a = manifest('a'), b = manifest('b');
+  const result = await analyze('dependencies', [a, b, lock('a', '1.0.0'), lock('b', '2.0.0')]);
+  assert.deepEqual(result.findings.filter(f => f.ruleId === 'DEPENDENCY-DRIFT').map(f => f.file), [a.file]);
+  const unified = await analyze('dependencies', [a, b, lock('', '2.0.0', { meta: { enableUnifiedLockfile: true } })]);
+  assert.ok(!unified.missing.some(x => x.includes('没有已读锁定版本')));
+});
+
+test('架构治理仅把渲染时 IO 和运行时导入计入对应告警', async () => {
+  const model = snapshot(main + 'models/User.ts', 'export interface User { name: string }');
+  const page = code => snapshot(main + 'pages/Page.ets', `import { http } from '@kit.NetworkKit';
+    import type { User } from '../models/User';
+    @Component struct Page { build() { ${code} } }`);
+  const result = await analyze('architecture', [page("Button('x').onClick(() => { http.createHttp(); })"), model]);
+  assert.ok(!rules(result).includes('ARCH-VIEW-IO'));
+  assert.ok(!rules(result).includes('ARCH-LAZY-IMPORT-CANDIDATE'));
+  const direct = await analyze('architecture', [page("Column() { Text(http.createHttp() ? 'x' : 'y') }"), model]);
+  assert.ok(rules(direct).includes('ARCH-VIEW-IO'));
+});
+
 const permissions = { definePermissions: [
   { name: 'ohos.permission.CAMERA', grantMode: 'user_grant', since: 9 },
   { name: 'ohos.permission.INTERNET', grantMode: 'system_grant', since: 9 }

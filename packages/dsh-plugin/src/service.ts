@@ -26,6 +26,7 @@ import {
 import { findProjectRoot } from './project.js';
 import { buildCommand } from './shell.js';
 import { registerResultRoutes } from './routes.js';
+import { clampInteger, queryArguments, requireCliValue } from './query-arguments.js';
 import { isSupportedCliVersion, MAX_CLI_VERSION_EXCLUSIVE, MIN_CLI_VERSION } from './version.js';
 
 export interface Config {
@@ -145,7 +146,7 @@ export default class QuallensService extends Service {
     const maxFindings = Math.min(50, Math.max(1, args.maxFindings ?? this.settings.maxFindings));
     const argv = ['scan', '--project', root, '--format', 'json'];
     if (file) argv.push('--file', file);
-    if (args.product?.trim()) argv.push('--product', args.product.trim());
+    if (args.product?.trim()) argv.push('--product', requireCliValue(args.product, 'product', 128));
     const envelope = await this.run(argv, exec, 180000, root);
     const result = normalizeScan(envelope, { root, maxFindings, scope: args.scope });
     return this.withArtifactAndLines(result, exec, root);
@@ -167,7 +168,7 @@ export default class QuallensService extends Service {
       throw new ToolArgsError(['rules search is not supported; use catalog/read']);
     }
     const cwd = await this.cwd(exec);
-    const argv = this.queryArgs(args);
+    const argv = queryArguments(args);
     const envelope = await this.run(argv, exec, 60000, cwd);
     return normalizeQuery(envelope, { kind: args.kind, action: args.action });
   }
@@ -184,7 +185,7 @@ export default class QuallensService extends Service {
     const root = await this.resolveProjectRoot(exec, true);
     if (!root) throw new QuallensError('未找到 HarmonyOS 工程根', 'QUALLENS_PROJECT');
     const argv = ['diagnose', '--compact', '--project', root, '--format', 'json'];
-    if (args.product?.trim()) argv.push('--product', args.product.trim());
+    if (args.product?.trim()) argv.push('--product', requireCliValue(args.product, 'product', 128));
     const changed = await this.relativeList(root, args.changedFiles, exec, 'changedFiles');
     if (changed.length) argv.push('--changed', changed.join(','));
     let stdin: string | undefined;
@@ -235,7 +236,7 @@ export default class QuallensService extends Service {
     if ((args.archive || args.baselineArchive) && operation !== 'size') throw new ToolArgsError(['archive/baselineArchive is only supported by size']);
     if (args.locales && operation !== 'accessibility') throw new ToolArgsError(['locales is only supported by accessibility']);
     const argv = ['govern', operation, '--project', root, '--format', 'json'];
-    if (args.product?.trim()) argv.push('--product', args.product.trim());
+    if (args.product?.trim()) argv.push('--product', requireCliValue(args.product, 'product', 128));
     if (supportsChanged) {
       const changed = await this.relativeList(root, args.changedFiles, exec, 'changedFiles');
       if (changed.length) argv.push('--changed', changed.join(','));
@@ -297,7 +298,7 @@ export default class QuallensService extends Service {
     const root = await this.resolveProjectRoot(exec, true);
     if (!root) throw new QuallensError('未找到 HarmonyOS 工程根', 'QUALLENS_PROJECT');
     const argv = ['preflight', '--project', root, '--format', 'json'];
-    if (args.product?.trim()) argv.push('--product', args.product.trim());
+    if (args.product?.trim()) argv.push('--product', requireCliValue(args.product, 'product', 128));
     if (args.appanalyzer?.trim()) argv.push('--appanalyzer', await this.validateRelative(root, args.appanalyzer, exec));
     const envelope = await this.run(argv, exec, 300000, root);
     const result = normalizePreflight(envelope, { root, maxFindings: this.settings.maxFindings,
@@ -314,7 +315,7 @@ export default class QuallensService extends Service {
     const contract = args.contract ? await this.validateRelative(root, args.contract, exec) : undefined;
     const argv = ['design', 'preview', '--project', root, '--evidence', evidence, '--format', 'json'];
     if (contract) argv.push('--contract', contract);
-    if (args.product?.trim()) argv.push('--product', args.product.trim());
+    if (args.product?.trim()) argv.push('--product', requireCliValue(args.product, 'product', 128));
     const pages = this.validateTextList(args.pages, 'pages', 64, 200);
     if (pages.length) argv.push('--pages', pages.join(','));
     const devices = this.validateEnumList(args.devices, 'devices', DESIGN_DEVICES);
@@ -380,7 +381,7 @@ export default class QuallensService extends Service {
     const root = await this.resolveProjectRoot(exec, true);
     if (!root) throw new QuallensError('未找到 HarmonyOS 工程根', 'QUALLENS_PROJECT');
     const argv = ['design', 'preview', '--project', root, '--format', 'json'];
-    if (args.product?.trim()) argv.push('--product', args.product.trim());
+    if (args.product?.trim()) argv.push('--product', requireCliValue(args.product, 'product', 128));
     const pages = this.validateTextList(args.pages, 'pages', 64, 200);
     if (pages.length) argv.push('--pages', pages.join(','));
     const devices = this.validateEnumList(args.devices, 'devices', DESIGN_DEVICES);
@@ -435,7 +436,7 @@ export default class QuallensService extends Service {
     if (args.screenshots !== undefined && !screenshots.length) throw new ToolArgsError(['screenshots must not be empty']);
     if (screenshots.length) argv.push('--screenshots', screenshots.join(','));
     if (args.output !== undefined) argv.push('--output', await this.validateRelative(root, args.output, exec));
-    if (args.product?.trim()) argv.push('--product', args.product.trim());
+    if (args.product?.trim()) argv.push('--product', requireCliValue(args.product, 'product', 128));
     if (args.includeDevelopmentModules === true) argv.push('--include-development-modules');
     const envelope = await this.run(argv, exec, 180000, root);
     const result = normalizeAppGallery(envelope, { root, action, maxFindings });
@@ -1003,51 +1004,6 @@ export default class QuallensService extends Service {
     return this.relativeList(root, values, exec, label);
   }
 
-  private queryArgs(args: {
-    kind: 'docs' | 'rules';
-    action: 'search' | 'catalog' | 'read';
-    query?: string;
-    id?: string;
-    source?: 'builtin' | 'deveco';
-    hash?: string;
-    startLine?: number;
-    endLine?: number;
-    offset?: number;
-    limit?: number;
-  }): string[] {
-    const source = args.source ?? 'builtin';
-    if (args.kind === 'rules') {
-      if (args.action === 'catalog') {
-        const offset = clampInteger(args.offset, 0, 10000, 0);
-        const limit = clampInteger(args.limit, 1, 100, 40);
-        return ['rules', 'catalog', '--offset', String(offset), '--limit', String(limit), '--format', 'json'];
-      }
-      if (!args.id?.trim()) throw new ToolArgsError(['id is required for rules read']);
-      return ['rules', 'read', args.id.trim(), ...(args.hash ? ['--hash', args.hash] : []), '--format', 'json'];
-    }
-    if (args.action === 'search') {
-      const query = args.query?.trim();
-      if (!query) throw new ToolArgsError(['query is required for docs search']);
-      if (query.length > 500) throw new ToolArgsError(['query must be at most 500 characters']);
-      return ['docs', 'search', query, '--format', 'json'];
-    }
-    if (args.action === 'catalog') {
-      const offset = clampInteger(args.offset, 0, 12000, 0);
-      const limit = clampInteger(args.limit, 1, 100, 40);
-      if (source === 'deveco' && (args.offset !== undefined || args.limit !== undefined)) {
-        throw new ToolArgsError(['deveco catalog does not support offset/limit']);
-      }
-      return ['docs', 'catalog', '--source', source, ...(source === 'builtin' ? ['--offset', String(offset), '--limit', String(limit)] : []), '--format', 'json'];
-    }
-    if (!args.id?.trim()) throw new ToolArgsError(['id is required for docs read']);
-    if (source === 'deveco' && args.hash) throw new ToolArgsError(['deveco read does not support hash']);
-    const start = clampInteger(args.startLine, 1, Number.MAX_SAFE_INTEGER, 1);
-    const end = clampInteger(args.endLine, start, start + 199, Math.min(start + 119, start + 199));
-    return ['docs', 'read', args.id.trim(), '--source', source,
-      ...(source === 'builtin' ? ['--start', String(start), '--end', String(end)] : []),
-      ...(args.hash ? ['--hash', args.hash] : []), '--format', 'json'];
-  }
-
   private async withArtifactAndLines(result: DshResult, exec: ToolRunContext, root: string,
     files: { file?: string; mirror?: string } = {}): Promise<DshResult> {
     const fileSystem = this.ctx.get('fs') as FileSystem | undefined;
@@ -1286,11 +1242,6 @@ declare module '@deepseek-ai/cordis' {
   interface Context {
     quallens: QuallensService;
   }
-}
-
-function clampInteger(value: number | undefined, min: number, max: number, fallback: number): number {
-  if (value === undefined || !Number.isInteger(value)) return fallback;
-  return Math.min(max, Math.max(min, value));
 }
 
 /** Fail-closed CLI envelope for a device action that never received a grant. */

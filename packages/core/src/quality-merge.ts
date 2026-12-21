@@ -63,7 +63,7 @@ export function mergeOfficialFindings(run: QualityRun, official: Finding[],
   } else if (summary.status === 'incomplete') {
     summary.missing.push('官方 DevEco CLI 检查未完整完成；保留已返回的官方发现与本地结果');
   }
-  if (summary.conflicts) summary.missing.push(`${summary.conflicts} 条官方发现在同一位置使用了不同规则；两条均保留`);
+  // 同位置的不同规则已完整保留，冲突计数与真正缺失的覆盖分别呈现。
   if (summary.missing.length && run.status === 'completed') run.status = 'incomplete';
   const data = run.data as ScanQualityData | undefined;
   if (data && typeof data === 'object') {

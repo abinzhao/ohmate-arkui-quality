@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import type { Stats } from 'node:fs';
 import path from 'node:path';
 import JSON5 from 'json5';
 import { contentHash, stableHash, type TextSnapshot } from '@quallens/contracts';
@@ -140,18 +141,25 @@ export async function discoverFiles(root: string, options: { maxFiles?: number; 
   if (!Number.isInteger(maxFiles) || maxFiles < 1 || maxBytes < 1) throw Error('LIMIT');
   if (startAfter && (startAfter.includes('\\') || path.isAbsolute(startAfter) || startAfter.split('/').includes('..')))
     throw Error('LIMIT: startAfter');
-  async function walk(relative: string) {
+  const posix = (relative: string) => relative.split(path.sep).join('/');
+  const compare = (left: string, right: string) => left < right ? -1 : left > right ? 1 : 0;
+  async function walk(relative: string, knownStat?: Stats) {
     if (stopped) return;
     if (generatedExamples.test(relative.replace(/\\/g, '/'))) return;
     const target = path.join(root, relative);
     try {
-      const stat = await fs.lstat(target);
+      const stat = knownStat ?? await fs.lstat(target);
       if (stat.isSymbolicLink()) { missing.push(`${relative}: 符号链接已排除`); return; }
       if (stat.isDirectory()) {
-        for (const entry of (await fs.readdir(target)).sort())
-          if (!excluded.has(entry)) await walk(path.join(relative, entry));
+        // 目录以 name/ 参与比较，使深度优先顺序与完整路径游标一致。
+        const entries = await fs.readdir(target, { withFileTypes: true });
+        entries.sort((a, b) => compare(a.name + (a.isDirectory() ? '/' : ''), b.name + (b.isDirectory() ? '/' : '')));
+        for (const entry of entries) {
+          if (stopped) break;
+          if (!excluded.has(entry.name)) await walk(path.join(relative, entry.name));
+        }
       } else if (stat.isFile() && /\.(ets|ts)$/.test(relative)) {
-        const name = relative.split(path.sep).join('/');
+        const name = posix(relative);
         if (startAfter && name <= startAfter) return;
         if (files.length >= maxFiles || bytes + stat.size > maxBytes) { missing.push('扫描范围达到数量/大小上限'); stopped = true; return; }
         if (stat.size > 1024 * 1024) { missing.push(`${relative}: 单文件超过 1 MiB`); return; }
@@ -162,10 +170,25 @@ export async function discoverFiles(root: string, options: { maxFiles?: number; 
       }
     } catch { missing.push(`${relative || '.'}: 无法读取`); }
   }
-  for (const relative of options.roots ?? ['']) {
-    if (relative) { try { await withinRoot(root, relative); } catch { missing.push(`${relative}: 根路径无效`); continue; } }
-    await walk(relative);
+  const roots = new Map<string, Stats>();
+  for (const input of options.roots ?? ['']) {
+    try {
+      const target = input ? await withinRoot(root, input) : root;
+      const relative = path.relative(path.resolve(root), path.resolve(target));
+      roots.set(relative, await fs.lstat(target));
+    } catch { missing.push(`${input || '.'}: 根路径无效`); }
   }
-  const unique = [...new Map(files.map(f => [f.file, f])).values()];
-  return { files: unique, missing, bytes, truncated: stopped, next: unique.at(-1)?.file ?? null, scanned: unique.length };
+  const ordered = [...roots].map(([relative, stat]) => ({ relative, stat,
+    key: posix(relative) + (relative && stat.isDirectory() ? '/' : '') })).sort((a, b) => compare(a.key, b.key));
+  const covered = new Set<string>();
+  for (const { relative, stat } of ordered) {
+    if (stopped) break;
+    let parent = path.dirname(relative);
+    let nested = Boolean(relative && covered.has(''));
+    while (parent !== '.' && !nested) { nested = covered.has(parent); parent = path.dirname(parent); }
+    if (nested) continue;
+    if (stat.isDirectory()) covered.add(relative);
+    await walk(relative, stat);
+  }
+  return { files, missing, bytes, truncated: stopped, next: files.at(-1)?.file ?? null, scanned: files.length };
 }

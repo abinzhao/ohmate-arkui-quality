@@ -2,6 +2,7 @@ import path from 'node:path';
 import { GovernanceAnalysis } from './model.js';
 import type { AstNode } from '../parser.js';
 import type { TextSnapshot } from '@quallens/contracts';
+import { rootUiCall } from '../quality-sdk.js';
 
 const mvvmSource = 'hmos-arkui-mvvm-pattern/SKILL.md';
 const patternSource = 'harmonyos-project-patterns/SKILL.md';
@@ -59,17 +60,30 @@ export function analyzeArchitecture(a: GovernanceAnalysis) {
       }
     };
     const renderScope = (node: AstNode): boolean => {
-      for (let parent = node.parent; parent; parent = parent.parent)
+      for (let parent = node.parent; parent; parent = parent.parent) {
+        if ([k.ArrowFunction, k.FunctionExpression].includes(parent.kind)) {
+          const call = parent.parent, attribute = call?.expression;
+          // 直接挂到 ArkUI 组件事件上的函数在交互时运行；不跳过 ForEach 或立即执行的回调。
+          if (call?.kind === k.CallExpression && call.arguments?.includes(parent) &&
+            attribute?.kind === k.PropertyAccessExpression && /^on[A-Z]/.test(text(attribute.name))) {
+            const component = rootUiCall(attribute.expression, a.parser!);
+            if ([k.CallExpression, k.EtsComponentExpression].includes(component?.kind) &&
+              component.expression?.kind === k.Identifier && /^[A-Z]/.test(text(component.expression))) return false;
+          }
+        }
         if (parent.kind === k.MethodDeclaration || parent.kind === k.FunctionDeclaration)
           return text(parent.name) === 'build' && !!enclosingStruct(parent) ||
             decorators(parent).some(d => d === 'Builder' || d === 'LocalBuilder');
+      }
       return false;
     };
     const imports = a.imports(ast), edges: string[] = [], at = new Map<string, AstNode>();
     for (const statement of ast.statements ?? []) {
       if (statement.kind !== k.ImportDeclaration || !statement.moduleSpecifier?.text) continue;
       const target = resolve(snapshot.file, statement.moduleSpecifier.text, files);
-      if (target) { edges.push(target); at.set(target, statement); }
+      const clause = statement.importClause, named = clause?.namedBindings?.elements;
+      const typeOnly = clause?.isTypeOnly || (!clause?.name && named?.length && named.every((binding: AstNode) => binding.isTypeOnly));
+      if (target && !typeOnly) { edges.push(target); at.set(target, statement); }
       if (['view', 'component'].includes(layer) && /(^|\/)(models?|data|repository|repositories|services?)\//.test(statement.moduleSpecifier.text))
         cross.push([snapshot.file, layerOf(target ?? statement.moduleSpecifier.text), statement.moduleSpecifier.text]);
     }

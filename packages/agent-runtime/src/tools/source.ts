@@ -66,21 +66,22 @@ export class SourceReader {
   }
   async search(query: string, signal: AbortSignal): Promise<unknown> {
     const matches: unknown[] = [];
+    const needle = query.toLowerCase();
     let visited = 0;
     const walk = async (dir: string) => {
       for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
         signal.throwIfAborted();
         if (++visited > 10000 || matches.length >= 50) return;
         if (entry.isSymbolicLink() || SKIP.has(entry.name)) continue;
-        const target = path.join(dir, entry.name), relative = path.relative(this.root, target);
+        const target = path.join(dir, entry.name), relative = path.relative(this.root, target).split(path.sep).join('/');
         if (entry.isDirectory()) await walk(target);
         else if (entry.isFile()) {
           try { sourcePath(relative); } catch { continue; }
-          if (relative.toLowerCase().includes(query)) matches.push({ file: relative });
+          if (relative.toLowerCase().includes(needle)) matches.push({ file: relative });
           else if ((await fs.stat(target)).size <= 128 * 1024) {
             const source = await this.read(relative);
             source.text.split('\n').forEach((line, i) => {
-              if (matches.length < 50 && line.toLowerCase().includes(query))
+              if (matches.length < 50 && line.toLowerCase().includes(needle))
                 matches.push({ file: relative, line: i + 1, text: line.slice(0, 500) });
             });
           }

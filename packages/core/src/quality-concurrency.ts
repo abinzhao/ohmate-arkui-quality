@@ -26,29 +26,56 @@ export function analyzeConcurrencyAst(analysis: QualityAnalysis, parser: ArkPars
 
   // Worker construction and termination in the same file. A missing terminate()
   // is a candidate because teardown may live in another module.
-  const workers: { node: AstNode; name?: string }[] = [];
-  const terminated = new Set<string>();
+  const workers: { node: AstNode; binding?: AstNode }[] = [];
+  const terminated = new Set<AstNode>();
+  const scopes = new Set([k.Block, k.SourceFile, k.ModuleBlock, k.CaseBlock, k.ForStatement, k.ForInStatement, k.ForOfStatement]);
+  const locals = new Map<AstNode, Map<string, AstNode>>();
+  for (const node of all) {
+    if (![k.VariableDeclaration, k.Parameter, k.BindingElement].includes(node.kind) || node.name?.kind !== k.Identifier) continue;
+    let scope = node.parent;
+    // 参数属于函数而非函数外的块；其余局部声明使用最近的词法作用域。
+    if (node.kind !== k.Parameter) while (scope && !scopes.has(scope.kind) && scope.kind !== k.Parameter) scope = scope.parent;
+    if (scope?.kind === k.Parameter) scope = scope.parent;
+    if (!scope) continue;
+    const declarations = locals.get(scope) ?? new Map<string, AstNode>();
+    declarations.set(text(node.name), node);
+    locals.set(scope, declarations);
+  }
+  const fieldOf = (receiver: AstNode): AstNode => {
+    for (let owner = receiver.parent; owner; owner = owner.parent) {
+      if ([k.FunctionDeclaration, k.FunctionExpression].includes(owner.kind)) return;
+      if ([k.StructDeclaration, k.ClassDeclaration, k.ClassExpression].includes(owner.kind))
+        return owner.members?.find((member: AstNode) =>
+          member.kind === k.PropertyDeclaration && text(member.name) === text(receiver.name));
+    }
+  };
+  const bindingOf = (receiver: AstNode): AstNode => {
+    if (receiver?.kind === k.PropertyAccessExpression && receiver.expression?.kind === k.ThisKeyword) return fieldOf(receiver);
+    if (receiver?.kind !== k.Identifier) return;
+    for (let scope = receiver.parent; scope; scope = scope.parent) {
+      const declaration = locals.get(scope)?.get(text(receiver));
+      if (declaration) return declaration;
+    }
+  };
   for (const node of all) {
     if (node.kind === k.NewExpression) {
       const expression = node.expression;
       const created = expression?.kind === k.PropertyAccessExpression ? text(expression.name) : text(expression);
       if (!['ThreadWorker', 'Worker'].includes(created)) continue;
       const parent = node.parent;
-      const name = parent?.kind === k.PropertyDeclaration ? text(parent.name) :
-        parent?.kind === k.VariableDeclaration ? text(parent.name) :
-        parent?.kind === k.BinaryExpression && parent.left?.kind === k.PropertyAccessExpression &&
-          parent.left.expression?.kind === k.ThisKeyword ? text(parent.left.name) : undefined;
-      workers.push({ node, name });
+      const binding = [k.PropertyDeclaration, k.VariableDeclaration].includes(parent?.kind) && parent.initializer === node ? parent :
+        parent?.kind === k.BinaryExpression && parent.operatorToken?.kind === k.EqualsToken && parent.right === node ?
+          bindingOf(parent.left) : undefined;
+      workers.push({ node, binding });
     }
     if (node.kind === k.CallExpression && node.expression?.kind === k.PropertyAccessExpression &&
       text(node.expression.name) === 'terminate') {
-      const receiver = node.expression.expression;
-      if (receiver?.kind === k.PropertyAccessExpression && receiver.expression?.kind === k.ThisKeyword) terminated.add(text(receiver.name));
-      else if (receiver?.kind === k.Identifier) terminated.add(text(receiver));
+      const binding = bindingOf(node.expression.expression);
+      if (binding) terminated.add(binding);
     }
   }
   for (const worker of workers) {
-    if (worker.name && terminated.has(worker.name)) continue;
+    if (worker.binding && terminated.has(worker.binding)) continue;
     report(worker.node, 'ARKUI-WORKER-NOT-TERMINATED',
       '创建 Worker 后未见 terminate() 调用', 'Worker is created without a visible terminate() call',
       '在页面销毁或任务结束时终止 Worker；静态扫描不能证明所有分支都会执行清理',

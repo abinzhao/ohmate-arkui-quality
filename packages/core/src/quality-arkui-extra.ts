@@ -61,7 +61,7 @@ export function analyzeArkuiExtraAst(analysis: QualityAnalysis, parser: ArkParse
   const heavyCall = (node: AstNode): AstNode => {
     let found: AstNode;
     const scan = (child: AstNode) => {
-      if (found) return;
+      if (!child || found) return;
       if (child.kind === k.CallExpression && child.expression?.kind === k.PropertyAccessExpression) {
         const receiver = text(child.expression.expression), method = text(child.expression.name);
         if (receiver === 'JSON' && ['parse', 'stringify'].includes(method) ||
@@ -168,7 +168,7 @@ export function analyzeArkuiExtraAst(analysis: QualityAnalysis, parser: ArkParse
             `Use ${[...allowed].filter(item => !['ForEach', 'LazyForEach', 'Repeat'].includes(item)).join('/')} or a supported wrapper.`, 0.85);
       }
     }
-    if (node.kind === k.MethodDeclaration) {
+    if (node.kind === k.MethodDeclaration && node.body) {
       const name = text(node.name);
       // Startup sync work is reported once by analyzePerformanceAst; this path only owns reuse.
       if (name === 'aboutToReuse') {

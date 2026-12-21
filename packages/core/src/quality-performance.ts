@@ -27,6 +27,7 @@ export function analyzePerformanceAst(analysis: QualityAnalysis, parser: ArkPars
     .filter((s: AstNode) => s.kind !== k.EmptyStatement)
     .map((s: AstNode) => rootUiCall(s.kind === k.ExpressionStatement ? s.expression : s, parser));
   const all = (n: AstNode, inspect: (n: AstNode) => void) => {
+    if (!n) return;
     // 同一次深度遍历复用回调，避免在每个节点为同一个检查再分配闭包。
     const visit = (child: AstNode) => { inspect(child); parser.forEachChild(child, visit); };
     visit(n);

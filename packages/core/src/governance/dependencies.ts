@@ -3,19 +3,36 @@ import { GovernanceAnalysis, record } from './model.js';
 import { relativePath } from '../quality-inputs.js';
 import { analyzeSdkApis } from './sdk-api.js';
 
+function projectRelative(owner: string, value: string, allowRoot = false): string {
+  if (!value || path.win32.isAbsolute(value) || value.includes('\\')) throw Error('PATH');
+  const resolved = path.posix.normalize(path.posix.join(owner, value));
+  return allowRoot && resolved === '.' ? resolved : relativePath(resolved);
+}
+
 export async function analyzeDependencies(a: GovernanceAnalysis) {
   const declarations: { file: string; name: string; version: string; scope: string }[] = [];
   const components: { name: string; version: string; source: string; integrity: string; owner: string }[] = [];
   const graph = new Map<string, Set<string>>();
   const manifests = a.files.filter(f => f.file.endsWith('oh-package.json5'));
+  const manifestDirs = new Set(manifests.map(f => path.posix.dirname(f.file)));
+  const locks = new Map<string, { unified: boolean; versions: Map<string, Set<string>>;
+    specifiers: Record<string, unknown>; packages: Record<string, unknown> }>();
   for (const snapshot of a.files.filter(f => f.file.endsWith('oh-package-lock.json5'))) {
     const lock = a.json(snapshot);
     if (!lock || ![2, 3].includes(Number(lock.lockfileVersion))) { a.missing(`${snapshot.file}：未支持的锁文件版本`); continue; }
-    for (const raw of Object.values(record(lock.packages ?? {}))) {
+    const packages = record(lock.packages ?? {});
+    const versions = new Map<string, Set<string>>();
+    const optionalObject = (value: unknown) => value && typeof value === 'object' && !Array.isArray(value) ? record(value) : {};
+    locks.set(path.posix.dirname(snapshot.file), { unified: optionalObject(lock.meta).enableUnifiedLockfile === true,
+      versions, specifiers: optionalObject(lock.specifiers), packages });
+    for (const raw of Object.values(packages)) {
       const pkg = record(raw);
       if (typeof pkg.name !== 'string' || typeof pkg.version !== 'string') { a.missing(`${snapshot.file}：锁定记录缺少名称/版本`); continue; }
       components.push({ name: pkg.name, version: pkg.version, source: String(pkg.registryType ?? 'unknown'),
         integrity: String(pkg.integrity ?? ''), owner: snapshot.file });
+      const found = versions.get(pkg.name) ?? new Set<string>();
+      found.add(pkg.version);
+      versions.set(pkg.name, found);
       if (pkg.registryType === 'ohpm' && !pkg.integrity)
         a.add(snapshot, 'DEPENDENCY-INTEGRITY', `${pkg.name}@${pkg.version} 缺少完整性记录`, '使用当前 ohpm 重核，不手工填写校验值。');
     }
@@ -25,10 +42,14 @@ export async function analyzeDependencies(a: GovernanceAnalysis) {
     const owner = path.posix.dirname(snapshot.file), edges = new Set<string>(); graph.set(owner, edges);
     let parameters: Record<string, unknown> | undefined;
     if (typeof manifest.parameterFile === 'string') {
-      const file = relativePath(path.posix.normalize(path.posix.join(owner, manifest.parameterFile)));
-      const source = a.files.find(f => f.file === file);
-      if (source) parameters = a.json(source); else a.missing(`${snapshot.file}：参数文件未读取`);
+      try {
+        const file = projectRelative(owner, manifest.parameterFile);
+        const source = a.files.find(f => f.file === file);
+        if (source) parameters = a.json(source); else a.missing(`${snapshot.file}：参数文件未读取`);
+      } catch { a.missing(`${snapshot.file}：参数文件不是工程内可核验的相对路径`); }
     }
+    const unified = locks.get('.');
+    const lock = locks.get(owner) ?? (unified?.unified ? unified : undefined);
     for (const scope of ['dependencies', 'devDependencies', 'dynamicDependencies']) {
       if (!manifest[scope]) continue;
       for (const [name, raw] of Object.entries(record(manifest[scope]))) {
@@ -41,14 +62,21 @@ export async function analyzeDependencies(a: GovernanceAnalysis) {
         }
         declarations.push({ file: snapshot.file, name, version, scope });
         if (version.startsWith('file:')) {
-          const target = path.posix.normalize(path.posix.join(owner, version.slice(5)));
-          relativePath(target);
-          if (manifests.some(f => path.posix.dirname(f.file) === target)) edges.add(target);
-          else a.missing(`${snapshot.file}：${name} 本地归档或模块依赖需单独核验`);
+          try {
+            const target = projectRelative(owner, version.slice(5), true);
+            if (manifestDirs.has(target)) edges.add(target);
+            else a.missing(`${snapshot.file}：${name} 本地归档或模块依赖需单独核验`);
+          } catch { a.missing(`${snapshot.file}：${name} 本地依赖不是工程内可核验的相对路径`); }
         } else {
-          const locks = components.filter(c => c.name === name);
-          if (!locks.length) a.missing(`${snapshot.file}：${name} 没有已读锁定版本`);
-          if (/^\d+\.\d+\.\d+(?:[-+].*)?$/.test(version) && locks.length && !locks.some(c => c.version === version))
+          const key = `${name}@${version}`;
+          const selected = lock?.specifiers[key];
+          const direct = typeof selected === 'string' && Object.hasOwn(lock!.packages, selected) ?
+            record(lock!.packages[selected]) : undefined;
+          const localVersions = lock?.versions.get(name);
+          const locked = direct?.name === name && typeof direct.version === 'string' ? direct.version :
+            selected === undefined && localVersions?.size === 1 ? [...localVersions][0] : undefined;
+          if (!locked) a.missing(`${snapshot.file}：${name} 没有已读锁定版本（或声明未能唯一匹配）`);
+          if (/^\d+\.\d+\.\d+(?:[-+].*)?$/.test(version) && locked && locked !== version)
             a.add(snapshot, 'DEPENDENCY-DRIFT', `${name} 声明版本与锁记录不一致`, '在对应模块核对声明和锁定版本，再执行官方依赖同步。');
           if (/^(?:\*|latest|next|https?:|git[:+])/.test(version))
             a.add(snapshot, 'DEPENDENCY-UNPINNED', `${name} 使用不固定来源`, '使用明确版本与受核验的锁文件；不自动升级依赖。');
