@@ -661,6 +661,43 @@ test('HAR import keeps valid entries, redacts credentials and skips invalid ones
   assert.equal(record.request.headers[0].value, '[redacted]', 'imported credentials must not be kept verbatim');
   assert.equal(value.importHar(har([])), 0, 'an empty HAR imports nothing instead of failing');
 });
+test('HAR import skips invalid body types and still imports later valid entries', () => {
+  const value = network();
+  const entry = (name, requestBody, responseBody) => ({
+    request: { method: 'POST', url: 'https://api.test/' + name, postData: { text: requestBody } },
+    response: { status: 200, content: { text: responseBody } }
+  });
+  try {
+    const count = value.importHar(har([
+      entry('bad-request', 42, 'valid'),
+      entry('first', 'request-one', 'response-one'),
+      entry('bad-response', 'valid', { unexpected: 'object' }),
+      entry('bad-array', [], 'valid'),
+      entry('bad-boolean', 'valid', true),
+      entry('second', 'request-two', 'response-two')
+    ]));
+    assert.equal(count, 2);
+    const records = value.records();
+    assert.deepEqual(Array.from(records, record => record.request.url).sort(), ['https://api.test/first', 'https://api.test/second']);
+    assert.equal(records.find(record => record.request.url.endsWith('/second')).response.body, 'response-two');
+  } finally { value.dispose(); }
+});
+test('HAR import keeps absent or null optional bodies empty without inventing content', () => {
+  const value = network();
+  try {
+    assert.equal(value.importHar(har([
+      { request: { method: 'GET', url: 'https://api.test/absent' }, response: { status: 200 } },
+      { request: { method: 'GET', url: 'https://api.test/null', postData: { text: null } },
+        response: { status: 200, content: { text: null } } }
+    ])), 2);
+    assert.ok(value.records().every(record => record.request.body === '' && record.response.body === ''));
+  } finally { value.dispose(); }
+});
+test('HAR import rejects a null root as HAR_FORMAT instead of a property-access exception', () => {
+  const value = network();
+  try { assert.throws(() => value.importHar('null'), /HAR_FORMAT/); }
+  finally { value.dispose(); }
+});
 test('HAR import rejects malformed documents and oversized input', () => {
   const value = network();
   assert.throws(() => value.importHar('{"log":{}}'), /HAR_FORMAT/);

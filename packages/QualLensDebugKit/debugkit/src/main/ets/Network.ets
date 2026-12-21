@@ -416,7 +416,7 @@ export class Network {
     if (byteLength(text) > 8388608) { throw new Error('HAR_LIMIT'); }
     let file: HarImportFile;
     try { file = JSON.parse(text) as HarImportFile; } catch (_) { throw new Error('HAR_FORMAT'); }
-    const log = file.log;
+    const log = file?.log;
     const entries = log?.entries;
     if (!log || typeof log.version !== 'string' || !log.version.startsWith('1.') || !Array.isArray(entries)) {
       throw new Error('HAR_FORMAT');
@@ -433,6 +433,9 @@ export class Network {
         !/^https?:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?(?=\/|\?|$)/.test(url)) { continue; }
       if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].includes(method)) { continue; }
       if (!Number.isInteger(status) || status < 100 || status > 599) { continue; }
+      const requestBody = entry.request.postData?.text ?? '';
+      const responseBody = entry.response.content?.text ?? '';
+      if (typeof requestBody !== 'string' || typeof responseBody !== 'string') { continue; }
       const record = new NetworkRecord();
       record.id = 'har-' + ++this.sequence;
       record.timestamp = typeof entry.startedDateTime === 'string' ? Date.parse(entry.startedDateTime) : NaN;
@@ -444,11 +447,11 @@ export class Network {
       record.request = {
         adapterId: '', interfaceId: '', url: url, method: method,
         headers: importHeaders(entry.request.headers),
-        body: (entry.request.postData?.text ?? '').slice(0, 65536), traceId: ''
+        body: requestBody.slice(0, 65536), traceId: ''
       };
       record.response = {
         status: status, headers: importHeaders(entry.response.headers),
-        body: (entry.response.content?.text ?? '').slice(0, 2097152)
+        body: responseBody.slice(0, 2097152)
       };
       this.store(record);
       imported++;
