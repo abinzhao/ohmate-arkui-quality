@@ -13,6 +13,7 @@ import { once } from 'node:events';
 import { ApplicationTools, ConfigStore, defaultConfig, ProjectRuntime } from '../../agent-runtime/src/index.ts';
 import { quallensQuality } from '../../hvigor-plugin/src/index.ts';
 import { parseArguments } from '../../cli/src/arguments.ts';
+import { serveMcp } from '../../cli/src/mcp.ts';
 import { KnowledgeIndex, verifyFix, htmlReport, markdownReport, reportSummary } from '../../core/src/index.ts';
 import { archiveScan } from '../../core/src/report-archive.ts';
 import { firstStudioRoot } from '../../core/src/studio.ts';
@@ -1448,6 +1449,241 @@ test('serve mcp exposes only read-only tools over stdio JSON-RPC', async () => {
     assert.ok(messages.every(message => message.jsonrpc === '2.0'));
   } finally { await env.close(); }
 });
+
+/** Complete ToolResult-shaped double for the slow controlled host calls. */
+function mcpFakeResult(toolId) {
+  return { callId: `fake-${toolId}`, toolId, status: 'completed', exitCode: 0, truncated: false,
+    data: { ok: true }, evidence: [], artifacts: [], missing: [] };
+}
+
+/**
+ * Drives the real production serveMcp in-process with PassThrough streams and a host whose
+ * read-tool calls stay pending until the test resolves them. No project or child process needed.
+ */
+function startMcpTransport(toolIds = []) {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const error = new PassThrough();
+  error.resume();
+  const ac = new AbortController();
+  const messages = [];
+  let lineBuffer = '';
+  output.setEncoding('utf8');
+  output.on('data', chunk => {
+    lineBuffer += chunk;
+    let index;
+    while ((index = lineBuffer.indexOf('\n')) >= 0) {
+      const line = lineBuffer.slice(0, index).trim();
+      lineBuffer = lineBuffer.slice(index + 1);
+      if (line) messages.push(JSON.parse(line));
+    }
+  });
+  const calls = new Map();
+  let stopping = false;
+  const descriptor = id => ({ id, effect: 'read', description: id,
+    inputSchema: { type: 'object' }, outputSchema: { type: 'object' } });
+  const host = {
+    root: os.tmpdir(),
+    app: { catalog: async () => toolIds.map(descriptor) },
+    call(toolId, args, signal) {
+      if (signal.aborted) return Promise.reject(new Error('CANCELLED'));
+      // Queued jobs released during shutdown drain settle immediately instead of leaking pending promises.
+      if (stopping) return Promise.resolve(mcpFakeResult(toolId));
+      const tag = typeof args?.tag === 'string' ? args.tag : `${toolId}#${calls.size}`;
+      return new Promise((resolve, reject) => {
+        calls.set(tag, { toolId, args, signal, resolve, reject });
+        signal.addEventListener('abort', () => {
+          const aborted = new Error('CANCELLED');
+          aborted.name = 'AbortError';
+          reject(aborted);
+        }, { once: true });
+      });
+    }
+  };
+  const done = serveMcp(host, { input, output, error, signal: ac.signal });
+  const api = { input, output, messages, calls, done, fatal: undefined, cancel: () => ac.abort() };
+  // A broken transport must surface through stop(), not as an unhandled rejection that kills the case.
+  done.catch(failure => { api.fatal = failure; });
+  const send = frame => input.write(`${JSON.stringify(frame)}\n`);
+  api.send = send;
+  async function waitFor(predicate, label, timeoutMs = 3000) {
+    const deadline = Date.now() + timeoutMs;
+    let lastError;
+    while (Date.now() < deadline) {
+      try { if (predicate()) return; } catch (error) { lastError = error; }
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.fail(`MCP wait timed out (${label}): ${lastError?.message ?? ''}; ` +
+      `messages=${JSON.stringify(messages)} calls=[${[...calls.keys()].join(',')}]`);
+  }
+  api.waitFor = waitFor;
+  async function stop() {
+    stopping = true;
+    for (const entry of calls.values()) entry.resolve(mcpFakeResult(entry.toolId));
+    input.end();
+    ac.abort();
+    let timer;
+    try {
+      await Promise.race([done.catch(() => {}),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('serveMcp did not settle')), 5000); })]);
+    } finally {
+      clearTimeout(timer);
+      input.destroy(); output.destroy(); error.destroy();
+    }
+  }
+  api.stop = stop;
+  return api;
+}
+
+test('serve mcp rejects non-object JSON-RPC frames with -32600 and keeps serving', async () => {
+  const server = startMcpTransport([]);
+  try {
+    server.send(null);
+    server.send([1, 2, 3]);
+    server.send({});
+    server.send({ jsonrpc: '2.0', id: 'bad-method', method: 42 });
+    server.send({ jsonrpc: '2.0', id: { nested: true }, method: 'ping' });
+    server.send({ jsonrpc: '2.0', id: 'alive', method: 'ping' });
+    await server.waitFor(() => server.messages.some(message => message.id === 'alive' && message.result && !message.error),
+      'ping after invalid frames');
+    const invalid = server.messages.filter(message => message.error?.code === -32600);
+    assert.equal(invalid.length, 5, JSON.stringify(server.messages));
+    assert.equal(invalid[0].id, null, 'JSON null frame cannot carry an id');
+    assert.equal(invalid[1].id, null, 'array frame is not a request object');
+    assert.equal(invalid[2].id, null, 'empty object has no identifiable id');
+    assert.equal(invalid[3].id, 'bad-method', 'valid id is echoed when only method is invalid');
+    assert.equal(invalid[4].id, null, 'non-scalar id is replaced with null');
+    const alive = server.messages.find(message => message.id === 'alive');
+    assert.deepEqual(alive.result, {});
+    assert.ok(server.messages.every(message => message.jsonrpc === '2.0'));
+    assert.equal(server.fatal, undefined);
+  } finally { await server.stop(); }
+});
+
+test('serve mcp answers ping while a read tool call is still running', async () => {
+  const server = startMcpTransport(['slow.tool']);
+  try {
+    server.send({ jsonrpc: '2.0', id: 10, method: 'tools/call',
+      params: { name: 'slow_tool', arguments: { tag: 'blocker' } } });
+    await server.waitFor(() => server.calls.has('blocker'), 'slow tool starts');
+    server.send({ jsonrpc: '2.0', id: 11, method: 'ping' });
+    await server.waitFor(() => server.messages.some(message => message.id === 11 && message.result),
+      'ping answered while tool is in flight');
+    assert.equal(server.messages.some(message => message.id === 10), false,
+      'tool response must wait for the slow host call');
+    server.calls.get('blocker').resolve(mcpFakeResult('slow.tool'));
+    await server.waitFor(() => server.messages.some(message => message.id === 10 && message.result?.content),
+      'tool result after host resolves');
+    const reply = server.messages.find(message => message.id === 10);
+    assert.equal(reply.error, undefined);
+    assert.equal(reply.result.isError, undefined);
+    assert.match(reply.result.content[0].text, /"status": "completed"/);
+  } finally { await server.stop(); }
+});
+
+test('serve mcp cancels the running tools/call matching requestId without cancelling others', async () => {
+  const server = startMcpTransport(['slow.tool']);
+  try {
+    server.send({ jsonrpc: '2.0', id: 'a', method: 'tools/call',
+      params: { name: 'slow_tool', arguments: { tag: 'a' } } });
+    await server.waitFor(() => server.calls.has('a'), 'target call starts');
+    // Pipeline a second in-flight request before cancelling a.
+    server.send({ jsonrpc: '2.0', id: 'b', method: 'tools/call',
+      params: { name: 'slow_tool', arguments: { tag: 'b' } } });
+    server.send({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 'a' } });
+    await server.waitFor(() => server.messages.some(message => message.id === 'a' && message.error?.code === -32800),
+      'cancelled request gets -32800');
+    assert.equal(server.calls.get('a').signal.aborted, true, 'matching host call receives abort');
+    await server.waitFor(() => server.calls.has('b'), 'other request starts');
+    assert.equal(server.calls.get('b').signal.aborted, false, 'other in-flight request is untouched');
+    assert.equal(server.messages.some(message => message.id === 'b'), false);
+    // Cancellation for an unknown/finished requestId is a notification no-op, never an error frame.
+    server.send({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 'missing' } });
+    await new Promise(resolve => setTimeout(resolve, 30));
+    assert.equal(server.messages.some(message => message.id === 'missing'), false);
+    server.calls.get('b').resolve(mcpFakeResult('slow.tool'));
+    await server.waitFor(() => server.messages.some(message => message.id === 'b' && message.result?.content),
+      'untouched call still completes');
+    const reply = server.messages.find(message => message.id === 'b');
+    assert.equal(reply.error, undefined);
+    assert.equal(reply.result.isError, undefined);
+    assert.match(reply.result.content[0].text, /"status": "completed"/);
+  } finally { await server.stop(); }
+});
+
+test('serve mcp cancels a queued tools/call by requestId before the host call starts', async () => {
+  const server = startMcpTransport(['slow.tool']);
+  try {
+    // Saturate the bounded execution slots; surplus calls wait in the bounded scheduler queue.
+    for (let index = 0; index < 8; index++) {
+      const tag = `block-${index}`;
+      server.send({ jsonrpc: '2.0', id: `block-${index}`, method: 'tools/call',
+        params: { name: 'slow_tool', arguments: { tag } } });
+    }
+    await server.waitFor(() => server.calls.size >= 1, 'blockers begin');
+    await new Promise(resolve => setTimeout(resolve, 100));
+    server.send({ jsonrpc: '2.0', id: 'queued', method: 'tools/call',
+      params: { name: 'slow_tool', arguments: { tag: 'queued' } } });
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(server.calls.has('queued'), false, 'surplus request is queued, not dispatched unbounded');
+    server.send({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 'queued' } });
+    await server.waitFor(() => server.messages.some(message => message.id === 'queued' && message.error?.code === -32800),
+      'queued cancellation replies -32800');
+    assert.equal(server.calls.has('queued'), false, 'cancelled queued call never reaches the host');
+  } finally { await server.stop(); }
+});
+
+test('serve mcp rejects duplicate active request IDs without replacing the original call', async () => {
+  const server = startMcpTransport(['slow.tool']);
+  try {
+    server.send({ jsonrpc: '2.0', id: 'duplicate', method: 'tools/call', params: { name: 'slow_tool', arguments: { tag: 'original' } } });
+    await server.waitFor(() => server.calls.has('original'), 'original call starts');
+    server.send({ jsonrpc: '2.0', id: 'duplicate', method: 'tools/call', params: { name: 'slow_tool', arguments: { tag: 'replacement' } } });
+    await server.waitFor(() => server.messages.some(message => message.id === 'duplicate' && message.error?.code === -32600), 'duplicate is rejected');
+    server.send({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 'duplicate' } });
+    await server.waitFor(() => server.messages.some(message => message.id === 'duplicate' && message.error?.code === -32800), 'original remains cancellable');
+    assert.equal(server.calls.get('original').signal.aborted, true);
+    assert.equal(server.calls.has('replacement'), false);
+  } finally { await server.stop(); }
+});
+
+test('serve mcp bounds resource and tool requests together while control messages remain responsive', async () => {
+  const server = startMcpTransport(['slow.tool']);
+  try {
+    server.send({ jsonrpc: '2.0', id: 'blocker', method: 'tools/call', params: { name: 'slow_tool', arguments: { tag: 'blocker' } } });
+    await server.waitFor(() => server.calls.has('blocker'), 'host slot is occupied');
+    for (let index = 0; index < 64; index++) server.send({ jsonrpc: '2.0', id: `resource-${index}`, method: 'resources/read',
+      params: { uri: 'quallens://project/context' } });
+    server.send({ jsonrpc: '2.0', id: 'overflow', method: 'tools/call', params: { name: 'slow_tool', arguments: { tag: 'overflow' } } });
+    server.send({ jsonrpc: '2.0', id: 'ping', method: 'ping' });
+    await server.waitFor(() => server.messages.some(message => message.id === 'resource-63' && message.error?.code === -32603), 'resource requests share the bound');
+    await server.waitFor(() => server.messages.some(message => message.id === 'overflow' && message.error?.code === -32603), 'overflow tool is rejected');
+    await server.waitFor(() => server.messages.some(message => message.id === 'ping' && message.result), 'ping bypasses the queue');
+    assert.equal(server.calls.has('overflow'), false);
+    assert.equal(server.calls.size, 1);
+  } finally { await server.stop(); }
+});
+
+for (const shutdown of [false, true]) {
+  test(`serve mcp ${shutdown ? 'shutdown' : 'service abort'} releases queued work and ends idle input`, async () => {
+    const server = startMcpTransport(['slow.tool']);
+    try {
+      let terminal;
+      server.done.then(result => { terminal = result; });
+      server.send({ jsonrpc: '2.0', id: 'running', method: 'tools/call', params: { name: 'slow_tool', arguments: { tag: 'running' } } });
+      await server.waitFor(() => server.calls.has('running'), 'running tool starts');
+      server.send({ jsonrpc: '2.0', id: 'queued', method: 'resources/read', params: { uri: 'quallens://project/context' } });
+      if (shutdown) server.send({ jsonrpc: '2.0', id: 'shutdown', method: 'shutdown' });
+      else server.cancel();
+      await server.waitFor(() => terminal !== undefined, 'service settles without stdin EOF');
+      assert.equal(server.calls.get('running').signal.aborted, true);
+      assert.equal(server.calls.size, 1, 'queued resource never reaches the host');
+      assert.equal(server.input.destroyed, true);
+      assert.equal(terminal.status, shutdown ? 'completed' : 'cancelled');
+      assert.equal(server.fatal, undefined);
+    } finally { await server.stop(); }
+  });
+}
 
 test('new device commands validate arguments before asking for approval', async () => {
   const env = await environment();

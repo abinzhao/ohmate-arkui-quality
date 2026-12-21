@@ -547,7 +547,7 @@ quallens emulator create "phone-api26" --image-root "/opt/emulator/images/26" --
 quallens serve mcp --project "/path/to/project"
 ```
 
-`serve mcp` 以 stdio 启动 JSON-RPC 2.0 的 MCP 服务，支持 `initialize`、`tools/list`、`tools/call`、`ping`、`shutdown` 与 `resources/list`/`prompts/list`（返回空列表）。客户端配置示例：
+`serve mcp` 以 stdio 启动 JSON-RPC 2.0 的 MCP 服务，支持 `initialize`、`tools/list`、`tools/call`、`ping`、`shutdown`、`resources/list`、`resources/read` 与 `prompts/list`（提示模板列表为空）。资源提供当前工程上下文与最近报告。客户端配置示例：
 
 ```json
 {
@@ -558,6 +558,11 @@ quallens serve mcp --project "/path/to/project"
 ```
 
 只暴露 `effect: read` 的工具（静态检查、故障事实、知识检索、设计审阅、治理分析、设备列举等），工具名把 `.` 换成 `_`，例如 `quality.projectScan` → `quality_projectScan`。**抓图、验证、修复、构建等写操作不会出现在工具列表里**：MCP 客户端无法完成真实 TTY 审批，写操作仍需在终端用 CLI 执行。`tools/call` 返回 `content` 文本数组，`isError` 只在 `failed` 时为 true；`incomplete` 会保留在文本载荷的 `status` 与 `missing` 中，不会升级为成功。
+
+- 无效请求对象（包括 JSON `null`、数组或非法字段类型）返回 JSON-RPC `-32600`，不会使服务退出；JSON 语法错误返回 `-32700`。
+- 工具调用和资源读取共用一条 FIFO 宿主通道，排队与执行中的请求合计最多 64 个；超出返回 `-32603`。`ping`、工具目录和取消通知不等待这条通道。
+- 客户端发送 `notifications/cancelled`，在 `params.requestId` 中填写目标 `tools/call` 的请求 ID。排队中的调用不会再执行，执行中的调用收到取消信号；取消以 `-32800` 响应，不影响其他请求，也不发布迟到的成功结果。未知或已结束 ID 的取消是无操作；重复在途工具 ID 返回 `-32600`。
+- 正常 stdin EOF 会等待已受理请求完成；`shutdown` 或 SIGINT/SIGTERM 则终止排队和在途工作、结束输入等待并释放宿主。取消不回滚已产生的只读观察，仍不允许写操作或绕过审批。
 
 MCP 服务只写 stdout 的 JSON-RPC 帧，不会在末尾追加 CLI 结果帧；日志与错误写 stderr。
 
