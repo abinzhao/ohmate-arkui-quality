@@ -207,13 +207,16 @@ export class Network {
     if (!this.storage || this.disposed) { return; }
     try {
       const raw = await this.storage.read('mocks.json');
-      if (raw && this.rules.load(raw, true) > 0) { this.ensureMockEnabled(); }
+      if (raw && !this.disposed) { this.rules.load(raw, true); }
     } catch (error) {
       this.mockRestoreError = '规则恢复失败：' + redact(errorText(error as Error));
       this.events.log('warn', 'mock', this.mockRestoreError);
     }
   }
   mockRestoreNotice(): string { return this.mockRestoreError; }
+  mockEnabled(): boolean {
+    return this.collecting && !this.disposed && this.configuration.get('mock.enabled') === true;
+  }
   listMockRules(): MockRule[] { return this.rules.list(); }
   upsertMockRule(rule: MockRule): void {
     this.rules.upsert(rule);
@@ -310,8 +313,8 @@ export class Network {
     this.validate(request, slot);
     const snapshot = this.configuration.freeze();
     const generation = this.generation, collecting = this.collecting, condition = this.condition;
-    const enabled = collecting && snapshot.values.find((entry) => entry.key === 'mock.enabled')?.value === true;
-    const fallback = collecting && snapshot.values.find((entry) => entry.key === 'mock.fallback')?.value === true;
+    const enabled = this.mockEnabled();
+    const fallback = enabled && snapshot.values.find((entry) => entry.key === 'mock.fallback')?.value === true;
     const mock = this.mocks.find((item: MockDefinition) =>
       item.interfaceId === request.interfaceId && item.scenario === this.scenarios.get(request.interfaceId));
     const result = new NetworkRecord();
@@ -326,12 +329,13 @@ export class Network {
       if (condition === 'offline') { throw new Error('NETWORK_OFFLINE'); }
       if (condition === 'slow') { await new Promise<void>((resolve) => setTimeout(resolve, 800)); }
       if (!slot.active || this.disposed || !this.active.has(result.id)) { throw new Error('NETWORK_CANCELLED'); }
-      if (enabled && mock) {
+      const mayMock = enabled && generation === this.generation && this.mockEnabled();
+      if (mayMock && mock) {
         result.source = 'mock';
         return this.mockResponse(mock);
       }
       // Match and count in one synchronous turn, after the simulated delay.
-      const rule: MockRule | undefined = enabled && !mock ? this.rules.match(request) : undefined;
+      const rule: MockRule | undefined = mayMock && !mock ? this.rules.match(request) : undefined;
       if (rule) {
         result.source = 'rule'; result.mockRuleId = rule.id; result.mockName = rule.name;
         this.rules.hit(rule);
@@ -340,11 +344,13 @@ export class Network {
       try { return await slot.adapter.send(copyRequest(request), result.id); } catch (error) {
         const reason = errorText(error as Error);
         result.originalError = reason;
-        if (fallback && mock && mock.fallbackErrors.includes(reason) && !/AUTH|BUSINESS|401|403/.test(reason)) {
+        const mayFallback = fallback && generation === this.generation && this.mockEnabled() &&
+          this.configuration.get('mock.fallback') === true && !/AUTH|BUSINESS|401|403/.test(reason);
+        if (mayFallback && mock && mock.fallbackErrors.includes(reason)) {
           result.source = 'fallback';
           return this.mockResponse(mock);
         }
-        const fallbackRule = fallback && !/AUTH|BUSINESS|401|403/.test(reason) ?
+        const fallbackRule = mayFallback ?
           this.rules.matchFallback(request, reason) : undefined;
         if (fallbackRule) {
           result.source = 'fallback'; result.mockRuleId = fallbackRule.id; result.mockName = fallbackRule.name;

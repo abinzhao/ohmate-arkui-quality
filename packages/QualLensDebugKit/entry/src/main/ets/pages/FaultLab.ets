@@ -102,8 +102,12 @@ export struct FaultLab {
       .enabled(this.state.enabled && !this.state.labRunning)
       .onClick(() => {
         // Return from the input callback before blocking so the watchdog can be observed separately.
-        setTimeout(() => this.session?.blockMainThread(true), 1500);
+        setTimeout(() => this.session?.blockMainThread('watchdog'), 1500);
       })
+    Button(this.text('阻塞主线程 15 秒（延迟故障验收）', 'Block main thread 15s (delayed fault verification)'))
+      .id('lab-freeze-exit').constraintSize({ minHeight: 48 })
+      .enabled(this.state.enabled && !this.state.labRunning)
+      .onClick(() => this.session?.blockMainThread('exit-check'))
     ForEach(LAB_CRASH_IDS, (id: string) => {
       Row({ space: 12 }) {
         Column({ space: 4 }) {

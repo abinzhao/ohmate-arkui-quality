@@ -113,7 +113,7 @@ export function decodeIssue(files: { name: string; data: Buffer }[], source: Buf
     record(fault, ['id', 'timestamp', 'receivedAt', 'session', 'bundle', 'build', 'type', 'stack',
       'lastFlushedAt', 'missing'], 'ISSUE_CRASH_SCHEMA');
     requireValue(id(fault.id) && fault.session === identity.session && fault.bundle === identity.bundle &&
-      fault.build === identity.build && ['JsError', 'NativeCrash'].includes(fault.type) &&
+      fault.build === identity.build && ['JsError', 'NativeCrash', 'AppFreeze'].includes(fault.type) &&
       time(fault.timestamp) && fault.timestamp >= identity.startedAt &&
       (!session.closedAt || fault.timestamp <= session.closedAt) &&
       time(fault.receivedAt) && fault.receivedAt >= fault.timestamp &&

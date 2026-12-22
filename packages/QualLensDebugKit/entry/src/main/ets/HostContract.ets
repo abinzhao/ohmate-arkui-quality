@@ -139,6 +139,7 @@ export interface Options {
   defaultEnvironment: string; environments: Environment[]; flags: Flag[];
   /** 消费者已声明 GET_NETWORK_INFO 时置 true；否则 RuntimeInfo 标记网络类型未知。 */
   networkInfoPermission?: boolean;
+  faultLogExtension?: boolean;
   environmentAllowlist?: string[];
 }
 export interface Environment {

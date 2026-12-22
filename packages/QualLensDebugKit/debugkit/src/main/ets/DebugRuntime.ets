@@ -36,6 +36,8 @@ export interface DebugRuntimeOptions {
   flags: FlagDefinition[];
   networkInfoPermission?: boolean;
   environmentAllowlist?: string[];
+  /** 仅在宿主声明了使用同一观察者名的 FaultLogExtension 时开启。 */
+  faultLogExtension?: boolean;
 }
 export interface RuntimeSurface {
   visible(enabled: boolean, available?: boolean): void;
@@ -122,11 +124,13 @@ export class DebugRuntime {
   private panelCount: number = 0;
   private timer: number = -1;
   private networkInfoPermission: boolean;
+  private readonly faultLogExtension: boolean;
   infoSnapshot: RuntimeInfoSnapshot = new RuntimeInfoSnapshot();
   error: string = '';
 
   private constructor(context: common.UIAbilityContext, options: DebugRuntimeOptions, bundle: string) {
     this.context = context; this.networkInfoPermission = options.networkInfoPermission === true;
+    this.faultLogExtension = options.faultLogExtension === true;
     this.identity = { session: 's-' + util.generateRandomUUID(true), bundle: bundle, build: options.buildId,
       module: options.scope, startedAt: options.startedAt };
     this.events = new EventStore(this.identity.session); this.events.collecting = false;
@@ -150,10 +154,10 @@ export class DebugRuntime {
     const heapFilesDir: string = context.getApplicationContext().filesDir;
     this.performance = new PerformanceMonitor(new SystemPerformanceAdapter(heapFilesDir, options.scope), this.events);
     this.faults = new SystemFaultCollector(this.journal, this.files, this.events, this.identity,
-      context.cacheDir + '/quallens-fault.json');
+      context.cacheDir);
     this.web = new WebDebug(context, this.events, this.network.rules,
       (sample: WebResourceSample) => this.network.ingestWebResource(sample.url, sample.method, sample.status,
-        sample.durationMs, sample.bytes));
+        sample.durationMs, sample.bytes), () => this.network.mockEnabled());
     this.info = new RuntimeInfo(context, this.identity, options.environmentAllowlist ?? []);
     this.exporter = new IssueExport(this.files, heapFilesDir, options.scope);
     this.extensions = new PanelExtensionRegistry(new RuntimeExtensionSources(this), 3000, false);
@@ -256,7 +260,10 @@ export class DebugRuntime {
   }
   private async reconcile(): Promise<void> {
     if (!this.ready || this.disposed) { return; }
-    const active = this.foreground && this.configuration.getCurrentConfig().enabled;
+    const enabled = this.configuration.getCurrentConfig().enabled;
+    // 退到后台时暂停普通采集，但保留扩展需要的过滤条件，直到用户停用或运行时销毁。
+    if (this.faultLogExtension) { this.faults.setDelayedSubscription(enabled); }
+    const active = this.foreground && enabled;
     await this.lifecycle.setRunning(active);
     this.windows.forEach((slot: RuntimeWindow) => {
       const available = this.foreground && !slot.hiddenPages.includes(slot.page);
@@ -340,6 +347,7 @@ export class DebugRuntime {
   async dispose(): Promise<void> {
     if (this.disposed) { return; }
     this.disposed = true;
+    if (this.faultLogExtension) { this.faults.setDelayedSubscription(false); }
     SystemTrace.stop();
     this.unsubscribe?.(); this.unsubscribe = undefined;
     try { this.context.getApplicationContext().off('applicationStateChange', this.appProbe); } catch (error) { this.report(error as Error); }

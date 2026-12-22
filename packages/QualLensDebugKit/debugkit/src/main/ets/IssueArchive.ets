@@ -232,7 +232,7 @@ export class IssueArchive {
         // Flush is observed when the callback arrives, which may be later than the fault.
         if (!crash || !validId(crash.id) || crash.session !== session.identity.session ||
           crash.bundle !== session.identity.bundle || crash.build !== session.identity.build ||
-          !['JsError', 'NativeCrash'].includes(crash.type) || !boundedText(crash.stack, 2097152) ||
+          !['JsError', 'NativeCrash', 'AppFreeze'].includes(crash.type) || !boundedText(crash.stack, 2097152) ||
           !Number.isSafeInteger(crash.timestamp) || crash.timestamp < session.identity.startedAt ||
           (session.closedAt > 0 && crash.timestamp > session.closedAt) ||
           !Number.isSafeInteger(crash.receivedAt) || crash.receivedAt < crash.timestamp ||

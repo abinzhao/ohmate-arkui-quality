@@ -195,6 +195,7 @@ export class DemoSession {
     const runtime = await kit.createDebugKit(this.context, {
       scope: 'entry', buildMode: 'debug', buildId: QUALLENS_APPLICATION_BUILD_ID, allowed: true, startedAt: DemoLaunch.wallTime,
       networkInfoPermission: true,
+      faultLogExtension: true,
       defaultEnvironment: 'test',
       environmentAllowlist: ['LANG'],
       environments: [
@@ -348,9 +349,9 @@ export class DemoSession {
       }
     }, 100);
   }
-  blockMainThread(watchdog: boolean = false): void {
+  blockMainThread(mode: 'input' | 'watchdog' | 'exit-check' = 'input'): void {
     if (!this.runtime || this.disposed || !this.state.enabled || this.state.labRunning) { return; }
-    const duration: number = watchdog ? 11000 : 7000;
+    const duration: number = mode === 'exit-check' ? 15000 : (mode === 'watchdog' ? 11000 : 7000);
     this.runtime.events.mark('development fault lab: main-thread-block-' + duration + 'ms');
     const until: number = Date.now() + duration;
     let checksum: number = 0;

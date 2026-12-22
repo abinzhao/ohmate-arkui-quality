@@ -102,10 +102,12 @@ export class WebDebug {
   private active: boolean = false;
   private disposed: boolean = false;
   private rules: MockRuleEngine | undefined;
+  private mockEnabled: () => boolean;
   private resourceSink: ((sample: WebResourceSample) => void) | undefined;
   constructor(context: common.Context, events: EventStore, rules?: MockRuleEngine,
-    resourceSink?: (sample: WebResourceSample) => void) {
+    resourceSink?: (sample: WebResourceSample) => void, mockEnabled: () => boolean = () => false) {
     this.context = context; this.events = events; this.rules = rules; this.resourceSink = resourceSink;
+    this.mockEnabled = mockEnabled;
   }
   register(registration: WebRegistration): () => Promise<void> {
     if (this.disposed || !validId(registration.id) || this.slots.has(registration.id) || this.slots.size >= 8 ||
@@ -333,7 +335,7 @@ export class WebDebug {
   }
   /** 宿主把 Web.onInterceptRequest 转到这里；只对授权页面 origin 生效，不修改系统网络。 */
   intercept(id: string, request: WebMockRequest): MockResponseSpec | undefined {
-    if (!this.rules || !this.active || this.disposed) { return undefined; }
+    if (!this.rules || !this.active || this.disposed || !this.mockEnabled()) { return undefined; }
     const slot = this.slots.get(id);
     if (!slot || !slot.descriptor.enabled) { return undefined; }
     let page = '';

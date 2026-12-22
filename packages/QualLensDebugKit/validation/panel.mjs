@@ -12,6 +12,7 @@ import { PerformanceMonitor } from '../debugkit/src/main/ets/Performance.ets';
 import { webPageAuthorized } from '../debugkit/src/main/ets/WebPageScope.ets';
 import { capabilityMatrix, canUseLeakWatcher, normalizeApiLevel } from '../debugkit/src/main/ets/RuntimeCapabilities.ets';
 import { ResourceEventRecorder } from '../debugkit/src/main/ets/ResourceEventRecorder.ets';
+import { delayedFault, faultBatchFits } from '../debugkit/src/main/ets/FaultInbox.ets';
 
 test('WebDebug reads require an active, mounted and authorized page', () => {
   const page = 'https://demo.example/';
@@ -63,9 +64,12 @@ const { build } = createRequire(path.resolve('package.json'))('esbuild');
 // these tests make no claim about rendering, native focus or platform file pickers.
 const deviceStubs = {
   '@kit.ArkUI': 'export class FrameCallback {}\nexport const window = {};',
-  '@kit.PerformanceAnalysisKit': 'export const hiAppEvent = globalThis.appEvents; export const hidebug = {};',
+  '@kit.PerformanceAnalysisKit': 'export const hiAppEvent = globalThis.appEvents; export const hidebug = {}; export const hilog = globalThis.testHilog;',
   '@kit.ArkTS': 'export const taskpool = {}; export const util = {};',
-  '@kit.BasicServicesKit': 'export const deviceInfo = {};',
+  '@kit.BasicServicesKit': 'export const deviceInfo = globalThis.testDeviceInfo;',
+  '@kit.ArkWeb': 'export const webview = {};',
+  '@kit.AbilityKit': 'export const common = {};',
+  '@kit.ImageKit': 'export const image = {};',
   '@kit.CoreFileKit': `export const fileIo = globalThis.testFiles; export const statfs = {};
     export const picker = { DocumentViewPicker: class { save(options) { return globalThis.testPicker(options); } } };`,
   './ProcessProbe': 'export const sampleProcess = () => [];',
@@ -74,6 +78,9 @@ const deviceStubs = {
 };
 const bundle = await build({
   stdin: { contents: `export { DebugPanelModel } from './DebugPanelModel';
+    export { Network } from './Network';
+    export { WebDebug } from './WebDebug';
+    export { MockRule } from './MockRules';
     export { PanelFiles } from './PanelFiles';
     export { IssueArchive } from './IssueArchive';
     export { EventStore } from './EventStore';
@@ -96,6 +103,8 @@ const bundle = await build({
 const sandbox = {
   module: { exports: {} }, console, setTimeout, clearTimeout,
   testFiles: {},
+  testDeviceInfo: {},
+  testHilog: { info() {}, warn() {} },
   ObservedV2: value => value, Trace: () => {}, $r: name => name,
   appEvents: {
     domain: { OS: 'OS' }, event: { APP_FREEZE: 'APP_FREEZE', APP_CRASH: 'APP_CRASH' },
@@ -107,6 +116,44 @@ const sandbox = {
 vm.runInNewContext(bundle.outputFiles[0].text, sandbox);
 const { DebugPanelModel, EventStore, SessionJournal, IssueArchive, SystemFaultCollector, PanelFiles } = sandbox.module.exports;
 const { StateRegistry } = sandbox.module.exports;
+
+test('HTTP and Web Mock honor the saved master flag, including HTTP failure fallback', async () => {
+  const { Network, WebDebug, MockRule } = sandbox.module.exports;
+  const flags = new Map([['mock.enabled', false], ['mock.fallback', true]]);
+  const config = { get: key => flags.get(key), async setFlag(key, value) { flags.set(key, value); },
+    freeze: () => ({ version: 1, environment: 'fixture', values: [...flags].map(([key, value]) => ({ key, value })) }),
+    getCurrentConfig: () => ({ version: 1 }) };
+  const rule = new MockRule();
+  Object.assign(rule, { id: 'fixture', name: 'fixture', fallbackErrors: ['NETWORK_FIXTURE'], maxHits: 6 });
+  const events = new EventStore('fixture', () => 1000);
+  const network = new Network(config, events, () => 1000, {
+    async read() { return JSON.stringify({ schemaVersion: 1, rules: [rule] }); }
+  });
+  await network.initializeMocks();
+  assert.equal(flags.get('mock.enabled'), false);
+  assert.equal(network.listMockRules().length, 1);
+  const origin = 'https://demo.example', page = origin + '/';
+  const request = { adapterId: 'http', interfaceId: 'fixture', url: origin + '/api',
+    method: 'GET', headers: [], body: '', traceId: '' };
+  const web = new WebDebug({}, events, network.rules, undefined, () => network.mockEnabled());
+  web.register({ id: 'fixture', label: 'fixture', authorizedPages: [page], traceId: '',
+    controller: { getUrl: () => page } });
+  await web.configure('fixture', true);
+  await web.setActive(true);
+  network.registerAdapter({ id: 'http', allowedOrigins: [origin], cancel() {},
+    async send() { throw Error('NETWORK_FIXTURE'); } });
+  assert.equal(web.intercept('fixture', request), undefined);
+  await assert.rejects(network.request(request), /NETWORK_FIXTURE/);
+  assert.equal(network.listMockRules()[0].hits, 0);
+  flags.set('mock.enabled', true);
+  assert.equal(web.intercept('fixture', request).status, 200);
+  assert.equal((await network.request(request)).source, 'rule');
+  flags.set('mock.enabled', false);
+  assert.equal(web.intercept('fixture', request), undefined);
+  assert.equal(network.listMockRules()[0].hits, 2);
+  network.clearPanelMockRules();
+  assert.equal(network.listMockRules().length, 0);
+});
 
 test('time travel never writes a redacted state value into the app', () => {
   const registry = new StateRegistry(new EventStore('fixture', () => 1000));
@@ -131,7 +178,115 @@ test('invalid persisted crash rows do not break listing or hide valid rows', asy
   finally { await collector.stop(); }
 });
 
-test('the same issue archive can be imported after a flush between fault and receipt', async () => {
+test('API21+ pre-registers an empty delayed watcher independently of the foreground collector', async () => {
+  const api = sandbox.appEvents;
+  const add = api.addWatcher, remove = api.removeWatcher;
+  const watchers = new Map();
+  const attempts = [];
+  let rejectDelayed = true;
+  api.addWatcher = watcher => {
+    attempts.push(watcher.name);
+    if (watcher.name === 'quallens_faultlog' && rejectDelayed) return null;
+    watchers.set(watcher.name, watcher);
+    return {};
+  };
+  api.removeWatcher = watcher => { assert.equal(watchers.get(watcher.name), watcher); watchers.delete(watcher.name); };
+  const events = new EventStore('fixture', () => 300);
+  const collector = new SystemFaultCollector({}, { async read() { return ''; } }, events,
+    { session: 'fixture', build: 'fixture', bundle: 'com.example.app', module: 'entry', startedAt: 100 }, '/inbox');
+  try {
+    sandbox.testDeviceInfo.sdkApiVersion = 20;
+    collector.setDelayedSubscription?.(true);
+    assert.deepEqual(attempts, []);
+    sandbox.testDeviceInfo.sdkApiVersion = 21;
+    collector.setDelayedSubscription?.(true);
+    assert.deepEqual(attempts, ['quallens_faultlog'], 'host must pre-register the extension watcher before faults');
+    assert.equal(watchers.size, 0, 'null response did not register the watcher');
+    rejectDelayed = false;
+    collector.setDelayedSubscription(true);
+    const delayed = watchers.get('quallens_faultlog');
+    assert.ok(delayed);
+    assert.equal(delayed.appEventFilters[0].domain, 'OS');
+    assert.deepEqual(Array.from(delayed.appEventFilters[0].names), ['APP_CRASH', 'APP_FREEZE']);
+    delayed.onReceive('OS', [{ name: 'APP_FREEZE', appEventInfos: [{ params: { time: 200 } }] }]);
+    assert.equal(collector.list().length, 0);
+    assert.equal(Array.from(events.timeline()).filter(event => event.kind === 'system-APP_FREEZE').length, 0);
+    collector.setDelayedSubscription(true);
+    assert.deepEqual(attempts, ['quallens_faultlog', 'quallens_faultlog']);
+    await collector.start();
+    assert.ok(watchers.has('quallensFaults'));
+    await collector.stop();
+    assert.deepEqual([...watchers.keys()], ['quallens_faultlog'], 'backgrounding must preserve the delayed subscription');
+    collector.setDelayedSubscription(false);
+    assert.equal(watchers.size, 0);
+  } finally {
+    await collector.stop();
+    collector.setDelayedSubscription?.(false);
+    delete sandbox.testDeviceInfo.sdkApiVersion;
+    api.addWatcher = add; api.removeWatcher = remove;
+  }
+});
+
+test('delayed freeze and crash are retried after a failed write and acknowledged only after storage', async () => {
+  const identity = { session: 'fixture', build: 'fixture', bundle: 'com.example.app', module: 'entry', startedAt: 100 };
+  const inbox = 'quallens-fault-1000-test.json';
+  const path = '/inbox/' + inbox;
+  const rows = JSON.stringify([
+    { time: 200, bundle_name: identity.bundle, crash_type: 'AppFreeze', exception: { name: 'THREAD_BLOCK_6S' } },
+    { time: 201, bundle_name: identity.bundle, crash_type: 'JsError',
+      exception: { name: 'TypeError', message: 'fixture', stack: 'at fixture (Entry.ets:1:1)' } }
+  ]);
+  let retained = true, saved = '', failWrite = true;
+  Object.assign(sandbox.testFiles, {
+    listFile: async () => retained ? [inbox] : [],
+    lstat: async file => {
+      assert.equal(file, path);
+      return { isFile: () => true, isSymbolicLink: () => false, size: Buffer.byteLength(rows) };
+    },
+    readText: async () => rows,
+    unlink: async file => { assert.equal(file, path); assert.ok(saved); retained = false; }
+  });
+  const files = { async read() { return saved; }, async write(name, text) {
+    assert.equal(name, 'crashes.json');
+    if (failWrite) throw Error('ENOSPC');
+    saved = text;
+  } };
+  const events = new EventStore('fixture', () => 300);
+  const create = () => new SystemFaultCollector({}, files, events, identity, '/inbox');
+  const first = create();
+  await first.start();
+  assert.equal(first.list().length, 0);
+  assert.equal(retained, true);
+  await first.stop();
+  failWrite = false;
+  const second = create();
+  await second.start();
+  assert.deepEqual(Array.from(second.list(), item => item.type), ['AppFreeze', 'JsError']);
+  assert.match(second.list()[0].stack, /THREAD_BLOCK_6S/);
+  assert.equal(retained, false);
+  await second.stop();
+  retained = true;
+  const duplicate = create();
+  await duplicate.start();
+  assert.equal(duplicate.list().length, 2);
+  assert.equal(retained, false);
+  await duplicate.stop();
+});
+
+test('the extension projects only bounded fault fields before the cross-process write', () => {
+  const cause = 'token=fixture-only';
+  const row = delayedFault({ time: 200, bundle_name: 'com.example.app', unused: 'omit-me',
+    external_log: ['/data/storage/el2/log/hiappevent/APP_FREEZE_test.log', '/other/test.log'],
+    exception: { name: 'TypeError', message: cause, stack: '测'.repeat(20000),
+      frames: Array.from({ length: 15 }, () => ({ file: 'Entry.ets', line: 1, raw: cause })) } }, 'AppFreeze');
+  const value = JSON.stringify([row]);
+  assert.ok(faultBatchFits(value));
+  assert.doesNotMatch(value, /fixture-only|omit-me|\/other\/test.log/);
+  assert.equal(row.exception.frames.length, 8);
+  assert.equal(row.exception.stack.length, 2048);
+});
+
+test('the same crash or delayed freeze archive can be imported after a flush between fault and receipt', async () => {
   const identity = { session: 'fixture', build: 'fixture', bundle: 'com.example.app', module: 'entry', startedAt: 100 };
   const codec = { encode: s => Buffer.from(s), decode: b => Buffer.from(b).toString('utf8'),
     digest: async b => createHash('sha256').update(b).digest('hex'),
@@ -139,13 +294,15 @@ test('the same issue archive can be imported after a flush between fault and rec
   const archive = new IssueArchive(codec);
   const journal = new SessionJournal({}, new EventStore('fixture', () => 300), identity, () => 300);
   const session = journal.snapshot();
-  const crashes = [{ id: 'fault', session: identity.session, build: identity.build, bundle: identity.bundle,
-    type: 'NativeCrash', stack: 'Reason: Signal:SIGABRT', timestamp: 200, receivedAt: 250, lastFlushedAt: 225, missing: [] }];
-  const zip = await archive.create(session, [{ name: 'crashes.json', data: codec.encode(JSON.stringify(crashes)) }], []);
-  const opened = await archive.open(zip);
-  assert.match(opened.faultText, /SIGABRT/);
-  const files = [{ name: 'manifest.json', data: codec.encode(JSON.stringify(opened.manifest)) }, ...opened.files];
-  assert.match(decodeIssue(files, Buffer.from(zip), 'issue.zip').text, /SIGABRT/);
+  for (const [type, cause] of [['NativeCrash', 'Signal:SIGABRT'], ['AppFreeze', 'THREAD_BLOCK_6S']]) {
+    const crashes = [{ id: 'fault', session: identity.session, build: identity.build, bundle: identity.bundle,
+      type, stack: 'Reason: ' + cause, timestamp: 200, receivedAt: 250, lastFlushedAt: 225, missing: [] }];
+    const zip = await archive.create(session, [{ name: 'crashes.json', data: codec.encode(JSON.stringify(crashes)) }], []);
+    const opened = await archive.open(zip);
+    assert.ok(opened.faultText.includes(cause));
+    const files = [{ name: 'manifest.json', data: codec.encode(JSON.stringify(opened.manifest)) }, ...opened.files];
+    assert.ok(decodeIssue(files, Buffer.from(zip), 'issue.zip').text.includes(cause));
+  }
 });
 test('Save As preserves an existing destination and reports partial writes without consuming the source', async () => {
   let source = Buffer.from('approved archive content');

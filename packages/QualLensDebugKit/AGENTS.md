@@ -17,6 +17,7 @@
 - 配置快照按 UTF-8 字节限制；恢复时重新校验环境可编辑键。启动保存失败记入通知并保留当前内存配置，后续写入仍按原事务保障处理。
 - 面板不能编辑、删除或切换宿主 Mock 规则。编辑现有规则保留命中统计，慢速请求在实际采用规则时连续执行匹配和计数。
 - 状态历史只保留脱敏展示值；被脱敏或截断的历史项不可写回。崩溃缓存恢复跳过非法记录；关联崩溃的落盘时间可晚于故障发生时间，但不能晚于回调接收时间或导出会话的快照时间。
+- Demo 在 API21+ 且用户启用调试时，以 `faultLogExtension: true` 提前登记扩展同名观察者 `quallens_faultlog`。普通观察者单独工作；退后台仅暂停普通采集，停用或销毁调试运行时才注销预订阅。没有声明配套扩展的 HAR 消费者不启用该选项。
 
 - 新 UI 使用 V2/HDS。`RuntimeTypes` 定义契约，Configuration 负责串行事务、快照和重置补偿；超时拒绝新请求，迟到操作结束后再补偿。配置生效时机分三路：`hot` 立即写入 `overrides`，`restart` 写入独立 `restart` 队列并在同进程 Ability 重建后应用，`next-launch` 保留到进程下次冷启动；旧快照缺少 `restart` 字段时按空队列兼容，不拒绝整个快照。快照 schemaVersion=2，新增 `environmentOverrides`：解析顺序为 flag 默认值→环境注册值→环境覆盖→全局 overrides；环境 `editableKeys=[]` 表示只读，缺省表示不限制；快照上限 64KiB，全局 overrides/restart/pending 合计仍≤256 条。Demo 注册 `demo.restartLimit`（restart）与 `demo.limit`（next-launch），首页“重建调试运行时”在同一进程内释放并重建调试运行时，用于验证 restart 队列；该入口不替代系统 UIAbility 重建。
 - 服务卡片 `widget/pages/WidgetCard.ets` 的 `form_config.json` `src` 必须写成 `./ets/widget/pages/WidgetCard.ets`；缺少 `./` 时渲染器把 `ets/...` 当作非相对路径解析，仍输出 `InitializeForm` 但首帧为空（白屏）。`formrendererservice` 的 `NativeCustomSpan`/`NativeGestureStyle` ReferenceError 在模拟器上对正常渲染的卡片同样出现，不是本卡片白屏根因；V1/V2 在上述路径修复后均可渲染。API26 模拟器卡面渲染已通过，真机复验和非必需字段（如 `displayName`）仍未验证。
@@ -79,6 +80,7 @@
 - `node validation/run.mjs rules.mjs` 覆盖资源/生命周期静态规则、团队规则输入、IDE共享目录hash和逐规则计分；`--export <已存在目录>`输出同源故障库JSON/Markdown。`docs.mjs --live-build`临时登记所有安全示例页并实际编译，恢复原页面配置；日志点名的失败示例和其它未验证示例分别记录。
 - `panel.mjs`运行真实DebugPanelModel，替换设备服务与装饰器，验证模块返回、资源迟到结果与编辑隔离；不能代替ArkUI渲染。退出资源统一使读取世代失效；切换资源清空旧筛选/编辑，同一资源翻页刷新保留。
 - FaultLab按性能、组件对照、崩溃分区；ResourceLabExamples使用本地图片与有界动画，LifecycleLabControl配对释放订阅。LifecycleStaticExamples的activate默认false，故意错误的销毁时序只供静态/编译验证，不在正常应用或默认Preview中运行。示例与验证入口对应关系见validation/coverage.json的debugKit。`lab-freeze-block` 在点击处理内阻塞主线程 7 秒；`lab-freeze-watchdog` 在点击返回后再阻塞 11 秒，`runtime-faults.mjs --live-device --cases freeze --freeze-watchdog` 可选后者。两者只用于调试 Demo 取证；API20 实际观察到前者为 `APP_INPUT_BLOCK`、后者为带 3 秒和 6 秒采样的 `THREAD_BLOCK_6S`。栈中 `blockMainThread` 是夹具自身，不能据此推断业务死锁。
+- 延迟冻屏复验可用 `runtime-faults.mjs --live-device --cases freeze --freeze-exit` 触发 15 秒输入阻塞；没有实测 Demo 进程退出时返回不完整。系统日志、扩展回调和暂存、下次启动入库、关联 ZIP 分开取证，持续观察时验证设备非休眠。
 - 仓库根执行`node packages/QualLensDebugKit/validation/device.mjs --live-device --output <已存在目录>`，在已启动的消费HAP上记录模拟器UI关键路径；连接多个设备时须用`--device <serial>`选定一个目标。若 DevEco CLI 的布局命令不稳定，可用`--native-layout`通过同一设备的 HDC `uitest` 读取布局和截图；证据记录 API 级别和布局来源。`docs.mjs --live-build --export <已存在目录>`输出同一次实际编译验证的HTML/Markdown/JSON。
 - `device.mjs --live-device --output <已存在目录> --associations` 只走查前台消费 HAP 中预先留存的同 Trace 请求与日志；`--prepare-associations` 可显式从 Demo 生成本地 Mock 样本。上一会话验证先用 `--prepare-crash` 确认 Demo 的预期 JS 崩溃、记录设备时间窗并验证进程退出；重启同一 HAP 后用同一输出目录和 `--crash-trail-only` 比对时间窗内的系统 Crash 与落盘事件。`--owned-v2` 单独验证自有 V2 记录的编辑确认和脱敏备份入口。脚本不安装应用；不同 API 与大字号独立取证。
 - `--operations` 与 `--responsive` 需要 `fixture-server.mjs --serve` 和选定设备的 `tcp:18765` 回环映射。Web 验证用夹具特有的 DOM 节点、公开值与遮罩值断言区分真实页面和 ArkWeb 错误页。`--native-layout` 的设备发现、读树和截图统一使用 HDC；取证中断可重试一次，不自动重放点击。

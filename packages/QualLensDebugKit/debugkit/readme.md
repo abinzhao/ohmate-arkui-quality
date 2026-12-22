@@ -47,6 +47,7 @@ Debug Kit 是应用内调试工具，不替代 DevEco Profiler、FaultLog 或系
 - 推荐 DevEco Studio 261.* 和 API26 SDK。
 - 消费工程需要自行声明业务所需权限；HAR 不声明网络权限。
 - 需要采集网络信息时，在 `module.json5` 声明 `ohos.permission.INTERNET` 和 `ohos.permission.GET_NETWORK_INFO`，并在初始化时传入 `networkInfoPermission: true`。
+- 需要延迟故障订阅时，宿主在 API21+ 使用与 Demo 相同的 `faultLog` 扩展及观察者名 `quallens_faultlog`，再由主进程唯一一个调试运行时传入 `faultLogExtension: true`。默认不预订阅；启用调试后登记，停用时注销。
 - Debug Kit 不进入生产构建；请在 debug 构建中接入，并在 release 构建中排除依赖或禁止初始化。
 
 ## 3. 添加依赖

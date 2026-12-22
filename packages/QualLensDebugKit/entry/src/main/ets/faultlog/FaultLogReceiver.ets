@@ -1,35 +1,108 @@
-import { FaultLogExtensionAbility, hiAppEvent } from '@kit.PerformanceAnalysisKit';
+import { FaultLogExtensionAbility, hiAppEvent, hilog } from '@kit.PerformanceAnalysisKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
+import { util } from '@kit.ArkTS';
+import { DEBUG } from 'BuildProfile';
+import { delayedFault, faultBatchFits, FAULT_FILE_LIMIT, FAULT_INBOX_LIMIT, FAULT_LOG_WATCHER_NAME, FAULT_ROW_LIMIT, SystemCrashParams }
+  from '@quallens/debug-kit/src/main/ets/FaultInbox';
 
 /** API21+ delayed fault receiver. It only persists bounded system event fields for the next launch. */
 export default class FaultLogReceiver extends FaultLogExtensionAbility {
+  private watcher: hiAppEvent.Watcher | undefined = undefined;
+  private timeout: number = -1;
+
+  onConnect(): void { this.trace('extension-connected'); }
+
   onFaultReportReady(): void {
+    this.trace('extension-ready');
     // FaultLogExtensionAbility 自 API 21 起提供；低版本明确跳过，不补造故障事件。
-    if (!(deviceInfo.sdkApiVersion >= 21)) { return; }
+    if (!(deviceInfo.sdkApiVersion >= 21) || this.watcher) { return; }
     const watcher: hiAppEvent.Watcher = {
-      name: 'quallens-faultlog',
+      name: FAULT_LOG_WATCHER_NAME,
       appEventFilters: [{ domain: hiAppEvent.domain.OS,
         names: [hiAppEvent.event.APP_CRASH, hiAppEvent.event.APP_FREEZE] }],
       onReceive: (domain: string, groups: hiAppEvent.AppEventGroup[]) => {
-        const rows: string[] = [];
-        groups.slice(0, 8).forEach((group: hiAppEvent.AppEventGroup) => {
-          group.appEventInfos.slice(0, 8).forEach((info: hiAppEvent.AppEventInfo) => {
-            const text: string = JSON.stringify(info.params);
-            rows.push('{"event":"' + group.name.replace(/"/g, '') + '","params":' +
-              (text.length > 8192 ? JSON.stringify(text.slice(0, 8192)) : text) + '}');
-          });
-        });
+        this.trace('extension-received-groups', groups.length);
+        if (domain !== hiAppEvent.domain.OS) { return; }
+        const rows: SystemCrashParams[] = [];
+        let rejected = 0;
         try {
-          const path: string = this.context.cacheDir + '/quallens-fault.json';
-          const file = fileIo.openSync(path, fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
-          try { fileIo.writeSync(file.fd, '[' + rows.join(',') + ']'); } finally { fileIo.closeSync(file); }
-        } catch (_) { /* the next launch will report the missing context */ }
+          for (const group of groups.slice(0, FAULT_ROW_LIMIT)) {
+            if (group.name !== hiAppEvent.event.APP_CRASH && group.name !== hiAppEvent.event.APP_FREEZE) { continue; }
+            for (const info of group.appEventInfos.slice(0, FAULT_ROW_LIMIT)) {
+              const params = info.params as SystemCrashParams;
+              const row = delayedFault(params, group.name === hiAppEvent.event.APP_FREEZE ? 'AppFreeze' :
+                params?.crash_type ?? '');
+              if (!row) { rejected++; continue; }
+              if (row.crash_type === 'AppFreeze') { this.trace('extension-accepted-freeze', row.time ?? 0); }
+              if (rows.length === FAULT_ROW_LIMIT) { this.persist(rows); rows.length = 0; }
+              rows.push(row);
+              if (!faultBatchFits(JSON.stringify(rows))) {
+                rows.pop(); this.persist(rows); rows.length = 0; rows.push(row);
+              }
+            }
+          }
+          if (rows.length) { this.persist(rows); }
+          if (rejected) { this.trace('extension-rejected-rows', rejected); }
+        } catch (_) { hilog.warn(0x514c, 'QualLensFault', '延迟故障暂存失败'); }
       }
     };
     try {
-      hiAppEvent.addWatcher(watcher);
-      setTimeout(() => { try { hiAppEvent.removeWatcher(watcher); } catch (_) { /* best effort */ } }, 8000);
-    } catch (_) { /* extension budget or capability unavailable */ }
+      this.watcher = watcher;
+      if (!hiAppEvent.addWatcher(watcher)) { throw new Error('FAULT_WATCHER_NOT_REGISTERED'); }
+      this.trace('extension-subscribed');
+      this.timeout = setTimeout(() => { this.trace('extension-watch-ended'); this.stopWatcher(); }, 8000);
+    } catch (_) {
+      this.watcher = undefined;
+      hilog.warn(0x514c, 'QualLensFault', '延迟故障订阅失败');
+    }
+  }
+
+  onDisconnect(): void { this.trace('extension-disconnected'); this.stopWatcher(); }
+
+  private trace(stage: string, value: number = 0): void {
+    // 只记录阶段、数量和用于核对同一冻屏的时间，不记录事件正文或沙箱路径。
+    if (DEBUG) { hilog.info(0x514c, 'QualLensFault', '%{public}s %{public}s', stage, String(value)); }
+  }
+
+  private stopWatcher(): void {
+    if (this.timeout >= 0) { clearTimeout(this.timeout); this.timeout = -1; }
+    const watcher = this.watcher;
+    this.watcher = undefined;
+    if (watcher) {
+      try { hiAppEvent.removeWatcher(watcher); }
+      catch (_) { hilog.warn(0x514c, 'QualLensFault', '延迟故障退订失败'); }
+    }
+  }
+
+  private persist(rows: SystemCrashParams[]): void {
+    const dir = this.context.cacheDir;
+    const bytes = new util.TextEncoder().encodeInto(JSON.stringify(rows));
+    if (!rows.length || bytes.length > FAULT_FILE_LIMIT) { throw new Error('FAULT_INBOX_LIMIT'); }
+    const target = dir + '/quallens-fault-' + Date.now() + '-' + util.generateRandomUUID(true) + '.json';
+    const pending = target + '.tmp';
+    let created = false;
+    try {
+      const names = fileIo.listFileSync(dir, { listNum: FAULT_INBOX_LIMIT, filter: { displayName: ['quallens-fault-*.json'] } });
+      if (names.length >= FAULT_INBOX_LIMIT) { throw new Error('FAULT_INBOX_FULL'); }
+      const file = fileIo.openSync(pending, fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY);
+      created = true;
+      try {
+        let offset = 0;
+        while (offset < bytes.length) {
+          const written = fileIo.writeSync(file.fd, bytes.slice(offset).buffer);
+          if (written <= 0) { throw new Error('FAULT_INBOX_SHORT_WRITE'); }
+          offset += written;
+        }
+        fileIo.fsyncSync(file.fd);
+} finally { fileIo.closeSync(file.fd); }
+      fileIo.renameSync(pending, target);
+      this.trace('extension-staged-rows', rows.length);
+    } catch (_) {
+      if (created) {
+        try { fileIo.unlinkSync(pending); } catch (_) { /* 原错误由订阅回调记录。 */ }
+      }
+      throw new Error('FAULT_INBOX_WRITE');
+    }
   }
 }

@@ -21,8 +21,11 @@ const selectedCases = casesAt >= 0 ? (process.argv[casesAt + 1] ?? '').split(','
 if (!selectedCases.length || selectedCases.some(id => !allowedCases.includes(id)) || new Set(selectedCases).size !== selectedCases.length)
   throw Error('RUNTIME_FAULTS_CASES');
 const freezeWatchdog = process.argv.includes('--freeze-watchdog');
+const freezeExit = process.argv.includes('--freeze-exit');
 if (freezeWatchdog && (selectedCases.length !== 1 || selectedCases[0] !== 'freeze'))
   throw Error('RUNTIME_FAULTS_WATCHDOG_REQUIRES_FREEZE_ONLY');
+if (freezeExit && (freezeWatchdog || selectedCases.length !== 1 || selectedCases[0] !== 'freeze'))
+  throw Error('RUNTIME_FAULTS_EXIT_REQUIRES_FREEZE_ONLY');
 const env = { ...process.env, DEVECO_CLI_DISABLE_TELEMETRY: '1', DEVECO_CLI_DISABLE_UPDATE: 'all' };
 const cliFile = devecoCli();
 const cli = args => execFileSync(process.execPath, [cliFile, ...args], { cwd: project, env, encoding: 'utf8', timeout: 60000, maxBuffer: 8 * 1024 * 1024 });
@@ -38,6 +41,7 @@ const studio = process.env.DEVECO_HOME ?? '/Applications/DevEco-Studio.app/Conte
 const hdcFile = path.join(studio, 'sdk/default/openharmony/toolchains/hdc');
 const hdc = args => execFileSync(hdcFile, ['-t', serial, ...args], { encoding: 'utf8', timeout: 60000, maxBuffer: 8 * 1024 * 1024 });
 const input = args => hdc(['shell', 'uitest', 'uiInput', ...args]);
+const appPids = () => hdc(['shell', 'pidof ' + bundle + ' || true']).trim().split(/\s+/).filter(value => /^\d+$/.test(value));
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const hapAt = process.argv.indexOf('--hap');
 if (hapAt >= 0 && (!process.argv[hapAt + 1] || process.argv[hapAt + 1].startsWith('--')))
@@ -61,6 +65,7 @@ const report = { schemaVersion: 'quallens.runtime-fault-capture/1', startedAt: n
   bundle, version: module.app.versionName, hapHash, applicationBuildId, applicationBuildObserved: false, independent: false,
   provenance: 'developer-triggered-real-runtime-faults', selectedCases, cases: [], status: 'running',
   ...(freezeWatchdog ? { freezeTrigger: 'delayed-main-thread-watchdog' } : {}),
+  ...(freezeExit ? { freezeTrigger: 'input-block-15s-exit-check' } : {}),
   boundary: 'Actual system faultlogs from the unique demo. Trigger intent is developer truth; this is not external business fault evidence or independent Top1 accuracy.' };
 const save = () => fs.writeFileSync(path.join(output, 'capture.json'), JSON.stringify(report, null, 2) + '\n');
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -86,7 +91,12 @@ async function launch() {
   hdc(['shell', 'aa', 'force-stop', bundle]);
   hdc(['shell', 'aa', 'start', '-a', 'EntryAbility', '-b', bundle]);
   for (let i = 0; i < 12; i++) {
-    const nodes = read();
+    let nodes;
+    try { nodes = read(); }
+    catch (error) {
+      if (!String(error.stderr ?? error.message).includes('could not detect focused window')) throw error;
+      await pause(500); continue;
+    }
     if (nodes.some(node => node.id === 'demo-root')) {
       const actual = nodes.find(node => node.id?.startsWith('ql-build-'))?.id;
       if (actual && actual !== applicationBuildId) throw Error('RUNTIME_FAULTS_INSTALLED_BUILD_MISMATCH');
@@ -114,7 +124,27 @@ try {
     if (id === 'native') tap('触发 Native Crash');
     else {
       tap('FaultLab'); tap('lab-section-crashes');
-      tap(id === 'freeze' ? (freezeWatchdog ? 'lab-freeze-watchdog' : 'lab-freeze-block') : 'lab-crash-' + id);
+      const freezeButton = freezeExit ? 'lab-freeze-exit' : freezeWatchdog ? 'lab-freeze-watchdog' : 'lab-freeze-block';
+      let queuedInput;
+      if (freezeExit) {
+        const running = appPids();
+        if (running.length !== 1) throw Error('RUNTIME_FAULTS_FREEZE_PROCESS_REQUIRED');
+        // 首次点击可能已在框架层确认，在阻塞期间向页面静态说明发一次输入，验证系统输入超时路径。
+        const caption = read().find(node => node.text?.startsWith('选择后仍须系统弹窗确认') &&
+          node.bounds && node.bounds[1] >= 0 && node.bounds[3] < height - 60 && node.bounds[3] > node.bounds[1]);
+        if (caption) queuedInput = caption.bounds;
+        record.exitCheck = { observed: false };
+        record.triggeredAt = new Date().toISOString(); save();
+      }
+      tap(id === 'freeze' ? freezeButton : 'lab-crash-' + id);
+      if (queuedInput) {
+        await pause(3000);
+        if (appPids().length) {
+          input(['click', String(Math.round((queuedInput[0] + queuedInput[2]) / 2)),
+            String(Math.round((queuedInput[1] + queuedInput[3]) / 2))]);
+          record.queuedInputSent = true;
+        }
+      }
     }
     if (id !== 'freeze') tap('触发并退出');
     let captured = [];
@@ -122,6 +152,16 @@ try {
       await pause(1500);
       captured = logs().filter(name => !before.has(name));
       if (captured.some(name => name.startsWith(expectedFamily))) break;
+    }
+    if (freezeExit) {
+      const deadline = Date.now() + 22000;
+      while (Date.now() < deadline) {
+        if (!appPids().length) {
+          record.exitCheck = { observed: true, at: new Date().toISOString() }; break;
+        }
+        await pause(800);
+      }
+      if (!record.exitCheck.observed) record.gaps.push('Demo process did not exit during the freeze observation window');
     }
     for (const name of captured.slice(0, 4)) {
       const target = path.join(output, name);

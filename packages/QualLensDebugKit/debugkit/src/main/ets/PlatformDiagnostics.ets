@@ -1,4 +1,4 @@
-import lazy { hidebug, hiAppEvent } from '@kit.PerformanceAnalysisKit';
+import lazy { hidebug, hiAppEvent, hilog } from '@kit.PerformanceAnalysisKit';
 import lazy { taskpool } from '@kit.ArkTS';
 import lazy { deviceInfo } from '@kit.BasicServicesKit';
 import { fileIo } from '@kit.CoreFileKit';
@@ -8,6 +8,8 @@ import { MemoryCapture, PerformanceAdapter, PerformanceOptions, ProcessMetrics }
 import { EventStore, redact } from './EventStore';
 import { JournalStorage, SessionIdentity, SessionJournal } from './SessionJournal';
 import { errorText, validId } from './RuntimeTypes';
+import { CrashFrame, SystemCrashParams, allowedFaultLog, delayedFault, FAULT_FILE_LIMIT, FAULT_LOG_WATCHER_NAME,
+  FAULT_FILE_NAME, FAULT_INBOX_LIMIT, FAULT_ROW_LIMIT, faultBatchFits } from './FaultInbox';
 
 export class SystemPerformanceAdapter implements PerformanceAdapter {
   /** hidebug 采样在 TaskPool 中执行；墙钟耗时不能作为主线程预算。 */
@@ -100,27 +102,13 @@ export class SystemPerformanceAdapter implements PerformanceAdapter {
   }
 }
 
-export interface CrashFrame {
-  file?: string; pc?: string; symbol?: string; line?: number; column?: number;
-  buildId?: string; offset?: number; packageName?: string;
-}
-export interface CrashException { name?: string; message?: string; stack?: string; frames?: CrashFrame[] }
-export interface SystemCrashParams {
-  time?: number; crash_type?: string; bundle_name?: string; bundle_version?: string;
-  exception?: CrashException; external_log?: string[]; log_over_limit?: boolean;
-  quallensSession?: string; quallensBuild?: string;
-}
-interface SystemFreezeParams {
-  time?: number; bundle_name?: string; process_name?: string; pid?: number;
-  quallensSession?: string; quallensBuild?: string;
-}
 function freezeIdentityText(value?: string): string | null {
   return typeof value === 'string' && /^[A-Za-z0-9._:-]{1,256}$/.test(value) ? value : null;
 }
 function freezeIdentityNumber(value?: number): number | null {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null;
 }
-function freezeCallbackHeader(params: SystemFreezeParams): string {
+function freezeCallbackHeader(params: SystemCrashParams): string {
   const fields: Record<string, string | number | null> = {
     'source': 'HiAppEvent.APP_FREEZE',
     'time': freezeIdentityNumber(params.time),
@@ -146,7 +134,7 @@ export class CrashCase {
 }
 function validStoredCrash(item: CrashCase, bundle: string): boolean {
   return !!item && validId(item.id) && item.bundle === bundle &&
-    ['JsError', 'NativeCrash'].includes(item.type) && typeof item.stack === 'string' && item.stack.length <= 2097152 &&
+    ['JsError', 'NativeCrash', 'AppFreeze'].includes(item.type) && typeof item.stack === 'string' && item.stack.length <= 2097152 &&
     Number.isSafeInteger(item.timestamp) && item.timestamp > 0 &&
     Number.isSafeInteger(item.receivedAt) && item.receivedAt >= item.timestamp &&
     typeof item.session === 'string' && (!item.session || validId(item.session)) &&
@@ -160,18 +148,42 @@ export class SystemFaultCollector {
   private files: JournalStorage;
   private events: EventStore;
   private identity: SessionIdentity;
-  private delayedPath: string;
+  private delayedDir: string;
   private cases: CrashCase[] = [];
   private watcher: hiAppEvent.Watcher | undefined = undefined;
+  private delayedWatcher: hiAppEvent.Watcher | undefined = undefined;
   private tail: Promise<void> = Promise.resolve();
   private queued: number = 0;
   private active: boolean = false;
   private generation: number = 0;
   status: string = 'stopped';
   constructor(journal: SessionJournal, files: JournalStorage, events: EventStore, identity: SessionIdentity,
-    delayedPath: string = '') {
+    delayedDir: string = '') {
     this.journal = journal; this.files = files; this.events = events; this.identity = identity;
-    this.delayedPath = delayedPath;
+    this.delayedDir = delayedDir;
+  }
+  setDelayedSubscription(enabled: boolean): void {
+    if (!enabled) {
+      const watcher = this.delayedWatcher;
+      if (watcher) {
+        try { hiAppEvent.removeWatcher(watcher); this.delayedWatcher = undefined; }
+        catch (_) { hilog.warn(0x514c, 'QualLensFault', 'host-unsubscribe-failed'); }
+      }
+      return;
+    }
+    if (this.delayedWatcher || !this.delayedDir || !(deviceInfo.sdkApiVersion >= 21)) { return; }
+    // 只保存过滤条件。普通观察者负责当前进程的事件，扩展启动后接管同名观察者。
+    const watcher: hiAppEvent.Watcher = {
+      name: FAULT_LOG_WATCHER_NAME,
+      appEventFilters: [{ domain: hiAppEvent.domain.OS,
+        names: [hiAppEvent.event.APP_CRASH, hiAppEvent.event.APP_FREEZE] }],
+      onReceive: (_domain: string, _groups: hiAppEvent.AppEventGroup[]): void => {}
+    };
+    try {
+      if (!hiAppEvent.addWatcher(watcher)) { throw new Error('FAULT_WATCHER_NOT_REGISTERED'); }
+      this.delayedWatcher = watcher;
+      hilog.info(0x514c, 'QualLensFault', 'host-pre-registered');
+    } catch (_) { hilog.warn(0x514c, 'QualLensFault', 'host-pre-register-failed'); }
   }
   async start(): Promise<void> {
     if (this.active) { return; }
@@ -188,7 +200,7 @@ export class SystemFaultCollector {
       }
     } catch (error) { this.events.log('warn', 'crash', errorText(error as Error)); }
     if (!this.active || generation !== this.generation) { return; }
-    await this.loadDelayedFault();
+    await this.loadDelayedFault(generation);
     if (!this.active || generation !== this.generation) { return; }
     try {
       await hiAppEvent.setEventParam({ 'quallensSession': this.identity.session, 'quallensBuild': this.identity.build },
@@ -222,7 +234,7 @@ export class SystemFaultCollector {
                   const excerpt = body.length > 6000 ? body.slice(0, 6000) + '\n[系统事件字段已截断]' : body;
                   // Identity from the callback must remain readable even when the diagnostic body is truncated.
                   const prefix = group.name === hiAppEvent.event.APP_FREEZE
-                    ? freezeCallbackHeader(info.params as SystemFreezeParams) + '\n' : '';
+                    ? freezeCallbackHeader(info.params as SystemCrashParams) + '\n' : '';
                   this.events.record('system-' + group.name, prefix + excerpt);
                 }
               } catch (error) { this.events.log('warn', 'system-event', errorText(error as Error)); }
@@ -236,20 +248,36 @@ export class SystemFaultCollector {
       this.active = false;
     }
   }
-  private async loadDelayedFault(): Promise<void> {
-    if (!this.delayedPath) { return; }
+  private async loadDelayedFault(generation: number): Promise<void> {
+    if (!this.delayedDir) { return; }
     try {
-      const stat = await fileIo.lstat(this.delayedPath);
-      if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 262144) { return; }
-      const raw = await fileIo.readText(this.delayedPath, { length: 262144 });
-      const rows = JSON.parse(raw) as Object[];
-      if (!Array.isArray(rows)) { return; }
-      rows.slice(0, 8).forEach((row: Object) => {
-        this.events.record('delayed-fault', redact(JSON.stringify(row)).slice(0, 6000));
-      });
-      await fileIo.unlink(this.delayedPath);
+      const names = await fileIo.listFile(this.delayedDir,
+        { listNum: FAULT_INBOX_LIMIT, filter: { displayName: ['quallens-fault-*.json'] } });
+      for (const name of names.filter((name: string) => FAULT_FILE_NAME.test(name)).sort()) {
+        if (!this.active || generation !== this.generation) { return; }
+        try {
+          const path = this.delayedDir + '/' + name;
+          const stat = await fileIo.lstat(path);
+          if (!stat.isFile() || stat.isSymbolicLink() || stat.size > FAULT_FILE_LIMIT) { throw new Error('FAULT_INBOX_FILE'); }
+          const raw = await fileIo.readText(path, { length: FAULT_FILE_LIMIT });
+          const rows = JSON.parse(raw) as SystemCrashParams[];
+          if (!faultBatchFits(raw) || !Array.isArray(rows) || !rows.length || rows.length > FAULT_ROW_LIMIT) {
+            throw new Error('FAULT_INBOX_SCHEMA');
+          }
+          // 按条写盘；中途失败保留原文件，下次依靠已落盘的故障 ID 跳过重复项。
+          for (const row of rows) {
+            if (!this.active || generation !== this.generation) { return; }
+            const params = delayedFault(row, row?.crash_type ?? '');
+            if (!params || params.bundle_name !== this.identity.bundle) { throw new Error('FAULT_INBOX_IDENTITY'); }
+            await this.receive(params, true);
+          }
+          await fileIo.unlink(path);
+        } catch (error) {
+          this.events.log('warn', 'crash', '延迟故障未确认，保留待重试：' + redact(errorText(error as Error)));
+        }
+      }
     } catch (error) {
-      this.events.log('warn', 'crash', 'delayed fault unavailable: ' + errorText(error as Error));
+      this.events.log('warn', 'crash', '延迟故障目录不可读：' + redact(errorText(error as Error)));
     }
   }
   private enqueue(params: SystemCrashParams, generation: number): void {
@@ -260,11 +288,13 @@ export class SystemFaultCollector {
     }).catch((error: Error) => { this.events.log('warn', 'crash', errorText(error)); })
       .finally(() => { this.queued--; });
   }
-  private async receive(params: SystemCrashParams): Promise<void> {
-    if (params.bundle_name !== this.identity.bundle || !Number.isFinite(params.time) ||
-      !['JsError', 'NativeCrash'].includes(params.crash_type ?? '')) { throw new Error('CRASH_EVENT_SCHEMA'); }
+  private async receive(params: SystemCrashParams, delayed: boolean = false): Promise<void> {
+    const now = Date.now(), timestamp = params.time ?? 0;
+    const freeze = delayed && params.crash_type === 'AppFreeze';
+    if (params.bundle_name !== this.identity.bundle || !Number.isSafeInteger(timestamp) || timestamp <= 0 || timestamp > now ||
+      (!freeze && !['JsError', 'NativeCrash'].includes(params.crash_type ?? ''))) { throw new Error('CRASH_EVENT_SCHEMA'); }
     const result = new CrashCase();
-    result.timestamp = params.time ?? 0; result.receivedAt = Date.now();
+    result.timestamp = timestamp; result.receivedAt = now;
     result.bundle = params.bundle_name; result.type = params.crash_type ?? '';
     result.id = 'crash-' + result.timestamp + '-' + result.type;
     if (this.cases.some((entry: CrashCase) => entry.id === result.id)) { return; }
@@ -276,7 +306,8 @@ export class SystemFaultCollector {
         result.lastFlushedAt = prior?.identity.session === matched.session ? prior.flushedAt : this.journal.lastFlushedAt;
       } else { result.missing.push('会话/构建/时间身份不匹配，未关联轨迹'); }
     } else { result.missing.push('系统事件缺少QualLens会话和构建标识，未推断关联'); }
-    result.stack = redact(JSON.stringify(params.exception ?? {}));
+    result.stack = freeze ? freezeCallbackHeader(params) + '\n' + redact(JSON.stringify(params.exception ?? {})) :
+      redact(JSON.stringify(params.exception ?? {}));
     const exception = params.exception;
     const frames = exception?.frames;
     const hasFrames = Array.isArray(frames) && frames.some((frame: CrashFrame) =>
@@ -286,8 +317,9 @@ export class SystemFaultCollector {
     if (!(typeof exception?.stack === 'string' && exception.stack.trim().length > 0) && !hasFrames) {
       result.missing.push('结构化堆栈缺失');
     }
-    for (const path of (params.external_log ?? []).slice(0, 2)) {
-      if (!/^\/data\/storage\/el2\/log\/[A-Za-z0-9_./-]+$/.test(path) || path.includes('..') || path.endsWith('.dmp')) {
+    const paths = Array.isArray(params.external_log) ? params.external_log : [];
+    for (const path of paths.slice(0, 2)) {
+      if (!allowedFaultLog(path)) {
         result.missing.push('外部日志路径或格式不在读取范围'); continue;
       }
       try {
@@ -299,9 +331,10 @@ export class SystemFaultCollector {
       } catch (error) { result.missing.push('外部日志不可读: ' + redact(errorText(error as Error))); }
     }
     if (params.log_over_limit) { result.missing.push('系统日志配额超限'); }
-    this.cases.push(result); if (this.cases.length > 8) { this.cases.shift(); }
-    await this.files.write('crashes.json', JSON.stringify(this.cases));
-    this.events.record('crash-received', result.type + ' ' + result.session, '', result.id);
+    const next = this.cases.concat([result]).slice(-8);
+    await this.files.write('crashes.json', JSON.stringify(next));
+    this.cases = next;
+    this.events.record(delayed ? 'delayed-fault' : 'crash-received', result.type + ' ' + result.session, '', result.id);
   }
   list(): CrashCase[] {
     return this.cases.map((record: CrashCase): CrashCase => {

@@ -45,6 +45,7 @@ Debug Kit 是应用内调试工具，不替代 DevEco Profiler、FaultLog 或系
 - 推荐 DevEco Studio 261.* 和 API26 SDK。
 - 消费工程需要自行声明业务所需权限；HAR 不声明网络权限。
 - 需要采集网络信息时，在 `module.json5` 声明 `ohos.permission.INTERNET` 和 `ohos.permission.GET_NETWORK_INFO`，并在初始化时传入 `networkInfoPermission: true`。
+- 需要延迟故障订阅时，宿主在 API21+ 使用与 Demo 相同的 `faultLog` 扩展及观察者名 `quallens_faultlog`，再由主进程唯一一个调试运行时传入 `faultLogExtension: true`。默认不预订阅；启用调试后登记，停用时注销。
 - Debug Kit 不进入生产构建；请在 debug 构建中接入，并在 release 构建中排除依赖或禁止初始化。
 
 ## 3. 添加依赖
@@ -169,6 +170,7 @@ export async function startDebugKit(context: common.UIAbilityContext, ui: UICont
 - TraceID 缺失、脱敏或可能已截断时不匹配；HAR 导入、关联条目淘汰或无匹配时显示空态。可在请求头或响应头中选择、复制单个脱敏后的值。
 - HAR 导出使用 HAR 1.2 格式；未提供的字段保持为空，不补造。
 - 支持按接口、方法、URL 通配、query、body、header 和命中次数配置 Mock 规则。
+- Mock 总开关关闭后，HTTP、Web 和网络失败回退均不会命中或累计次数。应用重启可恢复规则，开关仍保持保存值；主动添加或导入规则时会启用 Mock。
 - Mock 只影响进入 Debug Kit 的请求；不会修改系统网络或其它应用的请求。
 
 ### 5.3 数据与存储
