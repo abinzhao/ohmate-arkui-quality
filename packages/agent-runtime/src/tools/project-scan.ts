@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { type QualityRun } from '@quallens/contracts';
-import { attachTaskReport, discoverFiles, executeTask, mergeScanRuns, projectContext, resolveQualityScope } from '@quallens/core';
+import { attachTaskReport, CrossFileBatchCoverage, discoverFiles, executeTask, projectContext, resolveQualityScope } from '@quallens/core';
 import type { AnalysisExecutor } from '../session/analysis.js';
 import { SourceReader } from './source.js';
 
@@ -52,16 +52,18 @@ export async function runProjectScan(root: string, options: ScanOptions, signal:
     return { run: await scanBatch(files, found.missing), missing: [] };
   }
   const runs: QualityRun[] = [], gaps: string[] = [];
+  const crossFile = new CrossFileBatchCoverage();
   const maxBatches = 50;
   let cursor: string | null = null, filesSeen = 0, bytesSeen = 0, pending = false;
   for (let index = 0; index < maxBatches; index += 1) {
     const { found, files } = await readBatch(options.batch, cursor);
-    if (!files.length) {
-      gaps.push(`补扫在第 ${index + 1} 批停止：没有可读取的源码${found.missing.length ? `（${found.missing[0]}）` : ''}`);
-      pending = found.truncated;
-      break;
+    const missing = found.missing.filter(message => !message.startsWith('扫描范围达到'));
+    if (files.length) {
+      crossFile.add(files);
+      runs.push(await scanBatch(files, missing));
+    } else {
+      gaps.push(...missing);
     }
-    runs.push(await scanBatch(files, found.missing.filter(message => !message.startsWith('扫描范围达到'))));
     filesSeen += files.length;
     bytesSeen += found.bytes;
     pending = found.truncated;
@@ -71,6 +73,6 @@ export async function runProjectScan(root: string, options: ScanOptions, signal:
     if (index === maxBatches - 1) gaps.push(`补扫达到 ${maxBatches} 批上限，未覆盖全部文件；从 ${cursor} 之后继续`);
   }
   if (!runs.length) return { missing: ['SCOPE: 没有可读取的源码文件', ...gaps] };
-  return { run: mergeScanRuns(runs, { batchCount: runs.length, files: filesSeen, bytes: bytesSeen,
-    truncated: pending, next: cursor, gaps }), missing: [] };
+  return { run: await crossFile.merge(runs, { batchCount: runs.length, files: filesSeen, bytes: bytesSeen,
+    truncated: pending, next: cursor, gaps }, root, signal), missing: [] };
 }

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { contentHash } from '../../contracts/src/index.ts';
 import { archiveScan, buildCrossFileIndex, executeTask, discoverFiles, planScanBatches, mergeScanRuns, qualityGate, scanBatched, ScanCache } from '../../core/src/index.ts';
-import { projectScanCacheDirectory } from '../../agent-runtime/src/tools/project-scan.ts';
+import { projectScanCacheDirectory, runProjectScan } from '../../agent-runtime/src/tools/project-scan.ts';
 import { mergeOfficialFindings } from '../../core/src/quality-merge.ts';
 
 const json = value => JSON.stringify(value, null, 2);
@@ -120,6 +120,33 @@ export struct Parent {
     assert.equal(findings[0].severity, 'medium');
     assert.ok(findings[0].confidence > 0.8 && findings[0].confidence < 1, '契约缺失必须是可解释的静态概率，不伪装成运行实测');
     assert.match(findings[0].message, /state/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('跨批必填参数发现与未分批一致，拒读一个批次后仍扫描后续源码', async () => {
+  const root = await fs.realpath(await project());
+  try {
+    const pages = path.join(root, 'entry/src/main/ets/pages');
+    await fs.writeFile(path.join(pages, 'Child.ets'),
+      "@ComponentV2\nexport struct Child {\n  @Require @Param label: string = '';\n  build() { Text(this.label) }\n}");
+    await fs.writeFile(path.join(pages, 'Parent.ets'),
+      "import { Child } from './Child';\n@ComponentV2\nstruct Parent {\n  build() { Child({}) }\n}");
+    const signal = new AbortController().signal;
+    const cross = run => run.findings.filter(item => item.ruleId === 'ARKUI-CROSS-FILE-REQUIRED-PARAM')
+      .map(item => [item.id, item.file, item.line, item.column]);
+    const all = (await runProjectScan(root, {}, signal)).run;
+    const split = (await runProjectScan(root, { batch: 1 }, signal)).run;
+    assert.equal(cross(all).length, 1);
+    assert.deepEqual(cross(split), cross(all));
+    const supplied = await scanBatched({ ...scanOptions(root, undefined), files: await snapshots(root) }, { maxFiles: 1 });
+    assert.deepEqual(cross(supplied), cross(all));
+
+    const skipped = 'entry/src/main/ets/pages/AUnreadable.ets';
+    await fs.writeFile(path.join(root, skipped), ' '.repeat(513 * 1024));
+    const partial = (await runProjectScan(root, { batch: 1 }, signal)).run;
+    assert.equal(partial.status, 'incomplete');
+    assert.ok(partial.missing.some(item => item.includes(skipped)));
+    assert.deepEqual(cross(partial), cross(all));
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 

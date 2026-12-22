@@ -1,7 +1,7 @@
 export { scan, RULE_VERSION, type ScanInput } from './scan.js';
 export { buildCrossFileIndex, analyzeCrossFile, type CrossFileIndex, type CrossFileExport, type CrossFileStateConsumer } from './cross-file.js';
 export { ScanCache, SCAN_CACHE_MAX_BYTES, SCAN_CACHE_MAX_ENTRIES, type CachedFileAnalysis, type ScanCacheLoad } from './scan-cache.js';
-export { planScanBatches, mergeScanRuns, scanBatched, type ScanBatchLimits, type ScanBatchMeta } from './scan-batch.js';
+export { planScanBatches, mergeScanRuns, scanBatched, CrossFileBatchCoverage, type ScanBatchLimits, type ScanBatchMeta } from './scan-batch.js';
 export { verifyFix, fixPlanHash, type FixVerificationInput, type FixVerificationReceipt, type FindingRef } from './fix-verification.js';
 export { qualityRuleSource, qualityRuleSources, type QualityRuleSource } from './quality-rule-sources.js';
 export { qualityRuleConfidence, qualityRuleSeverity, type QualityRuleSeverity } from './quality-rule-severity.js';

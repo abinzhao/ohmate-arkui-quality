@@ -209,10 +209,12 @@ export function buildCrossFileIndex(files: TextSnapshot[]): CrossFileIndex {
 }
 
 /** 仅向已有 QualityRun 追加可静态确定的跨文件契约发现；未知/动态参数保守不报。 */
-export function analyzeCrossFile(quality: QualityAnalysis, files: TextSnapshot[]): CrossFileIndex {
+export function analyzeCrossFile(quality: QualityAnalysis, files: TextSnapshot[],
+  include?: (finding: CrossFileIndex['findings'][number]) => boolean): CrossFileIndex {
   const index = buildCrossFileIndex(files);
   const snapshots = new Map(files.map(snapshot => [snapshot.file.replace(/\\/g, '/'), snapshot]));
   for (const finding of index.findings) {
+    if (include && !include(finding)) continue;
     const snapshot = snapshots.get(finding.file);
     if (!snapshot) continue;
     quality.add('component-spec', snapshot, { start: finding.start, end: finding.end }, finding.ruleId,

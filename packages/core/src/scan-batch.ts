@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { stableHash, type QualityRun, type TextSnapshot } from '@quallens/contracts';
 import { scan, type ScanInput, type ScanQualityData } from './scan.js';
 import { projectTaskReport } from './task-spec.js';
-import type { QualityDimension, QualityDimensionId } from './quality-analysis.js';
+import { QualityAnalysis, type QualityDimension, type QualityDimensionId } from './quality-analysis.js';
+import { analyzeCrossFile } from './cross-file.js';
+import { qualityExcludeMatch, qualityExcludeSummary, readQualityExclude, type QualityExcludeMatch } from './quality-exclude.js';
+import { isTestPath } from './test-files.js';
 
 export interface ScanBatchLimits { maxFiles?: number; maxBytes?: number }
 export interface ScanBatchMeta {
@@ -150,6 +153,68 @@ function mergeIncremental(runs: QualityRun[]): ScanQualityData['incremental'] {
     bytes: Math.max(...parts.map(part => part!.bytes)), truncated: parts.some(part => part!.truncated) };
 }
 
+/** 批次可继续扫描；跨文件补扫只保留与普通工程扫描相同的源码预算。 */
+export class CrossFileBatchCoverage {
+  private files: TextSnapshot[] = [];
+  private bytes = 0;
+  private limited = false;
+  add(batch: readonly TextSnapshot[]): void {
+    if (this.limited) return;
+    for (const file of batch) {
+      const bytes = Buffer.byteLength(file.text);
+      if (this.files.length >= 5000 || this.bytes + bytes > 32 * 1024 * 1024) {
+        this.limited = true;
+        break;
+      }
+      this.files.push(file);
+      this.bytes += bytes;
+    }
+  }
+  async merge(runs: QualityRun[], meta: ScanBatchMeta, root: string, signal?: AbortSignal): Promise<QualityRun> {
+    const gaps = [...(meta.gaps ?? [])];
+    if (this.limited) gaps.push('跨文件补扫达到 5000 文件或 32 MiB 上限，未覆盖全部源码');
+    const merged = mergeScanRuns(runs, { ...meta, gaps });
+    if (runs.length < 2 || this.files.length < 2 || !merged.data ||
+      merged.status === 'cancelled' || merged.status === 'failed') return merged;
+    signal?.throwIfAborted();
+    const exclusion = await readQualityExclude(root);
+    if (exclusion.gap) {
+      merged.missing = [...new Set([...merged.missing, exclusion.gap])];
+      merged.status = 'incomplete';
+    }
+    signal?.throwIfAborted();
+    const extra: QualityRun = { ...merged, findings: [], missing: [], status: 'completed' };
+    const quality = new QualityAnalysis(extra, 'project');
+    const byFile = new Map(this.files.map(file => [file.file, -1]));
+    runs.forEach((run, index) => run.scope.forEach(file => { if (byFile.has(file)) byFile.set(file, index); }));
+    const parsed = new Set(merged.evidence.filter(item => item.result === 'parsed').map(item => item.source));
+    analyzeCrossFile(quality, this.files.filter(file => parsed.has(file.file)),
+      finding => byFile.get(finding.file) !== byFile.get(finding.evidence.file));
+    const data = merged.data as ScanQualityData;
+    const contracts = data.qualityDimensions?.find(dimension => dimension.id === 'component-spec');
+    let testRemoved = 0;
+    const excluded: QualityExcludeMatch[] = [];
+    for (const finding of extra.findings) {
+      if (isTestPath(finding.file)) { testRemoved++; continue; }
+      const match = qualityExcludeMatch(finding.file, exclusion.config);
+      if (match) { excluded.push(match); continue; }
+      merged.findings.push(finding);
+      if (contracts) contracts.findingIds.push(finding.id);
+    }
+    if (contracts) contracts.status = dimensionStatus(contracts);
+    if (testRemoved || excluded.length) {
+      quality.data.excluded = qualityExcludeSummary(excluded, testRemoved);
+      data.excluded = mergeExcluded([merged, extra]);
+    }
+    if (extra.missing.length) {
+      merged.missing = [...new Set([...merged.missing, ...extra.missing])];
+      merged.status = 'incomplete';
+    }
+    merged.report = projectTaskReport(merged);
+    return merged;
+  }
+}
+
 /** Scan a caller-supplied file list in bounded batches and merge the report. */
 export async function scanBatched(input: ScanInput, limits: ScanBatchLimits = {}): Promise<QualityRun> {
   const { batches, bytes } = planScanBatches(input.files, limits);
@@ -161,10 +226,12 @@ export async function scanBatched(input: ScanInput, limits: ScanBatchLimits = {}
     return run;
   }
   const runs: QualityRun[] = [];
+  const crossFile = input.scanScope === 'project' && input.sourceMode !== 'arkui-body' ? new CrossFileBatchCoverage() : undefined;
   for (const files of batches) {
     input.signal?.throwIfAborted();
+    crossFile?.add(files);
     runs.push(await scan({ ...input, files }));
   }
-  return mergeScanRuns(runs, { batchCount: batches.length, files: input.files.length, bytes });
+  const meta = { batchCount: batches.length, files: input.files.length, bytes };
+  return crossFile ? crossFile.merge(runs, meta, input.projectRoot, input.signal) : mergeScanRuns(runs, meta);
 }
-
