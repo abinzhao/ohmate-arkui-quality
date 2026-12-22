@@ -2,12 +2,34 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { contentHash, type QualityRun } from '@quallens/contracts';
-import { type DocsData, type ArkExample, discoverParser, projectContext, withinRoot, renderDocsOutputs, attachTaskReport, integrationPlan } from '@quallens/core';
+import { type DocsData, type ArkExample, declaredPageProfile, discoverParser, projectContext, withinRoot, renderDocsOutputs,
+  attachTaskReport, integrationPlan } from '@quallens/core';
 import { applyIntegration } from './integration.js';
 import { spawnDeveco, stopProcessTree } from './process.js';
 
 export interface CompileGroup { modulePath: string; examples: ArkExample[]; pages: string[] }
 const unverifiedSdk = { status: 'unverified' as const };
+
+export async function examplePageRegistration(root: string, group: Pick<CompileGroup, 'modulePath' | 'pages'>) {
+  const main = group.modulePath + '/src/main';
+  async function read(relative: string): Promise<string> {
+    const source = await withinRoot(root, relative);
+    const stat = await fs.lstat(source);
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 1024 * 1024) throw Error('PAGES_INPUT');
+    return fs.readFile(source, 'utf8');
+  }
+  try {
+    const profile = declaredPageProfile(await read(main + '/module.json5'));
+    if (!profile) throw Error('module.json5 未声明有效的 pages 资源');
+    const relative = main + '/resources/base/profile/' + profile + '.json';
+    const pages = JSON.parse(await read(relative)) as { src?: unknown };
+    if (!Array.isArray(pages.src) || pages.src.some(route => typeof route !== 'string'))
+      throw Error(profile + '.json 缺少有效的 src 数组');
+    return { relative, text: JSON.stringify({ ...pages, src: [...new Set([...pages.src, ...group.pages])] }, null, 2) };
+  } catch (error) {
+    throw Error('PAGES: 无法确定或读取 ' + group.modulePath + ' 实际声明的页面表', { cause: error });
+  }
+}
 
 /** Only use compiler-observed fields; the requested API and parser identity are independent. */
 export function exampleCompilerSdk(value: unknown) {
@@ -98,6 +120,7 @@ export function attributeExampleBuild(examples: ArkExample[], exitCode: number, 
 /** 记录实际编译结果，并让文档输出使用同一份示例状态。 */
 export function recordExampleCompilation(run: QualityRun, tested: ArkExample[], compilation: {
   product?: string; buildMode?: string; targetApi?: number | null; contextHash?: string; parserVersion?: string;
+  inputs?: { file: string; target: string; pageProfile?: string; compilerObserved?: boolean }[];
   exitCode: number; targets?: string[]; sdk?: ReturnType<typeof exampleCompilerSdk>;
 }, log: string) {
   const firstErrors = attributeExampleBuild(tested, compilation.exitCode, log);
@@ -136,7 +159,7 @@ export async function verifyExamples(root: string, run: QualityRun, options: {
   const selectedProduct = context.products.find(p => p.name === product);
   if (!selectedProduct) throw Error('PRODUCT');
   const data = run.data as DocsData;
-  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-verify-'));
+  const temp = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'quallens-verify-'));
   const scratch = path.join(temp, 'project');
   let log = '', exitCode: number | null = null;
   try {
@@ -151,6 +174,8 @@ export async function verifyExamples(root: string, run: QualityRun, options: {
       await applyIntegration(scratch, await integrationPlan(scratch, { product, action: 'remove' }));
     await copyExampleBuildDependency(root, scratch);
     const targets: string[] = [];
+    const inputs: { file: string; target: string; pageProfile?: string; compilerObserved?: boolean }[] = [];
+    const entries: { modulePath: string; moduleName: string; target: string; inputFiles: string[] }[] = [];
     for (const group of groups) {
       options.signal?.throwIfAborted();
       const module = context.modules.find(m => m.path === group.modulePath);
@@ -171,13 +196,15 @@ export async function verifyExamples(root: string, run: QualityRun, options: {
         await fs.writeFile(file, example.text);
       }
       // HAR 直接编译源码，不使用 Entry 的页面注册表。
-      if (module.type === 'har') continue;
-      const relativeProfile = `${group.modulePath}/src/main/resources/base/profile/main_pages.json`;
-      const profile = await withinRoot(scratch, relativeProfile);
-      const pages = JSON.parse(await fs.readFile(profile, 'utf8')) as { src: string[] };
-      if (!Array.isArray(pages.src)) throw Error('PAGES: main_pages.json 缺少 src');
-      pages.src.push(...group.pages.filter(page => !pages.src.includes(page)));
-      await fs.writeFile(profile, JSON.stringify(pages, null, 2));
+      if (module.type === 'har') {
+        for (const example of group.examples) inputs.push({ file: example.file, target: `${module.name}@${target}` });
+        continue;
+      }
+      const registration = await examplePageRegistration(scratch, group);
+      await fs.writeFile(await withinRoot(scratch, registration.relative), registration.text);
+      const inputFiles = group.examples.map(example => example.file);
+      entries.push({ modulePath: group.modulePath, moduleName: module.name, target, inputFiles });
+      for (const file of inputFiles) inputs.push({ file, target: `${module.name}@${target}`, pageProfile: registration.relative });
     }
     exitCode = await new Promise<number>((resolve, reject) => {
       const child = spawnDeveco(options.command ?? 'devecocli', ['build', '--product', product!, '--modules', ...targets,
@@ -215,12 +242,29 @@ export async function verifyExamples(root: string, run: QualityRun, options: {
       throw Error('STALE: 工程配置已变化，请重新生成文档');
     if (discoverParser().sdkVersion !== parserVersion)
       throw Error('STALE: ArkTS 解析器已变化，请重新生成文档');
+    if (exitCode === 0) for (const entry of entries) {
+      // loader.json 的 compileEntry 不含路由页面；使用本次编译实际生成的页面源码映射。
+      const relative = `${entry.modulePath}/build/${product}/intermediates/source_map/${entry.target}/sourceMaps.map`;
+      const mapped = await withinRoot(scratch, relative).then(async file => {
+        const stat = await fs.lstat(file);
+        if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 16 * 1024 * 1024) return undefined;
+        return JSON.parse(await fs.readFile(file, 'utf8')) as Record<string, { sources?: unknown[]; mappings?: string }>;
+      }).catch(() => undefined);
+      const observed = new Set<string>();
+      for (const item of Object.values(mapped ?? {})) if (typeof item?.mappings === 'string' && item.mappings &&
+        Array.isArray(item.sources)) for (const source of item.sources) if (typeof source === 'string')
+          observed.add(path.posix.normalize(source.replace(/\\/g, '/')));
+      const missing = entry.inputFiles.filter(file => !observed.has(file));
+      if (missing.length)
+        throw Error(`EXAMPLE_COMPILE_ENTRY_UNVERIFIED: ${entry.moduleName}@${entry.target}（${missing.length}/${entry.inputFiles.length} 未出现在编译输入）`);
+      for (const item of inputs) if (item.target === `${entry.moduleName}@${entry.target}`) item.compilerObserved = true;
+    }
     const sdk = await readExampleCompilerSdk(scratch, options.buildMode ?? 'debug');
     options.signal?.throwIfAborted();
     const tested = groups.flatMap(group => group.examples);
     const receipt = recordExampleCompilation(run, tested, {
       product, buildMode: options.buildMode ?? 'debug', targetApi: selectedProduct.targetApi,
-      contextHash: context.inputHash, parserVersion, exitCode, targets, sdk
+      contextHash: context.inputHash, parserVersion, exitCode, targets, sdk, inputs
     }, log);
     return { exitCode, log, examples: data.examples, environment: receipt };
   } finally { await fs.rm(temp, { recursive: true, force: true }); }

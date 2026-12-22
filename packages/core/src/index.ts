@@ -16,6 +16,7 @@ export { SymbolCache, normalizeSymbolResult, resolveSymbolFile, symbolKindName,
   type SymbolRange } from './symbols/index.js';
 export { docs, renderDocsHtml, renderDocsMarkdown, renderDocsJson, renderDocsSite, renderDocsOutputs, exampleStruct, DOCS_MANIFEST_SCHEMA,
   type DocsData, type DocsInput, type PublicSymbol, type ArkExample } from './docs.js';
+export { declaredPageProfile } from './docs-project.js';
 export { executeTask } from './tasks.js';
 export { preflight, type PreflightInput, type PreflightData, type PreflightSection } from './preflight.js';
 export { appGallery, analyzeAppGallery, appGalleryBlockers, verifyAppGalleryInputs } from './appgallery/appgallery.js';

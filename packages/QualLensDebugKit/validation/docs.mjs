@@ -302,10 +302,8 @@ async function compileHere(run, symbolIds) {
       targets.push(`${module.name}@${target?.name ?? 'default'}`);
       for (const sample of group.examples) await write(sample.file, sample.text);
       if (module.type !== 'entry') continue; // HAR compiles its sources without a page registry.
-      const relative = `${group.modulePath}/src/main/resources/base/profile/main_pages.json`;
-      const pages = JSON.parse(await fs.readFile(path.join(project, relative), 'utf8'));
-      pages.src.push(...group.pages.filter(page => !pages.src.includes(page)));
-      await write(relative, JSON.stringify(pages, null, 2));
+      const registration = await compiler.examplePageRegistration(project, group);
+      await write(registration.relative, registration.text);
     }
     const result = spawnDeveco(['build', '--product', 'default', '--modules', ...targets, '--build-mode', 'debug'],
       { cwd: project, encoding: 'utf8', timeout: 180000, maxBuffer: 8 * 1024 * 1024,
@@ -531,6 +529,26 @@ test('compile plan registers each example as a page; failures are attributed onl
   assert.throws(() => exampleCompilePlan(bad), /PATH/);
 });
 
+test('示例只登记到模块实际声明的页面表，缺失时不能开始编译', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-page-profile-'));
+  try {
+    const main = path.join(root, 'entry/src/main');
+    const profiles = path.join(main, 'resources/base/profile');
+    await fs.mkdir(profiles, { recursive: true });
+    const routes = path.join(profiles, 'routes.json');
+    const decoy = path.join(profiles, 'main_pages.json');
+    await fs.writeFile(path.join(main, 'module.json5'), "{module:{pages:'$profile:routes'}}");
+    await fs.writeFile(decoy, '{"src":["pages/Unused"]}');
+    const group = { modulePath: 'entry', pages: ['quallens_examples/Generated'] };
+    await assert.rejects(() => compiler.examplePageRegistration(root, group), /PAGES/);
+    await fs.writeFile(routes, '{"src":["pages/Index"]}');
+    const change = await compiler.examplePageRegistration(root, group);
+    assert.equal(change.relative, 'entry/src/main/resources/base/profile/routes.json');
+    assert.deepEqual(JSON.parse(change.text).src, ['pages/Index', 'quallens_examples/Generated']);
+    assert.deepEqual(JSON.parse(await fs.readFile(decoy, 'utf8')).src, ['pages/Unused']);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('saved preview examples in this project are byte-identical to the current generator output', async () => {
   const run = await generate();
   const directory = path.join(project, 'entry/src/main/ets/quallens_examples');
@@ -613,6 +631,35 @@ if (process.argv.includes('--live-build')) test('real Hvigor build compiles ever
   assert.equal(broken.report.coverage.find(item => item.id === 'examples').status, 'failed');
   await assert.rejects(fs.access(path.join(project, '.quallens/docs-validation')), { code: 'ENOENT' });
 });
+
+if (process.argv.includes('--live-build') && process.argv.includes('--production-compiler')) {
+  test('真实 Hvigor 在自定义页面表下编译示例并拒绝类型错误', async () => {
+    const moduleFile = path.join(project, 'entry/src/main/module.json5');
+    const profile = path.join(project, 'entry/src/main/resources/base/profile');
+    const alternative = path.join(profile, 'quallens_p0_routes.json');
+    const original = await fs.readFile(moduleFile, 'utf8');
+    const source = await fs.readFile(path.join(profile, 'main_pages.json'));
+    assert.ok(original.includes('$profile:main_pages'));
+    await fs.writeFile(alternative, source, { flag: 'wx' });
+    try {
+      await fs.writeFile(moduleFile, original.replace('$profile:main_pages', '$profile:quallens_p0_routes'));
+      const run = await generate();
+      const selected = run.data.examples.find(example => example.file.startsWith('entry/') && example.status !== 'unsupported');
+      assert.ok(selected);
+      const compiled = await verifyExamples(project, run, { product: 'default', symbolIds: [selected.symbolId] });
+      assert.equal(compiled.exitCode, 0, compiled.log);
+      assert.deepEqual(compiled.environment.inputs, [{ file: selected.file, target: 'entry@default',
+        pageProfile: 'entry/src/main/resources/base/profile/quallens_p0_routes.json', compilerObserved: true }]);
+      selected.text = selected.text.replace('build() {', "private broken: number = 'not a number';\n  build() {");
+      const invalid = await verifyExamples(project, run, { product: 'default', symbolIds: [selected.symbolId] });
+      assert.notEqual(invalid.exitCode, 0);
+      assert.equal(invalid.environment.firstErrors[0]?.file, selected.file);
+    } finally {
+      await fs.writeFile(moduleFile, original);
+      await fs.unlink(alternative);
+    }
+  });
+}
 
 if (process.argv.includes('--generated-handoff')) {
   if (!process.argv.includes('--live-build')) throw Error('--generated-handoff requires --live-build');

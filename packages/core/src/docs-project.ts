@@ -24,6 +24,10 @@ function parseJson5(text: string | undefined): Record<string, unknown> | undefin
   if (text === undefined) return undefined;
   try { return objectOf(JSON5.parse(text)); } catch { return undefined; }
 }
+/** 按 Module 声明识别页面表；编译验真不能使用未声明的默认文件。 */
+export function declaredPageProfile(text: string): string | undefined {
+  return /^\$profile:([A-Za-z0-9_-]+)$/.exec(stringOf(objectOf(parseJson5(text)?.module)?.pages))?.[1];
+}
 export function projectPath(value: string): string {
   return path.posix.normalize(value.replace(/\\/g, '/')).replace(/^\.\//, '').replace(/\/$/, '') || '.';
 }
@@ -103,7 +107,7 @@ export async function readDocsProject(root: string, overrides: Record<string, st
     const moduleDeclaration = objectOf(declaration?.module) as DocsModuleDeclaration | undefined;
     if (!moduleDeclaration) { missing.push(zh ? `${module.name}: module.json5 未读取或无法解析` : `${module.name}: module.json5 could not be read or parsed`); continue; }
     module.type = stringOf(moduleDeclaration.type);
-    const pageProfile = /^\$profile:([A-Za-z0-9_-]+)$/.exec(stringOf(moduleDeclaration.pages))?.[1] ?? 'main_pages';
+    const pageProfile = declaredPageProfile(declarationText ?? '') ?? 'main_pages';
     const pageText = await read(`${module.path}/src/main/resources/base/profile/${pageProfile}.json`);
     const pageConfig = parseJson5(pageText);
     const routes = Array.isArray(pageConfig?.src) ? pageConfig.src.map(stringOf).filter(Boolean) : [];
