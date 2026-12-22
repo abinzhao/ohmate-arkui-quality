@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { buildCommand, quotePosix, quotePowerShell } from '../../dsh-plugin/src/shell.ts';
 import { findProjectRoot } from '../../dsh-plugin/src/project.ts';
 import { envelopeFromTerminal, normalizeAppGallery, normalizeAssets, normalizeCheck, normalizeDeep, normalizeDesignReview,
@@ -30,9 +32,66 @@ import { actionPrompt, appGalleryCapturePrompt, appGalleryPrompt, appGalleryRule
   assetsPosterPrompt, assetsValidatePrompt, designBriefPrompt, designReviewPrompt, devicePrompt } from '../../dsh-plugin/src/client/dispatch.ts';
 import { en, zh } from '../../dsh-plugin/src/client/locale.ts';
 import { defineTool } from '../../dsh-plugin/src/schema.ts';
+import { apply as registerQualLensTools } from '../../dsh-plugin/src/tools.ts';
 import { isSupportedCliVersion, MAX_CLI_VERSION_EXCLUSIVE, MIN_CLI_VERSION } from '../../dsh-plugin/src/version.ts';
 
 const test = nodeTest;
+
+async function returnScanThroughHost(report, alter = value => value) {
+  // 用 DSH SDK 本身的执行管线校验注册后的工具输出，测试不实现第二套校验器。
+  const requireFromPlugin = createRequire(path.resolve('packages/dsh-plugin/package.json'));
+  const sdkPath = requireFromPlugin.resolve('@deepseek-ai/dsh-tools/pipeline');
+  const { ToolExecutionPipeline } = await import(pathToFileURL(sdkPath).href);
+  const definitions = new Map();
+  const context = {
+    tools: { register: tool => definitions.set(tool.name, tool), checkGuards: () => undefined },
+    waterfall: (...args) => args.at(-1)(),
+    events: { dispatch: () => [] },
+    quallens: { scan: args => alter(normalizeScan({
+      schemaVersion: '1.0', status: 'completed', code: 'OK',
+      data: { data: { status: 'completed', findings: [], missing: [], errors: [], report } },
+    }, { root: '/demo', maxFindings: 5, scope: args.scope })) },
+  };
+  registerQualLensTools(context);
+  const name = 'quallens_scan';
+  const pipeline = new ToolExecutionPipeline(context, { get: key => definitions.get(key) });
+  const preparation = await pipeline.prepare({ callId: 'scan-schema', name,
+    arguments: { scope: 'file', file: 'Index.ets' }, signal: new AbortController().signal });
+  assert.equal(preparation.kind, 'dispatch');
+  return pipeline.complete(preparation.exec, await pipeline.dispatch(preparation.exec));
+}
+
+test('DSH 宿主接受含空时间线的单文件扫描结果', async () => {
+  const result = await returnScanThroughHost({ summary: '单文件扫描完成' });
+  assert.equal(result.isError, false, result.error?.message);
+  assert.deepEqual(result.value.timeline, []);
+  assert.equal(result.value.stages, undefined);
+  assert.match(result.content[0].text, /单文件扫描完成/);
+});
+
+test('DSH 宿主保留扫描证据时间线与验证阶段', async () => {
+  const ref = { id: 'source:example', source: 'Index.ets', kind: 'file' };
+  const step = { id: 'scope', kind: 'scope', status: 'done', count: 1, total: 1, refs: [ref] };
+  const stage = { id: 'verify', status: 'skipped', detail: 'not-run' };
+  const result = await returnScanThroughHost({ summary: '扫描完成', timeline: { steps: [step] }, stages: [stage] });
+  assert.equal(result.isError, false, result.error?.message);
+  assert.deepEqual(result.value.timeline, [step]);
+  assert.deepEqual(result.value.stages, [stage]);
+  assert.deepEqual(result.meta.timeline[0].refs, [ref]);
+  assert.match(result.content[0].text, /阶段：verify 跳过/);
+});
+
+test('DSH 宿主继续拒绝扫描结果中未声明的字段和无效证据类型', async () => {
+  const report = { summary: '扫描完成', timeline: { steps: [
+    { id: 'scope', kind: 'scope', status: 'done', count: 1, refs: [{ id: 'source:a', source: 'Index.ets', kind: 'file' }] },
+  ] } };
+  const result = await returnScanThroughHost(report, value => ({ ...value, unknown: true,
+    timeline: value.timeline.map(step => ({ ...step, refs: step.refs.map(ref => ({ ...ref, kind: 'unknown' })) })),
+  }));
+  assert.equal(result.isError, true);
+  assert.match(result.error.message, /value\.unknown.*additionalProperties: false/);
+  assert.match(result.error.message, /value\.timeline\[0\]\.refs\[0\]\.kind/);
+});
 
 test('DSH panel launcher resolves a non-injected right sidebar and reports a refused open', async () => {
   const opened = [];

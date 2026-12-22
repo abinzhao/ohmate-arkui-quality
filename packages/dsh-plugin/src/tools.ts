@@ -66,6 +66,28 @@ const resultSchema = {
         total: { type: 'integer' }, missing: { type: 'integer' },
       },
     } },
+    timeline: { type: 'array', items: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        id: { type: 'string', required: true }, kind: { type: 'string', required: true },
+        status: { type: 'string', required: true, enum: ['done', 'warn', 'missing'] },
+        count: { type: 'number', required: true }, total: { type: 'number' },
+        refs: { type: 'array', required: true, items: {
+          type: 'object', additionalProperties: false,
+          properties: {
+            id: { type: 'string', required: true }, source: { type: 'string', required: true },
+            kind: { type: 'string', required: true, enum: ['file', 'sdk', 'input', 'other'] },
+          },
+        } },
+      },
+    } },
+    stages: { type: 'array', items: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        id: { type: 'string', required: true }, status: { type: 'string', required: true },
+        detail: { type: 'string' },
+      },
+    } },
     gaps: { type: 'array', required: true, items: { type: 'string' } },
     items: { type: 'array', required: true, items: {
       type: 'object', additionalProperties: false,
@@ -83,7 +105,7 @@ const resultSchema = {
     truncated: { type: 'boolean', required: true },
     nextActions: { type: 'array', required: true, items: { type: 'string' } },
   },
-} as const;
+} as const satisfies { type: 'object'; additionalProperties: false; properties: Record<keyof DshResult, unknown> };
 
 const present = (title: string, kind: 'read' | 'search') => (args: unknown) => ({ card: 'generic' as const, title, kind, rawInput: args });
 
