@@ -52,8 +52,11 @@ check((sbom?.metadata?.properties ?? []).some(item => item.name === 'quallens:ar
   item.value === `dist/quallens-${version}/SHA256SUMS`), 'VERSION_MISMATCH:sbom.json#artifacts');
 const facts = readLocal(root, 'docs/_generated/facts.md').toString('utf8');
 check(new RegExp(`^\\| 产品版本 \\| ${version.replaceAll('.', '\\.')} \\|`, 'm').test(facts), 'VERSION_MISMATCH:docs/_generated/facts.md');
-for (const relative of ['README.md', 'README.en.md'])
-  check(readLocal(root, relative).toString('utf8').includes(`version-${version}-`), `VERSION_MISMATCH:${relative}`);
+for (const relative of ['README.md', 'README.en.md']) {
+  const readme = readLocal(root, relative).toString('utf8');
+  check(readme.includes(`label=version&message=${version}&`) || readme.includes(`version-${version}-`),
+    `VERSION_MISMATCH:${relative}`);
+}
 // Product sources must not keep a stale 0.2.x literal; dependency metadata is excluded.
 const walk = (relative, found = []) => {
   const directory = path.join(root, relative);

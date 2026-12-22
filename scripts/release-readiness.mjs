@@ -1,13 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
+import packageMeta from '../package.json' with { type: 'json' };
 import { productIdentity } from './acceptance-status.mjs';
 import { entries as suiteEntries, sdkEntries } from './test-entries.mjs';
 
 // C-REL 冻结前准备检查：只读汇总本地已有证据与缺口。
 // 不构建、不升版本、不发布，不访问网络、真实宿主或设备，认证人员或独立准确率。
 export const RELEASE_READINESS_SCHEMA = 'quallens.release-readiness/1';
-export const DEFAULT_TARGET_VERSION = '0.8.1';
+export const DEFAULT_TARGET_VERSION = packageMeta.version;
 const root = path.resolve(import.meta.dirname, '..');
 const VERSION = /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/;
 const HASH = /^[a-f0-9]{64}$/;
