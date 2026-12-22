@@ -161,7 +161,8 @@ QualLens 的四项核心能力固定，适用于所有迭代、发行和验收�
 
 - 源码开发需要 Node22.18+（`.nvmrc` / `.node-version`）；CLI 运行时入口仍接受 Node 22+。pnpm8.15.9、Gradle Wrapper9.1.0、Kotlin2.2.0；宿主目录来自 `DEVECO_HOME` 或本机发现。全部 pnpm 脚本先执行 `pnpm preflight`（`scripts/node-version.mjs`），低于 22.18 输出 `NODE_VERSION` 并退出1；CLI `main.ts`/`launcher.ts` 在进入业务分支前检查 Node 22+，不落入通用启动失败。
 - `pnpm check` 执行产品类型检查、依赖边界及 Git 跟踪范围检查；`pnpm build:dist` 依次执行 `build:dsh`、`build:ide` 和打包，生成 IDE ZIP、CLI TGZ、Debug Kit HAR 与 DSH 插件 TGZ。`build:node` 先生成确定性 HAR，确保 IDE 内嵌最新 HAR；`pnpm release:receipt` 从当前 dist 生成四件套发行回执。发行命令与凭据约定见 [用户文档](docs/user/README.md#发布到-atomgit)，平台结果写入 `dist/quallens-<version>/publish-receipt.json`。
-- **发布流程规范**：准备阶段完成版本、构建、发行回执、项目回归、两条 CI 与宿主/设备/性能/独立复核；提交候选并固化证据后用 `pnpm release:all --prepare` 记录通过的准备回执。真实 TTY 下的 `release:all --apply`、`release:atomgit --apply`、`publish:dist --apply` 都必须核对候选版本、提交、发行说明和产物哈希。执行阶段不得重新构建、改写发行回执或重跑准备门禁；发现缺失或身份不一致立即退出，回准备阶段补齐。平台发布与审核以实际渠道回执为准。
+- **双阶段发布**：按 [QualLens 双阶段发布规则](docs/internals/release-policy.md) 执行。收到发布候选或正式版本的指令，先确认维护者指定的本轮版本号；再同步全项目版本源和所有文档的当前版本引用、准备证据后发行。候选仅在 AtomGit、Gitee、GitHub 发 `vX.Y.Z-rc.N` 预发行及产物；正式版在三平台发 `vX.Y.Z` 正式发行及产物，并在同一批次发布 npm、OHPM、IDE 插件市场。
+- **发行准备与执行**：候选与正式各用绑定版本、提交、发行说明、渠道和产物哈希的准备回执，正式保留完整 CI、宿主/设备、性能、独立复核门禁。真实 TTY 下的 `release:all --apply`、`release:atomgit --apply`、`publish:dist --apply` 只消费已冻结的准备回执；缺证或身份失配先返回准备，不在执行阶段重建或重跑门禁。逐目标核对实际发布结果，单平台成功不代表整批完成。
 - 构建、发行打包及读取发行资源的验证必须串行；build:ide内含bundleCore，共用build/node，不与build:node或--bundle验收并行。
 - 0.8 起完整发行检查必须复算 REL-01 清单：`pnpm performance:gate --release <清单>` 按同一候选与同条件基线核对原始证据，缺测或身份失配返回 2，齐备但不达标返回 1，齐备且达标返回 0。专项或仅从源码构建的诊断样本不能替代发行结论；宿主专项与长测必须串行使用唯一验证工程。
 - `scripts/build-knowledge.mjs` 校验并读取仓库内知识快照。维护者仅通过 `pnpm knowledge:import <资料目录>` 显式更新来源；同时提交快照与清单，不手改生成数据。跳过依赖、生成索引、操作脚本和符号链接；拒绝正文中的 LFS 指针，保留收录/跳过清单。压缩包24MiB/解压100MiB上限。错误码按压缩分组索引，普通查询只解压命中分组，覆盖统计只读目录，完整目录按原顺序读取；每次查询或完整读取的分组解压总预算为64MiB，保留旧包读取兼容。

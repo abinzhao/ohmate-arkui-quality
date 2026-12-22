@@ -48,6 +48,8 @@ shasum -a 256 -c SHA256SUMS
 
 ## 发布到 AtomGit
 
+候选与正式发布都须先由维护者确认本轮版本号，同步项目和文档，并按 [QualLens 双阶段发布规则](../internals/release-policy.md) 核对各渠道。下列命令说明现有 AtomGit 发布入口；其运行结果不代替三平台发行版核验。
+
 维护者可在仓库根目录执行：
 
 ```sh
