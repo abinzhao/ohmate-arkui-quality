@@ -118,6 +118,7 @@ packages/QualLensDebugKit/validation/acceptance/dataset/report.md
 !/scripts/release-check.mjs
 !/scripts/release-atomgit.mjs
 !/scripts/release-all.mjs
+!/scripts/release-preparation.mjs
 !/scripts/version-bump.mjs
 !/scripts/dsh-market-index.mjs
 !/scripts/publish-dist.mjs
@@ -129,6 +130,7 @@ packages/QualLensDebugKit/validation/acceptance/dataset/report.md
 !/scripts/acceptance-status.mjs
 !/scripts/acceptance-proof.mjs
 !/scripts/acceptance-refresh.mjs
+!/scripts/device-evidence.mjs
 !/scripts/independent-review.mjs
 
 !/scripts/validation-evidence.mjs

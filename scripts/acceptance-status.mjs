@@ -3,7 +3,8 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { auditReviewFile, privateJson } from './independent-review.mjs';
+import { auditReviewFile, privateJson, verifyReviewerSignature } from './independent-review.mjs';
+import { currentDeviceRun, deviceHapIdentity } from './device-evidence.mjs';
 
 export const LEVELS = ['logic', 'host', 'device', 'independent'];
 export const CAPABILITIES = ['scan', 'fault', 'deep', 'docs', 'design-review', 'ui-design', 'assets',
@@ -13,19 +14,37 @@ const validHash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(va
 const text = value => typeof value === 'string' && !!value.trim();
 const statuses = { verified: '已验证（所述范围）', historical: '历史证据', unverified: '未验证', failed: '未通过' };
 
-/** Deliberately excludes documents, test fixtures and acceptance tooling from product identity. */
+/** 发行文档单独计入包装身份；不会因改发行说明而作废同源码的运行证据。 */
 export function productIdentity(root) {
-  const names = execFileSync('git', ['ls-files', '-z'], { cwd: root }).toString().split('\0').filter(name =>
-    /^packages\/[^/]+\/src\//.test(name) || /^adapters\/deveco\/src\/main\//.test(name) ||
-    /^packages\/QualLensDebugKit\/debugkit\//.test(name) && !name.includes('/src/ohosTest/') ||
-    /^packages\/core\/resources\//.test(name) ||
-    ['pnpm-lock.yaml', 'tsconfig.json', 'adapters/deveco/build.gradle.kts'].includes(name));
-  const added = execFileSync('git', ['ls-files', '--others', '--exclude-standard', '-z'], { cwd: root }).toString()
-    .split('\0').filter(name => /^packages\/[^/]+\/src\//.test(name) || /^adapters\/deveco\/src\/main\//.test(name) ||
-      /^packages\/QualLensDebugKit\/debugkit\//.test(name) && !name.includes('/src/ohosTest/') || /^packages\/core\/resources\//.test(name));
-  const entries = [...new Set([...names, ...added])].sort().map(name => [name, sha256(readLocal(root, name))]);
-  entries.push(['product-version', JSON.parse(readLocal(root, 'package.json').toString()).version]);
-  return { sha256: sha256(JSON.stringify(entries)), files: entries.length - 1 };
+  const names = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: root })
+    .toString().split('\0');
+  const groups = { runtime: [], demo: [], build: [], packaging: [] };
+  const platform = 'packages/QualLensDebugKit/';
+  const rootBuild = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json'];
+  for (const name of [...new Set(names)].sort()) {
+    let group;
+    if (/^(?:CHANGELOG\.md|README(?:\.en)?\.md|LICENSE(?:\.md)?|NOTICE(?:\.md)?|sbom\.json)$/.test(name) ||
+      /^packages\/(?:[^/]+\/|QualLensDebugKit\/debugkit\/)(?:readme(?:\.en)?\.md|changelog\.md|license|cordis\.patch\.yml)$/i.test(name) ||
+      /^docs\/releases\/[^/]+\.md$/.test(name)) group = 'packaging';
+    else if (/^packages\/[^/]+\/(?:src|resources)\//.test(name) || name.startsWith('adapters/deveco/src/main/') ||
+      /^packages\/QualLensDebugKit\/debugkit\/(?:src\/main\/|Index\.ets$)/.test(name)) group = 'runtime';
+    else if (/^(?:AppScope\/|(?:entry|largefixture)\/src\/main\/)/.test(name.slice(platform.length)) &&
+      name.startsWith(platform)) group = 'demo';
+    else if (rootBuild.includes(name) || /^packages\/[^/]+\/package\.json$/.test(name) ||
+      /^adapters\/deveco\/(?!src\/).+/.test(name) ||
+      /^scripts\/(?:build(?:-[^/]+)?|gradle|package-dist|bundle|zip-archive|dsh-market-index)\.mjs$/.test(name) ||
+      /^packages\/QualLensDebugKit\/(?:hvigor\/hvigor-config\.json5|(?:[^/]+\/)?(?:build-profile\.json5|oh-package(?:-lock)?\.json5|hvigorfile\.ts|quallens\.config\.json5|[^/]*rules\.txt))$/.test(name)) group = 'build';
+    if (group) {
+      let hash;
+      try { hash = sha256(readLocal(root, name)); }
+      catch (error) { if (error.code !== 'ENOENT') throw error; hash = null; }
+      groups[group].push([name, hash]);
+    }
+  }
+  const section = entries => ({ sha256: sha256(JSON.stringify(entries)), files: entries.length });
+  const { runtime, demo, build, packaging } = groups;
+  return { ...section([...runtime, ...demo, ...build]), runtime: section(runtime), demo: section(demo),
+    build: section(build), packaging: section(packaging) };
 }
 /** No symlink ancestor and no repository escape, even when the final file is ordinary. */
 export function readLocal(root, relative, maxBytes = 128 * 1024 * 1024) {
@@ -50,13 +69,23 @@ function pointer(value, key) {
   return value;
 }
 export function inspectMatrix(root, manifest, current = productIdentity(root)) {
-  const errors = [], evidence = new Map(), artifacts = new Map();
+  const errors = [], evidence = new Map(), artifacts = new Map(), haps = new Map();
   if (manifest?.schemaVersion !== 'quallens.capability-matrix/1' || !validHash(manifest.productSource?.sha256) ||
     !/^[a-f0-9]{40}$/.test(manifest.baselineCommit ?? '') || !text(manifest.assessedAt)) errors.push('MATRIX_IDENTITY');
   if (manifest.productSource?.sha256 !== current.sha256) errors.push('PRODUCT_SOURCE_CHANGED');
   for (const artifact of manifest.artifacts ?? []) {
     if (!text(artifact.id) || artifacts.has(artifact.id) || !validHash(artifact.sha256)) { errors.push('ARTIFACT_SCHEMA'); continue; }
-    try { artifacts.set(artifact.id, sha256(readLocal(root, artifact.path)) === artifact.sha256); }
+    try {
+      const bytes = readLocal(root, artifact.path);
+      const matches = sha256(bytes) === artifact.sha256;
+      artifacts.set(artifact.id, matches);
+      if (matches && artifact.path.endsWith('.hap')) {
+        try {
+          const identity = deviceHapIdentity(bytes);
+          if (identity.version === JSON.parse(readLocal(root, 'package.json')).version) haps.set(artifact.id, identity);
+        } catch { /* 设备证据不接受不能校验构建标识的 HAP。 */ }
+      }
+    }
     catch { artifacts.set(artifact.id, false); }
   }
   for (const record of manifest.evidence ?? []) {
@@ -66,6 +95,7 @@ export function inspectMatrix(root, manifest, current = productIdentity(root)) {
       errors.push(`EVIDENCE_SCHEMA:${record.id ?? '?'}`); continue;
     }
     let status = record.status, reasons = [];
+    const deviceApis = new Set();
     if (status === 'verified' && (!record.files.length || !validHash(record.productSourceHash))) {
       errors.push(`EVIDENCE_IDENTITY:${record.id}`); status = 'unverified';
     }
@@ -74,6 +104,13 @@ export function inspectMatrix(root, manifest, current = productIdentity(root)) {
       try {
         const data = readLocal(root, file.path, 8 * 1024 * 1024);
         if (sha256(data) !== file.sha256) { status = 'unverified'; reasons.push(`${file.path} 身份变化`); }
+        if (status === 'verified' && record.level === 'device' && file.path.endsWith('.json')) {
+          const device = JSON.parse(data.toString('utf8'));
+          for (const id of record.artifactIds) {
+            const api = currentDeviceRun(device, haps.get(id), current.sha256);
+            if (api !== undefined) deviceApis.add(api);
+          }
+        }
         for (const check of file.checks ?? [])
           if (JSON.stringify(pointer(JSON.parse(data.toString('utf8')), check.pointer)) !== JSON.stringify(check.equals)) {
             status = 'unverified'; reasons.push(`${file.path} 结果不符合约定`);
@@ -87,11 +124,14 @@ export function inspectMatrix(root, manifest, current = productIdentity(root)) {
     if (status === 'verified' && record.productSourceHash !== current.sha256) {
       status = 'historical'; reasons.push('未绑定当前产品源码');
     }
+    if (status === 'verified' && record.level === 'device' && !deviceApis.size) {
+      status = 'unverified'; reasons.push('缺少当前 HAP 字节、运行时构建标识或完整设备步骤');
+    }
     // A human-reviewed independent result must come through the independent gate, never a matrix declaration.
     if (record.level === 'independent' && status === 'verified') {
       errors.push(`INDEPENDENT_GATE_REQUIRED:${record.id}`); status = 'unverified';
     }
-    evidence.set(record.id, { ...record, status, reasons });
+    evidence.set(record.id, { ...record, status, reasons, deviceApis: [...deviceApis] });
   }
   const seen = new Set(), capabilities = [];
   for (const capability of manifest.capabilities ?? []) {
@@ -121,11 +161,14 @@ export function inspectMatrix(root, manifest, current = productIdentity(root)) {
     exits: { capabilityMatrix: errors.length ? 'failed' : 'passed', independentRealProject: 'unverified', overall: 'incomplete' } };
 }
 /** Re-run the existing frozen evaluator; declarations or a hand-written pass JSON cannot satisfy the gate. */
-export function inspectIndependent(root, recordFile, sourceHash) {
+export function inspectIndependent(root, recordFile, sourceHash, trustFile = process.env.QUALLENS_REVIEWER_TRUST) {
   if (!recordFile) return { status: 'unverified', issues: ['REAL_PROJECT_REVIEW_AND_FAULT_LOGS_REQUIRED'] };
   try {
-    const audit = auditReviewFile(recordFile), { value: record } = privateJson(recordFile);
-    if (!audit.structurallyVerified) return { status: 'failed', issues: audit.issues };
+    const audit = auditReviewFile(recordFile), { value: record, hash } = privateJson(recordFile);
+    if (!audit.structurallyVerified) return { status: 'failed', evidenceTier: 'developer-run', issues: audit.issues };
+    if (audit.recordHash !== hash) return { status: 'failed', issues: ['REVIEW_RECORD_CHANGED'] };
+    if (!trustFile || !verifyReviewerSignature(record, privateJson(trustFile).value))
+      return { status: 'unverified', evidenceTier: 'structural-only', issues: ['TRUSTED_EXTERNAL_SIGNATURE_REQUIRED'] };
     const e = record.evaluation, base = path.dirname(path.resolve(recordFile));
     if (!e || e.productSourceHash !== sourceHash || !e.developmentProject || !e.outcomesPath || !e.knowledgePath)
       return { status: 'failed', issues: ['EVALUATION_INPUT_IDENTITY_REQUIRED'] };
@@ -145,8 +188,8 @@ export function inspectIndependent(root, recordFile, sourceHash) {
     if (score.audit?.officialEligible !== true || score.status !== 'passed' ||
       score.gates?.double80 !== true || score.gates?.double90 !== true)
       return { status: 'failed', issues: ['INDEPENDENT_THRESHOLDS_OR_QUALIFICATION'], gates: score.gates };
-    return { status: 'passed', issues: [], gates: score.gates, recordHash: audit.recordHash,
-      boundary: 'Complete declared human review plus reproduced frozen metrics; human identity/signature authenticity remains externally attested.' };
+    return { status: 'passed', evidenceTier: 'externally-attested', issues: [], gates: score.gates, recordHash: audit.recordHash,
+      boundary: '已验证配置的外部公钥签名并复算冻结指标；公钥归属和与作者无利益冲突须由组织事先核验。' };
   } catch (error) { return { status: 'failed', issues: [error.code ?? error.message] }; }
 }
 export function matrixDocumentCurrent(root, report) {
@@ -160,10 +203,7 @@ export function inspectTopic4(report, manifest) {
     const checks = record.files.flatMap(file => file.checks ?? []);
     if (id === 'docsExamples') return checks.some(check => check.pointer.endsWith('/compilation/exitCode') && check.equals === 0);
     if (id === 'faultLibrary') return checks.some(check => check.pointer.endsWith('/counts/total') && Number.isInteger(check.equals) && check.equals >= 50);
-    const api = checks.find(check => check.pointer.endsWith('/device/apiVersion'))?.equals;
-    const apiNumber = Number(String(api).split('.')[0]);
-    return checks.some(check => check.pointer.endsWith('/status') && check.equals === 'passed') &&
-      Number.isInteger(apiNumber) && (id === 'api20Device' ? apiNumber === 20 : apiNumber >= 20);
+    return record.deviceApis?.some(api => id === 'api20Device' ? api === 20 : api === 20 || api === 26);
   };
   const requirements = [
     { id: 'independentAccuracy', title: '发现率/根因独立准确率', level: 'independent' },
@@ -173,9 +213,11 @@ export function inspectTopic4(report, manifest) {
     { id: 'api20Device', title: 'API20 实际运行', level: 'device' }
   ].map(requirement => {
     const ids = manifest.topic4?.[requirement.id];
+    const apis = new Set(Array.isArray(ids) ? ids.flatMap(id => evidence.get(id)?.deviceApis ?? []) : []);
     const passed = requirement.id === 'independentAccuracy' ? report.independent?.status === 'passed' :
       Array.isArray(ids) && ids.length > 0 && ids.every(id => evidence.get(id)?.level === requirement.level &&
-        evidence.get(id)?.status === 'verified' && qualified(evidence.get(id), requirement.id));
+        evidence.get(id)?.status === 'verified' && qualified(evidence.get(id), requirement.id)) &&
+      (requirement.id !== 'debugKitDevice' || (apis.has(20) && apis.has(26)));
     return { ...requirement, status: passed ? 'verified' : 'unverified', evidenceIds: Array.isArray(ids) ? ids : [] };
   });
   return { status: requirements.every(requirement => requirement.status === 'verified') ? 'passed' : 'incomplete', requirements };
@@ -187,7 +229,8 @@ export function renderMatrix(report) {
     `矩阵一致性：**${report.exits.capabilityMatrix}**；独立真实工程评测：**${report.exits.independentRealProject}**；P0 整体：**${report.exits.overall}**。`, '',
     '“已验证”仅指证据所述范围；逻辑回归、合成宿主任务、截图与设备冒烟不能替代独立准确率或完整设备验收。缺失与历史证据不会自动升级。', '',
     '| 能力 | 当前范围 | 源码入口 | 逻辑 | 宿主 | 设备 | 独立评测 | 验收缺口 |', '|---|---|---|---|---|---|---|---|'];
-  for (const c of report.capabilities) lines.push(`| ${cell(c.title)} | ${cell(c.scope)} | 已存在 | ${LEVELS.map(l => statuses[c.levels[l]]).join(' | ')} | ${cell(c.gaps.join('；'))} |`);
+  const stale = report.errors.includes('PRODUCT_SOURCE_CHANGED');
+  for (const c of report.capabilities) lines.push(`| ${cell(c.title)} | ${cell(c.scope)} | 已存在 | ${LEVELS.map(l => statuses[c.levels[l]]).join(' | ')} | ${cell(c.gaps.length && stale ? '历史备注：' + c.gaps.join('；') : c.gaps.join('；'))} |`);
   lines.push('', '## 证据范围与身份', '', '| 证据 | 状态 | 验证范围 | 限制 |', '|---|---|---|---|');
   for (const e of report.evidence) lines.push(`| ${cell(e.id)} | ${statuses[e.status]} | ${cell(e.scope)} | ${cell([e.boundary, ...e.reasons].join('；'))} |`);
   if (report.topic4) {
@@ -198,8 +241,8 @@ export function renderMatrix(report) {
   if (report.errors.length) lines.push('', '## 一致性错误', '', ...report.errors.map(e => `- ${e}`));
   lines.push('', '## P0 完成标准', '',
     '1. 矩阵覆盖全部当前能力，绑定产品源码、产物和证据文件身份，过期/缺失/失败准确显示；矩阵检查退出 0。',
-    '2. 独立真实工程样本、源码/锁文件快照、真实故障日志、持久开发曝光、非作者人工复核及逐例运行报告齐备；独立资格审计与双80/双90门禁通过。',
-    '3. 两项通过且课题4当前示例编译、设备业务/API20运行与故障库证据齐备，才允许总出口通过。矩阵准确显示未验收项不等于产品整体验收通过。', '',
+    '2. 独立真实工程样本、源码/锁文件快照、真实故障日志、持久开发曝光、非作者人工复核及逐例运行报告齐备；可信外部签名、独立资格审计与双80/双90门禁通过。',
+    '3. 两项通过且课题4当前示例编译、API20/API26设备业务和故障库证据齐备，才允许总出口通过。矩阵准确显示未验收项不等于产品整体验收通过。', '',
     '本文件由 `pnpm acceptance:status --write` 生成；事实源为 capabilities.json。不得手工把未验证改为通过。', '');
   return lines.join('\n');
 }

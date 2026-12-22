@@ -27,11 +27,11 @@ pnpm run test acceptance-status.mjs
 
 `release:check` 校验版本事实源、四件套产物、发行回执、P4 证据与能力矩阵是否指向同一源码；`release:receipt` 只重写回执，不替代矩阵刷新。`acceptance:check` 检查矩阵结构、完整性与产品源码身份，退出 0 表示矩阵有效。证据缺失/文件变化显示未验证，不自动重绑；产品源码变化使检查失败，旧证据成为历史。
 
-`release:readiness` 是 C-REL 冻结前的只读准备检查，汇总目标版本冻结、发行一致性、REL-01 发行性能收据、验收矩阵、宿主/设备层级、宿主与模型证据、两条 CI 分线回执和非作者独立复核 8 项；全部就绪退出 0，存在缺证或未冻结项退出 2，存在失效/冲突证据退出 1。它不构建、不升版本、不发布，不访问网络、真实宿主或设备；报告不认证人员身份、签名或独立准确率。
+`release:readiness` 是 C-REL 冻结前的只读准备检查，汇总目标版本冻结、发行一致性、REL-01 发行性能收据、验收矩阵、宿主/设备层级、宿主与模型证据、两条 CI 分线回执和非作者独立复核 8 项；全部就绪退出 0，存在缺证或未冻结项退出 2，存在失效/冲突证据退出 1。它复核使用组织认可公钥签署的记录和重算指标；公钥实际归属与复核人员独立性须由组织确认。
 
 `acceptance:refresh` 从 [当前源码证明](P4.json) 刷新产物哈希并登记实际证据，源码不匹配时拒绝。刷新后运行 `pnpm run acceptance:status --write`。
 
-`acceptance:gate` 缺独立评测时退出 2。只有提供合格的 v2 人工复核记录并重新执行现有冻结评测器，资格和双80/双90均通过，才退出 0：
+`acceptance:gate` 在矩阵有效但缺独立评测时退出 2。独立评测要求 v2 人工复核记录带[可信外部签名](../independent-review/README.md)，冻结评测器重算的资格和双80/双90均通过：
 
 ```sh
 pnpm run acceptance:gate --record build/independent-review/<packet>/reviewer-record.json
@@ -39,15 +39,15 @@ pnpm run acceptance:gate --record build/independent-review/<packet>/reviewer-rec
 
 v2 记录的 `evaluation` 必须提供 `productSourceHash`、相对记录目录的 `outcomesPath/knowledgePath` 及其 `outcomesHash/knowledgeHash`，真实开发工程 `developmentProject` 及实际持久账本文件的 `developmentExposureHash`。结果声明不能替换账本，手写“passed”文件不能替代重算。
 
-课题 4 的完整出口还要求当前唯一工程和真实工程示例编译、Debug Kit/API20运行及故障库构建态计数证据，见[五条标准与证据](TOPIC-4.md)。独立准确率通过不能替代这些运行和编译证据。
+课题 4 的完整出口还要求当前唯一工程和真实工程示例编译、Debug Kit 在 API20 和 API26 真正运行及故障库构建态计数证据，见[五条标准与证据](TOPIC-4.md)。配置调试签名后，运行 `node packages/QualLensDebugKit/validation/prepare-device.mjs <build下的新目录名>` 构建候选 HAP 和源码回执。安装该 HAP 后，使用 `device-switch.mjs --live-device --hap <已安装的候选HAP> --build-receipt <build-receipt.json> --output <已有目录>` 核对应用实际显示的构建 ID，所用 HAP 随 `acceptance-proof.mjs --api20-hap … --api26-hap …` 登记。缺少回执、跳过 Crash 或身份不符不会通过。
 
 当前示例编译可复跑：
 
 ```sh
-pnpm run test docs.mjs --live-build --export <已存在的私有输出目录>
-pnpm run test docs.mjs --live-build --project <已有真实工程> --export <已存在的私有输出目录>
+pnpm run test docs.mjs --live-build --production-compiler --export <已存在的私有输出目录>
+pnpm run test docs.mjs --live-build --production-compiler --project <已有真实工程> --export <已存在的私有输出目录>
 ```
 
-真实工程入口不创建工程副本，临时示例与 Entry 页面登记在编译后逐字节恢复；HAR 源码直接编译，不伪造页面登记。两个入口均执行类型错误负向控制。未支持的契约保持 unsupported；已生成的示例不得残留 failed 或 unverified。
+生产编译入口在临时副本登记示例，读取实际生效的页面表，并以真实生成的编译源码映射核对 Entry 示例参与情况。HAR 直接编译源码。两个入口均执行类型错误负向控制。未支持的契约保持 unsupported；已生成的示例不得残留 failed 或 unverified。
 
 矩阵中历史宿主/设备结论只能按当前 artifact 与 evidence hash 核验；真实模型旧记录不会因为宿主记录重绑而升级。生成状态文件默认不执行模型、不操作设备、不写用户工程。

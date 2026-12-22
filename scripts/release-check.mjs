@@ -170,6 +170,7 @@ if (writeReceipt) {
   if (errors.length === 0) {
     const existing = committed && committed.version === version &&
       committed.productSource?.sha256 === source.sha256 &&
+      committed.productSource?.packaging?.sha256 === source.packaging.sha256 &&
       JSON.stringify(committed.files) === JSON.stringify(artifacts) ? committed : null;
     fs.writeFileSync(path.join(root, receiptPath), JSON.stringify({
       ...candidate,
@@ -183,6 +184,7 @@ if (writeReceipt) {
   check(committed.schemaVersion === 'quallens.distribution-source/2', 'RECEIPT_SCHEMA');
   check(committed.version === version, 'RECEIPT_VERSION');
   check(committed.productSource?.sha256 === source.sha256 && committed.productSource?.files === source.files, 'RECEIPT_SOURCE');
+  check(committed.productSource?.packaging?.sha256 === source.packaging.sha256, 'RECEIPT_PACKAGING');
   check(text(committed.builtAt) && !Number.isNaN(Date.parse(committed.builtAt)), 'RECEIPT_TIME');
   check(text(committed.boundary), 'RECEIPT_BOUNDARY');
   check(Array.isArray(committed.files) && committed.files.length === artifacts.length, 'RECEIPT_FILES');

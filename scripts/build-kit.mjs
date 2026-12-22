@@ -60,6 +60,7 @@ export function ensureKit(root) {
     shell: process.platform === 'win32', windowsHide: true }).trim();
   const plugin = fs.readFileSync(path.join(root, 'build/node/hvigor-plugin.cjs'));
   const identity = hash(JSON.stringify({ files, cliVersion, plugin: hash(plugin),
+    changeLog: hash(fs.readFileSync(path.join(root, 'CHANGELOG.md'))),
     builder: hash(fs.readFileSync(import.meta.filename)) }));
   if (fs.existsSync(stamp) && fs.existsSync(har)) {
     const previous = JSON.parse(fs.readFileSync(stamp, 'utf8'));

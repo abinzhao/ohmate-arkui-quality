@@ -58,8 +58,14 @@ for (const [api, scope, boundary] of [
       equals('/productSource/sha256', current.sha256)]),
     ...(runtime.smokePath ? [file(runtime.smokePath, [equals('/apiLevel', Number(runtime.device.apiVersion))])] : [])
   ];
-  add(`p3-device-${api}`, 'device', scope, boundary, runtime.status === 'passed' &&
-    runtime.productSource.sha256 === current.sha256, files, ['har'], runtime.productSource.sha256);
+  const id = `demo-hap-${api}`;
+  const bound = !!runtime.hapPath && !!runtime.hapHash && sha256(readLocal(root, runtime.hapPath)) === runtime.hapHash;
+  if (bound) {
+    manifest.artifacts = manifest.artifacts.filter(artifact => artifact.id !== id);
+    manifest.artifacts.push({ id, path: runtime.hapPath, sha256: runtime.hapHash });
+  }
+  add(`p3-device-${api}`, 'device', scope, boundary, bound && runtime.status === 'passed' &&
+    runtime.productSource?.sha256 === current.sha256, files, bound ? ['har', id] : ['har'], runtime.productSource?.sha256 ?? '');
 }
 // 0.8.0 最终宿主证据：隔离 DevEco 自动化与 DSH 宿主适配；物理输入与读屏边界在记录中明确。
 const hostSummaryPath = 'build/p4-evidence-080-final/host/host-verification-summary.json';

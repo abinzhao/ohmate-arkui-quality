@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { readZipEntries } from './zip-archive.mjs';
 import { buildMarketIndex, validateMarketIndex, writeMarketIndex } from './dsh-market-index.mjs';
 import { first, loadLocalConfig } from './local-config.mjs';
+import { assertPreparedRelease } from './release-preparation.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
@@ -20,7 +21,7 @@ if (flag('help')) {
   console.log(`用法：pnpm publish:dist [--apply] [--targets npm,ohpm,ide,dsh-index]
 
 默认只输出发布计划，不访问或修改任何平台。
---apply 需要真实 TTY；按目标依次发布：
+--apply 需要真实 TTY 及 release:all --prepare 生成的当前候选回执；按目标依次发布：
   dsh-index 生成 DSH 插件市场索引（dist 与 docs）
   npm       @quallens/cli 与 @quallens/dsh-plugin 发布到 npm
   ohpm      @quallens/debug-kit 发布到 ohpm 中心仓
@@ -48,10 +49,11 @@ if (flag('help')) {
 
 const apply = flag('apply');
 if (apply && !process.stdin.isTTY) throw Error('PUBLISH_TTY: --apply 需要真实终端确认');
-const local = loadLocalConfig(root);
-const setting = name => local.get(name);
 const meta = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
 const version = meta.version;
+const preparation = apply ? assertPreparedRelease(root, version) : undefined;
+const local = loadLocalConfig(root);
+const setting = name => local.get(name);
 const names = {
   ide: `quallens-deveco-plugin-${version}.zip`,
   har: `quallens-debug-kit-${version}.har`,
@@ -315,7 +317,8 @@ async function target(name, execute) {
 }
 
 if (targets.includes('dsh-index')) await target('dsh-index', async () => {
-  await writeMarketIndex(indexFile, { version, packageJson: dshSourcePackage, root });
+  if (hash(await fs.readFile(indexFile)) !== preparation.candidate.files[`dist/quallens-${version}/dsh-market-index.json`])
+    throw Error('RELEASE_PREPARATION_STALE');
   const stable = updateIndex
     ? await writeMarketIndex(stableIndexFile, { version, packageJson: dshSourcePackage, root }) : null;
   return { status: 'written', file: path.relative(root, indexFile),

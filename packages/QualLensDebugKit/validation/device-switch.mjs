@@ -5,7 +5,9 @@ import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { devecoCli } from './cli-path.mjs';
 import { productIdentity } from '../../../scripts/acceptance-status.mjs';
+import { DEMO_BUNDLE, currentDeviceBuild, deviceHapIdentity } from '../../../scripts/device-evidence.mjs';
 import { consentBlock, systemBlockers } from './system-consent.mjs';
+import { isSystemSavePicker } from './system-save-picker.mjs';
 
 // Live verification of the in-app debug switch centre. The demo HAP must already be
 // installed on exactly one device or emulator. Every step is driven through the public UI.
@@ -15,7 +17,7 @@ const output = path.resolve(process.argv[process.argv.indexOf('--output') + 1] ?
 if (!process.argv.includes('--output') || !fs.statSync(output).isDirectory()) throw Error('An existing --output directory is required');
 const reportFile = path.join(output, 'device-switch.json');
 const skipCrash = process.argv.includes('--skip-crash');
-const bundle = 'io.quallens.quality.validation';
+const bundle = DEMO_BUNDLE;
 const env = { ...process.env, DEVECO_CLI_DISABLE_UPDATE: 'all', DEVECO_CLI_DISABLE_TELEMETRY: '1' };
 // Non-login Node processes may not inherit the nvm bin directory; resolve the
 // npm shim to its JS entry and run it through the current Node on every platform.
@@ -41,10 +43,16 @@ const deviceInfo = {
   osVersion: param('const.product.software.version')
 };
 const hapIndex = process.argv.indexOf('--hap');
-const hap = hapIndex >= 0 ? {
-  file: path.basename(process.argv[hapIndex + 1]),
-  sha256: crypto.createHash('sha256').update(fs.readFileSync(process.argv[hapIndex + 1])).digest('hex')
-} : undefined;
+const hapFile = hapIndex >= 0 ? path.resolve(process.argv[hapIndex + 1]) : undefined;
+const hap = hapFile ? { file: path.basename(hapFile), ...deviceHapIdentity(fs.readFileSync(hapFile)) } : undefined;
+const repo = path.resolve(project, '../..');
+const source = productIdentity(repo);
+const receiptAt = process.argv.indexOf('--build-receipt');
+const buildReceipt = receiptAt < 0 ? undefined : JSON.parse(fs.readFileSync(process.argv[receiptAt + 1], 'utf8'));
+if (buildReceipt && (!hap || !currentDeviceBuild(buildReceipt, hap, source.sha256)))
+  throw Error('DEVICE_CANDIDATE_RECEIPT_MISMATCH');
+if (hap && hap.version !== JSON.parse(fs.readFileSync(path.join(repo, 'package.json'))).version)
+  throw Error('DEVICE_HAP_VERSION_MISMATCH');
 const input = args => hdc(['shell', 'uitest', 'uiInput', ...args]);
 
 const flatten = nodes => nodes.flatMap(n => [n, ...flatten(n.children ?? [])]);
@@ -113,7 +121,7 @@ async function waitSavePicker(timeout = 15000) {
   const until = Date.now() + timeout;
   while (Date.now() < until) {
     const nodes = read();
-    if (nodes.some(node => node.id === 'dialog_confirm') && nodes.some(node => node.id === 'new_document_icon')) return;
+    if (isSystemSavePicker(nodes)) return;
     await new Promise(resolve => setTimeout(resolve, 350));
   }
   throw Error('System document save picker was not observed');
@@ -175,7 +183,7 @@ function screenshot(name) {
 const publicDevice = Object.fromEntries(Object.entries(deviceInfo).filter(([key]) => key !== 'serial'));
 let blocked = false;
 const report = { schemaVersion: 1, createdAt: new Date().toISOString(), status: 'running', device: publicDevice, hap, bundle,
-  productSource: productIdentity(path.resolve(project, '../..')),
+  productSource: source, buildReceipt,
   validationSourceHash: crypto.createHash('sha256').update(fs.readFileSync(import.meta.filename)).digest('hex'),
   scope: 'Actual runtime switch-centre verification on the recorded API; no independent accuracy or other-API claim',
   steps: [], artifacts: [], skipped: skipCrash ? ['crash-previous-session-package'] : [] };
@@ -195,6 +203,11 @@ function artifact(name) {
 function launch() {
   hdc(['shell', 'aa', 'force-stop', bundle]);
   hdc(['shell', 'aa', 'start', '-b', bundle, '-a', 'EntryAbility']);
+}
+function assertInstalledBuild() {
+  if (!hap) return;
+  const ids = read().filter(node => node.id?.startsWith('ql-build-')).map(node => node.id);
+  assert.ok(ids.includes(hap.buildId) && ids.every(id => id === hap.buildId), 'UI build ID does not match the specified HAP');
 }
 function appPid() {
   try { return hdc(['shell', 'pidof', bundle]).trim(); } catch { return ''; }
@@ -292,6 +305,11 @@ try {
   launch();
   await waitDemo();
   assertNoSystemBlockers('startup');
+  if (hap) {
+    assertInstalledBuild();
+    report.applicationBuildObserved = hap.buildId;
+    record('installed-hap-identity');
+  }
   enableDebug();
   record('launch-and-enable');
 
@@ -367,6 +385,7 @@ try {
   await waitDemo();
   launch();
   await waitDemo();
+  assertInstalledBuild();
   await openPanel();
   await module('environment');
   tap('下次启动', true);
@@ -522,7 +541,10 @@ try {
   assert.ok(demo.some(n => n.text === '启用调试' && visible(n)), 'Restore must stop debug collection');
   artifact('restore-defaults');
   record('restore-defaults');
-  report.status = 'passed';
+  assertInstalledBuild();
+  if (hap) assert.equal(deviceHapIdentity(fs.readFileSync(hapFile)).sha256, hap.sha256, 'HAP changed during the device run');
+  assert.equal(productIdentity(repo).sha256, report.productSource.sha256, 'Product sources changed during the device run');
+  report.status = hap && buildReceipt && !skipCrash ? 'passed' : 'passed-partial';
 } catch (error) {
   if (!blocked) {
     report.status = 'failed';

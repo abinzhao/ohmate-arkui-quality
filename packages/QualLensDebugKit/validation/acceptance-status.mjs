@@ -3,8 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { inspectMatrix, sha256, CAPABILITIES, readLocal, renderMatrix, inspectIndependent, matrixDocumentCurrent, inspectTopic4 } from '../../../scripts/acceptance-status.mjs';
-import { auditReview, reviewTruthHash } from '../../../scripts/independent-review.mjs';
+import { auditReview, reviewTruthHash, reviewerMessage, verifyReviewerSignature } from '../../../scripts/independent-review.mjs';
+import * as status from '../../../scripts/acceptance-status.mjs';
+import * as release from '../../../scripts/release-preparation.mjs';
+import { DEMO_BUNDLE, DEVICE_CANDIDATE_SCHEMA, deviceHapIdentity, deviceSwitchSteps } from '../../../scripts/device-evidence.mjs';
+import { zipBuffer } from '../../../scripts/zip-archive.mjs';
 const digest = sha256('product-source'), suiteHash = sha256('suite');
 function manifest() {
   return { schemaVersion: 'quallens.capability-matrix/1', baselineCommit: 'a'.repeat(40), assessedAt: '2026-11-15',
@@ -39,12 +45,47 @@ test('topic 4 cannot pass on accuracy alone without current compile, rule-librar
   m.topic4.debugKitDevice = ['device']; m.topic4.api20Device = ['device'];
   assert.equal(inspectTopic4(report, m).status, 'incomplete', 'generic pass metadata proves neither compilation nor API20');
   report.evidence[0].files = [{ checks: [{ pointer: '/compilation/exitCode', equals: 0 }, { pointer: '/counts/total', equals: 144 }] }];
-  device.files = [{ checks: [{ pointer: '/status', equals: 'passed' }, { pointer: '/device/apiVersion', equals: '26.0.0' }] }];
+  device.deviceApis = [26];
   assert.equal(inspectTopic4(report, m).status, 'incomplete', 'API26 execution cannot satisfy API20');
-  device.files[0].checks[1].equals = '20';
+  device.deviceApis = [20];
+  assert.equal(inspectTopic4(report, m).status, 'incomplete', 'API20 execution cannot satisfy API26');
+  report.evidence.push({ ...device, id: 'device26', deviceApis: [26] });
+  m.topic4.debugKitDevice.push('device26');
   assert.equal(inspectTopic4(report, m).status, 'passed');
   device.status = 'historical';
   assert.equal(inspectTopic4(report, m).status, 'incomplete', 'old device records cannot satisfy the current release');
+}));
+
+test('a current device report must match a real HAP file and the build ID observed in the app', () => withRoot(root => {
+  const buildId = 'ql-build-3327c203-a5b7-4725-9d76-aac18f2e2fec';
+  const bytes = zipBuffer([
+    { name: 'module.json', data: Buffer.from(JSON.stringify({ app: { bundleName: DEMO_BUNDLE, debug: true, versionName: '1.2.3' } })) },
+    { name: 'ets/modules.abc', data: Buffer.from('fixture:' + buildId) }
+  ]);
+  const hap = deviceHapIdentity(bytes);
+  fs.writeFileSync(path.join(root, 'package.json'), '{"version":"1.2.3"}');
+  fs.writeFileSync(path.join(root, 'candidate.hap'), bytes);
+  const m = manifest();
+  m.artifacts = [{ id: 'demo', path: 'candidate.hap', sha256: hap.sha256 }];
+  const device = { status: 'passed', bundle: DEMO_BUNDLE, productSource: { sha256: digest }, hap,
+    buildReceipt: { schemaVersion: DEVICE_CANDIDATE_SCHEMA, sourceHash: digest, hap },
+    applicationBuildObserved: buildId, device: { apiVersion: '26.0.0' }, skipped: [],
+    steps: deviceSwitchSteps.map(id => ({ id, status: 'passed' })) };
+  m.evidence[0].level = 'device';
+  m.evidence[0].artifactIds = ['demo'];
+  for (const capability of m.capabilities) { capability.evidence.logic = []; capability.evidence.device = ['logic']; }
+  function verify(report) {
+    const data = JSON.stringify(report);
+    fs.writeFileSync(path.join(root, 'evidence.json'), data);
+    m.evidence[0].files[0].sha256 = sha256(data);
+    return inspectMatrix(root, m, { sha256: digest }).evidence[0];
+  }
+  assert.equal(verify({ ...device, applicationBuildObserved: undefined }).status, 'unverified');
+  assert.equal(verify({ ...device, buildReceipt: { ...device.buildReceipt, sourceHash: suiteHash } }).status, 'unverified');
+  assert.equal(verify({ ...device, skipped: ['crash-previous-session-package'] }).status, 'unverified');
+  assert.equal(verify({ ...device, hap: { ...hap, sha256: suiteHash } }).status, 'unverified');
+  assert.deepEqual(verify(device).deviceApis, [26]);
+  assert.equal(verify(device).status, 'verified');
 }));
 test('missing capabilities, wrong-level references and duplicate identities fail the matrix check', () => withRoot(root => {
   for (const mutate of [m => m.capabilities.pop(), m => m.capabilities.push(m.capabilities[0]),
@@ -91,6 +132,87 @@ test('complete synthetic metadata verifies only the audit algorithm, not indepen
   const { record, suite } = reviewFixture(); const report = auditReview(record, suite, { suiteHash, authorIds: ['author'] });
   assert.equal(report.structurallyVerified, true); assert.match(report.boundary, /not accuracy acceptance/);
 });
+
+test('candidate identity tracks Demo and native packaging inputs separately from release text', () => withRoot(root => {
+  const sh = (...args) => execFileSync('git', args, { cwd: root, stdio: 'ignore' });
+  const put = (name, value) => {
+    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    fs.writeFileSync(path.join(root, name), value);
+  };
+  sh('init');
+  put('package.json', '{"version":"1.2.3"}');
+  const demo = 'packages/QualLensDebugKit/entry/src/main/ets/Index.ets';
+  put(demo, '// demo');
+  put('packages/QualLensDebugKit/build-profile.json5', '{}');
+  const harReadme = 'packages/QualLensDebugKit/debugkit/readme.md';
+  put(harReadme, 'original');
+  put('CHANGELOG.md', 'first');
+  sh('add', '.');
+  const before = status.productIdentity(root);
+  put('CHANGELOG.md', 'second');
+  const doc = status.productIdentity(root);
+  assert.equal(doc.sha256, before.sha256);
+  assert.notEqual(doc.packaging.sha256, before.packaging.sha256);
+  put(harReadme, 'changed HAR readme');
+  const repack = status.productIdentity(root);
+  assert.equal(repack.sha256, doc.sha256);
+  assert.notEqual(repack.packaging.sha256, doc.packaging.sha256);
+  put(demo, '// changed');
+  const app = status.productIdentity(root);
+  assert.notEqual(app.sha256, doc.sha256);
+  assert.notEqual(app.demo.sha256, doc.demo.sha256);
+  put('packages/QualLensDebugKit/build-profile.json5', '{ changed: true }');
+  const build = status.productIdentity(root);
+  assert.notEqual(build.sha256, app.sha256);
+  assert.notEqual(build.build.sha256, app.build.sha256);
+}));
+
+test('only a configured external Ed25519 public key authenticates a full review record', () => {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const base = { reviewerId: 'fixture-reviewer', reviewMode: 'independent',
+    evaluation: { productSourceHash: digest, outcomesHash: sha256('outcomes') } };
+  const trust = { schemaVersion: 'quallens.reviewer-trust/1',
+    reviewers: [{ id: base.reviewerId, publicKey: publicKey.export({ format: 'pem', type: 'spki' }) }] };
+  assert.equal(verifyReviewerSignature({ ...base, signature: '模拟签署' }, trust), false);
+  const signature = 'ed25519:' + sign(null, reviewerMessage(base), privateKey).toString('base64');
+  const record = { ...base, signature };
+  assert.equal(verifyReviewerSignature(record, undefined), false);
+  assert.equal(verifyReviewerSignature(record, trust), true);
+  assert.equal(verifyReviewerSignature({ ...record, evaluation: { ...base.evaluation, outcomesHash: suiteHash } }, trust), false);
+  assert.equal(verifyReviewerSignature({ ...record, reviewMode: 'simulated' }, trust), false);
+});
+
+test('apply needs a passed preparation for the same commit, exact bytes and clean tree', () => withRoot(root => {
+  const git = (...args) => execFileSync('git', args, { cwd: root, stdio: 'ignore' });
+  const files = ['package.json', 'docs/releases/1.2.3.md', 'docs/acceptance/DISTRIBUTION.json'];
+  fs.mkdirSync(path.join(root, 'docs/releases'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'docs/acceptance'), { recursive: true });
+  fs.writeFileSync(path.join(root, files[0]), '{"version":"1.2.3"}');
+  for (const file of files.slice(1)) fs.writeFileSync(path.join(root, file), 'fixture');
+  fs.writeFileSync(path.join(root, '.gitignore'), '/build/\n/dist/\n');
+  git('init');
+  git('add', '.');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-m', 'fixture');
+  const dir = path.join(root, 'dist/quallens-1.2.3');
+  fs.mkdirSync(dir, { recursive: true });
+  for (const name of ['quallens-deveco-plugin-1.2.3.zip', 'quallens-debug-kit-1.2.3.har', 'quallens-cli-1.2.3.tgz',
+    'quallens-dsh-plugin-1.2.3.tgz', 'dsh-market-index.json', 'SHA256SUMS']) fs.writeFileSync(path.join(dir, name), name);
+  assert.throws(() => release.assertPreparedRelease(root, '1.2.3'), /PREPARATION_REQUIRED/);
+  const candidate = release.releaseCandidate(root, '1.2.3');
+  const receipts = path.join(root, 'build');
+  fs.mkdirSync(receipts);
+  const file = path.join(receipts, 'release-prepared-1.2.3.json');
+  const receipt = { schemaVersion: 'quallens.release-preparation/1', status: 'ready', candidate, check: 'passed',
+    readiness: 'ready', notes: 'docs/releases/1.2.3.md' };
+  fs.writeFileSync(file, JSON.stringify({ ...receipt, readiness: 'pending' }));
+  assert.throws(() => release.assertPreparedRelease(root, '1.2.3'), /PREPARATION_REQUIRED/);
+  fs.writeFileSync(file, JSON.stringify(receipt));
+  assert.equal(release.assertPreparedRelease(root, '1.2.3').candidate.commit, candidate.commit);
+  fs.appendFileSync(path.join(dir, 'quallens-debug-kit-1.2.3.har'), 'changed');
+  assert.throws(() => release.assertPreparedRelease(root, '1.2.3'), /PREPARATION_STALE/);
+  fs.appendFileSync(path.join(root, files[1]), 'changed');
+  assert.throws(() => release.assertPreparedRelease(root, '1.2.3'), /RELEASE_DIRTY/);
+}));
 test('zero or partial review, forged dataset counts and duplicates never pass', () => {
   for (const mutate of [r => r.datasets[0].reviewedCases = 0, r => r.datasets[0].totalCases = 100,
     r => r.datasets[0].cases = [], r => r.datasets[1] = structuredClone(r.datasets[0])]) {

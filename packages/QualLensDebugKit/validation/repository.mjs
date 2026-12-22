@@ -124,7 +124,7 @@ test('clean stops rather than reporting success when a planned target gains trac
   }
 });
 
-test('AtomGit release dry-run plans tag, build and four artifacts without side effects', () => {
+test('AtomGit release dry-run plans a frozen receipt, tag and four artifacts without rebuilding', () => {
   const result = spawnSync(process.execPath,
     ['scripts/release-atomgit.mjs', '--owner', 'fixture', '--repo', 'fixture'],
     { cwd: path.resolve('.'), encoding: 'utf8' });
@@ -134,7 +134,8 @@ test('AtomGit release dry-run plans tag, build and four artifacts without side e
   assert.equal(plan.repository, 'fixture/fixture');
   assert.match(plan.tag, /^v\d+\.\d+\.\d+/);
   assert.ok(plan.steps.some(step => step.includes('创建或确认标签')));
-  assert.ok(plan.steps.some(step => step.includes('build:dist')));
+  assert.ok(plan.steps.some(step => step.includes('准备回执')));
+  assert.ok(plan.steps.every(step => !step.includes('build:dist')));
   if (plan.artifacts.length) {
     const products = plan.artifacts.filter(item => !item.name.startsWith('dsh-market-index'));
     assert.equal(products.length, 4, 'release attaches the four product artifacts');
@@ -225,4 +226,25 @@ test('device walkthrough reports input-method consent instead of timing out', as
   assert.ok(block.blocked.hint.includes('重跑'));
   assert.deepEqual(block.step, { id: 'system-consent-required', status: 'blocked',
     observed: { stage: 'text-input', blockers: ['输入法键盘布局向导'] } });
+});
+
+test('设备走查识别手机与平板的系统另存窗口', async () => {
+  const { isSystemSavePicker } = await import(pathToFileURL(path.resolve('packages/QualLensDebugKit/validation/system-save-picker.mjs')).href);
+  assert.equal(isSystemSavePicker([{ id: 'dialog_confirm' }, { id: 'new_document_icon' }]), true);
+  // API26 平板真实布局的最小结构；省略文件名、目录内容和坐标。
+  assert.equal(isSystemSavePicker([{ type: 'SheetPage', children: [{ type: 'Column', children: [
+    { type: 'TextInput', id: 'pickerFileNameTextInput' }, { type: 'Button', text: '保存' },
+    { type: 'Row', children: [{ type: 'Text', text: '选择路径' }] },
+  ] }] }]), true);
+});
+
+test('设备走查不把普通保存按钮或不完整的文件选择页当成系统另存', async () => {
+  const { isSystemSavePicker } = await import(pathToFileURL(path.resolve('packages/QualLensDebugKit/validation/system-save-picker.mjs')).href);
+  const fileName = { type: 'TextInput', id: 'pickerFileNameTextInput' };
+  const save = { type: 'Button', text: '保存' };
+  const pathLabel = { type: 'Text', text: '选择路径' };
+  assert.equal(isSystemSavePicker([fileName, save, pathLabel]), false);
+  assert.equal(isSystemSavePicker([{ type: 'SheetPage', children: [fileName, pathLabel] }, save]), false);
+  assert.equal(isSystemSavePicker([{ type: 'SheetPage', children: [save, pathLabel] }]), false);
+  assert.equal(isSystemSavePicker([{ id: 'dialog_confirm' }]), false);
 });

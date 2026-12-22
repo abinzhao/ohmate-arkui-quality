@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { productIdentity, readLocal } from './acceptance-status.mjs';
+import { currentDeviceRun, deviceHapIdentity } from './device-evidence.mjs';
 
 // Build the machine-readable P4 proof from actual run outputs. The script never
 // invents a passing status: missing, failed or incomplete inputs abort the write.
@@ -64,15 +65,18 @@ const catalog = JSON.parse(execFileSync(process.execPath, [path.join(root, 'buil
 const counts = catalog.data?.data?.counts ?? catalog.data?.counts ?? catalog.counts ?? catalog;
 if (!Number.isInteger(counts.total) || !Number.isInteger(counts.mechanisms)) throw Error('ACCEPTANCE_PROOF_FAULT_LIBRARY');
 
-function device(relative, smokeRelative) {
+function device(relative, smokeRelative, hapRelative, expectedApi) {
   if (!relative) return { reportPath: null, status: 'not-run', device: { apiVersion: null }, productSource: null };
   const reportPath = path.relative(root, path.resolve(root, relative)).split(path.sep).join('/');
   const report = JSON.parse(read(reportPath));
+  const hapPath = hapRelative ? path.relative(root, path.resolve(root, hapRelative)).split(path.sep).join('/') : null;
+  const hap = hapPath ? deviceHapIdentity(readLocal(root, hapPath)) : undefined;
+  const complete = currentDeviceRun(report, hap, productIdentity(root).sha256) === expectedApi;
   const row = {
     reportPath,
-    status: report.status === 'passed' ? 'passed' : report.status === 'failed' ? 'failed' : 'incomplete',
+    status: complete ? 'passed' : report.status === 'failed' ? 'failed' : 'incomplete',
     device: { apiVersion: String(report.device?.apiVersion ?? '') },
-    productSource: report.productSource ?? null
+    productSource: report.productSource ?? null, hapPath, hapHash: hap?.sha256 ?? null
   };
   if (smokeRelative) {
     const smokePath = path.relative(root, path.resolve(root, smokeRelative)).split(path.sep).join('/');
@@ -83,8 +87,8 @@ function device(relative, smokeRelative) {
   }
   return row;
 }
-const api26 = device(value('api26'), value('api26-smoke'));
-const api20 = device(value('api20'), value('api20-smoke'));
+const api26 = device(value('api26'), value('api26-smoke'), value('api26-hap'), 26);
+const api20 = device(value('api20'), value('api20-smoke'), value('api20-hap'), 20);
 const hashFile = relative => createHash('sha256').update(readLocal(root, relative)).digest('hex');
 
 const proof = {

@@ -1,17 +1,35 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, createPublicKey, verify } from 'node:crypto';
 export const ROLES = ['arkui', 'crash', 'harmony'];
 const hash = value => createHash('sha256').update(value).digest('hex');
 const isHash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const present = value => typeof value === 'string' && !!value.trim();
-function stable(value) {
-  if (Array.isArray(value)) return value.map(stable);
+function stable(value, compare = (a, b) => a.localeCompare(b)) {
+  if (Array.isArray(value)) return value.map(item => stable(item, compare));
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value)
-    .sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => [key, stable(item)]));
+    .sort(([a], [b]) => compare(a, b)).map(([key, item]) => [key, stable(item, compare)]));
   return value;
 }
 export const stableHash = value => hash(JSON.stringify(stable(value)));
+export function reviewerMessage(record) {
+  const { signature: _signature, ...body } = record;
+  return Buffer.from('quallens.independent-review-ed25519/1\n' +
+    JSON.stringify(stable(body, (a, b) => a < b ? -1 : a > b ? 1 : 0)), 'utf8');
+}
+export function verifyReviewerSignature(record, trust) {
+  if (record?.reviewMode !== 'independent' || trust?.schemaVersion !== 'quallens.reviewer-trust/1' ||
+    !Array.isArray(trust.reviewers) || trust.reviewers.length > 50 ||
+    !/^ed25519:[A-Za-z0-9+/]{86}==$/.test(record.signature ?? '')) return false;
+  const matches = trust.reviewers.filter(item => item?.id === record.reviewerId);
+  if (matches.length !== 1 || typeof matches[0].publicKey !== 'string' ||
+    !/^-----BEGIN PUBLIC KEY-----[\s\S]{1,256}-----END PUBLIC KEY-----\s*$/.test(matches[0].publicKey)) return false;
+  try {
+    const key = createPublicKey(matches[0].publicKey);
+    return key.asymmetricKeyType === 'ed25519' &&
+      verify(null, reviewerMessage(record), key, Buffer.from(record.signature.slice(8), 'base64'));
+  } catch { return false; }
+}
 export function reviewTruthHash(suite) {
   return stableHash(ROLES.map(role => ({ role, denominatorHash: suite.datasets?.[role]?.denominatorHash,
     truths: (suite.datasets?.[role]?.cases ?? []).map(c => ({ id: c.id, truthHash: c.provenance?.truthHash })) })));

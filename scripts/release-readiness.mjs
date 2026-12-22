@@ -318,7 +318,7 @@ export function collectReadiness(targetVersion = DEFAULT_TARGET_VERSION, options
       pending: checks.filter(item => item.status === 'pending').length,
       failed: checks.filter(item => item.status === 'failed').length },
     checks,
-    boundary: '只读 C-REL 冻结前准备检查；不构建、不升版本、不发布，不访问网络、真实宿主或设备；不认证人员身份、签名或独立准确率。'
+    boundary: '只读 C-REL 冻结前准备检查；不访问网络、宿主或设备。签名以配置的外部公钥核验，人员身份由组织确认。'
   };
 }
 

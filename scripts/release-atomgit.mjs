@@ -3,12 +3,10 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import os from 'node:os';
-import { writeMarketIndex } from './dsh-market-index.mjs';
 import { first, loadLocalConfig } from './local-config.mjs';
+import { assertPreparedRelease, releaseNotes } from './release-preparation.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
-const local = loadLocalConfig(root);
-const setting = name => local.get(name);
 const args = process.argv.slice(2);
 const flag = name => args.includes(`--${name}`);
 const value = name => {
@@ -21,11 +19,11 @@ if (flag('help')) {
   [--no-publish] [--publish-targets npm,ohpm,ide,dsh-index]
 
 默认只输出计划，不创建标签、不构建、不上传、不发布。
---apply 需要真实 TTY 与 ATOMGIT_TOKEN；会依次执行：校验工作区 → 创建/确认标签 → pnpm build:dist（或 --skip-build 复用现有 dist）→ 创建或更新 Release → 上传四个发行产物与 DSH 市场索引 → 发布到 npm/ohpm/IDE 插件市场与 dsh-index。
+--apply 需要真实 TTY、ATOMGIT_TOKEN 和 pnpm release:all --prepare 生成的当前候选回执；发布已冻结的产物。
 前置验证（pnpm check、release:check、release:readiness、acceptance:gate、CI/宿主/设备/性能/独立复核）已在发布准备阶段完成，发布执行阶段不再重复。平台发布默认执行；缺少平台凭据或只想发布 AtomGit Release 时使用 --no-publish。
 平台发布默认执行；缺少平台凭据或只想发布 AtomGit Release 时使用 --no-publish。
 单独重试平台发布：pnpm publish:dist --apply。
-构建后若发行回执或能力矩阵仍指向旧源码，需先执行 pnpm release:receipt、提交回执并刷新验收矩阵，再用 --skip-build 重试。
+若源码或产物变化，重新生成发行回执与当前证据，再执行 --prepare。
 可选环境变量：ATOMGIT_TOKEN、ATOMGIT_OWNER、ATOMGIT_REPO、ATOMGIT_API、ATOMGIT_REF、
 QUALLENS_IDE_MARKET_TOKEN、QUALLENS_IDE_PLUGIN_ID、QUALLENS_NPM_REGISTRY、QUALLENS_OHPM_REGISTRY。
 以上配置也可写入仓库根 .constant（已忽略，不提交）；同名环境变量优先。`);
@@ -33,17 +31,23 @@ QUALLENS_IDE_MARKET_TOKEN、QUALLENS_IDE_PLUGIN_ID、QUALLENS_NPM_REGISTRY、QUA
 }
 const apply = flag('apply');
 if (apply && !process.stdin.isTTY) throw Error('RELEASE_TTY: --apply 需要真实终端确认');
-const tokenFile = process.env.ATOMGIT_TOKEN_FILE?.trim() || setting('ATOMGIT_TOKEN_FILE') || path.join(os.homedir(), '.atomgit-token');
-const fileToken = await fs.readFile(tokenFile, 'utf8').then(value => value.trim()).catch(() => '');
-const configToken = setting('ATOMGIT_TOKEN');
-const token = process.env.ATOMGIT_TOKEN?.trim() || configToken || fileToken;
-const tokenSource = process.env.ATOMGIT_TOKEN?.trim() ? 'env:ATOMGIT_TOKEN' : configToken ? 'file:.constant' : fileToken ? 'file:.atomgit-token' : 'missing';
-if (apply && !token) throw Error('RELEASE_TOKEN: 未找到 ATOMGIT_TOKEN、.constant 中的 ATOMGIT_TOKEN 或 ~/.atomgit-token');
-const apiBase = first(process.env.ATOMGIT_API, setting('ATOMGIT_API'), 'https://api.atomgit.com').replace(/\/$/, '');
 const meta = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
 const version = meta.version;
 const tag = value('tag') ?? `v${version}`;
 if (!/^v?\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(tag)) throw Error(`RELEASE_TAG: 非法标签 ${tag}`);
+const preparation = apply ? assertPreparedRelease(root, version, value('notes-file')) : undefined;
+if (apply && flag('allow-dirty')) throw Error('RELEASE_DIRTY_OVERRIDE_DISABLED');
+if (apply && tag.replace(/^v/, '') !== version) throw Error('RELEASE_TAG_NOT_FROZEN');
+const local = apply ? loadLocalConfig(root) : undefined;
+const setting = name => local?.get(name);
+const tokenFile = process.env.ATOMGIT_TOKEN_FILE?.trim() || setting('ATOMGIT_TOKEN_FILE') || path.join(os.homedir(), '.atomgit-token');
+const fileToken = apply ? await fs.readFile(tokenFile, 'utf8').then(value => value.trim()).catch(() => '') : '';
+const configToken = setting('ATOMGIT_TOKEN');
+const envToken = apply ? process.env.ATOMGIT_TOKEN?.trim() : undefined;
+const token = envToken || configToken || fileToken;
+const tokenSource = envToken ? 'env:ATOMGIT_TOKEN' : configToken ? 'file:.constant' : fileToken ? 'file:.atomgit-token' : 'missing';
+if (apply && !token) throw Error('RELEASE_TOKEN: 未找到 ATOMGIT_TOKEN、.constant 中的 ATOMGIT_TOKEN 或 ~/.atomgit-token');
+const apiBase = first(process.env.ATOMGIT_API, setting('ATOMGIT_API'), 'https://api.atomgit.com').replace(/\/$/, '');
 
 function git(...command) {
   return execFileSync('git', command, { cwd: root, encoding: 'utf8' }).trim();
@@ -60,10 +64,12 @@ function remoteTarget() {
   return { owner: owner || match[1], repo: repo || match[2] };
 }
 const target = remoteTarget();
-const ref = first(process.env.ATOMGIT_REF, setting('ATOMGIT_REF'), value('ref')) || (() => {
+const requestedRef = first(process.env.ATOMGIT_REF, setting('ATOMGIT_REF'), value('ref'));
+const ref = preparation?.candidate.commit ?? (requestedRef || (() => {
   try { const branch = git('rev-parse', '--abbrev-ref', 'HEAD'); return branch === 'HEAD' ? git('rev-parse', 'HEAD') : branch; }
   catch { return 'main'; }
-})();
+})());
+if (preparation && requestedRef && requestedRef !== ref) throw Error('RELEASE_REF_NOT_FROZEN');
 const commit = (() => { try { return git('rev-parse', 'HEAD'); } catch { return 'unknown'; } })();
 
 function sha256(bytes) { return createHash('sha256').update(bytes).digest('hex'); }
@@ -96,19 +102,6 @@ async function marketIndex() {
     const bytes = await fs.readFile(file);
     return { name: marketIndexName, file, bytes: bytes.length, sha256: sha256(bytes) };
   } catch { return null; }
-}
-async function ensureMarketIndex() {
-  let artifact = await marketIndex();
-  if (artifact) {
-    try {
-      const index = JSON.parse(await fs.readFile(artifact.file, 'utf8'));
-      if (index?.plugins?.[0]?.versions?.[0]?.version === version) return artifact;
-    } catch { /* regenerate an unreadable or stale index */ }
-  }
-  const packageJson = JSON.parse(await fs.readFile(path.join(root, 'packages/dsh-plugin/package.json'), 'utf8'));
-  await writeMarketIndex(path.join(root, 'dist', `quallens-${version}`, marketIndexName), { version, packageJson, root });
-  artifact = await marketIndex();
-  return artifact;
 }
 function sanitize(message) {
   return String(message).replaceAll(token ?? '\u0000', '[redacted]').replace(/access_token=[^&\s"']+/g, 'access_token=[redacted]').slice(0, 800);
@@ -151,11 +144,12 @@ async function release() {
     throw error;
   }
 }
-async function body() {
-  const notesFile = value('notes-file');
-  const notes = notesFile ? await fs.readFile(path.resolve(notesFile), 'utf8') : '';
-  const index = await marketIndex();
-  const files = [...await artifacts(), ...(index ? [index] : [])];
+async function body(files) {
+  const notesFile = value('notes-file') ?? (apply ? releaseNotes(version) : undefined);
+  const bytes = notesFile ? await fs.readFile(path.resolve(notesFile)) : Buffer.alloc(0);
+  if (preparation && sha256(bytes) !== preparation.candidate.files[releaseNotes(version)])
+    throw Error('RELEASE_PREPARATION_STALE');
+  const notes = bytes.toString('utf8');
   return `${notes ? `${notes.trim()}\n\n` : ''}## QualLens ${version}\n\n` +
     `- 标签：${tag}\n- 提交：${commit}\n- 产物：\n` +
     (files.length ? files.map(file => `  - ${file.name} · ${file.bytes} bytes · ${file.sha256}`).join('\n') :
@@ -172,7 +166,7 @@ console.log(JSON.stringify({
   steps: [
     '校验工作区（--apply 时要求干净）',
     `创建或确认标签 ${tag}`,
-    flag('skip-build') ? '跳过构建，使用现有 dist' : '执行 pnpm build:dist（IDE ZIP、CLI TGZ、Debug Kit HAR、DSH TGZ）',
+    '核对准备回执及现有 dist（IDE ZIP、CLI TGZ、Debug Kit HAR、DSH TGZ）',
     '创建或更新 Release',
     '上传缺失的发行产物、DSH 市场索引并校验附件列表',
     flag('no-publish') ? '跳过平台发布（--no-publish）' : '发布到 npm、ohpm、IDE 插件市场并刷新 DSH 市场索引'
@@ -180,18 +174,13 @@ console.log(JSON.stringify({
 }, null, 2));
 if (!apply) process.exit(0);
 
-if (!flag('allow-dirty')) {
-  const dirty = git('status', '--porcelain');
-  if (dirty) throw Error('RELEASE_DIRTY: 工作区存在未提交改动；提交后再发布，或显式使用 --allow-dirty');
-}
-if (!flag('skip-build')) {
-  const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
-  execFileSync(pnpm, ['build:dist'], { cwd: root, stdio: 'inherit' });
-}
 // 发布执行阶段不重复前置验证：校验与证据冻结已在发布准备阶段完成；
 // 此处只做发行资产身份/校验和读取与发布动作。
-const index = await ensureMarketIndex();
-const files = [...await artifacts(), ...(index ? [index] : [])];
+const index = await marketIndex();
+if (!index) throw Error('RELEASE_INDEX_NOT_FROZEN');
+const files = [...await artifacts(), index];
+if (files.some(file => preparation.candidate.files[path.relative(root, file.file).split(path.sep).join('/')] !== file.sha256))
+  throw Error('RELEASE_PREPARATION_STALE');
 const required = new Set(productNames());
 const productFiles = files.filter(file => required.has(file.name));
 if (productFiles.length !== required.size) throw Error(`RELEASE_ARTIFACT: 需要 ${required.size} 个发行产物，实际 ${productFiles.length}`);
@@ -199,21 +188,22 @@ const sums = await fs.readFile(path.join(root, 'dist', `quallens-${version}`, 'S
 for (const file of productFiles)
   if (!sums.includes(`${file.sha256}  ${file.name}`)) throw Error(`RELEASE_CHECKSUM: ${file.name} 与 SHA256SUMS 不一致`);
 
+const description = await body(files);
 const known = await tags();
 const existingTag = known.find(item => item.name === tag);
 if (existingTag) {
-  if (existingTag.sha && commit !== 'unknown' && existingTag.sha !== commit)
-    throw Error(`RELEASE_TAG_MISMATCH: ${tag} 指向 ${existingTag.sha}，当前提交 ${commit}；请先确认标签或使用 --tag`);
+  if (existingTag.sha !== ref)
+    throw Error(`RELEASE_TAG_MISMATCH: ${tag} 指向 ${existingTag.sha ?? '未知提交'}，候选提交 ${ref}`);
   console.log(`标签已存在：${tag}`);
 } else {
-  await api(`/api/v5/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/tags`, {
+  const created = await api(`/api/v5/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/tags`, {
     method: 'POST',
     body: { refs: ref, tag_name: tag, tag_message: `QualLens 质镜 ${version} 发行` }
   });
+  if (created?.commit?.sha !== ref) throw Error(`RELEASE_TAG_MISMATCH: 新标签 ${tag} 未确认指向候选提交`);
   console.log(`标签已创建：${tag}`);
 }
 
-const description = await body();
 const status = version.includes('-') ? 'pre' : 'latest';
 const existing = await release();
 if (!existing) {
@@ -240,11 +230,13 @@ for (const file of files) {
   const upload = await api(`/api/v5/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}` +
     `/releases/${encodeURIComponent(tag)}/upload_url`, { query: { file_name: file.name } });
   if (!upload?.url || typeof upload.url !== 'string') throw Error(`RELEASE_UPLOAD_URL: ${file.name}`);
+  const bytes = await fs.readFile(file.file);
+  if (sha256(bytes) !== file.sha256) throw Error('RELEASE_PREPARATION_STALE');
   const response = await fetch(upload.url, {
     method: 'PUT',
     // The presigned URL can bind Content-Type to the value from AtomGit.
     headers: upload.headers,
-    body: await fs.readFile(file.file)
+    body: bytes
   });
   if (!response.ok) throw Error(`RELEASE_UPLOAD: ${file.name} 返回 ${response.status}`);
   console.log(`附件已上传：${file.name}`);
