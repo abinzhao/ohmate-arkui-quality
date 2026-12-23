@@ -1,4 +1,14 @@
 import { redact, SENSITIVE_FIELD } from '@quallens/core';
+import { stableHash } from '@quallens/contracts';
+
+/** 对照只允许已批准的文本；传输的二次脱敏若改变消息则不发送。 */
+export function verifyApprovedModelMessages(messages: { role: string; content: string; images?: readonly unknown[] }[],
+  key: string | undefined, expectedHash: string | undefined): void {
+  if (expectedHash === undefined) return;
+  if (messages.some(message => message.images?.length) ||
+    stableHash(messages.map(({ role, content }) => ({ role, content: redactModelContent(content, key) }))) !== expectedHash)
+    throw Error('MODEL_APPROVED_PAYLOAD_CHANGED');
+}
 
 /** 结构化证据与评估在字段内脱敏，避免修改 JSON 的反斜杠、引号和布尔值。 */
 export function redactModelContent(text: string, credential?: string): string {

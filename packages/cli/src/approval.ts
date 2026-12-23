@@ -13,23 +13,28 @@ const APPROVAL_TTL_MS = (() => {
 })();
 
 /** 构造与 TerminalControls 匹配的审批请求；不代表授权，仅用于 TTY 展示与确认。 */
-export function approvalRequest(root: string, targets: string[], toolId: string, description: string, parameters: unknown) {
+export function approvalRequest(root: string, targets: string[], toolId: string, description: string, parameters: unknown,
+  scope: { capabilities: string[]; configRevision: number } = { capabilities: ['write-source'], configRevision: 0 }) {
   return {
     id: randomUUID(),
     actionHash: hash(`${toolId}:${targets.join(',')}:${JSON.stringify(parameters)}`),
     action: {
       toolId, toolVersion: CORE_VERSION, argumentsHash: hash(JSON.stringify(parameters)),
       projectRoot: root, targets, executableHash: hash('quallens-cli-write'),
-      capabilities: ['write-source'], configRevision: 0
+      ...scope
     },
     expiresAt: Date.now() + APPROVAL_TTL_MS,
     presentation: { description, parameters }
   };
 }
 
-export async function confirm(terminal: TerminalControls, request: ReturnType<typeof approvalRequest>): Promise<void> {
-  const decision = await new Promise<'approve' | 'reject'>((resolve, reject) => {
-    try { terminal.approve(request, resolve); } catch (error) { reject(error); }
-  });
-  if (decision !== 'approve') throw Error('APPROVAL_REJECTED');
+export async function confirm(terminal: TerminalControls, request: ReturnType<typeof approvalRequest>, enforceExpiry = false): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const decision = await new Promise<'approve' | 'reject'>((resolve, reject) => {
+      if (enforceExpiry) timer = setTimeout(() => resolve('reject'), Math.max(0, request.expiresAt - Date.now()));
+      try { terminal.approve(request, resolve); } catch (error) { reject(error); }
+    });
+    if (decision !== 'approve' || enforceExpiry && Date.now() >= request.expiresAt) throw Error('APPROVAL_REJECTED');
+  } finally { if (timer) clearTimeout(timer); }
 }

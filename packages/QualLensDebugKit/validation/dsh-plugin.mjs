@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
+import { PassThrough } from 'node:stream';
 import { buildCommand, quotePosix, quotePowerShell } from '../../dsh-plugin/src/shell.ts';
 import { findProjectRoot } from '../../dsh-plugin/src/project.ts';
 import { envelopeFromTerminal, normalizeAppGallery, normalizeAssets, normalizeCheck, normalizeDeep, normalizeDesignReview,
@@ -34,8 +35,27 @@ import { en, zh } from '../../dsh-plugin/src/client/locale.ts';
 import { defineTool } from '../../dsh-plugin/src/schema.ts';
 import { apply as registerQualLensTools } from '../../dsh-plugin/src/tools.ts';
 import { isSupportedCliVersion, MAX_CLI_VERSION_EXCLUSIVE, MIN_CLI_VERSION } from '../../dsh-plugin/src/version.ts';
+import * as normalization from '../../dsh-plugin/src/normalize.ts';
 
 const test = nodeTest;
+
+test('crash comparison exposes only bounded aggregates and a valid report ID', () => {
+  assert.ok(RESULT_OPERATIONS.includes('crash_compare'));
+  const reportId = '2d952806-d5aa-4a9e-b590-8762aa73ae9e';
+  const sentinel = 'RAW_COMPARISON_MUST_STAY_LOCAL';
+  const envelope = { schemaVersion: '1.0', status: 'incomplete', code: 'INCOMPLETE', missing: [sentinel],
+    data: { schemaVersion: 'quallens.crash-comparison/1', status: 'incomplete', reportId, cases: [sentinel],
+      summary: { samples: 2, modelStatuses: { completed: 1, unavailable: 1, [sentinel]: 99 },
+        timing: { additional: { samples: 1, p95Ms: 16, extra: sentinel } } } } };
+  const compact = normalization.normalizeCrashCompare(envelope);
+  assert.equal(compact.status, 'incomplete');
+  assert.equal(compact.details.reportId, reportId);
+  assert.equal(compact.counts.samples, 2);
+  assert.doesNotMatch(JSON.stringify(compact), new RegExp(sentinel));
+  const failed = normalization.normalizeCrashCompare({ ...envelope, status: 'failed', code: sentinel, data: null });
+  assert.equal(failed.status, 'failed');
+  assert.doesNotMatch(JSON.stringify(failed), new RegExp(sentinel));
+});
 
 async function returnScanThroughHost(report, alter = value => value) {
   // 用 DSH SDK 本身的执行管线校验注册后的工具输出，测试不实现第二套校验器。
@@ -1466,7 +1486,7 @@ test('DSH M3 normalizers bound preflight, design evidence, skill/fault preflight
 
 const shellOutput = data => ({ stdout: { text: JSON.stringify({ schemaVersion: '1.0', status: 'completed', code: 'OK', data }) },
   stderr: { text: '' } });
-async function taskService(t, scan, writes = []) {
+async function taskService(t, scan, writes = [], host = {}) {
   // Keep SDK peers at their installed paths so their own package-relative imports still resolve.
   const requireFromPlugin = createRequire(path.resolve('packages/dsh-plugin/package.json'));
   const { build } = createRequire(path.resolve('package.json'))('esbuild');
@@ -1480,20 +1500,156 @@ async function taskService(t, scan, writes = []) {
   const { default: QuallensService } = await import(pathToFileURL(outfile).href);
   const root = path.resolve('packages/QualLensDebugKit');
   const fsView = {
-    lstat: async file => (await fs.stat(file)).isFile() ? { type: 'file' } : undefined,
+    lstat: async (file, options) => (await fs.lstat(path.resolve(options?.cwd ?? root, file)).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    }))?.isFile() ? { type: 'file' } : undefined,
     resolve: async (file, options) => ({ displayPath: path.resolve(options?.cwd ?? root, file) }),
     contains: () => true, stat: async () => undefined,
     writeText: async (_target, text) => { writes.push(JSON.parse(text).status); },
   };
-  return new QuallensService({ reflect: { provide() {} }, get: key => key === 'fs' ? fsView : undefined,
+  return new QuallensService({ reflect: { provide() {} }, get: key => key === 'fs' ? fsView : host[key],
     shellEnv: { collect: () => ({}) }, shell: {
       resolve: spec => spec, execute: async spec => ({ result: () => {
-        if (spec.command.includes('--version')) return shellOutput({ version: MIN_CLI_VERSION });
+        if (spec.command.includes('--version')) return shellOutput({ version: MIN_CLI_VERSION, capabilities: host.capabilities });
+        if (spec.command.includes('compare') && host.show) return host.show(spec);
         assert.match(spec.command, /scan/);
         return scan(spec.signal);
       } }),
     } }, { projectRoot: root, cliPath: 'fixture-cli' });
 }
+
+test('DSH comparison preserves old CLI tools and fails closed without host permission', async t => {
+  const exec = { signal: new AbortController().signal, agent: {}, callId: 'compare' };
+  const args = { action: 'run', input: 'fixture.log', model: 'local' };
+  const old = await taskService(t, () => shellOutput({}));
+  assert.equal((await old.crashCompare(args, exec)).code, 'QUALLENS_COMPARE_UNSUPPORTED');
+  assert.equal((await old.scan({ scope: 'project' }, exec)).status, 'completed');
+  for (const host of [
+    { capabilities: ['crash-compare/v1'] },
+    { capabilities: ['crash-compare/v1'], sandboxPolicy: { resolve: () => ({ mode: 'workspace-write' }) },
+      approval: { request: () => assert.fail('restricted policy must not show an approval') },
+      subprocess: { spawnTerminal: () => assert.fail('restricted policy must not start a PTY') } },
+  ]) {
+    const current = await taskService(t, () => shellOutput({}), [], host);
+    assert.equal((await current.crashCompare(args, exec)).code, 'QUALLENS_COMPARE_HOST');
+  }
+});
+
+test('DSH comparison relays only allow-once and discards status after cancellation', async t => {
+  const id = '2d952806-d5aa-4a9e-b590-8762aa73ae9e', sentinel = 'DSH_TERMINAL_PRIVATE';
+  const compact = { schemaVersion: 'quallens.crash-comparison/1', status: 'completed', reportId: id,
+    summary: { samples: 1 }, cases: [sentinel] };
+  for (const mode of ['deny', 'allow-once', 'cancel']) {
+    const output = new PassThrough(), done = Promise.withResolvers(), asked = Promise.withResolvers(), writes = [];
+    const host = { capabilities: ['crash-compare/v1'], show: () => shellOutput(compact),
+      approval: { request: async ({ signal, toolName }) => {
+        assert.equal(toolName, 'quallens_crash_compare');
+        asked.resolve();
+        if (mode === 'cancel') await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+        return mode === 'deny' ? 'allowed-always' : 'allowed-once';
+      } },
+      subprocess: { spawnTerminal: async ({ argv }) => {
+        assert.ok(argv.includes('--dsh-approval') && argv.includes('--save') && argv.includes('--compact'));
+        queueMicrotask(() => output.write(`${sentinel}\n请求 ID：${id}\n`));
+        return { output, done: done.promise, terminate: async () => { output.end(); done.resolve(); },
+          write: async line => {
+            writes.push(line);
+            if (line.startsWith('approve')) {
+              output.end(JSON.stringify({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: compact }) + '\n');
+              done.resolve();
+            }
+          } };
+      } } };
+    const service = await taskService(t, () => shellOutput({}), [], host);
+    const exec = { signal: new AbortController().signal, agent: {}, callId: 'compare' };
+    const run = service.crashCompare({ action: 'run', input: 'fixture.log', model: 'local' }, exec);
+    await Promise.race([asked.promise, run.then(result => assert.fail(JSON.stringify(result)))]);
+    if (mode === 'cancel') {
+      const [item] = (await service.taskControl({ action: 'progress' }, exec)).items;
+      await service.taskControl({ action: 'cancel', taskId: item.id }, exec);
+    }
+    const result = await run;
+    assert.equal(result.status, mode === 'deny' ? 'requiresApproval' : mode === 'cancel' ? 'cancelled' : 'completed');
+    assert.equal(writes.filter(line => line.startsWith('approve')).length, mode === 'allow-once' ? 1 : 0);
+    assert.doesNotMatch(JSON.stringify(result), new RegExp(sentinel));
+    const read = await service.crashCompare({ action: 'show', reportId: id }, exec);
+    assert.equal(read.details.reportId, id);
+    assert.doesNotMatch(JSON.stringify(read), new RegExp(sentinel));
+    assert.equal((await service.taskControl({ action: 'progress' }, exec)).counts.active, 0);
+  }
+});
+
+test('DSH v2 wraps the actual PTY argv in the current sandbox and includes exact scope in native approval', async t => {
+  const id = '2d952806-d5aa-4a9e-b590-8762aa73ae9e';
+  const exec = { signal: new AbortController().signal, agent: {}, callId: 'crash-review' };
+  const policy = { mode: 'workspace-write', workspaceRoot: '/fixture' };
+  for (const choice of ['allowed-once', 'rejected', 'invalid-scope', 'partial-sandbox', 'policy-changed']) {
+    const output = new PassThrough(), done = Promise.withResolvers(), calls = [];
+    let changed = false;
+    const compact = { schemaVersion: 'quallens.crash-comparison/2', reportId: id, status: 'completed',
+      reviewStatus: 'approved', summary: { samples: 1 }, cases: ['DSH_SCOPE_PRIVATE'] };
+    const marker = { requestId: choice === 'invalid-scope' ? 'other' : id, origin: 'https://api.deepseek.com',
+      model: 'deepseek-chat', configId: 'selected-cloud', samples: 1 };
+    const service = await taskService(t, () => shellOutput({}), [], {
+      capabilities: ['crash-compare/v2'],
+      sandboxPolicy: { resolve: () => changed ? { ...policy, mode: 'read-only' } : policy },
+      sandbox: { confine: async (argv, scoped) => {
+        assert.deepEqual(scoped, policy);
+        assert.ok(argv.includes('--dsh-review'));
+        calls.push('confine');
+        return { argv: ['fixture-sandbox', ...argv], enforcement: choice === 'partial-sandbox' ? 'partial' : 'full' };
+      } },
+      approval: { request: async ({ reason, toolName }) => {
+        assert.equal(toolName, 'quallens_crash_compare');
+        assert.match(reason, /https:\/\/api\.deepseek\.com/);
+        assert.match(reason, /deepseek-chat/);
+        assert.doesNotMatch(reason, /DSH_SCOPE_PRIVATE/);
+        calls.push('ask');
+        changed = choice === 'policy-changed';
+        return changed ? 'allowed-once' : choice;
+      } },
+      subprocess: { spawnTerminal: async ({ argv }) => {
+        assert.equal(argv[0], 'fixture-sandbox');
+        calls.push('spawn');
+        queueMicrotask(() => output.write(`QL-CRASH-REVIEW:${Buffer.from(JSON.stringify(marker)).toString('base64url')}\n请求 ID：${id}\n`));
+        return { output, done: done.promise, terminate: async () => { output.end(); done.resolve(); }, write: async line => {
+          calls.push(line.startsWith('approve') ? 'approve' : 'reject');
+          const denied = line.startsWith('reject');
+          const data = denied ? { ...compact, status: 'incomplete', reviewStatus: 'rejected', reportId: undefined } : compact;
+          output.end(JSON.stringify({ schemaVersion: '1.0', status: denied ? 'requiresApproval' : 'completed',
+            code: denied ? 'APPROVAL_REJECTED' : 'OK', data }) + '\n');
+          done.resolve();
+        } };
+      } },
+    });
+    const result = await service.crashCompare({ action: 'run', input: 'fixture.log', model: 'selected-cloud' }, exec);
+    assert.deepEqual(calls, choice === 'partial-sandbox' ? ['confine'] : choice === 'invalid-scope' ? ['confine', 'spawn']
+      : choice === 'policy-changed' ? ['confine', 'spawn', 'ask']
+      : ['confine', 'spawn', 'ask', choice === 'rejected' ? 'reject' : 'approve']);
+    if (choice === 'allowed-once') assert.equal(result.details.reportId, id);
+    if (choice === 'rejected') { assert.equal(result.counts.samples, 1); assert.equal(result.details.reportId, undefined); }
+    assert.doesNotMatch(JSON.stringify(result), /DSH_SCOPE_PRIVATE|api\.deepseek\.com/);
+  }
+});
+
+test('DSH v2 rules remain usable under read-only sandbox with no model, write or approval', async t => {
+  const policy = { mode: 'read-only', workspaceRoot: '/fixture' };
+  const service = await taskService(t, () => shellOutput({}), [], {
+    capabilities: ['crash-compare/v2'], sandboxPolicy: { resolve: () => policy },
+    show: spec => {
+      assert.deepEqual(spec.sandboxPolicy, policy);
+      assert.match(spec.command, /--dsh-review/);
+      assert.doesNotMatch(spec.command, /--model|--save/);
+      return shellOutput({ schemaVersion: 'quallens.crash-comparison/2', status: 'completed',
+        reviewStatus: 'not-requested', summary: { samples: 1 } });
+    }
+  });
+  const result = await service.crashCompare({ action: 'run', input: 'fixture.log' },
+    { signal: new AbortController().signal });
+  assert.equal(result.status, 'completed');
+  assert.equal(result.counts.samples, 1);
+  assert.equal(result.details.reportId, undefined);
+});
 
 test('P1-17 an executor rejection without cancellation stays an error and releases the task', async t => {
   const service = await taskService(t, () => { throw Error('FIXTURE_FAILURE'); });

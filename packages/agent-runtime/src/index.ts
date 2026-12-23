@@ -18,6 +18,8 @@ export * from './session/state.js';
 export * from './session/recall.js';
 export * from './tools/dag.js';
 export * from './evaluation/model-comparison.js';
+export * from './evaluation/crash-comparison.js';
+export * from './evaluation/crash-comparison-artifacts.js';
 export * from './session/runtime.js';
 export * from './session/analysis.js';
 export * from './diagnosis.js';

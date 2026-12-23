@@ -10,6 +10,7 @@ import { PassThrough } from 'node:stream';
 import { gzipSync } from 'node:zlib';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
+import { createInterface } from 'node:readline';
 import { ApplicationTools, ConfigStore, defaultConfig, ProjectRuntime } from '../../agent-runtime/src/index.ts';
 import { quallensQuality } from '../../hvigor-plugin/src/index.ts';
 import { parseArguments } from '../../cli/src/arguments.ts';
@@ -34,7 +35,7 @@ const test = (name, run) => {
   if (!live && !listCases && (onlyCase === undefined || onlyCase === name)) nodeTest(name, run);
 };
 
-async function environment() {
+async function environment(environmentOverrides = {}) {
   assert.ok(await fs.stat(source).catch(() => null), 'CLI must have a runnable product entry');
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-cli-')));
   const assets = path.join(root, 'assets');
@@ -51,7 +52,7 @@ async function environment() {
   const children = new Set();
   const launch = args => {
     const child = spawn(process.execPath, [entry, ...args], { cwd: root, stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env, QUALLENS_MEMORY_EXTRACTION: 'off' } });
+      env: { ...process.env, QUALLENS_MEMORY_EXTRACTION: 'off', ...environmentOverrides } });
     children.add(child);
     let stdout = '', stderr = '';
     child.stdout.on('data', bytes => { stdout += bytes; });
@@ -73,6 +74,343 @@ async function environment() {
     await fs.rm(root, { force: true, recursive: true });
   } };
 }
+
+test('standalone crash compare keeps rules offline and sends only an explicitly confirmed plan', async () => {
+  const env = await environment();
+  const requests = [];
+  const server = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const bytes of req) chunks.push(bytes);
+    const data = JSON.parse(JSON.parse(Buffer.concat(chunks)).messages[1].content);
+    requests.push(data);
+    const candidate = data.candidates[0];
+    res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+      patternId: candidate.pattern.id, evidenceIds: candidate.evidenceIds
+    }) } }] }));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const config = defaultConfig();
+    config.models = [{ id: 'mine', name: '测试模型', provider: {
+      type: 'local', endpoint: `http://127.0.0.1:${server.address().port}/v1`, model: 'fixture'
+    } }];
+    await new ConfigStore(env.root).update(0, config);
+    const log = 'Reason:Signal:SIGABRT(SI_TKILL)\nFault thread info:\nTid:7, Name:worker\n#00 pc 0001 libc.so\n';
+    await fs.writeFile(path.join(env.root, 'sample.log'), log + 'UNSENT_RAW_FIXTURE\n');
+    const args = ['crash', 'compare', '--input', 'sample.log', '--format', 'json'];
+    const rules = await env.command(args);
+    assert.equal(rules.code, 0, 'CRASH_COMPARE_STANDALONE_RED: ' + rules.stdout);
+    assert.equal(rules.value.data.schemaVersion, 'quallens.crash-comparison/2');
+    assert.equal(rules.value.data.review.status, 'not-requested');
+    assert.equal(rules.value.data.model, null);
+    const model = [...args, '--model', 'mine'];
+    const plan = await env.command([...model, '--plan']);
+    assert.equal(plan.code, 0, plan.stdout);
+    assert.equal(plan.value.data.schemaVersion, 'quallens.crash-review-send/1');
+    assert.equal(plan.value.data.model.origin, `http://127.0.0.1:${server.address().port}`);
+    assert.match(plan.value.data.planHash, /^[a-f0-9]{64}$/);
+    assert.equal(plan.value.data.payloads.length, 1);
+    const textPlan = env.launch([...args.slice(0, -2), '--format', 'text', '--model', 'mine', '--plan']);
+    textPlan.child.stdin.end();
+    const rendered = await textPlan.done;
+    assert.equal(rendered.code, 0);
+    assert.match(rendered.stdout, /外发预览 · 尚未发送[\s\S]*计划哈希：/);
+    const unapproved = await env.command(model, `approve ${plan.value.data.planHash}\n`);
+    assert.equal(unapproved.value.code, 'APPROVAL_REQUIRED', unapproved.stdout);
+    assert.equal(unapproved.value.data.cases[0].rule.answer.patternId, 'NATIVE-SIGABRT');
+    for (const flag of ['--dsh-review', '--dsh-approval']) {
+      const mixed = await env.command([...model, flag, '--compact', '--save', '--confirm-plan', plan.value.data.planHash]);
+      assert.equal(mixed.value.code, 'CLI_ARGUMENT', mixed.stdout);
+    }
+    assert.equal(requests.length, 0);
+    await fs.appendFile(path.join(env.root, 'sample.log'), 'changed\n');
+    const stale = await env.command([...model, '--confirm-plan', plan.value.data.planHash, '--save']);
+    assert.equal(stale.value.code, 'CRASH_COMPARE_STALE', stale.stdout);
+    assert.equal(stale.value.data.review.status, 'stale');
+    assert.equal(stale.value.data.cases[0].rule.answer.patternId, 'NATIVE-SIGABRT');
+    assert.equal(requests.length, 0);
+    await assert.rejects(fs.stat(path.join(env.root, '.quallens', 'crash-comparisons')), { code: 'ENOENT' });
+    const next = await env.command([...model, '--plan']);
+    assert.notEqual(next.value.data.planHash, plan.value.data.planHash);
+    const confirmed = await env.command([...model, '--confirm-plan', next.value.data.planHash]);
+    assert.equal(confirmed.code, 0, confirmed.stdout);
+    const report = confirmed.value.data;
+    assert.equal(report.review.status, 'approved');
+    assert.equal(report.cases[0].inputHash, stale.value.data.cases[0].inputHash);
+    assert.equal(report.cases[0].rule.inputHash, report.cases[0].model.inputHash);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].schemaVersion, 'quallens.crash-review-evidence/1');
+    assert.doesNotMatch(JSON.stringify(requests), /UNSENT_RAW_FIXTURE|sample\.log|libc\.so/);
+  } finally { await new Promise(resolve => server.close(resolve)); await env.close(); }
+});
+
+test('crash compare runs in a child process, exports reports and reads back a compact summary', async () => {
+  const env = await environment();
+  const requests = [];
+  const server = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const bytes of req) chunks.push(bytes);
+    const value = JSON.parse(Buffer.concat(chunks).toString());
+    const data = JSON.parse(value.messages[1].content);
+    requests.push({ url: req.url, data });
+    const candidate = data.candidates[0];
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+      patternId: candidate.pattern.id, evidenceIds: candidate.evidenceIds,
+      ...(!data.schemaVersion ? { confidence: 0.8, explanation: 'MODEL_REPLY_SENTINEL', suggestions: ['UNTRUSTED_ADVICE'] } : {})
+    }) } }] }));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const config = defaultConfig();
+    config.models = [{ id: 'mine', name: '测试模型', provider: { type: 'local', endpoint: `http://127.0.0.1:${server.address().port}/v1`, model: 'fixture' } }];
+    await new ConfigStore(env.root).update(0, config);
+    const log = 'Reason:Signal:SIGABRT(SI_TKILL)\nFault thread info:\nTid:7, Name:worker\n#00 pc 0001 libc.so\n';
+    await fs.writeFile(path.join(env.root, 'first.log'), log + 'RAW_INPUT_SENTINEL\n');
+    await fs.writeFile(path.join(env.root, 'second.log'), log + '与第一例不同的输入\n');
+    const manifest = { schemaVersion: 'quallens.crash-compare-manifest/1', cases: [
+      { caseId: 'first', input: 'first.log', truth: { expectedPattern: 'NATIVE-SIGABRT',
+        repairLocation: { file: 'src/fault.cpp', line: 19 }, verification: 'TRUTH_ONLY_SENTINEL' } },
+      { caseId: 'second', input: 'second.log' }
+    ] };
+    await fs.writeFile(path.join(env.root, 'batch.json'), JSON.stringify(manifest));
+    const args = ['crash', 'compare', '--manifest', 'batch.json', '--model', 'mine', '--format', 'json'];
+    const unattended = await env.command([...args, '--dsh-approval', '--save', '--compact']);
+    assert.equal(unattended.value.code, 'APPROVAL_REQUIRED');
+    assert.equal(requests.length, 0);
+    const ptyDriver = String.raw`import os,pty,re,select,subprocess,sys,time
+master,slave=pty.openpty()
+p=subprocess.Popen(sys.argv[1:],stdin=slave,stderr=slave,stdout=subprocess.PIPE)
+os.close(slave)
+data=b""
+deadline=time.monotonic()+12
+try:
+ while p.poll() is None and time.monotonic()<deadline:
+  ready,_,_=select.select([master],[],[],0.2)
+  if ready:
+   try: data+=os.read(master,65536)
+   except OSError: break
+   match=re.search(rb"approve ([a-f0-9-]{36})",data)
+   if match:
+    if not any(flag in sys.argv for flag in ("--dsh-review","--dsh-approval")):
+     assert b"127.0.0.1" in data and b"fixture" in data and b"QL-CRASH-REVIEW:" not in data
+    print("ready",flush=True)
+    decision=sys.stdin.buffer.readline().strip()
+    os.write(master,decision+b" "+match.group(1)+b"\n")
+    break
+ p.wait(timeout=12)
+ sys.stdout.buffer.write(p.stdout.read())
+finally:
+ if p.poll() is None: p.kill();p.wait()
+ os.close(master)
+`;
+    for (const mode of ['reject', 'changed', 'allowed']) {
+      const child = spawn('python3', ['-c', ptyDriver, process.execPath, env.entry, ...args,
+        '--project', env.root, '--dsh-approval', '--save', '--compact'], { stdio: ['pipe', 'pipe', 'pipe'] });
+      const closed = once(child, 'close');
+      const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+      try {
+        assert.equal((await lines.next()).value, 'ready');
+        assert.equal(requests.length, 0, '真实 TTY 批准前不得连接模型');
+        if (mode === 'changed') await fs.appendFile(path.join(env.root, 'second.log'), 'changed during approval\n');
+        child.stdin.end(mode === 'reject' ? 'reject\n' : 'approve\n');
+        const envelope = JSON.parse((await lines.next()).value);
+        if (mode === 'allowed') {
+          assert.equal(envelope.status, 'completed', JSON.stringify(envelope));
+          assert.equal(envelope.data.summary.samples, 2);
+          assert.equal(requests.length, 2);
+          assert.doesNotMatch(JSON.stringify(envelope), /cases|TRUTH_ONLY_SENTINEL|RAW_INPUT_SENTINEL/);
+          const legacy = await env.command(['crash', 'compare', 'show', envelope.data.reportId, '--format', 'json']);
+          assert.equal(legacy.value.data.schemaVersion, 'quallens.crash-comparison/1');
+          assert.deepEqual(legacy.value.data.summary, envelope.data.summary);
+        } else {
+          assert.equal(envelope.code, mode === 'reject' ? 'APPROVAL_REJECTED' : 'CRASH_COMPARE_STALE');
+          assert.equal(requests.length, 0, '拒绝或身份变化时均不得连接模型');
+        }
+      } finally {
+        child.stdin.end();
+        await closed;
+      }
+    }
+    requests.length = 0;
+    const approvedArgs = async args => {
+      const plan = await env.command([...args, '--plan']);
+      assert.equal(plan.code, 0, plan.stdout);
+      return [...args, '--confirm-plan', plan.value.data.planHash];
+    };
+    const combined = await env.command([...await approvedArgs(args), '--save', '--output', 'result.json']);
+    assert.equal(combined.code, 0, combined.stdout + combined.stderr);
+    const exported = JSON.parse(await fs.readFile(path.join(env.root, 'result.json'), 'utf8'));
+    assert.equal(exported.schemaVersion, 'quallens.crash-comparison/2');
+    assert.equal(exported.cases[0].rule.inputHash, exported.cases[0].model.inputHash);
+    assert.equal(exported.cases[0].truth.repairLocation.line, 19);
+    assert.equal(exported.summary.accuracy.samples, 1);
+    assert.equal(exported.summary.accuracy.modelHits, 1);
+    assert.equal(exported.summary.timing.enhanced.samples, 2);
+    assert.equal(requests.length, 2);
+    assert.equal(requests[0].url, '/v1/chat/completions');
+    assert.doesNotMatch(JSON.stringify(requests), /TRUTH_ONLY_SENTINEL|RAW_INPUT_SENTINEL/);
+    assert.doesNotMatch(JSON.stringify(exported), /MODEL_REPLY_SENTINEL|UNTRUSTED_ADVICE|RAW_INPUT_SENTINEL/);
+    const shown = await env.command(['crash', 'compare', 'show', exported.reportId, '--format', 'json']);
+    assert.equal(shown.code, 0, shown.stdout);
+    assert.deepEqual(shown.value.data.summary, exported.summary);
+    assert.doesNotMatch(shown.stdout, /src\/fault\.cpp|TRUTH_ONLY_SENTINEL|evidenceIds/);
+    const markdown = await env.command([...await approvedArgs(['crash', 'compare', '--input', 'first.log', '--model', 'mine', '--format', 'json']),
+      '--output', 'result.md', '--report-format', 'markdown']);
+    assert.equal(markdown.code, 0, markdown.stdout);
+    assert.match(await fs.readFile(path.join(env.root, 'result.md'), 'utf8'), /P50\/P95[\s\S]*NATIVE-SIGABRT/);
+    assert.equal((await env.command([...args, '--output', 'first.log'])).code, 1);
+    assert.equal(await fs.readFile(path.join(env.root, 'first.log'), 'utf8'), log + 'RAW_INPUT_SENTINEL\n');
+    assert.equal(requests.length, 3, '输出目标冲突应在模型调用之前被拒绝');
+    const version = await env.command(['--version', '--format', 'json']);
+    assert.ok(version.value.data.capabilities.includes('crash-compare/v1'));
+    assert.ok(version.value.data.capabilities.includes('crash-compare/v2'));
+    const dsh = ['--dsh-review', '--compact'];
+    requests.length = 0;
+    const localRules = await env.command(['crash', 'compare', '--input', 'first.log', '--format', 'json', ...dsh]);
+    assert.equal(localRules.value.data.schemaVersion, 'quallens.crash-comparison/2');
+    assert.equal(localRules.value.data.reviewStatus, 'not-requested');
+    assert.equal(localRules.value.data.reportId, undefined);
+    const noTerminal = await env.command([...args, ...dsh]);
+    assert.equal(noTerminal.value.code, 'APPROVAL_REQUIRED', noTerminal.stdout);
+    assert.equal(requests.length, 0);
+    for (const mode of ['reject', 'changed', 'allowed']) {
+      const child = spawn('python3', ['-c', ptyDriver, process.execPath, env.entry, ...args, '--project', env.root,
+        ...dsh, '--save'], { stdio: ['pipe', 'pipe', 'pipe'] });
+      const closed = once(child, 'close');
+      const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+      try {
+        assert.equal((await lines.next()).value, 'ready');
+        assert.equal(requests.length, 0, '新版也必须等真实终端批准');
+        if (mode === 'changed') await fs.appendFile(path.join(env.root, 'second.log'), 'new v2 contents\n');
+        child.stdin.end(mode === 'reject' ? 'reject\n' : 'approve\n');
+        const envelope = JSON.parse((await lines.next()).value);
+        assert.equal(envelope.data.summary.samples, 2);
+        assert.equal(envelope.data.reviewStatus, { reject: 'rejected', changed: 'stale', allowed: 'approved' }[mode]);
+        assert.doesNotMatch(JSON.stringify(envelope), /caseId|sourceHash|planHash|TRUTH_ONLY_SENTINEL|RAW_INPUT_SENTINEL/);
+        if (mode === 'allowed') {
+          assert.equal(requests.length, 2);
+          const show = await env.command(['crash', 'compare', 'show', envelope.data.reportId, '--format', 'json']);
+          assert.equal(show.value.data.reviewStatus, 'approved', show.stdout);
+          assert.deepEqual(show.value.data.summary, envelope.data.summary);
+        } else {
+          assert.equal(requests.length, 0);
+          assert.equal(envelope.data.reportId, undefined);
+        }
+      } finally { child.stdin.end(); await closed; }
+    }
+    requests.length = 0;
+    for (const mode of ['reject', 'allowed']) {
+      const child = spawn('python3', ['-c', ptyDriver, process.execPath, env.entry, ...args, '--project', env.root],
+        { stdio: ['pipe', 'pipe', 'pipe'] });
+      const closed = once(child, 'close');
+      const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+      try {
+        assert.equal((await lines.next()).value, 'ready');
+        assert.equal(requests.length, 0);
+        child.stdin.end(mode === 'reject' ? 'reject\n' : 'approve\n');
+        const envelope = JSON.parse((await lines.next()).value);
+        assert.equal(envelope.data.review.status, mode === 'reject' ? 'rejected' : 'approved');
+        assert.equal(envelope.data.cases[0].rule.answer.patternId, 'NATIVE-SIGABRT');
+        assert.equal(requests.length, mode === 'reject' ? 0 : 2);
+      } finally { child.stdin.end(); await closed; }
+    }
+  } finally { await new Promise(resolve => server.close(resolve)); await env.close(); }
+});
+
+test('crash compare rejects unsafe inputs and redirects, and keeps partial results on cancellation', async () => {
+  let proxyCalls = 0, redirectCalls = 0, requests = 0, cancel;
+  const proxy = createServer((_req, res) => { proxyCalls++; res.writeHead(502).end(); });
+  const server = createServer(async (req, res) => {
+    if (req.url === '/escape') { redirectCalls++; res.writeHead(500).end(); return; }
+    const chunks = [];
+    for await (const bytes of req) chunks.push(bytes);
+    requests++;
+    if (req.url.startsWith('/redirect')) {
+      res.writeHead(307, { location: `http://127.0.0.1:${server.address().port}/escape` }).end();
+      return;
+    }
+    if (req.url.startsWith('/cancel')) { cancel?.(); return; }
+    if (req.url.startsWith('/broken')) { res.end('!'); return; }
+    const value = JSON.parse(Buffer.concat(chunks).toString());
+    const candidate = JSON.parse(value.messages[1].content).candidates[0];
+    res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+      patternId: candidate.pattern.id, evidenceIds: candidate.evidenceIds
+    }) } }] }));
+  });
+  proxy.listen(0, '127.0.0.1'); server.listen(0, '127.0.0.1');
+  await Promise.all([once(proxy, 'listening'), once(server, 'listening')]);
+  const address = `http://127.0.0.1:${proxy.address().port}`;
+  const env = await environment({ NODE_USE_ENV_PROXY: '1', HTTP_PROXY: address, http_proxy: address,
+    NO_PROXY: '', no_proxy: '' });
+  try {
+    const config = defaultConfig();
+    config.models = ['good', 'redirect', 'broken', 'cancel'].map(id => ({
+      id, name: id, provider: { type: 'local', endpoint: `http://127.0.0.1:${server.address().port}/${id}`, model: 'fixture' }
+    }));
+    config.models.push({ id: 'remote', name: '远端', provider: { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: 'fixture' } });
+    await new ConfigStore(env.root).update(0, config);
+    const log = 'Reason:Signal:SIGABRT(SI_TKILL)\nFault thread info:\nTid:7, Name:worker\n#00 pc 0001 libc.so\n';
+    await fs.writeFile(path.join(env.root, 'fault.log'), log);
+    await fs.writeFile(path.join(env.root, 'copy.log'), log);
+    await fs.symlink('fault.log', path.join(env.root, 'link.log'));
+    const compare = (input, id) => ['crash', 'compare', '--input', input, '--model', id, '--format', 'json'];
+    const approvedArgs = async args => {
+      const plan = await env.command([...args, '--plan']);
+      assert.equal(plan.code, 0, plan.stdout);
+      return [...args, '--confirm-plan', plan.value.data.planHash];
+    };
+    for (const args of [compare('link.log', 'good'), compare('../fault.log', 'good'),
+      compare('missing.log', 'good'), [...compare('fault.log', 'good'), '--manifest', 'batch.json']]) {
+      assert.equal((await env.command(args)).code, 1, args.join(' '));
+    }
+    const remotePlan = await env.command([...compare('fault.log', 'remote'), '--plan']);
+    assert.equal(remotePlan.value.data.model.origin, 'https://api.deepseek.com', remotePlan.stdout);
+    assert.equal(remotePlan.value.data.model.provider, 'deepseek');
+    assert.equal(requests, 0);
+    const redirected = await env.command(await approvedArgs(compare('fault.log', 'redirect')));
+    assert.equal(redirected.code, 2);
+    assert.equal(redirected.value.data.cases[0].model.status, 'unavailable');
+    assert.equal(redirected.value.data.cases[0].rule.answer.patternId, 'NATIVE-SIGABRT');
+    assert.equal(redirectCalls, 0);
+    const broken = await env.command(await approvedArgs(compare('fault.log', 'broken')));
+    assert.equal(broken.code, 2);
+    assert.equal(broken.value.data.cases[0].model.status, 'invalid');
+    await fs.writeFile(path.join(env.root, 'batch.json'), JSON.stringify({
+      schemaVersion: 'quallens.crash-compare-manifest/1', cases: ['fault', 'copy', 'missing'].map(caseId => ({
+        caseId, input: `${caseId}.log`, truth: { expectedPattern: 'NATIVE-SIGABRT' }
+      }))
+    }));
+    const duplicates = await env.command([...await approvedArgs(['crash', 'compare', '--manifest', 'batch.json', '--model', 'good', '--format', 'json']),
+      '--save', '--compact']);
+    assert.equal(duplicates.code, 2);
+    assert.equal(duplicates.value.data.summary.inputStatuses.duplicate, 1);
+    assert.equal(duplicates.value.data.summary.accuracy.samples, 2);
+    assert.equal(duplicates.value.data.summary.accuracy.modelHits, 1);
+    assert.equal(duplicates.value.data.cases, undefined);
+    const reportId = duplicates.value.data.reportId;
+    await fs.mkdir(path.join(env.root, 'other'));
+    assert.equal((await env.command(['crash', 'compare', 'show', reportId, '--project', 'other', '--format', 'json'])).code, 1);
+    const archive = path.join(env.root, '.quallens', 'crash-comparisons', `${reportId}.json`);
+    await fs.appendFile(archive, 'malformed');
+    assert.equal((await env.command(['crash', 'compare', 'show', reportId, '--format', 'json'])).code, 1);
+    const running = env.launch([...await approvedArgs(compare('fault.log', 'cancel')), '--output', 'cancelled.json']);
+    cancel = () => running.child.kill('SIGINT');
+    running.child.stdin.end();
+    const final = await running.done;
+    assert.equal(final.code, 130, final.stdout + final.stderr);
+    const partial = JSON.parse(final.stdout);
+    assert.equal(partial.data.cases[0].rule.answer.patternId, 'NATIVE-SIGABRT');
+    assert.equal(partial.data.cases[0].model.status, 'cancelled');
+    await assert.rejects(fs.stat(path.join(env.root, 'cancelled.json')), { code: 'ENOENT' });
+    assert.equal(proxyCalls, 0);
+  } finally {
+    proxy.closeAllConnections(); server.closeAllConnections();
+    await Promise.all([new Promise(resolve => proxy.close(resolve)), new Promise(resolve => server.close(resolve)), env.close()]);
+  }
+});
 
 test('CLI help, validation and offline documents do not require a HarmonyOS project or SDK', async () => {
   const env = await environment();

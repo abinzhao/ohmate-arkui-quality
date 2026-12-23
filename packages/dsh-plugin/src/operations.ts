@@ -6,7 +6,7 @@
  */
 export const RESULT_OPERATIONS = [
   'status', 'scan', 'diagnose', 'govern', 'deep', 'design_review', 'ui_design', 'appgallery', 'assets', 'device',
-  'heavy', 'check', 'preflight', 'design_evidence', 'skill_preflight', 'fault_preflight', 'task',
+  'heavy', 'check', 'preflight', 'design_evidence', 'skill_preflight', 'fault_preflight', 'task', 'crash_compare',
 ] as const;
 
 export type ResultOperation = (typeof RESULT_OPERATIONS)[number];

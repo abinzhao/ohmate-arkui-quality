@@ -55,6 +55,9 @@ const locationValid = (v: EvaluationLocation) => !!v && present(v.identity) && v
     ['frame', 'resource'].includes(v.kind) && v.start === undefined && v.end === undefined);
 const evidenceValid = (ids: string[] | undefined) => Array.isArray(ids) && ids.length > 0 && ids.length <= 1000 &&
   ids.every(id => present(id) && id.length <= 2000) && new Set(ids).size === ids.length;
+export function evidencedCrashPattern(pattern: string | undefined, evidenceIds: string[] | undefined): string | undefined {
+  return pattern && evidenceValid(evidenceIds) ? pattern : undefined;
+}
 const businessCauseValid = (v: BusinessRootCause) => !!v && present(v.responsibility) && v.responsibility.length <= 2000 &&
   present(v.trigger) && v.trigger.length <= 2000 && evidenceValid(v.evidenceIds);
 const businessObservationValid = (v: CrashBusinessObservation) => !!v && typeof v === 'object' && !Array.isArray(v) &&
@@ -302,13 +305,13 @@ export function evaluateOutcomes(cases: EvaluationCase[], outcomes: EvaluationOu
       return { ...outcome, task: c.task, expected: truth.length, detected: matches, falsePositives: findings.length - matches };
     }
     total++;
-    const answer = outcome.status === 'completed' && !!outcome.pattern &&
-      evidenceValid(outcome.evidenceIds) &&
+    const prediction = evidencedCrashPattern(outcome.pattern, outcome.evidenceIds);
+    const answer = outcome.status === 'completed' && prediction !== undefined &&
       (outcome.top1Source === 'rule' && outcome.modelStatus === 'not-configured' ||
         outcome.top1Source === 'model' && outcome.modelStatus === 'completed');
     if (answer) answered++;
     if (outcome.modelStatus === 'refused') refused++;
-    const matched = answer && outcome.pattern === c.expectedPattern;
+    const matched = answer && prediction === c.expectedPattern;
     if (matched) correct++;
     const tally = rule('crash', c.expectedPattern!); tally.expected++;
     if (matched) tally.matched++;

@@ -1,6 +1,6 @@
 import type { ModelMessage, ModelStreamEvent, ModelToolSpec, ProviderConfig } from '@quallens/contracts';
 import type { CrashModelTransport } from '@quallens/core';
-import { redactModelContent } from './content.js';
+import { redactModelContent, verifyApprovedModelMessages } from './content.js';
 import { providerUrl } from './endpoints.js';
 import { modelHeaders, providerCredential } from './credentials.js';
 import { jsonEvents, DEFAULT_TIMEOUTS, type StreamTimeouts } from './sse.js';
@@ -120,11 +120,12 @@ export async function* anthropicStream(config: ProviderConfig, messages: ModelMe
 }
 export function anthropicTextModel(config: ProviderConfig, profile: OutputProfile = 'chat'): CrashModelTransport {
   return { identity: { provider: config.type, endpoint: config.endpoint, model: config.model },
-    async complete(messages, outer) {
+    async complete(messages, outer, expectedMessagesHash) {
       const signal = AbortSignal.any([outer, AbortSignal.timeout(45000)]);
       try {
         signal.throwIfAborted();
         const key = await providerCredential(config, signal);
+        verifyApprovedModelMessages(messages, key, expectedMessagesHash);
         const response = await fetch(providerUrl(config), { method: 'POST', redirect: 'error', signal,
           headers: modelHeaders(config, key), body: body(config, messages, [], false, name => name, key, profile) });
         if (!response.ok || !response.body) { await response.body?.cancel(); throw Error(`MODEL_HTTP: ${response.status}`); }

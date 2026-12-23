@@ -1,9 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { redactSecretsValue } from '@quallens/agent-runtime';
+import { redactSecretsValue, renderCrashComparisonMarkdown } from '@quallens/agent-runtime';
 import { sarif, htmlReport, markdownReport, qualityJunit, type QualityGatePolicy } from '@quallens/core';
-import type { QualityRun } from '@quallens/contracts';
+import { CRASH_COMPARE_SCHEMA, CRASH_REVIEW_REPORT_SCHEMA, type CrashComparisonReport, type QualityRun } from '@quallens/contracts';
 import { outcome, type CliResult } from './io.js';
 import { findDiagnosis, findRun } from './report.js';
 
@@ -53,18 +53,23 @@ export function reportDocument(source: unknown, format = 'json', policy?: Qualit
 export async function exportReport(result: CliResult, output: string, format: string, target?: string,
   ciRun?: QualityRun, gate?: QualityGatePolicy): Promise<{ result: CliResult; document?: string }> {
   if (result.status === 'cancelled') return { result };
+  const candidate = result.data as Partial<CrashComparisonReport> | null;
+  const comparison = (candidate?.schemaVersion === CRASH_COMPARE_SCHEMA || candidate?.schemaVersion === CRASH_REVIEW_REPORT_SCHEMA) && Array.isArray(candidate.cases)
+    ? candidate as CrashComparisonReport : undefined;
   const run = ciRun ?? findRun(result.data);
   const tool = result.data as { data?: unknown } | null;
-  const source = run ?? findDiagnosis(result.data) ?? (format === 'json' ? tool?.data : undefined);
+  const source = comparison ?? run ?? findDiagnosis(result.data) ?? (format === 'json' ? tool?.data : undefined);
   if (source == null) return { result: outcome({ taskStatus: result.status, taskCode: result.code },
     result.status === 'completed' ? 'failed' : result.status, 'REPORT_OUTPUT', [...result.missing, '本次没有可导出的报告']) };
   try {
-    const document = reportDocument(source, format, gate);
+    const document = comparison && (format === 'markdown' || format === 'md')
+      ? renderCrashComparisonMarkdown(comparison) : reportDocument(source, format, gate);
     if (Buffer.byteLength(document) > (target ? FILE_LIMIT : STDOUT_LIMIT))
       throw Error('报告超过导出大小上限；请缩小输入范围');
     if (!target) return { result, document };
     await writeReportFile(target, document);
-    return { result: outcome({ output, reportFormat: format, runId: run?.runId ?? null }, result.status, result.code, result.missing) };
+    return { result: outcome({ output, reportFormat: format, ...(comparison ? { reportId: comparison.reportId } : { runId: run?.runId ?? null }) },
+      result.status, result.code, result.missing) };
   } catch {
     return { result: outcome({ output, taskStatus: result.status, taskCode: result.code }, 'failed', 'REPORT_OUTPUT',
       [...result.missing, '报告写入失败或超过大小上限；检查路径、权限及报告范围']) };

@@ -1,6 +1,8 @@
 import { stableHash, type ModelCapabilities, type ModelMessage, type ModelSnapshot, type ModelStreamEvent,
   type ModelToolSpec, type ProviderConfig } from '@quallens/contracts';
 import { execFileSync } from 'node:child_process';
+import { request as httpRequest, type IncomingMessage } from 'node:http';
+import { request as httpsRequest } from 'node:https';
 import { validateLocalEndpoint, type CrashModelTransport } from '@quallens/core';
 import { deepseekTextModel } from './deepseek.js';
 import { providerCapabilities } from './capabilities.js';
@@ -11,7 +13,7 @@ import { estimateInputTokens, type OutputProfile } from './budget.js';
 import { modelHeaders, providerCredential, validateCredential } from './credentials.js';
 import { anthropicTextModel } from './anthropic.js';
 import type { StreamTimeouts } from './sse.js';
-import { redactModelContent } from './content.js';
+import { redactModelContent, verifyApprovedModelMessages } from './content.js';
 
 export { deepseekTextModel, providerCapabilities };
 export { OUTPUT_BUDGETS, REASONING_OUTPUT_FLOOR, CONTEXT_RESERVE_TOKENS, MIN_OUTPUT_TOKENS,
@@ -66,17 +68,56 @@ export function validateProvider(value: unknown): ProviderConfig {
 export function localTextModel(config: Omit<ProviderConfig, 'type'>): CrashModelTransport {
   return chatTextModel(validateProvider({ type: 'local', ...config }));
 }
-function chatTextModel(provider: ProviderConfig, profile: OutputProfile = 'chat'): CrashModelTransport {
+/** 对照只连接数字回环；独立连接不使用环境代理或跟随跳转。 */
+export function localCrashComparisonModel(value: unknown): CrashModelTransport {
+  const config = validateProvider(value);
+  if (config.type !== 'local') throw Error('CRASH_COMPARE_LOCAL_MODEL: 必须选择本机模型');
+  return chatTextModel(config, 'chat', true);
+}
+
+async function directLoopbackResponse(url: URL, body: string, headers: Record<string, string>, signal: AbortSignal): Promise<string> {
+  const request = url.protocol === 'https:' ? httpsRequest : httpRequest;
+  const response = await new Promise<IncomingMessage>((resolve, reject) => {
+    const call = request(url, { method: 'POST', agent: false, signal,
+      headers: { ...headers, 'content-length': String(Buffer.byteLength(body)) } }, resolve);
+    call.once('error', reject);
+    call.end(body);
+  });
+  try {
+    if (response.statusCode === undefined || response.statusCode < 200 || response.statusCode >= 300)
+      throw new ModelError(`MODEL_HTTP: ${response.statusCode ?? 0}`);
+    let size = 0;
+    const parts: Buffer[] = [];
+    for await (const part of response) {
+      signal.throwIfAborted();
+      if ((size += part.length) > 256 * 1024) throw new ModelError('MODEL_OUTPUT_LIMIT');
+      parts.push(part as Buffer);
+    }
+    return Buffer.concat(parts).toString('utf8');
+  } finally { response.destroy(); }
+}
+
+function chatResponseContent(body: string, key: string | undefined): string {
+  const value = JSON.parse(body), choice = value?.choices?.[0];
+  if (choice?.finish_reason !== 'stop' || typeof choice.message?.content !== 'string' ||
+    !choice.message.content.trim() || choice.message.tool_calls?.length)
+    throw new ModelError('MODEL_INCOMPLETE: 模型未完整返回正文');
+  if (Buffer.byteLength(choice.message.content) > 64000) throw new ModelError('MODEL_OUTPUT_LIMIT');
+  return redactModelContent(choice.message.content, key);
+}
+
+function chatTextModel(provider: ProviderConfig, profile: OutputProfile = 'chat', direct = false): CrashModelTransport {
   const config = provider;
   const capabilities = providerCapabilities(provider);
   const url = providerUrl(provider), model = config.model;
   return {
     identity: { provider: provider.type, endpoint: config.endpoint, model },
-    async complete(messages, outerSignal) {
+    async complete(messages, outerSignal, expectedMessagesHash) {
       const signal = AbortSignal.any([outerSignal, AbortSignal.timeout(45000)]);
       try {
         signal.throwIfAborted();
         const key = await providerCredential(provider, signal);
+        verifyApprovedModelMessages(messages, key, expectedMessagesHash);
         const safeMessages = messages.map(({ role, content, images }) => ({ role,
           content: images?.length ? [
             ...(content ? [{ type: 'text', text: redactModelContent(content, key) }] : []),
@@ -89,6 +130,12 @@ function chatTextModel(provider: ProviderConfig, profile: OutputProfile = 'chat'
             ? { reasoning_effort: config.reasoning } : {}) });
         if (Buffer.byteLength(body) > (messages.some(message => message.images?.length) ? 12 * 1024 * 1024 : 192 * 1024))
           throw new ModelError('MODEL_INPUT_LIMIT');
+        if (direct) {
+          const text = await directLoopbackResponse(url, body, modelHeaders(provider, key), signal);
+          signal.throwIfAborted();
+          try { return chatResponseContent(text, key); }
+          catch (error) { if (error instanceof SyntaxError) throw new ModelError('MODEL_RESPONSE_FORMAT'); throw error; }
+        }
         const response = await fetch(url, { method: 'POST', redirect: 'error', signal,
           headers: modelHeaders(provider, key), body });
         if (!response.ok || !response.body) {
@@ -107,12 +154,7 @@ function chatTextModel(provider: ProviderConfig, profile: OutputProfile = 'chat'
           }
         } finally { await reader.cancel(); }
         signal.throwIfAborted();
-        const value = JSON.parse(Buffer.concat(parts).toString('utf8')), choice = value.choices?.[0];
-        if (choice?.finish_reason !== 'stop' || typeof choice.message?.content !== 'string' ||
-          !choice.message.content.trim() || choice.message.tool_calls?.length)
-          throw new ModelError('MODEL_INCOMPLETE: 模型未完整返回正文');
-        if (Buffer.byteLength(choice.message.content) > 64000) throw new ModelError('MODEL_OUTPUT_LIMIT');
-        return redactModelContent(choice.message.content, key);
+        return chatResponseContent(Buffer.concat(parts).toString('utf8'), key);
       } catch (error) {
         if (outerSignal.aborted) throw new ModelError('CANCELLED');
         if (signal.aborted) throw new ModelError('MODEL_TIMEOUT');

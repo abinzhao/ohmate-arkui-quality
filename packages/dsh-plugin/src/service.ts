@@ -21,6 +21,7 @@ import {
   normalizeDesignReview, normalizeDevice, normalizeDiagnose, normalizeGovern, normalizeHeavy, normalizeQuery, normalizeScan,
   normalizeStatus, normalizeUiDesign, parseEnvelope, payloadOf, redactText, stripAnsi, truncate,
   normalizePreflight, normalizeDesignEvidence, normalizeSkillPreflight, normalizeFaultPreflight, normalizeTask,
+  normalizeCrashCompare, CRASH_COMPARE_ID, isRecord,
   type CliEnvelope, type DshResult, type TaskProgressView,
 } from './normalize.js';
 import { findProjectRoot } from './project.js';
@@ -78,6 +79,29 @@ const CRASH_MODES = ['crash', 'stack'] as const;
 const TERMINAL_OUTPUT_LIMIT = 2 * 1024 * 1024;
 /** QualLens prints `请求 ID：<uuid>` on stderr before waiting for a TTY decision. */
 const APPROVAL_PROMPT = /请求 ID[：:]\s*([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/;
+const CRASH_REVIEW_PREVIEW = /^QL-CRASH-REVIEW:([A-Za-z0-9_-]{1,2048})\r?$/gm;
+
+function comparePolicy(policy?: SandboxExecutionPolicy): string {
+  return JSON.stringify(policy && [policy.mode, policy.workspaceRoot, policy.sessionId,
+    [...(policy.additionalWritableRoots ?? [])].sort()]);
+}
+
+function crashReviewReason(output: string, requestId: string, configId: string, save: boolean): string | undefined {
+  const candidates = [...output.matchAll(CRASH_REVIEW_PREVIEW)];
+  if (candidates.length !== 1) return;
+  try {
+    const value: unknown = JSON.parse(Buffer.from(candidates[0]![1]!, 'base64url').toString('utf8'));
+    if (!isRecord(value) || value.requestId !== requestId || value.configId !== configId ||
+      typeof value.origin !== 'string' || value.origin.length > 300 ||
+      typeof value.model !== 'string' || !/^[A-Za-z0-9_.:@/+~-]{1,200}$/.test(value.model) ||
+      typeof value.samples !== 'number' || !Number.isInteger(value.samples) || value.samples < 1 || value.samples > 5) return;
+    const origin = new URL(value.origin);
+    if (value.origin !== origin.origin || !(origin.protocol === 'https:' ||
+      origin.protocol === 'http:' && ['127.0.0.1', '[::1]'].includes(origin.hostname))) return;
+    return `向 ${origin.origin}（模型：${value.model}）发送 ${value.samples} 例结构化故障证据：故障分类、关键帧结构和规则匹配依据。原始日志、源码和附件留在本地。` +
+      (save ? ' 批准后保存对照报告；会话只接收摘要。' : ' 当前只读模式只返回摘要，不留档。');
+  } catch { return undefined; }
+}
 
 /** QualLens CLI adapter owned by the DSH host. */
 export default class QuallensService extends Service {
@@ -351,7 +375,75 @@ export default class QuallensService extends Service {
     return this.withArtifactAndLines(result, exec, root);
   }
 
-  /** Read-only progress and task-scoped cancel for active read-only CLI calls in the current project. */
+  /** 模型复核只在当前沙箱内通过真实终端转发当次批准。 */
+  async crashCompare(args: { action: string; input?: string; manifest?: string; model?: string; reportId?: string },
+    exec: ToolRunContext): Promise<DshResult> {
+    const unavailable = (code: string) => normalizeCrashCompare(failureEnvelope(code, ''));
+    try {
+      exec.signal.throwIfAborted();
+      const root = await this.resolveProjectRoot(exec, true);
+      if (!root) return unavailable('CRASH_COMPARE_INPUT');
+      const version = payloadOf(await this.ensureVersion(exec));
+      const capabilities = isRecord(version) && Array.isArray(version.capabilities) ? version.capabilities : [];
+      const v2 = capabilities.includes('crash-compare/v2');
+      if (!v2 && !capabilities.includes('crash-compare/v1'))
+        return unavailable('QUALLENS_COMPARE_UNSUPPORTED');
+      if (args.action === 'show') {
+        if (!args.reportId || !CRASH_COMPARE_ID.test(args.reportId) || args.input !== undefined ||
+          args.manifest !== undefined || args.model !== undefined) return unavailable('CRASH_COMPARE_REPORT');
+        const envelope = await this.runRaw(['crash', 'compare', 'show', args.reportId, '--project', root, '--format', 'json'], exec, 30000, root);
+        if (exec.signal.aborted) return unavailable('TASK_CANCELLED');
+        const result = normalizeCrashCompare(envelope);
+        return result.details.reportId !== undefined && result.details.reportId !== args.reportId
+          ? unavailable('CRASH_COMPARE_REPORT') : result;
+      }
+      const model = args.model;
+      if (args.action !== 'run' || args.reportId !== undefined || (args.input === undefined) === (args.manifest === undefined) ||
+        (!v2 && model === undefined) || (model !== undefined &&
+          (typeof model !== 'string' || !/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$/.test(model)))) return unavailable('CRASH_COMPARE_INPUT');
+      const policy = this.resolveSandboxPolicy(exec);
+      if (v2 ? !policy || Boolean(model && (!exec.agent || !this.ctx.get('approval') ||
+        typeof this.ctx.get('subprocess')?.spawnTerminal !== 'function' ||
+        policy.mode !== 'danger-full-access' && typeof this.ctx.get('sandbox')?.confine !== 'function'))
+        : (policy && policy.mode !== 'danger-full-access') || !exec.agent || !this.ctx.get('approval') ||
+          typeof this.ctx.get('subprocess')?.spawnTerminal !== 'function') return unavailable('QUALLENS_COMPARE_HOST');
+      const selected = args.input ?? args.manifest!;
+      if (!selected || selected.length > 4096 || path.isAbsolute(selected) ||
+        /[\\\x00-\x1f\x7f]/.test(selected) || selected.startsWith('-')) return unavailable('CRASH_COMPARE_INPUT');
+      const input = await this.validateRelative(root, selected, exec);
+      const controller = new AbortController(), signal = AbortSignal.any([exec.signal, controller.signal]);
+      if (signal.aborted) return unavailable('TASK_CANCELLED');
+      const taskId = `task-${++this.taskCounter}`;
+      this.activeTasks.set(taskId, { taskId, operation: 'crash compare', projectRoot: path.resolve(root),
+        startedAt: Date.now(), controller, signal });
+      try {
+        const argsBase = ['crash', 'compare', args.input !== undefined ? '--input' : '--manifest', input,
+          '--project', root, '--format', 'json', '--compact'];
+        if (v2 && policy) {
+          const save = policy.mode !== 'read-only';
+          argsBase.push('--dsh-review', ...(save ? ['--save'] : []));
+          const scope = { ...exec, signal };
+          const result = model
+            ? await this.runWithApproval([...argsBase, '--model', model], scope, 320000, root, '',
+              'quallens_crash_compare', { policy, model, save })
+            : await this.runRaw(argsBase, scope, 90000, root);
+          return signal.aborted ? unavailable('TASK_CANCELLED') : normalizeCrashCompare(result);
+        }
+        const result = await this.runWithApproval(
+          [...argsBase, '--model', model!, '--dsh-approval', '--save'],
+          { ...exec, signal }, 550000, root,
+          `对照工程 ${root} 的 ${input}，仅使用本机模型 ${model}。最多 5 例，批准后最多 5 分钟；会话只接收摘要。`,
+          'quallens_crash_compare');
+        return signal.aborted ? unavailable('TASK_CANCELLED') : normalizeCrashCompare(result);
+      } catch {
+        return unavailable(signal.aborted ? 'TASK_CANCELLED' : 'QUALLENS_COMPARE_FAILED');
+      } finally { this.activeTasks.delete(taskId); }
+    } catch {
+      return unavailable(exec.signal.aborted ? 'TASK_CANCELLED' : 'QUALLENS_COMPARE_FAILED');
+    }
+  }
+
+  /** Read-only progress and task-scoped cancel for active work in the current project. */
   async taskControl(args: { action: 'progress' | 'cancel'; taskId?: string }, exec: ToolRunContext): Promise<DshResult> {
     const root = await this.resolveProjectRoot(exec, true);
     if (!root) throw new QuallensError('未找到 HarmonyOS 工程根', 'QUALLENS_PROJECT');
@@ -831,15 +923,29 @@ export default class QuallensService extends Service {
    * `approve <requestId>`. The CLI request id is scraped from the PTY output.
    */
   private async runWithApproval(args: string[], exec: ToolRunContext, timeoutMs: number, cwd: string,
-    reason: string, toolName = 'quallens_device'): Promise<CliEnvelope> {
+    reason: string, toolName = 'quallens_device',
+    review?: { policy: SandboxExecutionPolicy; model: string; save: boolean }): Promise<CliEnvelope> {
     await this.ensureVersion(exec);
+    exec.signal.throwIfAborted();
     const subprocess = this.ctx.get('subprocess');
     if (!subprocess) return approvalEnvelope('QUALLENS_SUBPROCESS', '当前 DSH 组合未提供 ctx.subprocess，无法分配真实终端；设备操作未执行');
     const approval = this.ctx.get('approval');
     if (!approval) return approvalEnvelope('QUALLENS_APPROVAL', '当前 DSH 组合未提供 ctx.approval，设备操作默认拒绝');
     if (!exec.agent) return approvalEnvelope('QUALLENS_APPROVAL', '设备操作需要 DSH Agent 会话才能请求批准');
     const target = await this.cli;
-    const argv = target.kind === 'script' ? [this.nodeExecutable(exec), target.path, ...args] : [target.path, ...args];
+    let argv: readonly string[] = target.kind === 'script' ? [this.nodeExecutable(exec), target.path, ...args] : [target.path, ...args];
+    const sandboxIdentity = comparePolicy(review?.policy);
+    if (review && review.policy.mode !== 'danger-full-access') {
+      const sandbox = this.ctx.get('sandbox');
+      if (!sandbox) return failureEnvelope('QUALLENS_COMPARE_HOST', '');
+      try {
+        const confined = await sandbox.confine(argv, { ...review.policy, mode: review.policy.mode }, exec.signal);
+        if (confined.enforcement !== 'full') return failureEnvelope('QUALLENS_COMPARE_HOST', '');
+        argv = confined.argv;
+      } catch { return failureEnvelope('QUALLENS_COMPARE_HOST', ''); }
+    }
+    if (review && comparePolicy(this.resolveSandboxPolicy(exec)) !== sandboxIdentity)
+      return failureEnvelope('QUALLENS_COMPARE_HOST', '');
     const dshEnv = this.ctx.shellEnv.collect(exec) as DshEnvironment;
     // Keep the DSH card and the CLI approval window on the same deadline. Without this,
     // an ignored card stays open after the CLI has already given up.
@@ -870,12 +976,14 @@ export default class QuallensService extends Service {
       handle.output.once('close', () => resolve());
     });
     const exited = handle.done.then(() => true, () => true);
-    const abort = () => { void handle.terminate(); };
+    const abort = () => { void handle.terminate().catch(() => undefined); };
     exec.signal.addEventListener('abort', abort, { once: true });
     try {
+      exec.signal.throwIfAborted();
       const deadline = Date.now() + timeoutMs;
       let requestId: string | undefined;
       while (!requestId) {
+        exec.signal.throwIfAborted();
         const match = APPROVAL_PROMPT.exec(stripAnsi(output));
         if (match) { requestId = match[1]; break; }
         if (await Promise.race([exited, delay(100).then(() => false)])) break;
@@ -886,6 +994,11 @@ export default class QuallensService extends Service {
         await Promise.race([ended, delay(1000)]);
         return envelopeFromTerminal(output) ?? failureEnvelope('QUALLENS_APPROVAL',
           `未捕获到 QualLens 审批请求${overflow ? '（终端输出已截断）' : ''}`);
+      }
+      if (review) {
+        const scoped = crashReviewReason(stripAnsi(output), requestId, review.model, review.save);
+        if (!scoped || overflow) return failureEnvelope('QUALLENS_COMPARE_HOST', '');
+        reason = scoped;
       }
       let decision: ApprovalOutcome;
       const approvalAbort = new AbortController();
@@ -900,9 +1013,13 @@ export default class QuallensService extends Service {
         }, { once: true });
       });
       try {
+        exec.signal.throwIfAborted();
         decision = await Promise.race([approval.request({
           agent: exec.agent, toolName, callId: exec.callId, reason, signal: approvalAbort.signal,
-        }), approvalDeadline]);
+        }), approvalDeadline, exited.then(() => {
+          approvalAbort.abort();
+          throw Error('APPROVAL_CLOSED');
+        })]);
       } catch (error) {
         await handle.write(`reject ${requestId}\n`).catch(() => undefined);
         if (approvalTimedOut) return approvalEnvelope('QUALLENS_APPROVAL_REJECTED', 'DSH 审批超时；设备操作未执行');
@@ -913,8 +1030,17 @@ export default class QuallensService extends Service {
       }
       if (decision !== 'allowed-once') {
         await handle.write(`reject ${requestId}\n`).catch(() => undefined);
+        if (review) {
+          await Promise.race([exited, delay(2000)]);
+          await Promise.race([ended, delay(1000)]);
+          const denial = envelopeFromTerminal(output);
+          if (denial?.code === 'APPROVAL_REJECTED') return denial;
+        }
         return approvalEnvelope('QUALLENS_APPROVAL_REJECTED', `未获批准（${decision}）；设备操作未执行`);
       }
+      exec.signal.throwIfAborted();
+      if (review && comparePolicy(this.resolveSandboxPolicy(exec)) !== sandboxIdentity)
+        return failureEnvelope('QUALLENS_COMPARE_HOST', '');
       try {
         await handle.write(`approve ${requestId}\n`);
       } catch {
@@ -924,7 +1050,7 @@ export default class QuallensService extends Service {
           'QualLens 审批请求已结束，无法写入批准；未执行设备操作');
       }
       const remaining = Math.max(1000, deadline - Date.now());
-      const timedOut = await Promise.race([exited.then(() => false), delay(remaining).then(() => true)]);
+      const timedOut = await Promise.race([exited.then(() => false), delay(remaining, undefined, { ref: false }).then(() => true)]);
       if (timedOut) return failureEnvelope('QUALLENS_TIMEOUT', `QualLens 设备操作超过 ${timeoutMs}ms`);
       await Promise.race([ended, delay(1000)]);
       return envelopeFromTerminal(output) ?? failureEnvelope('QUALLENS_OUTPUT',

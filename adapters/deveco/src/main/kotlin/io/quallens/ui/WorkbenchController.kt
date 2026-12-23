@@ -87,7 +87,9 @@ class WorkbenchController(private val project: Project) : Disposable {
     private val faultImports: MutableMap<QualityTask, FaultImport> = taskCache()
     private val faultWarnings: MutableMap<QualityTask, String> = taskCache()
     private val checkedFaults: MutableSet<QualityTask> = java.util.Collections.newSetFromMap(taskCache())
-    private var faultGeneration = 0
+    private var faultGeneration = 0L
+    private data class FaultComparison(val identity: CrashComparisonIdentity, val task: QualityTask)
+    private val faultComparisons: MutableMap<QualityTask, FaultComparison> = taskCache()
     private var bundleNameCache: String? = null
     private var bundleNameLoading = false
     private var changedAt = 0L
@@ -808,7 +810,6 @@ class WorkbenchController(private val project: Project) : Disposable {
             file.isValid && Path.of(file.path).startsWith(Path.of(root))
         }
     }.getOrDefault(0)
-    fun aiConfigured(): Boolean = QualLensPreferences.get(project).state.activeModel() != null && service.uiState().aiAssist
 
     fun moduleLabel(): String {
         val modules = service.projectContext?.getAsJsonArray("modules") ?: return project.name
@@ -1112,6 +1113,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         val file = java.io.File(path)
         require(file.isFile && file.canRead()) { "故障文件不可读" }
         val generation = ++faultGeneration
+        faultComparisons.values.forEach { service.cancel(it.task) }
         faultPath = file.absolutePath
         // 复制与哈希可能读取大文件，放在后台；EDT 只接收结果并核对本次导入世代。
         ApplicationManager.getApplication().executeOnPooledThread {
@@ -1127,11 +1129,81 @@ class WorkbenchController(private val project: Project) : Disposable {
                     return@invokeLater
                 }
                 faultSize = result.size
-                val input = JsonObject().apply { addProperty("importPath", result.copy.toString()) }
+                val input = JsonObject().apply {
+                    addProperty("importPath", result.copy.toString())
+                    addProperty("modelPolicy", "none")
+                }
                 val origin = FaultImport(result.copy, result.contentHash, file.toPath(), result.contentHash)
                 launch("fault") {
                     service.runTask("Crash 分析", "crash", input)?.also { faultImports[it] = origin }
                 }
+            }
+        }
+    }
+    private fun currentFaultComparison(owner: QualityTask): FaultComparison? {
+        val comparison = faultComparisons[owner] ?: return null
+        val (config, sources) = service.crashComparisonEpochs()
+        return comparison.takeIf { it.identity.accepts(owner.reportId, faultGeneration, config, sources) }
+    }
+
+    fun startFaultComparison() = safe {
+        val owner = state.selectedTask ?: return@safe
+        val imported = faultImports[owner] ?: return@safe
+        val runId = owner.reportId ?: return@safe
+        if (currentFaultComparison(owner)?.task?.status in setOf("queued", "running")) return@safe
+        val options = QualLensPreferences.get(project).state
+        val models = options.models.toTypedArray()
+        if (models.isEmpty()) {
+            showError(WorkbenchText.text("规则结果已保留。需要复核时，请先在设置 → 模型配置服务。",
+                "The rule result is available. Add a service in Settings → Models to request a review."))
+            return@safe
+        }
+        val (config, sources) = service.crashComparisonEpochs()
+        val identity = CrashComparisonIdentity(runId, faultGeneration, config, sources)
+        val selected = JOptionPane.showInputDialog(panel,
+            WorkbenchText.text("选择本次复核的模型。确认发送范围前不会调用模型。",
+                "Choose a model for this review. It will not be called until you approve the data scope."),
+            WorkbenchText.text("选择复核模型", "Choose a review model"),
+            JOptionPane.PLAIN_MESSAGE, null, models, models.first()) as? QualLensPreferences.ModelOptions ?: return@safe
+        val (liveConfig, liveSources) = service.crashComparisonEpochs()
+        require(identity.accepts(state.selectedTask?.reportId, faultGeneration, liveConfig, liveSources)) {
+            "故障报告、配置或源码已变化，请重新开始"
+        }
+        val task = service.runCrashComparison(imported.copy, imported.copyHash, selected.id, options.revision) ?: return@safe
+        faultComparisons[owner] = FaultComparison(identity, task)
+        refresh()
+    }
+
+    fun decideFaultComparison(task: QualityTask, approvalId: String, allow: Boolean) = safe {
+        val owner = state.selectedTask ?: return@safe
+        if (currentFaultComparison(owner)?.task === task) decide(task, approvalId, allow)
+    }
+
+    fun cancelFaultComparison() {
+        state.selectedTask?.let(::currentFaultComparison)?.task?.let(service::cancel)
+    }
+
+    fun exportFaultComparison() = safe {
+        val owner = state.selectedTask ?: return@safe
+        val compared = currentFaultComparison(owner)?.task ?: return@safe
+        val result = compared.runtimeResult ?: return@safe
+        val imported = faultImports[owner] ?: return@safe
+        val run = JsonObject().apply {
+            addProperty("taskType", "crash-compare")
+            add("data", result)
+        }
+        exporter.exportRun(run, arrayOf("json", "md")) { target ->
+            val (config, sources) = service.crashComparisonEpochs()
+            require(compared.inputEpoch == config && compared.inputSources == sources &&
+                CrashImportStore.verify(imported.copy, imported.copyHash)) { "故障对照输入已变化，请重新运行" }
+            val root = service.projectRoot.toRealPath()
+            val output = target.toAbsolutePath().parent.toRealPath().resolve(target.fileName)
+            require(output != imported.origin.toAbsolutePath().normalize() &&
+                !java.nio.file.Files.isSymbolicLink(output) &&
+                !(java.nio.file.Files.exists(output) && java.nio.file.Files.exists(imported.origin) &&
+                    java.nio.file.Files.isSameFile(output, imported.origin)) &&
+                !output.startsWith(root.resolve(".quallens")) && !output.startsWith(root.resolve(".git"))) {
+                "导出目标不能覆盖故障原件或工程内部状态"
             }
         }
     }
@@ -1729,53 +1801,6 @@ class WorkbenchController(private val project: Project) : Disposable {
         val run = state.report ?: error("请选择当前 Crash 报告")
         crashSources.openPosition(task, run, file, line, column)
     }
-    /** 按故障类别选择内置技能，把已产出的日志事实与证据交给 Agent 复核。 */
-    fun reviewFaultWithSkill() = safe {
-        require(service.uiState().aiAssist) { "请先在设置中开启 AI 辅助" }
-        val options = QualLensPreferences.get(project).state
-        require(options.activeModel() != null) { "请先在完整设置中配置模型" }
-        val run = state.report ?: error("请选择当前 Crash 报告")
-        val data = run.getAsJsonObject("data")
-        val facts = data?.getAsJsonObject("facts")
-        val skill = when (facts?.get("family")?.asString) {
-            "js" -> "hmos-jscrash-analysis"
-            "native" -> "hmos-cppcrash-analysis"
-            "freeze" -> "hmos-appfreeze-analysis"
-            else -> "hmos-apifault-analysis"
-        }
-        val frames = facts?.getAsJsonArray("frames")?.mapNotNull { it as? JsonObject }
-            ?.take(5)?.map { it.get("raw")?.asString.orEmpty() }.orEmpty()
-        val candidates = data?.getAsJsonArray("candidates")?.mapNotNull { it as? JsonObject }.orEmpty()
-        val evidence = run.getAsJsonArray("evidence")?.mapNotNull { it as? JsonObject }
-            ?.map { it.get("id")?.asString.orEmpty() }?.filter { it.isNotBlank() }.orEmpty()
-        val missing = run.getAsJsonArray("missing")?.map { it.asString }.orEmpty()
-        val prompt = buildString {
-            append("/skill:").append(skill).append("\n")
-            append(WorkbenchText.text("请按该技能的定位流程复核下面的故障，只使用提供的日志事实与证据，不要补造源码、输入值或业务根因；结论需区分日志直接机制与待核对项。",
-                "Review this fault with the skill's workflow using only the supplied facts and evidence. Do not invent source, inputs or root causes; separate direct mechanisms from items still to verify."))
-            append("\n\n").append(WorkbenchText.text("类型", "Family")).append(": ").append(facts?.get("family")?.asString ?: "unknown")
-            facts?.get("errorName")?.asString?.let { append("\n").append(WorkbenchText.text("错误", "Error")).append(": ").append(it) }
-            facts?.get("message")?.asString?.let { append("\n").append(WorkbenchText.text("消息", "Message")).append(": ").append(it.take(2000)) }
-            facts?.get("signal")?.asString?.let { append("\n").append(WorkbenchText.text("信号", "Signal")).append(": ").append(it) }
-            facts?.get("signalCode")?.asString?.let { append("\n").append(WorkbenchText.text("子类", "Signal code")).append(": ").append(it) }
-            if (frames.isNotEmpty()) append("\n").append(WorkbenchText.text("栈帧", "Frames")).append(":\n").append(frames.joinToString("\n") { "- $it" })
-            if (candidates.isNotEmpty()) append("\n\n").append(WorkbenchText.text("规则候选", "Rule candidates")).append(":\n").append(
-                candidates.joinToString("\n") { candidate ->
-                    val pattern = candidate.getAsJsonObject("pattern")
-                    "- ${pattern?.get("id")?.asString} · ${pattern?.get("name")?.asString} · " +
-                        WorkbenchText.text("证据", "evidence") + " " + candidate.getAsJsonArray("evidenceIds")?.joinToString(",") { it.asString }
-                })
-            if (evidence.isNotEmpty()) append("\n\n").append(WorkbenchText.text("可用证据 ID", "Evidence IDs")).append(": ").append(evidence.take(24).joinToString(", "))
-            if (missing.isNotEmpty()) append("\n\n").append(WorkbenchText.text("已知缺口", "Known gaps")).append(": ").append(missing.joinToString("；"))
-        }
-        launch {
-            service.runTask(WorkbenchText.text("技能复核", "Skill review"), "agent", JsonObject().apply {
-                addProperty("prompt", prompt)
-                add("history", JsonArray())
-                add("snapshots", JsonArray())
-            })
-        }
-    }
     /** 选择工程内映射后重跑同一份日志；构建身份由 Core 重新核对。 */
     fun crashSymbols() = safe {
         val task = state.selectedTask ?: error("请选择当前 Crash 报告")
@@ -2018,13 +2043,14 @@ class WorkbenchController(private val project: Project) : Disposable {
         if (panel.hasPage("docs")) refreshDocsCard()
         evidenceReference?.let { if (state.report?.get("runId")?.asString != it.first || service.lastResult?.get("runId")?.asString != it.first)
             panel.composer.showReference(null, WorkbenchText.text("Evidence 已失效 · 请重选", "Stale Evidence · select again")) }
-        panel.historyTasks(service.tasks.asReversed())
+        val visibleTasks = service.tasks.asReversed().filter { it.type != "crash-compare" }
+        panel.historyTasks(visibleTasks)
         panel.historyWarning(service.archiveWarning)
-        panel.updateHome(project.name, moduleLabel(), sdkLabel(), service.bridge.state, service.tasks.asReversed(),
+        panel.updateHome(project.name, moduleLabel(), sdkLabel(), service.bridge.state, visibleTasks,
             if (service.bridge.state in setOf("failed", "unavailable")) service.tools else "",
             if (cliNoticeDismissed) null else service.environmentStatus, service.archiveReady)
         if (panel.page == "check-form") panel.updateCheckForm(checkScope, unsavedCount(), changedFiles().size)
-        if (panel.page == "fault-form") panel.updateFaultForm(faultPath, faultKind, faultSize, aiConfigured())
+        if (panel.page == "fault-form") panel.updateFaultForm(faultPath, faultKind, faultSize)
         if (panel.page == "appgallery-form") panel.appGalleryForm.update(options.activeModel() != null, service.uiState().aiAssist)
         if (panel.page == "settings") panel.updateSettingsGeneral(options, sdkLabel(), service.projectContext != null,
             service.uiState(), project.name)
@@ -2049,6 +2075,12 @@ class WorkbenchController(private val project: Project) : Disposable {
             }
         }
         if (panel.hasPage("result")) updateFullResult()
+        if (panel.hasPage("fault-result")) {
+            val owner = state.selectedTask?.takeIf { it.type == "crash" }
+            val comparison = owner?.let(::currentFaultComparison)
+            panel.faultResult.updateComparison(owner?.reportId != null && faultImports[owner] != null,
+                comparison?.task, owner != null && comparison == null && faultComparisons[owner] != null)
+        }
         val report = state.report
         if (pendingEvidenceFor !== report) pendingEvidenceFor = null
         if (report == null) renderTaskReport(state.selectedTask, null)

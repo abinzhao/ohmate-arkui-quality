@@ -14,19 +14,13 @@ import javax.swing.border.Border
 /** 分析故障：从日志、问题包或采样原件开始；无模型也能得到机制候选与证据缺口。 */
 class FaultFormPanel @JvmOverloads constructor(private val chooseFile: () -> Unit, private val start: (String) -> Unit,
                      private val back: () -> Unit,
-                     private val onSelected: (String, String, Long) -> Unit = { _, _, _ -> },
-                     private val aiToggle: (Boolean) -> Unit = {}) :
+                     private val onSelected: (String, String, Long) -> Unit = { _, _, _ -> }) :
     WorkbenchPage("fault-form", "quallens.fault-form-scroll") {
     private var path: String? = null
     private var kind = ""
     private var size = 0L
-    private var aiConfigured = false
     private val recognized = WorkbenchKit.note("check-circle", "", WorkbenchStyles.accent, "quallens.fault-recognized")
     private val sample = WorkbenchKit.vertical().apply { name = "quallens.fault-sample" }
-    private val ai = WorkbenchKit.switchRow(
-        WorkbenchKit.text("让 AI 参与分析", "Let AI help analyze"),
-        WorkbenchKit.text("默认关闭，本地规则也能给出可能原因", "Off by default; local rules still suggest causes"),
-        false, "quallens.fault-ai") { aiToggle(it) }
     private val startButton = WorkbenchKit.primary(WorkbenchKit.text("开始分析", "Start analysis"), "bug",
         "quallens.fault-start") { path?.let(start) }.apply { isEnabled = false }
 
@@ -89,25 +83,18 @@ class FaultFormPanel @JvmOverloads constructor(private val chooseFile: () -> Uni
             add(WorkbenchKit.gap(7))
             add(recognized.apply { isVisible = false })
             add(WorkbenchKit.gap(6))
-            add(WorkbenchKit.card(ai))
-            add(WorkbenchKit.gap(8))
             add(startButton)
             add(WorkbenchKit.gap(9))
             add(WorkbenchKit.note("lock", WorkbenchKit.text(
-                "日志和设备信息默认不外发；开启 AI 后也只发送你确认的片段。",
-                "Logs and device details stay local by default; AI only receives the fragments you confirm.")))
+                "先在本机分析。需要大模型复核时，请在结果页选择服务并确认发送范围。",
+                "Analysis starts locally. To request model review, choose a service and approve the data scope on the results page."),
+                null, "quallens.fault-review-boundary"))
         }
         fill(content)
     }
 
-    fun update(path: String?, kind: String, size: Long, aiConfigured: Boolean = false) {
-        this.path = path; this.kind = kind; this.size = size; this.aiConfigured = aiConfigured
-        (ai as? SwitchSettingRow)?.let {
-            it.setActive(aiConfigured)
-            it.setSubtitle(if (aiConfigured) WorkbenchKit.text("已启用；使用已配置模型复核可能原因",
-                "Enabled; the configured model reviews likely causes")
-            else WorkbenchKit.text("默认关闭；开启后使用已配置模型", "Off by default; uses the configured model when enabled"))
-        }
+    fun update(path: String?, kind: String, size: Long) {
+        this.path = path; this.kind = kind; this.size = size
         sample.removeAll()
         if (path.isNullOrBlank()) {
             sample.add(WorkbenchKit.note("info", WorkbenchKit.text(
@@ -133,7 +120,7 @@ class FaultFormPanel @JvmOverloads constructor(private val chooseFile: () -> Uni
         size = length
         kind = ""
         onSelected(value, "", length)
-        update(value, "", length, aiConfigured)
+        update(value, "", length)
         // 文件头探测可能遇到大文件或网络盘，不能在 EDT 读取。
         com.intellij.openapi.application.ApplicationManager.getApplication().executeOnPooledThread {
             val detected = detect(File(value))
@@ -141,7 +128,7 @@ class FaultFormPanel @JvmOverloads constructor(private val chooseFile: () -> Uni
                 if (path != value) return@invokeLater
                 kind = detected
                 onSelected(value, detected, length)
-                update(value, detected, length, aiConfigured)
+                update(value, detected, length)
             }
         }
     }
@@ -189,17 +176,122 @@ class FaultFormPanel @JvmOverloads constructor(private val chooseFile: () -> Uni
 }
 
 /** 故障报告：事实、机制与业务假设分层；完成不表示根因已证明。 */
-class FaultResultPanel(private val openHar: () -> Unit, private val source: () -> Unit,
+class FaultResultPanel @JvmOverloads constructor(private val openHar: () -> Unit, private val source: () -> Unit,
                        private val export: () -> Unit, private val supplement: () -> Unit,
                        private val back: () -> Unit, private val fullReport: () -> Unit = {},
                        private val retry: () -> Unit = {}, private val associate: () -> Unit = {},
                        private val openPosition: (String, Int, Int) -> Unit = { _, _, _ -> },
                        private val symbolize: () -> Unit = {}, private val modelSettings: () -> Unit = {},
                        private val deviceLogs: () -> Unit = {}, private val openTool: (String) -> Unit = {},
-                       private val skillReview: () -> Unit = {}, private val freezeProof: () -> Unit = {},
-                       private val replaceOriginal: () -> Unit = {}) :
+                       private val freezeProof: () -> Unit = {},
+                       private val replaceOriginal: () -> Unit = {}, private val startComparison: () -> Unit = {},
+                       private val cancelComparison: () -> Unit = {}, private val exportComparison: () -> Unit = {},
+                       decideComparison: (QualityTask, String, Boolean) -> Unit = { _, _, _ -> }) :
     WorkbenchPage("fault-result", "quallens.fault-result-scroll") {
     private var task: QualityTask? = null
+    private val comparison = WorkbenchKit.vertical().apply { name = "quallens.fault-comparison"; isVisible = false }
+    private val comparisonApproval = ApprovalPanel(decideComparison)
+    private var comparisonState: Triple<Boolean, QualityTask?, String>? = null
+
+    fun updateComparison(available: Boolean, run: QualityTask?, stale: Boolean) {
+        val phase = if (stale) "stale" else run?.status.orEmpty()
+        val next = Triple(available, run, phase)
+        comparisonApproval.update(run.takeIf { available && !stale })
+        if (comparisonState == next) return
+        comparisonState = next
+        comparison.isVisible = available
+        comparison.removeAll()
+        if (available) comparison.apply {
+            add(WorkbenchKit.section(WorkbenchKit.text("规则与大模型复核", "Rules and model review")))
+            val report = run?.runtimeResult?.getAsJsonObject("report")
+            val row = report?.getAsJsonArray("cases")?.firstOrNull()?.asJsonObject
+            val active = phase == "queued" || phase == "running"
+            val hint = when (phase) {
+                "queued", "running" -> WorkbenchKit.text("正在准备或复核同一份样本。批准发送前，模型不会收到数据。",
+                    "Preparing or reviewing the same sample. The model receives no data before approval.")
+                "stale" -> WorkbenchKit.text("输入已变化，请重新运行对照。", "Inputs changed. Run the comparison again.")
+                "failed" -> WorkbenchText.localize(run?.message.orEmpty())
+                "cancelled" -> WorkbenchKit.text("对照已取消。", "Comparison cancelled.")
+                else -> WorkbenchKit.text("观察模型是否在现有证据下改判。业务根因仍需复现。",
+                    "See whether the model changes the finding with the same evidence. Reproduce to confirm the root cause.")
+            }
+            add(WorkbenchKit.description(hint))
+            if (active) add(comparisonApproval)
+            if (row != null) {
+                val rule = row.get("rule")?.takeIf { it.isJsonObject }?.asJsonObject
+                val model = row.get("model")?.takeIf { it.isJsonObject }?.asJsonObject
+                val evidence = row.getAsJsonArray("evidence")?.mapNotNull { it as? JsonObject }.orEmpty()
+                add(WorkbenchContentGrid(230, { 2 }).apply {
+                    name = "quallens.fault-comparison-grid"
+                    add(comparisonColumn(WorkbenchKit.text("纯规则", "Rules only"), rule, evidence))
+                    add(comparisonColumn(WorkbenchKit.text("大模型复核", "Model review"), model, evidence))
+                })
+                val ruleId = rule?.get("answer")?.takeIf { it.isJsonObject }?.asJsonObject?.get("patternId")?.asString
+                val modelId = model?.get("answer")?.takeIf { it.isJsonObject }?.asJsonObject?.get("patternId")?.asString
+                if (ruleId != null && modelId != null) add(WorkbenchKit.description(
+                    if (ruleId == modelId) WorkbenchKit.text("结论一致", "Same conclusion")
+                    else WorkbenchKit.text("模型改判；调用位置保持规则证据", "Model changed the finding; rule evidence still determines location")))
+            }
+            add(WorkbenchKit.horizontal(
+                if (active) WorkbenchKit.ghost(WorkbenchKit.text("取消对照", "Cancel comparison"), "close",
+                    "quallens.fault-comparison-cancel", cancelComparison)
+                else WorkbenchKit.ghost(
+                    if (run != null || stale) WorkbenchKit.text("重新对照", "Compare again")
+                    else WorkbenchKit.text("选择模型并复核", "Choose model and review"),
+                    "play", "quallens.fault-comparison-start", startComparison),
+                WorkbenchKit.ghost(WorkbenchKit.text("导出对照", "Export comparison"), "download",
+                    "quallens.fault-comparison-export", exportComparison).apply { isVisible = row != null },
+            ))
+            add(WorkbenchKit.gap(9))
+        }
+        comparison.revalidate()
+        comparison.repaint()
+    }
+
+    private fun comparisonColumn(title: String, branch: JsonObject?, evidence: List<JsonObject>): JComponent =
+        WorkbenchKit.noteView("target", WorkbenchKit.vertical().apply {
+            fun value(key: String) = branch?.get(key)?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+            val answer = branch?.get("answer")?.takeIf { it.isJsonObject }?.asJsonObject
+            val state = when (value("reason")) {
+                "abstained" -> WorkbenchKit.text("模型未作判断", "Model abstained")
+                "approval-denied" -> WorkbenchKit.text("未批准发送", "Sending was not approved")
+                "approval-stale" -> WorkbenchKit.text("输入或配置已变化", "Inputs or configuration changed")
+                "not-configured" -> WorkbenchKit.text("模型未配置", "Model is not configured")
+                "config-unavailable" -> WorkbenchKit.text("模型配置不可读", "Model configuration is unavailable")
+                "not-requested" -> WorkbenchKit.text("未请求复核", "Review was not requested")
+                else -> null
+            }
+            val status = state ?: when (value("status")) {
+                "completed" -> WorkbenchKit.text("已完成", "Completed")
+                "timeout" -> WorkbenchKit.text("模型超时", "Model timed out")
+                "unavailable" -> WorkbenchKit.text("模型服务不可用", "Model service unavailable")
+                "invalid" -> WorkbenchKit.text("模型回复未通过证据校验", "Model response did not pass evidence validation")
+                "skipped" -> WorkbenchKit.text("当前证据不足或规则要求仅本地确定性分析",
+                    "Insufficient evidence or rules require deterministic analysis")
+                else -> WorkbenchKit.text("结论未完成", "Conclusion pending")
+            }
+            val ms = branch?.get("elapsedMs")?.takeIf { it.isJsonPrimitive }?.asDouble
+            add(WorkbenchKit.label(title, 11f, true))
+            add(WorkbenchKit.description(listOfNotNull(status, ms?.let { "${it.toLong()} ms" }).joinToString(" · ")))
+            answer?.get("name")?.asString?.let { add(WorkbenchKit.description(it)) }
+            val ids = answer?.getAsJsonArray("evidenceIds")?.map { it.asString }.orEmpty()
+            evidence.filter { it.get("id")?.asString in ids }.forEach { item ->
+                item.get("text")?.asString?.let { add(WorkbenchKit.description(it)) }
+            }
+            branch?.getAsJsonObject("verification")?.let { verification ->
+                verification.get("mechanismExplanation")?.asString?.let { add(WorkbenchKit.description(it)) }
+                verification.getAsJsonArray("steps")?.forEach { add(WorkbenchKit.description(it.asString)) }
+            }
+            val site = branch?.get("location")?.takeIf { it.isJsonObject }?.asJsonObject
+            val file = site?.get("file")?.takeIf { it.isJsonPrimitive }?.asString
+            val line = site?.get("line")?.takeIf { it.isJsonPrimitive }?.asInt
+            if (file != null && line != null) {
+                add(WorkbenchKit.description("$file:$line"))
+                if (site.get("basis")?.asString in setOf("matched-map", "project-path"))
+                    add(WorkbenchKit.smallGhost(WorkbenchKit.text("查看源码", "View source"), "target",
+                        "quallens.fault-comparison-source") { openPosition(file, line, site.get("column")?.asInt ?: 1) })
+            }
+        })
 
     fun setReport(task: QualityTask?, report: ReportView?, warning: String = "") {
         this.task = task
@@ -313,10 +405,11 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
                 candidates.forEachIndexed { index, item -> add(candidateCard(index, item)) }
             }
         }
-        val business = WorkbenchKit.text("业务根因待复现确认。模型候选复核见完整报告。",
-            "Reproduce to confirm the business root cause. See the full report for model candidate review.")
+        val business = WorkbenchKit.text("业务根因待复现确认；本地规则结论只说明直接故障机制。",
+            "Reproduce to confirm the business root cause; local rules identify the direct failure mechanism.")
         val body = WorkbenchKit.vertical().apply {
             add(head)
+            add(comparison)
             add(locationCard(frames, location, sourceContext, symbols))
             restorationCard(data)?.let { add(WorkbenchKit.gap(8)); add(it) }
             data?.getAsJsonObject("evidenceSupplement")?.let { receipt ->
@@ -427,9 +520,7 @@ class FaultResultPanel(private val openHar: () -> Unit, private val source: () -
             add(WorkbenchKit.gap(10))
             add(WorkbenchKit.horizontal(
                 WorkbenchKit.primary(WorkbenchKit.text("在应用内查看现场", "View in the app"), "smartphone", "quallens.fault-har", openHar),
-                WorkbenchKit.ghost(WorkbenchKit.text("打开相关代码", "Open related code"), "file-code", "quallens.fault-source", source),
-                WorkbenchKit.smallGhost(WorkbenchKit.text("用技能复核", "Review with a skill"), "spark",
-                    "quallens.fault-skill-review", skillReview)))
+                WorkbenchKit.ghost(WorkbenchKit.text("打开相关代码", "Open related code"), "file-code", "quallens.fault-source", source)))
             add(WorkbenchKit.gap(6))
             add(WorkbenchKit.horizontal(*listOfNotNull(
                 WorkbenchKit.smallGhost(WorkbenchKit.text("导出报告", "Export report"), "download", "quallens.fault-export", export),

@@ -15,9 +15,19 @@ export function analysisInputName(value: unknown): string {
 export class AnalysisInputs {
   readonly identities: AnalysisInputIdentity[] = [];
   private total = 0;
+  private imported?: ReadonlySet<string>;
   constructor(private readonly root: string, private readonly signal?: AbortSignal) {}
+  /** 只为故障导入目录开窄口；普通分析清单仍不可读取 .quallens。 */
+  static forCrashImport(root: string, input: string, hash: string, signal?: AbortSignal): AnalysisInputs {
+    const match = /^\.quallens\/imports\/([a-f0-9]{64})\/([A-Za-z0-9_][A-Za-z0-9._-]{0,100}\.(?:zip|log|txt|json))$/i.exec(input);
+    if (!match || match[1] !== hash || match[2]!.toLowerCase() === 'identity.json')
+      throw Error('CRASH_COMPARE_IMPORT: 无效的故障导入身份');
+    const files = new AnalysisInputs(root, signal);
+    files.imported = new Set([input, `.quallens/imports/${hash}/identity.json`]);
+    return files;
+  }
   private async guarded(relative: string): Promise<string> {
-    analysisInputName(relative);
+    if (!this.imported?.has(relative)) analysisInputName(relative);
     let target = await fs.realpath(this.root);
     for (const part of relative.split('/')) {
       target = path.join(target, part);
@@ -27,7 +37,9 @@ export class AnalysisInputs {
   }
   private async bytes(relative: string, limit: number): Promise<Buffer> {
     this.signal?.throwIfAborted();
-    const target = await this.guarded(relative), handle = await fs.open(target, constants.O_RDONLY | constants.O_NOFOLLOW);
+    const target = await this.guarded(relative);
+    // 避免清单引用命名管道时在文件类型校验之前阻塞。
+    const handle = await fs.open(target, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
       const stat = await handle.stat();
       if (!stat.isFile() || !stat.size || stat.size > limit) throw Error('ANALYSIS_INPUT_SIZE');

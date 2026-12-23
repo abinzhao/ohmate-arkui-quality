@@ -79,7 +79,7 @@ export interface ProjectView {
 export interface DshResult {
   schemaVersion: 'quallens.dsh-result/1.0';
   operation: 'status' | 'scan' | 'query' | 'diagnose' | 'govern' | 'deep' | 'design_review' | 'appgallery' | 'assets' | 'device' | 'heavy' | 'check' | 'ui_design' |
-    'preflight' | 'design_evidence' | 'skill_preflight' | 'fault_preflight' | 'task';
+    'preflight' | 'design_evidence' | 'skill_preflight' | 'fault_preflight' | 'task' | 'crash_compare';
   status: QuallensStatus;
   code: string;
   summary: string;
@@ -102,6 +102,79 @@ export interface DshResult {
 }
 
 const STATUSES: readonly QuallensStatus[] = ['completed', 'incomplete', 'failed', 'cancelled', 'requiresApproval'];
+
+export const CRASH_COMPARE_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const crashCompareMessages = {
+  QUALLENS_COMPARE_UNSUPPORTED: '当前 CLI 不支持故障对照；请使用支持该能力的本机 QualLens CLI。',
+  QUALLENS_COMPARE_HOST: '当前宿主无法在原有权限下批准并执行模型复核；可运行纯规则或在 DevEco 中复核。',
+  QUALLENS_APPROVAL_REJECTED: '本次对照未获得单次批准。',
+  APPROVAL_REJECTED: '本次对照未获得单次批准。',
+  CRASH_COMPARE_STALE: '批准的输入或模型配置已变化；请重新运行并批准。',
+  CRASH_COMPARE_INPUT: '样本或清单不可用；请检查工程内文件，DSH 每批最多 5 例。',
+  CRASH_COMPARE_LOCAL_MODEL: '请选择已配置的本机回环模型。',
+  CRASH_COMPARE_REPORT: '当前工程没有可校验的这份报告。',
+  QUALLENS_TIMEOUT: '本机对照已超时；可在本机 CLI 检查服务。',
+  QUALLENS_SANDBOX: '宿主沙箱未能执行本次对照，未扩大权限。',
+  TASK_CANCELLED: '本次对照已取消。',
+  QUALLENS_COMPARE_FAILED: '未返回有效对照摘要；请在本机 CLI 查看或重试。',
+} as const;
+
+/** 未知字段和终端输出都是不可信数据，只复制固定字段内的数字与报告 ID。 */
+export function normalizeCrashCompare(envelope: CliEnvelope): DshResult {
+  const codes = crashCompareMessages;
+  const known = Object.hasOwn(codes, envelope.code) ? envelope.code as keyof typeof codes : undefined;
+  let status: QuallensStatus = envelope.status === 'cancelled' || known === 'TASK_CANCELLED' ? 'cancelled'
+    : known === 'QUALLENS_APPROVAL_REJECTED' || known === 'APPROVAL_REJECTED' ? 'requiresApproval'
+      : known === 'QUALLENS_COMPARE_UNSUPPORTED' || known === 'QUALLENS_COMPARE_HOST' || known === 'QUALLENS_TIMEOUT'
+        ? 'incomplete' : 'failed';
+  let code: string = status === 'cancelled' ? 'TASK_CANCELLED' : known ?? 'QUALLENS_COMPARE_FAILED';
+  let summary: string = codes[code as keyof typeof codes];
+  const counts: Record<string, number> = {}, details: Record<string, unknown> = {};
+  const data = isRecord(envelope.data) ? envelope.data : undefined;
+  const stats = data && isRecord(data.summary) ? data.summary : undefined;
+  const v2 = data?.schemaVersion === 'quallens.crash-comparison/2';
+  const reportId = typeof data?.reportId === 'string' && CRASH_COMPARE_ID.test(data.reportId) ? data.reportId : undefined;
+  const rejected = v2 && envelope.status === 'requiresApproval' && envelope.code === 'APPROVAL_REJECTED' && data.reviewStatus === 'rejected';
+  if (stats && (v2 && (reportId || data.reportId === undefined) || data?.schemaVersion === 'quallens.crash-comparison/1' && reportId) &&
+    (data.status === 'completed' || data.status === 'incomplete' || data.status === 'cancelled') &&
+    (rejected || ['completed', 'incomplete'].includes(envelope.status) && ['OK', 'INCOMPLETE'].includes(envelope.code))) {
+    const count = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 100;
+    for (const [section, keys] of [
+      ['inputStatuses', ['ready', 'invalid', 'duplicate', 'not-run']],
+      ['modelStatuses', ['completed', 'timeout', 'unavailable', 'invalid', 'skipped', 'cancelled', 'not-run']],
+      ['changes', ['improved', 'regressed', 'changedWrong', 'unchanged', 'unscored', 'notCovered']],
+      ['accuracy', ['samples', 'ruleHits', 'modelHits']],
+    ] as const) {
+      const group = stats[section];
+      if (isRecord(group)) for (const key of keys) if (count(group[key])) counts[`${section}.${key}`] = group[key] as number;
+    }
+    if (count(stats.samples)) counts.samples = stats.samples as number;
+    if (reportId) details.reportId = reportId;
+    const timing: Record<string, number> = {};
+    for (const key of ['rule', 'enhanced', 'additional']) {
+      const group = isRecord(stats.timing) ? stats.timing[key] : undefined;
+      if (!isRecord(group)) continue;
+      if (count(group.samples)) timing[`${key}.samples`] = group.samples as number;
+      for (const quantile of ['p50Ms', 'p95Ms']) {
+        const ms = asNumber(group[quantile]);
+        if (ms !== undefined && ms >= 0 && ms <= 15 * 60_000) timing[`${key}.${quantile}`] = Math.round(ms);
+      }
+    }
+    details.timing = timing;
+    status = rejected ? 'requiresApproval' : data.status;
+    code = rejected ? 'APPROVAL_REJECTED' : status === 'completed' ? 'OK' : status === 'cancelled' ? 'TASK_CANCELLED' : 'INCOMPLETE';
+    const reviewStates = { 'not-requested': '仅运行本地规则', 'not-configured': '所选模型未配置',
+      'config-unavailable': '模型配置不可读', 'no-eligible-input': '没有可发送的样本', stale: '输入或配置已变化',
+      rejected: '本次未批准发送，保留规则摘要', 'budget-exhausted': '批次已达到时间上限' } as const;
+    const state = typeof data.reviewStatus === 'string' && Object.hasOwn(reviewStates, data.reviewStatus)
+      ? reviewStates[data.reviewStatus as keyof typeof reviewStates] : undefined;
+    summary = `故障对照：${counts.samples ?? 0} 例` + (reportId ? `；报告 ID：${reportId}` : '') +
+      (state ? `；${state}` : '') + (counts['modelStatuses.unavailable'] ? '。部分模型复核不可用。' : '');
+  }
+  return { schemaVersion: 'quallens.dsh-result/1.0', operation: 'crash_compare', status, code, summary,
+    counts, details, findings: [], coverage: [], gaps: [], items: [], artifacts: [],
+    verification: 'not-run', truncated: false, nextActions: [] };
+}
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -1377,6 +1450,14 @@ function stageStatusLabel(value: string): string {
 /** Human/model-facing bounded rendering. */
 export function renderResult(result: DshResult): string {
   const lines = [`**QualLens ${result.operation}** · ${statusLabel(result.status)}`];
+  if (result.operation === 'crash_compare') {
+    lines.push(result.summary);
+    const counts = Object.entries(result.counts).map(([key, value]) => `${key}: ${value}`);
+    if (counts.length) lines.push(counts.join(' · '));
+    if (isRecord(result.details.timing)) lines.push(Object.entries(result.details.timing)
+      .map(([key, value]) => `${key}: ${value}`).join(' · '));
+    return lines.filter(Boolean).join('\n');
+  }
   if (result.project) lines.push(`工程：${result.project.root}${result.project.product ? ` · ${result.project.product}` : ''}`);
   if (result.operation === 'status') {
     lines.push(result.summary);

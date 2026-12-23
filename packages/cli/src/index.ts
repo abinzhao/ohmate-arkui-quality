@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CORE_VERSION, type Finding, type QualityRun, type ToolResult } from '@quallens/contracts';
+import { CORE_VERSION, CRASH_COMPARE_CAPABILITY, CRASH_REVIEW_CAPABILITY, type Finding, type QualityRun, type ToolResult } from '@quallens/contracts';
 import { ConfigStore, probeModel, redactSecretsValue, registerConfigOperation, validateConfig } from '@quallens/agent-runtime';
 import { AnalysisInputs, applyBaseline, archiveReport, archiveScan, buildBaseline, compareArchivedReport, compareArchivedScan, crash, finalizeTask, listArchivedReports, mergeOfficialFindings, projectContext, readArchivedReport,
   readBaseline, testGuidance, writeBaseline, type QualityGatePolicy } from '@quallens/core';
@@ -30,6 +30,7 @@ import { trendCommand } from './trend.js';
 import { renderText } from './render.js';
 import { explainError } from './errors.js';
 import { serveMcp } from './mcp.js';
+import { crashCompareCommand } from './crash-compare.js';
 import { exportReport, reportPath } from './export-report.js';
 export type { CliResources, CliIO, CliResult };
 export { parseArguments };
@@ -606,7 +607,7 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
       if (!code) throw Error('CLI_ARGUMENT: 需要错误码，例如 quallens explain PROJECT_PATH');
       result = outcome(explainError(code));
     }
-    else if (command.name === 'version') result = outcome({ version: CORE_VERSION });
+    else if (command.name === 'version') result = outcome({ version: CORE_VERSION, capabilities: [CRASH_COMPARE_CAPABILITY, CRASH_REVIEW_CAPABILITY] });
     else {
       const requested = path.resolve(String(command.options.project ?? process.cwd()));
       let root: string;
@@ -637,9 +638,11 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
         documentMode = output === '-';
         const target = output && !documentMode && command.name !== 'ci' ? await reportPath(root, output, false) : undefined;
         let ciRun: QualityRun | undefined, gate: QualityGatePolicy | undefined;
-        result = await deterministic(command, host, io, terminal, documentMode && command.name === 'ci' ?
-          (run, policy) => { ciRun = run; gate = policy; } : undefined);
-        if (output && (target || documentMode)) {
+        result = command.name === 'crash compare' ? await crashCompareCommand(command, host, io, terminal)
+          : await deterministic(command, host, io, terminal, documentMode && command.name === 'ci' ?
+            (run, policy) => { ciRun = run; gate = policy; } : undefined);
+        if (output && (target || documentMode) &&
+          !(command.name === 'crash compare' && !['completed', 'incomplete'].includes(result.status))) {
           io.signal.throwIfAborted();
           ({ result, document } = await exportReport(result, output, String(command.options['report-format'] ?? 'json'), target, ciRun, gate));
         }
@@ -650,7 +653,8 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
     terminal.close();
     try { await host?.close(); } catch (error) { report = undefined; result = failure(error, new AbortController().signal); }
   }
-  if (io.signal.aborted && result.status !== 'failed') result = outcome(report ?? null, 'cancelled', 'CANCELLED');
+  if (io.signal.aborted && result.status !== 'failed' && !(command?.name === 'crash compare' && result.status === 'cancelled'))
+    result = outcome(report ?? null, 'cancelled', 'CANCELLED');
   // The MCP server owns stdout as a JSON-RPC channel; a CLI result frame would corrupt it.
   if (command?.name === 'serve mcp') return exitCode(result.status);
   if (command?.name !== 'report show') result = decorate(result);

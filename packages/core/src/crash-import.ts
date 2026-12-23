@@ -6,12 +6,13 @@ import { contentHash } from '@quallens/contracts';
 import { decodeIssue, type IssueContext } from './issue-import.js';
 
 export const MAX_LOG_BYTES = 2 * 1024 * 1024;
+export const MAX_CRASH_ARCHIVE_BYTES = 16 * 1024 * 1024;
 interface ZipLimits {
   count: number; entryBytes: number; totalBytes: number; ratio: number; dataOnly: boolean;
   zipBytes?: number; strictIssue?: boolean;
 }
 const ISSUE_LIMITS: ZipLimits = {
-  count: 32, zipBytes: 16 * 1024 * 1024, entryBytes: 8 * 1024 * 1024,
+  count: 32, zipBytes: MAX_CRASH_ARCHIVE_BYTES, entryBytes: 8 * 1024 * 1024,
   totalBytes: 32 * 1024 * 1024, ratio: Infinity, dataOnly: false, strictIssue: true
 };
 function directory(buffer: Buffer) {
@@ -125,6 +126,20 @@ function decode(data: Buffer, name: string): CrashImport {
   }
   return { text, contentHash: contentHash(text), name, timeline: [] };
 }
+/** 供受控文件读取器消费已校验的同一份字节，不再通过路径重开原件。 */
+export function decodeCrashBytes(buffer: Buffer, name: string): CrashImport {
+  const leaf = path.basename(name);
+  const archive = leaf.endsWith('.zip');
+  if (buffer.length > (archive ? MAX_CRASH_ARCHIVE_BYTES : MAX_LOG_BYTES)) throw Error('IMPORT: 文件大小超限');
+  if (!archive) return decode(buffer, leaf);
+  if (hasIssueManifest(buffer)) return decodeIssue(readZipEntries(buffer, ISSUE_LIMITS), buffer, leaf);
+  const entries = readZipEntries(buffer);
+  const cases = entries.filter(e => e.name.endsWith('.json'));
+  if (cases.length === 1) return decode(cases[0].data, cases[0].name);
+  if (cases.length || entries.length !== 1) throw Error('ZIP: 必须有一个 Crash Case 或一份独立日志，歧义不自动选取');
+  return decode(entries[0].data, entries[0].name);
+}
+
 export async function importCrash(file: string): Promise<CrashImport> {
   const stat = await fs.lstat(file);
   if (stat.isSymbolicLink() || !stat.isFile() || stat.size > (file.endsWith('.zip') ? ISSUE_LIMITS.zipBytes! : MAX_LOG_BYTES))
@@ -136,14 +151,6 @@ export async function importCrash(file: string): Promise<CrashImport> {
     if (current.ino !== stat.ino || current.dev !== stat.dev || current.size !== stat.size) throw Error('IMPORT: 文件已变化');
     const buffer = await handle.readFile();
     if (buffer.length !== stat.size) throw Error('IMPORT: 文件已变化');
-    if (file.endsWith('.zip')) {
-      if (hasIssueManifest(buffer)) return decodeIssue(readZipEntries(buffer, ISSUE_LIMITS), buffer, path.basename(file));
-      const entries = readZipEntries(buffer);
-      const cases = entries.filter(e => e.name.endsWith('.json'));
-      if (cases.length === 1) return decode(cases[0].data, cases[0].name);
-      if (cases.length || entries.length !== 1) throw Error('ZIP: 必须有一个 Crash Case 或一份独立日志，歧义不自动选取');
-      return decode(entries[0].data, entries[0].name);
-    }
-    return decode(buffer, path.basename(file));
+    return decodeCrashBytes(buffer, file);
   } finally { await handle.close(); }
 }

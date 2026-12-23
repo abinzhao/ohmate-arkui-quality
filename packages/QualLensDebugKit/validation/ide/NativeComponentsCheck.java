@@ -1310,19 +1310,15 @@ public class NativeComponentsCheck {
                     row -> kotlin.Unit.INSTANCE, row -> kotlin.Unit.INSTANCE, row -> kotlin.Unit.INSTANCE);
                 var faultForm = new FaultFormPanel(() -> kotlin.Unit.INSTANCE, path -> kotlin.Unit.INSTANCE,
                     () -> kotlin.Unit.INSTANCE, (path, kind, size) -> kotlin.Unit.INSTANCE);
-                var aiRow = (JComponent) named(faultForm, "quallens.fault-ai");
-                check(aiRow != null && aiRow.getAccessibleContext().getAccessibleName().endsWith("已关闭"),
-                    "switch row starts with an off accessible name");
-                aiRow.getActionMap().get("quallens.switch").actionPerformed(
-                    new ActionEvent(aiRow, ActionEvent.ACTION_PERFORMED, "quallens.switch"));
-                check(aiRow.getAccessibleContext().getAccessibleName().endsWith("已开启"),
-                    "switch row updates its accessible name after toggling");
+                check(named(faultForm, "quallens.fault-ai") == null &&
+                    named(faultForm, "quallens.fault-review-boundary") != null,
+                    "fault import is rules-only and explains the explicit model review on the results page");
                 var faultRunning = new RunProgressPanel("fault", () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 var faultResult = new FaultResultPanel(() -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
                     () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
                     () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, (file, line, column) -> kotlin.Unit.INSTANCE,
                     () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE,
-                    toolId -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
+                    toolId -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);
                 var docsCatalog = new DocsPanel(() -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE,
                     (run, symbolId) -> kotlin.Unit.INSTANCE, run -> kotlin.Unit.INSTANCE, text -> kotlin.Unit.INSTANCE,
                     (run, symbolId) -> kotlin.Unit.INSTANCE, () -> kotlin.Unit.INSTANCE);

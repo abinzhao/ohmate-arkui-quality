@@ -319,7 +319,7 @@ export function cardIntent(result: DshResult): CardIntent {
     result.operation === 'skill_preflight' || result.operation === 'fault_preflight' ||
     result.operation === 'diagnose' || result.operation === 'govern' || result.operation === 'check')
     return findings || gaps ? 'findings' : 'empty';
-  if (result.operation === 'query' || result.operation === 'task') return 'text';
+  if (result.operation === 'query' || result.operation === 'task' || result.operation === 'crash_compare') return 'text';
   if (result.operation === 'status') return findings || gaps || artifacts ? 'metrics' : 'text';
   if (findings || gaps) return 'findings';
   if (result.timeline?.length) return 'timeline';

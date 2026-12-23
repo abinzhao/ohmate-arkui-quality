@@ -64,7 +64,7 @@ export { analyzeSkillReview, type SkillReviewResult } from './skill-review.js';
 export { deep, deepOperations, analyzeSourceMap, analyzeFreeze, analyzeFd, analyzeHeap, analyzeTrace, analyzeNativeMem,
   type DeepInput, type DeepData, type DeepOperation, type AnalysisSection } from './deep/index.js';
 export type { NativeMemAnalysis, NativeMemEntry, NativeMemCategory, NativeMemComparison } from './deep/native-mem.js';
-export { AnalysisInputs } from './deep/input.js';
+export { analysisInputName, AnalysisInputs } from './deep/input.js';
 export { KnowledgeIndex, type KnowledgeHit, type KnowledgeAccess } from './knowledge.js';
 export { LazyKnowledgeIndex } from './lazy-knowledge.js';
 export { SKILL_CATALOG, SKILL_SOURCE_REVISION, skillById, type SkillCatalogEntry, type SkillCapability,
@@ -77,7 +77,7 @@ export { faultRuleLibrary, loadFaultRuleLibrary, queryFaultRules, searchFaultRul
 export { analyzeDiagnostics } from './diagnostics.js';
 export { verifyData, verifyMarkdown, type VerifyInput } from './verify.js';
 export { parseFreeze, type FreezeFacts } from './freeze.js';
-export { evaluateOutcomes, auditDataset, truthHash, validateEvaluationCases, evaluateAcceptance, acceptanceProtocolHash, outcomeFromRun,
+export { evaluateOutcomes, auditDataset, truthHash, validateEvaluationCases, evaluateAcceptance, acceptanceProtocolHash, outcomeFromRun, evidencedCrashPattern,
   type EvaluationCase, type EvaluationDataset, type EvaluationOutcome, type AcceptanceSuite, type AcceptanceOutcomes,
   type ReviewedExtraction } from './evaluation.js';
 export { buildPolicy, transformKitModule, DEBUG_KIT_PACKAGE, type BuildPolicy } from './build-policy.js';
@@ -89,6 +89,9 @@ export { studioRoots, firstStudioRoot, executableSuffix } from './studio.js';
 export { qualityTaskContext } from './quality-task-input.js';
 export { readScanBuildInputs, matchScanBuildSdk, type ScanBuildInputs } from './quality-build-cache.js';
 export { readZipEntries } from './crash-import.js';
+export { decodeCrashBytes, MAX_CRASH_ARCHIVE_BYTES, MAX_LOG_BYTES } from './crash-import.js';
+export { compareCrash, prepareCrashComparison, CRASH_COMPARISON_RULES_HASH, CRASH_COMPARISON_TIMEOUT_MS,
+  type CrashComparisonOptions } from './crash-comparison.js';
 export { triageCrash, type CrashTriage, type CrashTriageCandidate, type CrashTriageType, type CrashRoute } from './crash-triage.js';
 export { crash, importCrash, PATTERNS, matchPatterns, validateLocalEndpoint, crashModelSchema,
   type CrashData, type CrashFacts, type CrashInput, type CrashModelTransport,

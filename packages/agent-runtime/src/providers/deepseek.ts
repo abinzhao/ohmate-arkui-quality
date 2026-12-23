@@ -1,7 +1,7 @@
 import type { CrashModelTransport } from '@quallens/core';
 import type { ProviderConfig } from '@quallens/contracts';
 import { providerCapabilities, deepseekEffort } from './capabilities.js';
-import { redactModelContent } from './content.js';
+import { redactModelContent, verifyApprovedModelMessages } from './content.js';
 import { providerCredential, deepseekCredential } from './credentials.js';
 import { estimateInputTokens, outputBudget, type OutputProfile } from './budget.js';
 
@@ -19,11 +19,12 @@ export function deepseekTextModel(config: Omit<ProviderConfig, 'type'>, profile:
   url.pathname = url.pathname.replace(/\/$/, '') + '/chat/completions';
   return {
     identity: { provider: 'deepseek', endpoint: config.endpoint, model: config.model },
-    async complete(messages, outerSignal) {
+    async complete(messages, outerSignal, expectedMessagesHash) {
       const signal = AbortSignal.any([outerSignal, AbortSignal.timeout(45000)]);
       try {
         signal.throwIfAborted();
         const key = await providerCredential(provider, signal);
+        verifyApprovedModelMessages(messages, key, expectedMessagesHash);
         const safeMessages = messages.map(({ role, content, images }) => ({ role,
           content: images?.length ? [
             ...(content ? [{ type: 'text', text: redactModelContent(content, key) }] : []),
@@ -70,6 +71,8 @@ export function deepseekTextModel(config: Omit<ProviderConfig, 'type'>, profile:
         if (outerSignal.aborted) throw new ModelError('CANCELLED');
         if (signal.aborted) throw new ModelError('MODEL_TIMEOUT');
         if (error instanceof Error && error.message.startsWith('MODEL_CREDENTIAL')) throw new ModelError('MODEL_CREDENTIAL');
+        if (error instanceof Error && error.message === 'MODEL_APPROVED_PAYLOAD_CHANGED')
+          throw new ModelError('MODEL_APPROVED_PAYLOAD_CHANGED');
         if (error instanceof ModelError) throw error;
         throw new ModelError('MODEL_TRANSPORT: DeepSeek 连接、重定向或响应格式错误');
       }

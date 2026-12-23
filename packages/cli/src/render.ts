@@ -1,6 +1,7 @@
 import { redactSecretsValue } from '@quallens/agent-runtime';
 import { fixDiffView, terminalText } from './fix-diff.js';
-import type { BaselineSummary, Finding } from '@quallens/contracts';
+import { CRASH_COMPARE_SCHEMA, CRASH_REVIEW_REPORT_SCHEMA, CRASH_REVIEW_SEND_SCHEMA, type BaselineSummary,
+  type CrashComparisonReport, type CrashReviewSendPlan, type Finding } from '@quallens/contracts';
 import type { CliResult } from './io.js';
 import { findRun } from './report.js';
 import type { CrashData } from '@quallens/core';
@@ -25,7 +26,7 @@ function faultGuidance(lines: string[], data?: Pick<CrashData, 'assurance' | 'lo
 const titles: Record<string, string> = {
   doctor: '环境检查', project: '工程上下文', check: '官方静态检查', 'check compat': 'API 兼容性定位', scan: '检查代码', 'fix preview': '修复预览', 'fix apply': '应用修复', 'fix revert': '撤销修复',
   init: '工程接入', ci: 'CI 质量门禁', 'baseline write': '问题基线', baseline: '问题基线', diagnose: '统一诊断', analyze: '分析故障',
-  'crash analyze': '崩溃定位', 'device capture': '设备抓图', 'design verify': '真机设计校验', 'verify run': '功能验证', 'docs catalog': '组件文档目录', 'docs search': '文档检索', 'docs read': '文档正文', docs: '组件文档',
+  'crash analyze': '崩溃定位', 'crash compare': '崩溃分析对照', 'device capture': '设备抓图', 'design verify': '真机设计校验', 'verify run': '功能验证', 'docs catalog': '组件文档目录', 'docs search': '文档检索', 'docs read': '文档正文', docs: '组件文档',
   'report summary': '报告摘要', 'report trend': '质量趋势', report: '报告',
   build: '构建审批', sync: '依赖同步', logs: '设备日志', version: '版本', help: '帮助', explain: '错误码解释',
   probe: '模型探测', agent: 'Agent 任务', device: '设备', emulator: '模拟器', scaffold: '工程脚手架',
@@ -210,6 +211,44 @@ function coverageLabel(status: string): string {
   return status === 'checked' ? '已覆盖' : status === 'partial' ? '部分' : status === 'skipped' ? '跳过' :
     status === 'failed' ? '失败' : '缺失';
 }
+function crashComparison(lines: string[], value: unknown): boolean {
+  const plan = value as CrashReviewSendPlan | null;
+  if (plan?.schemaVersion === CRASH_REVIEW_SEND_SCHEMA) {
+    lines.push(`外发预览 · 尚未发送：${terminalText(plan.model.origin)} · ${terminalText(plan.model.modelId)}（配置 ${terminalText(plan.model.configId)}）`,
+      `样本：${plan.samples} · 数据：${plan.dataCategories.join('、')}`,
+      ...plan.payloads.map(item => `  ${terminalText(item.caseId)}：${item.bytes} 字节 · ${item.payloadHash}`),
+      `计划哈希：${plan.planHash}`);
+    return true;
+  }
+  const report = value as Partial<CrashComparisonReport> & { output?: string; reportFormat?: string } | null;
+  if (!report) return false;
+  if (report.output && report.reportId) {
+    lines.push(`报告：${terminalText(report.reportId)} · 已导出 ${terminalText(report.output)}`);
+    return true;
+  }
+  if ((report.schemaVersion !== CRASH_COMPARE_SCHEMA && report.schemaVersion !== CRASH_REVIEW_REPORT_SCHEMA) || !report.summary) return false;
+  const { samples, accuracy, changes, modelStatuses, timing } = report.summary;
+  const elapsed = (time: number | null) => time === null ? '—' : time.toFixed(2);
+  const reviewStates = { 'not-requested': '未请求', 'not-configured': '所选模型未配置', 'config-unavailable': '配置不可读',
+    'no-eligible-input': '无可发送样本', 'approval-required': '待批准', rejected: '已拒绝', stale: '计划已变化',
+    cancelled: '已取消', 'budget-exhausted': '已达到时限', approved: '已批准' };
+  const reviewStatus = report.schemaVersion === CRASH_REVIEW_REPORT_SCHEMA
+    ? report.review?.status ?? (value as { reviewStatus?: keyof typeof reviewStates }).reviewStatus : undefined;
+  lines.push(report.reportId ? `报告：${terminalText(report.reportId)} · 样本：${samples}` : `样本：${samples}`,
+    ...(reviewStatus ? [`模型复核：${reviewStates[reviewStatus]}`] : []),
+    accuracy.samples ? `机制命中：规则 ${accuracy.ruleHits}/${accuracy.samples}${accuracy.modelRate === null
+      ? '' : ` · 模型 ${accuracy.modelHits}/${accuracy.samples}`}` : '没有人工标注，不计算命中率。');
+  if (reviewStatus !== 'not-requested') lines.push(
+    `改对 ${changes.improved} · 改错 ${changes.regressed} · 改判后仍错 ${changes.changedWrong} · 未改判 ${changes.unchanged} · 候选未覆盖 ${changes.notCovered}`,
+    `模型：成功 ${modelStatuses.completed} · 超时 ${modelStatuses.timeout} · 不可用 ${modelStatuses.unavailable} · 无效 ${modelStatuses.invalid} · 跳过 ${modelStatuses.skipped} · 取消 ${modelStatuses.cancelled} · 未运行 ${modelStatuses['not-run']}`,
+    `模型额外耗时 P50/P95：${elapsed(timing.additional.p50Ms)} / ${elapsed(timing.additional.p95Ms)} ms（n=${timing.additional.samples}）`);
+  for (const row of (report.cases ?? []).slice(0, 8)) {
+    lines.push(`  ${terminalText(row.caseId)}：${row.rule?.answer?.patternId ?? '—'} → ${row.model.answer?.patternId ?? '—'}（${row.model.status}）`);
+  }
+  if ((report.cases?.length ?? 0) > 8) lines.push('其余样本使用 --format json 或 --output 查看。');
+  return true;
+}
+
 /** TTY 人类可读输出；pipe 仍使用稳定 JSON。 */
 export function renderText(command: string, result: CliResult, version: string): string {
   const lines: string[] = [`QualLens CLI ${version} · 本地优先`];
@@ -401,6 +440,8 @@ export function renderText(command: string, result: CliResult, version: string):
     gapsShown = true;
   } else if (command === 'report compare' && reportComparison(lines, result.data)) {
     // 对比与缺口已展开。
+  } else if (command === 'crash compare' && crashComparison(lines, result.data)) {
+    // 输出有界摘要；完整记录可通过 JSON 或导出读取。
   } else if (command === 'explain' && explainResult(lines, result.data)) {
     // 错误码解释已展开。
   } else if (command === 'check' && checkResult(lines, result.data)) {

@@ -23,6 +23,7 @@ export const entries = [
   'knowledge-search.mjs',
   'api20.mjs',
   'diagnosis.mjs',
+  'crash-comparison.mjs',
   'deep.mjs',
   'governance.mjs',
   'evidence.mjs',

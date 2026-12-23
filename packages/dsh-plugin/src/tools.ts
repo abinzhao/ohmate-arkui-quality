@@ -15,7 +15,7 @@ const resultSchema = {
     operation: { type: 'string', required: true,
       enum: ['status', 'scan', 'query', 'diagnose', 'govern', 'deep', 'design_review', 'ui_design',
         'appgallery', 'assets', 'device', 'heavy', 'check', 'preflight', 'design_evidence',
-        'skill_preflight', 'fault_preflight', 'task'] },
+        'skill_preflight', 'fault_preflight', 'task', 'crash_compare'] },
     status: { type: 'string', required: true, enum: ['completed', 'incomplete', 'failed', 'cancelled', 'requiresApproval'] },
     code: { type: 'string', required: true },
     summary: { type: 'string', required: true },
@@ -615,10 +615,28 @@ export function apply(ctx: Context): void {
   }));
 
   ctx.tools.register(defineTool({
-    name: 'quallens_task',
-    description: 'Inspect progress or request cancel for active read-only QualLens analysis calls in the current project. Progress is read-only; cancel is scoped to an exact taskId and project and only aborts the DSH-started read-only CLI call; it never kills arbitrary processes or rolls back side effects.',
+    name: 'quallens_crash_compare',
+    description: 'Run local crash rules for a project-relative sample or a manifest of up to five cases. An explicit configured model ID starts optional review and requires native allow-once approval in the current sandbox. Show reads an existing report ID in the current project. Returns aggregate status, counts and timing only.',
     parameters: {
-      action: { type: 'string', required: true, enum: ['progress', 'cancel'] as const, description: 'progress lists active read-only tasks; cancel aborts one taskId.' },
+      action: { type: 'string', required: true, enum: ['run', 'show'] as const, description: 'Run a fresh comparison or show a saved summary.' },
+      input: { type: 'string', description: 'Project-relative crash log or problem bundle; mutually exclusive with manifest.' },
+      manifest: { type: 'string', description: 'Project-relative comparison manifest, up to five cases.' },
+      model: { type: 'string', description: 'Optional explicitly selected QualLens model configuration ID; omit for offline rules.' },
+      reportId: { type: 'string', description: 'Report ID for show.' },
+    },
+    output: resultOutput,
+    timeoutMs: 600000,
+    async execute(args, exec) {
+      return await ctx.quallens.crashCompare(args, exec) as unknown as never;
+    },
+    presentCall: () => ({ card: 'generic' as const, title: 'QualLens crash comparison', kind: 'read' as const }),
+  }));
+
+  ctx.tools.register(defineTool({
+    name: 'quallens_task',
+    description: 'Inspect progress or cancel active QualLens analysis and crash comparison calls in the current project. Cancel targets an exact taskId and only aborts that DSH-started CLI call; it never kills arbitrary processes or rolls back side effects.',
+    parameters: {
+      action: { type: 'string', required: true, enum: ['progress', 'cancel'] as const, description: 'progress lists active tasks; cancel aborts one taskId.' },
       taskId: { type: 'string', description: 'Task id returned by action=progress; required for cancel.' },
     },
     output: resultOutput,

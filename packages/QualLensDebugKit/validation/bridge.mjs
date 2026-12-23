@@ -308,7 +308,8 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
         const message = JSON.parse(buffer.slice(0, i)); buffer = buffer.slice(i + 1);
         if (message.payload?.agentEvent?.phase === 'approval-request' && approvalDecision) child.stdin.write(JSON.stringify({
           schemaVersion: '2.1', requestId: message.requestId, identity: message.identity, messageType: 'approve',
-          payload: { ticketId: message.payload.agentEvent.approval.id, decision: approvalDecision }
+          payload: { ticketId: message.payload.agentEvent.approval.id,
+            decision: typeof approvalDecision === 'function' ? approvalDecision(message.payload.agentEvent.approval) : approvalDecision }
         }) + '\n');
         const callback = pending.get(message.requestId);
         if (callback) callback(message); else buffered.push(message);
@@ -352,6 +353,13 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
       operation: 'native-component.preview', projectRoot: path.dirname(temp), template: 'empty-state', name: 'DeviceEmptyState'
     });
     assert.equal(forged.error.code, 'PROJECT_MISMATCH');
+    const compare = { operation: 'crash.compare', projectRoot: temp, input: 'outside.log',
+      sourceHash: 'a'.repeat(64), modelId: 'fixture', configRevision: 0 };
+    assert.equal((await send('comparison-outside-project', { ...compare, projectRoot: path.dirname(temp) })).error.code,
+      'PROJECT_MISMATCH');
+    assert.equal((await send('comparison-not-imported', compare)).error.code, 'CRASH_COMPARE_IMPORT');
+    assert.equal((await send('comparison-invalid-snapshot', { ...compare,
+      input: '.quallens/imports/' + compare.sourceHash + '/fault.log' })).error.code, 'CRASH_COMPARE_IMPORT');
     const catalog = await send('knowledge-catalog', { operation: 'knowledge.catalog' });
     assert.equal(catalog.payload.total, 2);
     const rules = await send('knowledge-rules', { operation: 'knowledge.rules', offset: 0, limit: 5 });
@@ -450,6 +458,84 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
       assert.equal(changedSource.error.code, 'CRASH_SOURCE_CHANGED');
       assert.equal(changedSource.result, undefined, 'no exportable completed report from stale source');
     } finally { await new Promise(resolve => changingModel.close(resolve)); }
+    let pendingReview, sentReviews = 0;
+    const review = createServer(async (request, response) => {
+      sentReviews++;
+      let body = '';
+      for await (const chunk of request) body += chunk;
+      const evidence = JSON.parse(JSON.parse(body).messages[1].content);
+      assert.ok(!evidence.userContext, 'comparison must not use project memory');
+      const candidate = evidence.candidates[0];
+      if (pendingReview) {
+        pendingReview.started.resolve();
+        await pendingReview.release.promise;
+      }
+      response.setHeader('content-type', 'application/json');
+      response.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+        patternId: candidate.pattern.id, evidenceIds: candidate.evidenceIds,
+        ...(!evidence.schemaVersion ? { confidence: 0.8, explanation: '本机复核夹具', suggestions: ['核对复现条件'] } : {}),
+      }) } }] }));
+    });
+    await new Promise(resolve => review.listen(0, '127.0.0.1', resolve));
+    try {
+      const current = (await send('comparison-config-read', { operation: 'config.read' })).payload.config;
+      const stored = (await send('comparison-config-write', { operation: 'config.update', expectedRevision: current.revision,
+        config: { ...current, models: [{ id: 'comparison-local', name: 'comparison fixture', provider: { type: 'local',
+          endpoint: `http://127.0.0.1:${review.address().port}/v1`, model: 'fixture' } }] } })).payload.config;
+      const value = 'Reason:Signal:SIGABRT(SI_TKILL)\nFault thread info:\nTid:7, Name:worker\n#00 pc 0001 libc.so\nRAW_BRIDGE_SENTINEL';
+      const hash = contentHash(value), input = `.quallens/imports/${hash}/fault.log`;
+      const folder = path.dirname(path.join(temp, input));
+      await fs.mkdir(folder, { recursive: true });
+      await fs.writeFile(path.join(temp, input), value);
+      await fs.writeFile(path.join(folder, 'identity.json'), JSON.stringify({
+        schema: 'quallens.crash-import/1', contentHash: hash, name: 'fault.log', size: Buffer.byteLength(value)
+      }));
+      const query = { ...compare, input, sourceHash: hash, modelId: 'comparison-local', configRevision: stored.revision };
+      const approvedQuery = { ...query, operation: 'crash.review' };
+      const { modelId: _unused, ...rulesQuery } = approvedQuery;
+      const rules = await send('review-rules', rulesQuery);
+      assert.equal(rules.payload?.report?.schemaVersion, 'quallens.crash-comparison/2');
+      assert.equal(rules.payload.report.review.status, 'not-requested');
+      assert.equal(sentReviews, 0);
+      const inspectApproval = expected => approval => {
+        assert.equal(sentReviews, 0, 'approval must precede transport');
+        assert.equal(approval.action.toolId, 'crash.review.send');
+        assert.equal(approval.presentation.parameters.origin, `http://127.0.0.1:${review.address().port}`);
+        return expected;
+      };
+      approvalDecision = inspectApproval('reject');
+      const denied = await send('review-denied', approvedQuery);
+      assert.equal(denied.payload.report.review.status, 'rejected');
+      assert.equal(denied.payload.report.cases[0].rule.answer.patternId, 'NATIVE-SIGABRT');
+      approvalDecision = inspectApproval('approve');
+      const approved = await send('review-approved', approvedQuery);
+      approvalDecision = undefined;
+      assert.equal(approved.payload.report.review.status, 'approved');
+      assert.equal(approved.payload.report.cases[0].model.status, 'completed');
+      assert.equal(sentReviews, 1);
+      const result = await send('comparison-valid', query);
+      assert.equal(result.messageType, 'result', JSON.stringify(result.error));
+      const report = result.payload.report;
+      assert.equal(report.cases[0].sourceHash, hash);
+      assert.equal(report.cases[0].model.status, 'completed');
+      assert.equal(report.cases[0].model.inputHash, report.cases[0].rule.inputHash);
+      assert.match(result.payload.markdown, /NATIVE-SIGABRT/);
+      assert.doesNotMatch(JSON.stringify(result), /RAW_BRIDGE_SENTINEL/);
+      assert.equal((await send('comparison-stale-model', { ...query, configRevision: 0 })).error.code, 'CRASH_COMPARE_STALE');
+      pendingReview = { started: Promise.withResolvers(), release: Promise.withResolvers() };
+      const execution = send('comparison-cancelled', query);
+      await Promise.race([pendingReview.started.promise, execution.then(value => assert.fail(JSON.stringify(value)))]);
+      child.stdin.write(JSON.stringify({ schemaVersion: '2.1', requestId: 'comparison-cancelled', messageType: 'cancel' }) + '\n');
+      assert.equal((await execution).messageType, 'cancelled');
+      pendingReview.release.resolve();
+      await fs.appendFile(path.join(temp, input), 'changed');
+      assert.equal((await send('comparison-changed-copy', query)).error.code, 'CRASH_COMPARE_IMPORT');
+      assert.ok(!buffered.some(message => message.requestId === 'comparison-cancelled' && message.messageType === 'result'));
+    } finally {
+      pendingReview?.release.resolve();
+      review.closeAllConnections();
+      await new Promise(resolve => review.close(resolve));
+    }
     const staleMemory = await send('memory-stale', { operation: 'config.read' });
     assert.equal(staleMemory.payload.memory.contexts.memory.status, 'needs-review');
     assert.equal(staleMemory.payload.memory.contexts.memory.injected, false);

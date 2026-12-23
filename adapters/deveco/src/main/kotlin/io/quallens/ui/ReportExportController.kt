@@ -33,7 +33,7 @@ import javax.swing.SwingUtilities
  * 不持有任务、页面或审批状态，控制器只负责选择“导出哪份 run”。
  */
 internal class ReportExportController(private val parent: Component, private val service: QualLensProjectService) {
-    fun exportRun(run: JsonObject, formats: Array<String>) {
+    fun exportRun(run: JsonObject, formats: Array<String>, validate: (Path) -> Unit = {}) {
         val siteLabel = WorkbenchText.text("离线站点（ZIP）", "Offline site (ZIP)")
         val choices = formats.map { if (it == "site") siteLabel else it }.toTypedArray()
         val selected = JOptionPane.showInputDialog(parent, WorkbenchText.text("选择报告格式", "Select report format"),
@@ -51,7 +51,7 @@ internal class ReportExportController(private val parent: Component, private val
         if (!Files.exists(target) || JOptionPane.showConfirmDialog(parent,
                 WorkbenchText.text("覆盖 ${target.fileName}？", "Overwrite ${target.fileName}?"),
                 WorkbenchText.text("报告导出", "Export report"), JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION)
-            service.exportResult(run.deepCopy(), target, format)
+            service.exportResult(run.deepCopy(), target, format, validate)
     }
 
     /** 文档页导出静态站点、机器清单与 Markdown；三者来自同一份文档报告。 */

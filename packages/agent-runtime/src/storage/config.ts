@@ -209,6 +209,10 @@ export class ConfigStore {
     const root = await fs.realpath(this.projectRoot);
     return directory(await directory(root, '.quallens', create), 'agent', create);
   }
+  /** 对照只读取快照，不迁移配置或改动用户当前模型。 */
+  async readSnapshot(): Promise<ProjectAgentConfig> {
+    return (await this.existing())?.config ?? await this.legacy() ?? defaultConfig();
+  }
   async read(): Promise<ProjectAgentConfig> {
     const existing = await this.existing();
     if (existing) {

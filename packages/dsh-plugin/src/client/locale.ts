@@ -76,6 +76,7 @@ export const zh = {
   'op.design_evidence': '设计设备证据',
   'op.skill_preflight': 'Skill 预检',
   'op.fault_preflight': '故障规则预检',
+  'op.crash_compare': '故障对照',
   'op.task': '任务进度',
 
   'tab.overview': '概览',
@@ -429,6 +430,7 @@ export const en: Record<keyof typeof zh, string> = {
   'op.design_evidence': 'Design device evidence',
   'op.skill_preflight': 'Skill preflight',
   'op.fault_preflight': 'Fault-rule preflight',
+  'op.crash_compare': 'Crash comparison',
   'op.task': 'Task progress',
 
   'tab.overview': 'Overview',

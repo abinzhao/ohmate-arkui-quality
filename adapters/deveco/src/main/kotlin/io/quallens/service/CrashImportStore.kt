@@ -63,6 +63,7 @@ object CrashImportStore {
     private fun safeName(name: String): String {
         val extension = name.substringAfterLast('.', "").lowercase()
         val base = namePattern.replace(name, "_").trim('.', '_').take(96).ifBlank { "crash-input" }
+        if (base.equals("identity.json", ignoreCase = true)) return "fault-identity.json"
         return if (extension in extensions && base.endsWith(".$extension", ignoreCase = true)) base
         else "$base${if (extension in extensions) ".$extension" else ".log"}"
     }

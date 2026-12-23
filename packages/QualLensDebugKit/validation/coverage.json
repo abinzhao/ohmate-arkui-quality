@@ -21,6 +21,7 @@
     "API26": ["api26.mjs", "design-material.mjs", "native", "device"],
     "APPANALYZER": ["appanalyzer.mjs", "appgallery.mjs", "cli.mjs"],
     "RELEASE-CRASH": ["release-crash.mjs", "rules.mjs", "api20.mjs"],
+    "CRASH-COMPARISON": ["crash-comparison.mjs", "cli.mjs"],
     "PREFLIGHT": ["preflight.mjs", "gates.mjs", "cli.mjs", "native"],
     "STARTUP": ["startup.mjs", "device"],
     "SKILL-REVIEW": ["skill-review.mjs", "cli.mjs"],

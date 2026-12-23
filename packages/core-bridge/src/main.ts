@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { contentHash, stableHash, validateRuntimeMessage, MAX_MESSAGE_BYTES, RUNTIME_PROTOCOL_VERSION, CORE_VERSION,
   SCAN_RESULT_MAX_BYTES, SCAN_RESULT_PART_BYTES,
-  type RuntimeMessage, type AgentPhase, type RunStatus, type TextSnapshot, type QualityRun } from '@quallens/contracts';
+  type RuntimeMessage, type AgentPhase, type RunStatus, type TextSnapshot, type QualityRun,
+  type CrashReviewSendPlan } from '@quallens/contracts';
 import { KnowledgeIndex, LazyKnowledgeIndex, SKILL_CATALOG, redact, appGalleryMarkdown, appGalleryChecklist, appGalleryNotes, queryAppGalleryRules, sarif, verifyAppGalleryInputs,
   compareArchivedScan, resolveQualityScope, trendReport, previewNativeComponent, stageNativeComponent, readManagedArtifact,
   discoverFiles, executeTask, type DocsData, type AppGalleryCheckInput, type ManagedArtifact, type NativeComponentTemplate } from '@quallens/core';
@@ -14,12 +15,14 @@ import { ToolchainService, WorkbenchQueries, ProjectMemory, EvolutionService, pr
   DEFAULT_GLOBAL_MEMORY, readGlobalStyle, writeGlobalStyle, projectStore, globalExtendedStore, readAudit, appendAudit,
   migrateProjectMemory, migrateGlobalRules, previewGlobalSync, applyGlobalSync, isGlobalSyncTarget,
   parseMemoryMarkdown, privateContext, homeDirectory,
-  type EvolutionPlan, type MemoryReviewPlan, type GlobalSyncPlan, SkillStore } from '@quallens/agent-runtime';
+  type EvolutionPlan, type MemoryReviewPlan, type GlobalSyncPlan, SkillStore,
+  ApprovalPolicy, runCrashComparison, renderCrashComparisonMarkdown } from '@quallens/agent-runtime';
 
 const version = RUNTIME_PROTOCOL_VERSION;
 if (!isMainThread) await runAnalysisWorker(workerData);
 else {
-  interface Active { request: RuntimeMessage; controller: AbortController; sequence: number; terminal: boolean }
+  interface Active { request: RuntimeMessage; controller: AbortController; sequence: number; terminal: boolean;
+    crashApproval?: ApprovalPolicy }
   const runtime = new ProjectRuntime(process.cwd());
   const knowledgePath = fileURLToPath(new URL('./knowledge.json.gz', import.meta.url));
   const analysis = new AnalysisPool(new URL(import.meta.url), knowledgePath);
@@ -122,7 +125,48 @@ else {
   const dispatch = async (task: Active) => {
     const request = task.request, payload = request.payload!, signal = task.controller.signal;
     if (request.taskType === 'runtime') {
-      if (payload.operation === 'docs.compileExample') {
+      if (payload.operation === 'crash.review') {
+        if (Object.keys(payload).some(key => !['operation', 'projectRoot', 'input', 'sourceHash', 'modelId', 'configRevision'].includes(key)) ||
+          typeof payload.input !== 'string' || payload.input.length > 255 ||
+          typeof payload.sourceHash !== 'string' || !/^[a-f0-9]{64}$/.test(payload.sourceHash) ||
+          (payload.modelId !== undefined && (typeof payload.modelId !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(payload.modelId))) ||
+          typeof payload.configRevision !== 'number' || !Number.isSafeInteger(payload.configRevision) || payload.configRevision < 0)
+          throw Error('CRASH_COMPARE_IMPORT: 无效的故障复核请求');
+        const projectRoot = await runtime.assertProject(payload.projectRoot), policy = new ApprovalPolicy();
+        task.crashApproval = policy;
+        try {
+          const report = await runCrashComparison({ projectRoot, signal, knowledge: await loadKnowledge(),
+            imported: { path: payload.input, sourceHash: payload.sourceHash, configRevision: payload.configRevision },
+            ...(payload.modelId === undefined ? {} : { review: { modelId: payload.modelId as string,
+              authorize: async (plan: Readonly<CrashReviewSendPlan>, waitSignal: AbortSignal) => {
+              const action = {
+                toolId: 'crash.review.send', toolVersion: CORE_VERSION, argumentsHash: plan.planHash,
+                projectRoot, targets: [], executableHash: contentHash('quallens-crash-review/1'),
+                capabilities: ['model-send'], configRevision: plan.model.configRevision
+              };
+              const approval = policy.request(action, { description: '确认向选中的模型服务发送限定的故障证据摘要',
+                parameters: { origin: plan.model.origin, modelId: plan.model.modelId, configId: plan.model.configId,
+                  samples: plan.samples, dataCategories: plan.dataCategories } });
+              const ticket = await policy.wait(approval, waitSignal, item => event(task, 'running', 'approval',
+                { agentEvent: { phase: 'approval-request', text: '等待确认发送故障证据摘要', approval: item } }));
+              return policy.verify(ticket, action) ? plan.planHash : null;
+            } } }) });
+          signal.throwIfAborted();
+          finish(task, { payload: { report, markdown: renderCrashComparisonMarkdown(report) } }, report.status);
+        } finally { policy.close(); }
+      } else if (payload.operation === 'crash.compare') {
+        if (Object.keys(payload).some(key => !['operation', 'projectRoot', 'input', 'sourceHash', 'modelId', 'configRevision'].includes(key)) ||
+          typeof payload.input !== 'string' || payload.input.length > 255 ||
+          typeof payload.sourceHash !== 'string' || !/^[a-f0-9]{64}$/.test(payload.sourceHash) ||
+          typeof payload.modelId !== 'string' || !payload.modelId || payload.modelId.length > 128 ||
+          typeof payload.configRevision !== 'number' || !Number.isSafeInteger(payload.configRevision) || payload.configRevision < 0)
+          throw Error('CRASH_COMPARE_IMPORT: 无效的故障对照请求');
+        const projectRoot = await runtime.assertProject(payload.projectRoot);
+        const report = await runCrashComparison({ projectRoot, modelId: payload.modelId, signal, knowledge: await loadKnowledge(),
+          imported: { path: payload.input, sourceHash: payload.sourceHash, configRevision: payload.configRevision } });
+        signal.throwIfAborted();
+        finish(task, { payload: { report, markdown: renderCrashComparisonMarkdown(report) } }, report.status);
+      } else if (payload.operation === 'docs.compileExample') {
         if (Object.keys(payload).some(key => !['operation', 'projectRoot', 'symbolId', 'exampleHash', 'product', 'parserVersion', 'contextHash', 'inputHash', 'locale'].includes(key)) ||
           typeof payload.inputHash !== 'string' || !/^[a-f0-9]{64}$/.test(payload.inputHash) ||
           (payload.locale !== undefined && payload.locale !== 'zh-CN' && payload.locale !== 'en') ||
@@ -421,7 +465,11 @@ else {
           const sequence = runtime.steer(request.identity!, request.payload!.text as string);
           event(task, 'running', 'context', { agentEvent: { phase: 'input-queued', text: `补充 ${sequence} 已入队，将在工具边界处理` } });
         } else {
-          runtime.approve(request.identity!, request.payload!.ticketId as string, request.payload!.decision as 'approve' | 'reject');
+          const id = request.payload!.ticketId as string, decision = request.payload!.decision as 'approve' | 'reject';
+          if (task.request.payload?.operation === 'crash.review') {
+            if (!task.crashApproval) throw Error('APPROVAL_UNKNOWN');
+            task.crashApproval.respond(id, decision);
+          } else runtime.approve(request.identity!, id, decision);
           event(task, 'running', 'approval', { agentEvent: { phase: 'approval-received', text: '已接收审批，执行前将再次核对动作身份' } });
         }
       } catch (failure) {

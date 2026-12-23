@@ -53,16 +53,17 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
             controller::applyFindingFix, controller::symbolLocate)
     }
     val faultForm by deferredPage("fault-form") {
-        FaultFormPanel(controller::chooseFaultFile, controller::startFault, ::back, controller::faultSelected,
-            { value -> controller.updateSetting("aiAssist", value) })
+        FaultFormPanel(controller::chooseFaultFile, controller::startFault, ::back, controller::faultSelected)
     }
     val faultRunning by deferredPage("fault-running") { RunProgressPanel("fault", controller::stopCurrent, ::back) }
     val faultResult by deferredPage("fault-result") {
         FaultResultPanel(controller::openHarHint, controller::crashSource, controller::exportReport,
             controller::supplementFault, ::back, controller::showFullReport, controller::retryFault, controller::associateCrashSource,
             controller::crashOpenPosition, controller::crashSymbols, controller::showModelSettings, controller::deviceLogs,
-            controller::openTool, controller::reviewFaultWithSkill, controller::supplementFreezeProof,
-            { controller.openFaultForm(); controller.chooseFaultFile() })
+            controller::openTool, controller::supplementFreezeProof,
+            { controller.openFaultForm(); controller.chooseFaultFile() },
+            controller::startFaultComparison, controller::cancelFaultComparison, controller::exportFaultComparison,
+            controller::decideFaultComparison)
     }
     val docs: DocsPanel by deferredPage("docs") {
         DocsPanel(controller::startDocs, controller::exportDocuments, controller::previewComponentFromReport,
@@ -230,8 +231,8 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         runtime.update(projectName, bundle, buildMode, debugKitRequest)
     }
 
-    fun updateFaultForm(path: String?, kind: String, size: Long, aiConfigured: Boolean) {
-        faultForm.update(path, kind, size, aiConfigured)
+    fun updateFaultForm(path: String?, kind: String, size: Long) {
+        faultForm.update(path, kind, size)
     }
 
     fun updateCheckReport(task: QualityTask?, report: ReportView?) = checkResult.setReport(task, report)

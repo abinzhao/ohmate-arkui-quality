@@ -385,6 +385,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
         tasks.filter { it.type == "runtime" && it.approvalGuard != null && it.status in setOf("queued", "running") }.forEach(::cancel)
         tasks.filter { it.type == "crash" && it.crashInput?.has("sourceContext") == true &&
             it.status in setOf("queued", "running") }.forEach(::cancel)
+        tasks.filter { it.type == "crash-compare" && it.status in setOf("queued", "running") }.forEach(::cancel)
         // 删除/重命名后不再属于扫描范围，也必须淘汰此前缓存和请求。
         cache.remove(file.url)
         // safe-local 的文档写入会再次触发本方法；复检任务由同一次写入启动，不能被自身取消。
@@ -915,6 +916,60 @@ class QualLensProjectService(private val project: Project) : Disposable {
     }
     /** 最近一次已归档的 Agent 对话；用于重启后恢复上下文。 */
     fun latestConversation(): QualityTask? = tasks.lastOrNull { it.type == "agent" && it.archived && it.result != null }
+    fun crashComparisonEpochs(): Pair<Long, Long> = epoch.get() to sourceEpoch.get()
+
+    fun runCrashComparison(copy: Path, sourceHash: String, modelId: String, configRevision: Long): QualityTask? {
+        if (disposed) return null
+        val task = QualityTask("规则与大模型复核", false, "crash-compare")
+        task.inputEpoch = epoch.get()
+        task.inputSources = sourceEpoch.get()
+        task.approvalGuard = { !disposed && task.inputEpoch == epoch.get() && task.inputSources == sourceEpoch.get() }
+        tasks.add(task)
+        try { task.job = workers.submit {
+            try {
+                if (!task.transition("running")) return@submit
+                notifyUi()
+                val root = projectRoot.toAbsolutePath().normalize()
+                val input = root.relativize(copy.toAbsolutePath().normalize()).joinToString("/")
+                val request = bridge.request("runtime", JsonObject().apply {
+                    addProperty("operation", "crash.review")
+                    addProperty("projectRoot", root.toString())
+                    addProperty("input", input)
+                    addProperty("sourceHash", sourceHash)
+                    addProperty("modelId", modelId)
+                    addProperty("configRevision", configRevision)
+                }, onEvent = { event ->
+                    synchronized(task) { if (task.status == "running") task.interaction.accept(event) }
+                    notifyUi()
+                }) { progress -> if (task.status == "running") { task.progress = progress; notifyUi() } }
+                task.requestId = request.id
+                if (disposed || task.status != "running") { bridge.cancel(request.id); return@submit }
+                completeBridgeTask(task, request, 120) { response ->
+                    synchronized(task) {
+                        if (disposed || task.status != "running") return@completeBridgeTask
+                        val report = response.getAsJsonObject("report")
+                        val row = report.getAsJsonArray("cases").single().asJsonObject
+                        val selected = report.get("model")?.takeIf { it.isJsonObject }?.asJsonObject
+                        val reviewStatus = report.getAsJsonObject("review")?.get("status")?.asString
+                        check(task.inputEpoch == epoch.get() && task.inputSources == sourceEpoch.get() &&
+                            report.get("schemaVersion")?.asString == "quallens.crash-comparison/2" &&
+                            row.get("sourceHash")?.asString == sourceHash &&
+                            (selected?.get("configId")?.asString == modelId || selected == null &&
+                                reviewStatus in setOf("not-configured", "config-unavailable", "no-eligible-input", "stale", "budget-exhausted"))) {
+                            "CRASH_COMPARE_STALE: 故障样本、配置或源码已变化"
+                        }
+                        task.runtimeResult = response
+                        task.transition(report.get("status").asString)
+                    }
+                }
+            } catch (e: Exception) { failBridgeTask(task, e, "故障复核失败") }
+            finally { notifyUi() }
+        } } catch (_: RejectedExecutionException) {
+            task.message = "后台队列已满"; task.transition("failed"); notifyUi()
+        }
+        return task
+    }
+
     fun runTask(label: String, type: String, input: JsonObject): QualityTask? {
         if (disposed) return null
         val frozenInput = input.deepCopy()
@@ -996,7 +1051,8 @@ class QualLensProjectService(private val project: Project) : Disposable {
                         remove("model"); remove("provider"); remove("userContext")
                         val model = options.activeModel()
                         if (type == "agent") require(model != null) { "请选择已配置的模型；可在设置 > 模型中添加，草稿已保留" }
-                        val aiAllowed = type == "agent" || taskAi && !frozenInput.has("freezeSample") && !frozenInput.has("freezeProof") && !frozenInput.has("nativeLog") &&
+                        val rulesOnly = type == "crash" && frozenInput.get("modelPolicy")?.asString == "none"
+                        val aiAllowed = type == "agent" || taskAi && !rulesOnly && !frozenInput.has("freezeSample") && !frozenInput.has("freezeProof") && !frozenInput.has("nativeLog") &&
                             (type != "appgallery" || frozenInput.get("aiReview")?.asBoolean == true)
                         remove("aiReview")
                         if (aiAllowed && model != null) {
@@ -1081,9 +1137,10 @@ class QualLensProjectService(private val project: Project) : Disposable {
             notifyUi()
         } } catch (_: RejectedExecutionException) { archiveWarning = "工具归档失败：后台队列不可用" }
     }
-    fun exportResult(result: JsonObject, target: Path, format: String) {
+    fun exportResult(result: JsonObject, target: Path, format: String, validate: (Path) -> Unit = {}) {
         try { workers.submit {
             try {
+                validate(target)
                 if (format == "site") {
                     require(result.get("taskType")?.asString == "docs") { "EXPORT_TASK_TYPE" }
                     val site = result.getAsJsonObject("data")?.getAsJsonObject("site") ?: error("DOCS_SITE_CONTENT")
@@ -1109,6 +1166,10 @@ class QualLensProjectService(private val project: Project) : Disposable {
                     }).result.get(120, TimeUnit.SECONDS).get("text").asString
                     require(owner.inputEpoch == epoch.get() && owner.inputSources == sourceEpoch.get()) { "导出前审核输入已变化，请重新检查" }
                     rendered
+                } else if (result.get("taskType")?.asString == "crash-compare") {
+                    val data = result.getAsJsonObject("data")
+                    require(format == "json" || format == "md") { "EXPORT_FORMAT" }
+                    if (format == "json") data.getAsJsonObject("report").toString() else data.get("markdown").asString
                 } else when (format) {
                     "html" -> result.getAsJsonObject("data")?.get("html")?.asString ?: error("当前结果不含 HTML")
                     "manifest" -> result.getAsJsonObject("data")?.get("json")?.asString ?: error("当前结果不含机器清单")

@@ -86,6 +86,8 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   'crash collect': { about: '采集设备 faultlog 与最近时间窗内的本应用 hilog；需要 --device 与 --bundle',
     values: 'device bundle max-faultlogs from to', flags: 'apply' },
   'crash analyze': { about: '用官方 devecocli log 分析工程内 faultlog 或采样栈文件，输出可定位的崩溃栈', values: 'path mode limit' },
+  'crash compare': { about: '默认只跑规则；--model 在终端批准后复核，无终端用 --plan 预览和 --confirm-plan <哈希> 确认；show <报告ID> 读取摘要',
+    arg: 'show 报告ID', min: 0, max: 2, values: 'input manifest model output report-format confirm-plan', flags: 'save compact plan dsh-approval dsh-review' },
   'scaffold preview': { about: '预览新工程脚手架参数，不创建工程', values: 'name target api bundle device-type' },
   'config show': { about: '显示当前工程 Agent 配置（脱敏）' },
   'config update': { about: '预览并审批配置更新', values: 'input revision', flags: 'apply' },
@@ -282,6 +284,8 @@ export function parseArguments(argv: string[]): Command {
   if (report !== undefined && (options.output === undefined || (name === 'ci' && options.output !== '-') ||
     !(name === 'ci' ? ['json', 'sarif', 'junit', 'markdown', 'md', 'html'] : name === 'scan' ? ['json', 'sarif', 'markdown', 'md', 'html'] : ['json', 'markdown', 'md', 'html']).includes(String(report))))
     argument('--report-format 与命令或 --output 不匹配');
+  if (name === 'crash compare' && report !== undefined && !['json', 'markdown', 'md'].includes(String(report)))
+    argument('crash compare 仅支持 JSON 或 Markdown 报告');
   return { name: options.version === true ? 'version' : name, options, args: words };
 }
 export function required(command: Command, key: string): string {
