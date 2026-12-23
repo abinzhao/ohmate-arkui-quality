@@ -52,7 +52,13 @@ Debug Kit 是应用内调试工具，不替代 DevEco Profiler、FaultLog 或系
 
 ## 3. 添加依赖
 
-使用同版本本地 HAR，或从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 获取已公开附件。校验 SHA-256 后放到工程内，例如 `entry/libs/quallens-debug-kit-0.8.2.har`，然后在消费模块的 `oh-package.json5` 中声明：
+所需版本已在 OHPM 中心仓公开时，在消费模块目录执行：
+
+```sh
+ohpm install @quallens/debug-kit
+```
+
+离线接入时，使用同版本本地 HAR，或从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 获取已公开附件。校验 SHA-256 后放到工程内，例如 `entry/libs/quallens-debug-kit-0.8.2.har`，然后在消费模块的 `oh-package.json5` 中声明：
 
 ```json5
 {
