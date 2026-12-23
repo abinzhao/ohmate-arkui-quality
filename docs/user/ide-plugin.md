@@ -1,6 +1,6 @@
 # QualLens IDE 插件使用指南
 
-适用于 DevEco Studio 261.* / 262.*（262 已声明兼容，实机验证待补）和 QualLens 0.8.2-rc.1。
+适用于 DevEco Studio 261.* / 262.*（262 已声明兼容，实机验证待补）和 QualLens 0.8.2-rc.2。
 
 ## 目录
 
@@ -21,7 +21,7 @@
 
 ## 1. 安装与升级
 
-发行后从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载 `quallens-deveco-plugin-0.8.2-rc.1.zip` 并按下面的本地 ZIP 步骤安装。
+发行后从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载 `quallens-deveco-plugin-0.8.2-rc.2.zip` 并按下面的本地 ZIP 步骤安装。
 
 插件市场审核通过并上架后，可在 **Settings → Plugins → Marketplace** 搜索 **QualLens** 并安装，然后重启 DevEco Studio；若暂时搜索不到，请使用本地 ZIP。
 
@@ -29,7 +29,7 @@
 
 1. 打开 DevEco Studio。
 2. 进入 **Settings → Plugins → Install Plugin from Disk**。
-3. 选择发行文件 `quallens-deveco-plugin-0.8.2-rc.1.zip`。
+3. 选择发行文件 `quallens-deveco-plugin-0.8.2-rc.2.zip`。
 4. 重启 DevEco Studio。
 5. 打开一个 HarmonyOS 工程，在右侧或底部工具窗口中找到 **QualLens**。
 
@@ -117,6 +117,8 @@
 4. 确认时会检查文件和修订是否仍与预览一致；若应用后继续编辑，通知中的撤销动作不会覆盖这些修改。
 
 Quick Fix 只修改当前文件，不执行跨文件修复、语义 Diff 或状态管理迁移。
+
+自赋值只有作为可独立删除的语句时才提供删除预览。它出现在返回值、函数实参、箭头函数的表达式体或无大括号的分支中时，仍显示诊断，需人工处理。跨文件必填参数检查只对能静态确定的组件调用报缺失；动态键或未知展开不等同于缺参数。
 
 ### 4.4 导出报告
 

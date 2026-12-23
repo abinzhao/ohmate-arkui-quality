@@ -1,6 +1,6 @@
 # QualLens Debug Kit HAR 接入指南
 
-适用于 QualLens Debug Kit 0.8.2-rc.1，最低兼容 API20，推荐使用 API26 工具链。
+适用于 QualLens Debug Kit 0.8.2-rc.2，最低兼容 API20，推荐使用 API26 工具链。
 
 ## 目录
 
@@ -29,7 +29,7 @@
 
 ## 1. 产物说明
 
-`quallens-debug-kit-0.8.2-rc.1.har` 是 HarmonyOS byteCodeHar，包含：
+`quallens-debug-kit-0.8.2-rc.2.har` 是 HarmonyOS byteCodeHar，包含：
 
 - 应用内调试面板与悬浮入口；
 - 网络请求记录、Mock 规则和 HAR 导出；
@@ -50,12 +50,12 @@ Debug Kit 是应用内调试工具，不替代 DevEco Profiler、FaultLog 或系
 
 ## 3. 添加依赖
 
-本候选不发布到 OHPM 中心仓。请从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载已发布的 HAR，对照发行页校验 SHA-256，放到工程内，例如 `entry/libs/quallens-debug-kit-0.8.2-rc.1.har`，然后在消费模块的 `oh-package.json5` 中声明：
+本候选不发布到 OHPM 中心仓。请从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载已发布的 HAR，对照发行页校验 SHA-256，放到工程内，例如 `entry/libs/quallens-debug-kit-0.8.2-rc.2.har`，然后在消费模块的 `oh-package.json5` 中声明：
 
 ```json5
 {
   "dependencies": {
-    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.8.2-rc.1.har"
+    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.8.2-rc.2.har"
   }
 }
 ```
@@ -424,6 +424,9 @@ unregisterAdapter();
 - `urlPattern` 支持 `*` 通配（最多 2 个），不使用正则；规则按 `priority`、`updatedAt`、`id` 排序，场景 Mock 优先于规则 Mock。
 - `upsertMockRule` 写入的规则进入面板并可保存到沙箱 `mocks.json`；`source: 'host'` 的规则只存在于当前运行时，面板只读。
 - 请求 URL 必须命中适配器的 `allowedOrigins`；默认保留 200 条 / 2 MiB，最多 16 个并发请求，15 秒超时。
+- 内置真实 HTTP 传输从 API23 起可用；API20–22 无法保证系统库不跟随重定向，因此该适配器不会发出请求。这个限制不影响内存 Mock。取消、超时或切换配置之后，迟到结果不会再消耗有限次数规则。
+- 唯一 Demo 在 API20–22 且有 RCP 能力时，另行注册只访问已登记本机端口的 GET 适配器。它关闭代理及自动重定向，遇到 3xx 不请求 `Location`。业务宿主使用自己的传输时应自行保证相同的来源限制。
+- 本地规则配置按整个序列化文件的 UTF-8 字节计算 256 KiB 上限；新增、编辑或导入超限时保留上次可恢复的配置。多字节文本和 JSON 转义都占用预算。
 - `runtime.network.rules` 为 `MockRuleEngine`，同时导出 `wildcardMatch`、`matchesMockRule`、`copyMockRule` 可供宿主预校验规则。
 
 ### 6.3 存储资源

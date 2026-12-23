@@ -1,6 +1,6 @@
 # QualLens
 
-![version](https://img.shields.io/static/v1?label=version&message=0.8.2-rc.1&color=2f6feb)
+![version](https://img.shields.io/static/v1?label=version&message=0.8.2-rc.2&color=2f6feb)
 ![license](https://img.shields.io/badge/license-Apache--2.0-2f6feb)
 ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
 ![node](https://img.shields.io/badge/node-%E2%89%A5%2022-3c873a)
@@ -11,7 +11,7 @@ Three products ship independently: a **DevEco Studio workbench**, the **`quallen
 
 [User guides](docs/user/README.md) · [Quick start](docs/quickstart.md) · [Design principles](docs/design.md) · [Architecture](docs/architecture.md) · [中文](README.md)
 
-The source version is 0.8.2-rc.1. See the [release notes](docs/releases/0.8.2-rc.1.md) and [verification status](docs/acceptance/0.8.2-rc.1.md).
+The source version is 0.8.2-rc.2. See the [release notes](docs/releases/0.8.2-rc.2.md) and [verification status](docs/acceptance/0.8.2-rc.2.md).
 
 > This page mirrors the Chinese README. If they diverge, the Chinese version is authoritative.
 
@@ -41,14 +41,14 @@ QualLens adds that continuity instead of replacing the IDE:
 Download the candidate packages and checksums from [AtomGit Releases](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases). Registry and IDE marketplace installs refer to stable releases. To try this candidate, install from the downloaded files and verify them first:
 
 ```sh
-shasum -a 256 quallens-deveco-plugin-0.8.2-rc.1.zip quallens-cli-0.8.2-rc.1.tgz \
-  quallens-debug-kit-0.8.2-rc.1.har quallens-dsh-plugin-0.8.2-rc.1.tgz
+shasum -a 256 quallens-deveco-plugin-0.8.2-rc.2.zip quallens-cli-0.8.2-rc.2.tgz \
+  quallens-debug-kit-0.8.2-rc.2.har quallens-dsh-plugin-0.8.2-rc.2.tgz
 ```
 
 ### IDE plugin
 
 1. In DevEco Studio, open **Settings → Plugins → Install Plugin from Disk**.
-2. Select `quallens-deveco-plugin-0.8.2-rc.1.zip` and restart DevEco Studio.
+2. Select `quallens-deveco-plugin-0.8.2-rc.2.zip` and restart DevEco Studio.
 3. Open a HarmonyOS project and find the **QualLens** tool window on the right or at the bottom.
 
 Once the plugin is approved and listed, you can also install it from **Settings → Plugins → Marketplace**; if it is not searchable yet, use the local ZIP. See the [IDE plugin guide](docs/user/ide-plugin.md).
@@ -56,7 +56,7 @@ Once the plugin is approved and listed, you can also install it from **Settings 
 ### CLI
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.8.2-rc.1.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.8.2-rc.2.tgz
 quallens --version
 ```
 
@@ -69,7 +69,7 @@ Download the candidate HAR, place it inside the consuming project (for example `
 ```json5
 {
   "dependencies": {
-    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.8.2-rc.1.har"
+    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.8.2-rc.2.har"
   }
 }
 ```
@@ -81,7 +81,7 @@ Run `ohpm install`. Debug Kit is for debug builds only; see the [Debug Kit HAR g
 In DSH Desktop, **Plugins → Add plugin** accepts the package name `@quallens/dsh-plugin` once the npm version is available. You can also install the release TGZ directly:
 
 ```sh
-dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.2-rc.1.tgz
+dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.2-rc.2.tgz
 ```
 
 To browse by keyword, add `https://atomgit.com/qq_44924880/ohmate-arkui-quality/raw/master/docs/dsh-market-index.json` under **Plugins → Discover → Index sources**. See the [DSH plugin guide](docs/user/dsh-plugin.md).
@@ -134,7 +134,7 @@ Static risks, Heap growth, and frame timings cannot prove a business root cause 
 |---|---|
 | IDE plugin | DevEco Studio 261.\* |
 | CLI | Node.js 22+; macOS, Linux, Windows (Windows logic checks passed; native validation pending) |
-| Debug Kit | HarmonyOS 6.0.0 (API20) or later; API26 toolchain recommended. See [release verification](docs/acceptance/0.8.2-rc.1.md). |
+| Debug Kit | HarmonyOS 6.0.0 (API20) or later; API26 toolchain recommended. See [release verification](docs/acceptance/0.8.2-rc.2.md). |
 | Device features | A device or emulator; missing dependencies produce incomplete results, never invented findings |
 | Model | Optional; scanning, search, and fault fact analysis need no model |
 

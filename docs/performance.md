@@ -10,13 +10,19 @@
 | 重复扫描 | `pnpm soak:large` | 固定输入多轮结果、耗时和内存变化 |
 | 预算门禁 | `pnpm performance:gate` | 读取上面两份 JSON，检查 `violations` 与完成状态 |
 
-`QUALLENS_BENCHMARK_BUDGET_MS` 可设置冒烟预算。速度对比须使用相同源码、输入、SDK 和机器；长时宿主、设备性能与能耗证据分别采集。当前候选的验证范围见 [0.8.2-rc.1 验收记录](acceptance/0.8.2-rc.1.md)。
+`QUALLENS_BENCHMARK_BUDGET_MS` 可设置冒烟预算。速度对比须使用相同源码、输入、SDK 和机器；长时宿主、设备性能与能耗证据分别采集。当前候选的验证范围见 [0.8.2-rc.2 验收记录](acceptance/0.8.2-rc.2.md)。
 
 `benchmark:large` 与 `soak:large` 支持 `--baseline <上一次 JSON>`：p50/p95 与峰值 RSS 的允许值取基线的 110%，违规写入 `violations` 并以退出码 1 结束；没有基线时使用绝对默认值（p50 120s、RSS 2048 MB）。`soak:large --require-complete` 至少要求 30 轮。
 
 正式比较可在 macOS 上运行 `pnpm run soak:large --iterations 30 --require-complete --output build/performance-cli-soak.json`。可用 `--cli` 指定已安装发行版的 `runtime/quallens.mjs`，用相同工程和 SDK 重跑。输出保留每轮输入身份、耗时、峰值 RSS 与覆盖缺口；任一轮扫描不完整，`--require-complete` 返回 `2`。冷启动轮跑不替代长时间宿主内存观察。
 
 缓存专项用 `pnpm run benchmark:large --count 5000 --iterations 30 --with-cache`。首轮使用空的临时缓存，后续轮次复用同一缓存，报告每轮命中数和结果覆盖缺口。即使预算通过，触发报告输出上限仍保持 `incomplete`；对照时要使用相同文件集合、SDK、机器和缓存模式。
+
+REL-01 的 5,000 文件冷扫用 `node scripts/benchmark-large.mjs --pressure`。先以 `--source <基线 Git 根> --output <基线 JSON>` 采样，再以 `--baseline <基线 JSON> --output <对照 JSON>` 采当前源码，两侧使用同一版采集器。复算命令为 `node scripts/performance-gate.mjs --scan-pressure <对照 JSON>`。
+
+定位瓶颈时用 `--diagnostics` 单独采集阶段总计、内存与 V8 GC。需要进一步归因时，在临时 bundle 中分别计时两遍源文件解析、跨文件摘要与合并、各组规则和报告收尾。GC 停顿已经包含在各阶段的总耗时中。诊断样本不用于计分；改动后关闭所有探针，以同一夹具、SDK 和启动条件各预热 1 轮、计分 30 轮，保留失败样本和原始对照。
+
+两侧的原始结果哈希保持不变。如果旧版自赋值补丁仅删除表达式、新版多删除语句末尾的一个分号，采集器会在计时结束后随对照附上压缩的候选语义报告。门禁先复算候选摘要，再按固定夹具的源码、文件哈希和偏移核验每一条整句删除；仅将这些补丁的结束位置和预期原文还原为旧形式，再复算整份基线摘要。多删一个字符、少一条诊断、混入旧补丁或其它字段变化都不能通过。没有原件的旧对照仍只接受原始摘要相等。预期的 2,000 条输出上限、样本与环境身份、绝对及相对预算照常检查。
 
 知识库专项先运行 `pnpm build:node`，再用 Node 22 运行 `node scripts/benchmark-knowledge.mjs [当前知识包] [旧版知识包]`。默认当前包为 `build/node/knowledge.json.gz`，文件名用于兼容既有资源清单；加载器按文件头区分旧 gzip JSON 与索引包。每个包使用 5 个独立进程，分别记录冷加载最大值、六轮混合查询 P95、活动 RSS，以及查询后空闲 1 秒并 GC 后的最大增量 RSS。0.8.0 门禁同时要求 800 ms、120 ms、60 MiB 三项绝对预算，及同条件基线 110% 内、查询结果摘要一致。用 `pnpm performance:gate --knowledge <对照报告>` 从原始样本复算；该用例不代表全量目录导出或两小时宿主的内存。
 

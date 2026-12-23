@@ -1,10 +1,12 @@
 # QualLens 官方变化核对台账
 
-最近核对日期：2026-12-23。适用版本：QualLens 0.6.0 至 0.8.2-rc.1 / HarmonyOS 7（API 26）。0.8.0 的宿主与 SDK 实测范围见 [M0 基线](iteration-0.8.0-m0-baseline.md)。
+最近核对日期：2026-12-23。适用版本：QualLens 0.6.0 至 0.8.2-rc.2 / HarmonyOS 7（API 26）。0.8.0 的宿主与 SDK 实测范围见 [M0 基线](iteration-0.8.0-m0-baseline.md)。
 状态含义：**已同步资料**表示仓内已有可校验快照或本地官方文档；**已实现**表示有真实代码与回归；**已验证**只表示对应证据范围内通过，不扩展到其他设备或审核结论；**暂不接入**记录原因与后续落点。
 
 | 日期 | 来源 | 适用版本 | 影响 | 处理结果 |
 |---|---|---|---|---|
+| 2026-12-23 | [HarmonyOS 版本入口](https://developer.huawei.com/consumer/cn/doc/harmonyos-releases/overview-2601)、[Hvigor 版本说明](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-hvigor-releasenote)、[AppGallery 审核入口](https://developer.huawei.com/consumer/cn/doc/distribution/app/50104)、[DevEco CLI npm 标签](https://registry.npmjs.org/-/package/@deveco/deveco-cli/dist-tags) | 0.8.2-rc.2 | 三个官方入口可达，CLI `latest=1.3.14-alpha`、`stable=1.3.1-stable` | 使用现有 1.3.14-alpha 与 API26 SDK 验证，保留 API20 兼容底线；入口可达不代表规则逐条核验或新 SDK 适配。 |
+| 2026-12-23 | [应用审核指南](https://developer.huawei.com/consumer/cn/doc/doccenter-submission/50104?docScope=all)（页面更新 2026-09-21）、[审核政策总览](https://developer.huawei.com/consumer/cn/doc/doccenter-submission/50000?docScope=all)（页面更新 2026-10-09） | 本轮上架预检 | 指南涵盖应用信息、隐私、未成年人、知识产权、资质与特殊类型；总览指向专项政策 | 已读取公开页面。预检规则按实际对照标注政策依据；论坛资料仅为辅证。AGC 同渠道、同主体的正式记录未回读 |
 | 2026-12-23 | [HarmonyOS 版本入口](https://developer.huawei.com/consumer/cn/doc/harmonyos-releases/overview-2601)、[DevEco CLI npm 元数据](https://registry.npmjs.org/@deveco%2Fdeveco-cli)、[AppGallery 审核入口](https://developer.huawei.com/consumer/cn/doc/distribution/app/50104)及本机 SDK/宿主 | 0.8.2-rc.1 | CLI `latest=1.3.14-alpha`、`stable=1.3.1-stable`；本机 CLI 1.3.12、DevEco 261、ETS SDK 26.0.0.105 | 本机编译、HAR 消费与 IDE 冒烟通过；保留 API20 兼容底线。网页仅核对入口可访问，未据此判定 SDK/Kit 或审核规则变化，也未升级依赖。 |
 | 2026-12-16 | [DeepSeek Harness 官方发布](https://github.com/deepseek-ai/deepseek-harness/releases)与[npm 元数据](https://registry.npmjs.org/@deepseek-ai%2Fdsh) | 本机 Desktop 0.3.0-rc.2，公开发行记录未见稳定版 | DSH 新宿主适配，旧线 0.2 仍须可用 | 已核对渠道和本机版本；RC 不作稳定版验收，候选冻结前复核 |
 | 2026-12-16 | [DevEco CLI 官方 npm 元数据](https://registry.npmjs.org/@deveco%2Fdeveco-cli)与单一验证工程预检 | 本机 CLI 1.3.12、Studio 26.0.0.821 / build 261、ETS SDK 26.0.0.105 | 双基线复跑与最低兼容线 | 已实测工具链预检；latest 为 1.3.14-alpha。保持本机版本，26.0.1 或更新稳定宿主的实际安装包与 build 待签收 |
