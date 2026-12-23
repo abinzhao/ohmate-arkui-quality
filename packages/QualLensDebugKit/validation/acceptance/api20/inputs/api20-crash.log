@@ -1,0 +1,11 @@
+Device info: HUAWEI Pura 70 Pro+ HarmonyOS 6.0.0
+Build info: api20-sample
+Pid: 100
+Reason: TypeError
+Error name:TypeError
+Error message:Cannot read property name of undefined
+Stacktrace:
+    at render (pages/Index.ets:12:1)
+    at build (pages/Index.ets:8:3)
+Timestamp:2026-11-07 12:00:00
+sessionId:api20-sample

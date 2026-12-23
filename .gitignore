@@ -36,6 +36,7 @@ packages/QualLensDebugKit/entry/src/main/ets/quallens_examples/QualLens_*.ets
 *.class
 !adapters/deveco/gradle/wrapper/gradle-wrapper.jar
 *.log
+!/packages/QualLensDebugKit/validation/acceptance/api20/inputs/api20-crash.log
 *.sarif
 *.junit.xml
 *.rawheap
