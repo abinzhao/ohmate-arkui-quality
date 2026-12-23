@@ -35,8 +35,13 @@ class RuntimePagesController(private val service: QualLensProjectService, privat
     private var target: Target? = null
     private var knowledgeWindow: JDialog? = null
     private var knowledgeRequest: BridgeRequest? = null
-    private val knowledge by lazy { KnowledgePanel(::queryKnowledge) }
+    private val knowledgePanel = lazy { KnowledgePanel(::queryKnowledge) }
+    private val knowledge by knowledgePanel
     private var knowledgeLoaded = false
+
+    fun themeChanged() {
+        if (!disposed && knowledgePanel.isInitialized()) knowledge.themeChanged()
+    }
 
     fun openKnowledge() {
         if (disposed) return

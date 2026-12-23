@@ -311,7 +311,44 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
     }
 
     private fun reportRow(task: QualityTask) = object : JButton() {
-        private val chevron = JLabel(WorkbenchIcons.get("chevron-right", 12, WorkbenchStyles.tertiary))
+        private val title = QualityText(QualityPresentation.reportTitle(task) + if (task.archived)
+            WorkbenchKit.text(" · 历史 · 只读", " · History · Read-only") else "", 11f, true).apply {
+            foreground = WorkbenchStyles.text
+            // 卡片文字不可聚焦；去掉绘制时的光标留宽，使实际换行与测高使用同一宽度。
+            putClientProperty("caretWidth", 0)
+        }
+        private val summary = QualityText(QualityPresentation.reportSummary(task), 9.5f).apply {
+            foreground = WorkbenchStyles.tertiary
+            putClientProperty("caretWidth", 0)
+        }
+        private val tile = WorkbenchKit.iconTile(
+            when (task.type) {
+                "scan", "governance" -> "scan"
+                "crash" -> "bug"
+                "docs" -> "book"
+                "design-review" -> "search"
+                "assets" -> "preview"
+                "agent" -> "spark"
+                else -> "activity"
+            }, QualityPresentation.color(task.status), WorkbenchStyles.card, 28, 14)
+        private val trailing = JPanel(BorderLayout(WorkbenchMetrics.px(5), 0)).apply {
+            isOpaque = false
+            add(JLabel(WorkbenchKit.formatRecentTime(task.result?.get("finishedAt")?.asString)).apply {
+                font = WorkbenchStyles.font(9f); foreground = WorkbenchStyles.tertiary
+            }, BorderLayout.CENTER)
+            add(JLabel(WorkbenchIcons.get("chevron-right", 12, WorkbenchStyles.tertiary)), BorderLayout.EAST)
+        }
+        private fun textGap() = WorkbenchMetrics.px(2)
+        private fun textHeight(span: Int) = title.preferredHeightAt(span) + textGap() + summary.preferredHeightAt(span)
+        private val copy = object : JPanel(null) {
+            override fun doLayout() {
+                val titleHeight = title.preferredHeightAt(width)
+                val summaryHeight = summary.preferredHeightAt(width)
+                val top = ((height - titleHeight - textGap() - summaryHeight) / 2).coerceAtLeast(0)
+                title.setBounds(0, top, width, titleHeight)
+                summary.setBounds(0, top + titleHeight + textGap(), width, summaryHeight)
+            }
+        }.apply { isOpaque = false; add(title); add(summary) }
         init {
             name = "quallens.home-report-${task.result?.get("runId")?.asString ?: task.hashCode()}"
             layout = BorderLayout(WorkbenchMetrics.px(10), 0)
@@ -319,38 +356,24 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
             isOpaque = false; isRolloverEnabled = true
             border = WorkbenchMetrics.inset(9, 9)
             cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-            val tone = QualityPresentation.color(task.status)
-            add(WorkbenchKit.iconTile(
-                when (task.type) {
-                    "scan", "governance" -> "scan"
-                    "crash" -> "bug"
-                    "docs" -> "book"
-                    "design-review" -> "search"
-                    "assets" -> "preview"
-                    "agent" -> "spark"
-                    else -> "activity"
-                }, tone, WorkbenchStyles.card, 28, 14), BorderLayout.WEST)
-            add(WorkbenchKit.vertical(
-                QualityText(QualityPresentation.reportTitle(task) + if (task.archived)
-                    WorkbenchKit.text(" · 历史 · 只读", " · History · Read-only") else "", 11f, true)
-                    .apply { foreground = WorkbenchStyles.text },
-                WorkbenchKit.gap(2),
-                QualityText(QualityPresentation.reportSummary(task), 9.5f).apply { foreground = WorkbenchStyles.tertiary }
-            ), BorderLayout.CENTER)
-            add(object : JPanel(BorderLayout(WorkbenchMetrics.px(5), 0)) {
-                override fun getMaximumSize() = preferredSize
-            }.apply {
-                isOpaque = false
-                add(JLabel(WorkbenchKit.formatRecentTime(task.result?.get("finishedAt")?.asString)).apply {
-                    font = WorkbenchStyles.font(9f); foreground = WorkbenchStyles.tertiary
-                }, BorderLayout.CENTER)
-                add(chevron, BorderLayout.EAST)
-            }, BorderLayout.EAST)
+            add(tile, BorderLayout.WEST)
+            add(copy, BorderLayout.CENTER)
+            add(trailing, BorderLayout.EAST)
             addActionListener { openTask(task) }
             getAccessibleContext().accessibleName = "${QualityPresentation.reportTitle(task)} ${QualityPresentation.reportSummary(task)}" +
                 if (task.archived) WorkbenchKit.text(" · 历史 · 只读", " · History · Read-only") else ""
             toolTipText = QualityPresentation.reportSummary(task)
             WorkbenchKit.clickThrough(this)
+        }
+        override fun getPreferredSize(): Dimension {
+            // 按内容给两段文字留高；按钮的默认高度不包含子组件。
+            val span = WorkbenchStyles.viewportSpan(parent) ?: parent?.width?.takeIf { it > 0 }
+                ?: width.takeIf { it > 0 } ?: WorkbenchMetrics.px(320)
+            val iconSize = tile.preferredSize
+            val dateSize = trailing.preferredSize
+            val gap = (layout as BorderLayout).hgap
+            val textSpan = (span - insets.left - insets.right - iconSize.width - dateSize.width - 2 * gap).coerceAtLeast(1)
+            return Dimension(span, maxOf(textHeight(textSpan), iconSize.height, dateSize.height) + insets.top + insets.bottom)
         }
         override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         override fun getMinimumSize() = Dimension(0, preferredSize.height)

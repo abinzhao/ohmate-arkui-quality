@@ -19,7 +19,7 @@ import javax.swing.SwingUtilities
 
 private val MANAGED_EXAMPLE = Regex("^QualLens_.*\\.ets$")
 
-data class ComponentPreviewPlan(val relative: String, val text: String) {
+data class ComponentPreviewPlan(val relative: String, val text: String, val source: String) {
     companion object {
         fun from(report: JsonObject, id: String): ComponentPreviewPlan {
             require(report.get("taskType")?.asString == "docs" && id.matches(Regex("[a-f0-9]{24}"))) { "PREVIEW_CONTRACT" }
@@ -42,7 +42,7 @@ data class ComponentPreviewPlan(val relative: String, val text: String) {
                 text.split("\n@Entry\n").size == 2) { "PREVIEW_SOURCE" }
             // Methods run only from an explicit click in the page preview.
             require(kind == "component" || text.contains(".onClick(")) { "PREVIEW_METHOD_INTERACTION_REQUIRED" }
-            return ComponentPreviewPlan(relative, text)
+            return ComponentPreviewPlan(relative, text, source)
         }
     }
 }
@@ -59,12 +59,20 @@ object ComponentPreviewFiles {
         val root = Path.of(project.basePath!!).toRealPath()
         val vfs = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(root) ?: error("PREVIEW_PROJECT")
         val manager = FileDocumentManager.getInstance()
-        val evidence = report.getAsJsonArray("evidence").map { it.asJsonObject }.filter { it.get("result")?.asString == "extracted" }
-        require(evidence.isNotEmpty() && evidence.size <= 5000) { "PREVIEW_EVIDENCE" }
+        val evidence = report.getAsJsonArray("evidence")
+        require(evidence != null && evidence.size() in 1..5000) { "PREVIEW_EVIDENCE" }
+        // 示例身份包含目录外源码；提取方式只说明契约如何产生，不改变磁盘核对范围。
+        val extracted = setOf("extracted", "reused-cache")
+        val inputs = evidence.map { it.asJsonObject }
+        require(inputs.any { it.get("source")?.asString == plan.source && it.get("result")?.asString in extracted }) {
+            "PREVIEW_EVIDENCE"
+        }
+        val paths = HashSet<String>()
         var bytes = 0L
-        val sources = evidence.map { item ->
+        val sources = inputs.map { item ->
             check(!Thread.currentThread().isInterrupted) { "CANCELLED" }
             val relative = item.get("source").asString
+            require(item.get("inputHash") == report.get("inputHash") && paths.add(relative)) { "PREVIEW_EVIDENCE" }
             val source = QualityInputFiles.guarded(root, relative)
             val size = Files.size(source)
             bytes += size

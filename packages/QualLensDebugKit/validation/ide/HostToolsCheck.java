@@ -3,6 +3,7 @@ import com.intellij.openapi.project.ProjectManager;
 import com.intellij.openapi.wm.ToolWindow;
 import com.intellij.openapi.wm.ToolWindowManager;
 import com.intellij.openapi.actionSystem.impl.ActionButton;
+import com.intellij.openapi.actionSystem.impl.SimpleDataContext;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.ActionPlaces;
 import com.intellij.ide.DataManager;
@@ -978,13 +979,106 @@ public class HostToolsCheck {
             "knowledge is modeless and absent from the main tool window");
         firstKnowledge("knowledge first body without changing selection");
         screenshot(ui(() -> knowledgeWindow().getContentPane()), "knowledge-entry");
-        ui(() -> { ((AbstractButton) named(knowledgeWindow(), "quallens.knowledge-rules", true)).doClick(0); return null; });
-        firstKnowledge("fault rule first body without changing selection");
-        check(ui(() -> ((JEditorPane) named(knowledgeWindow(), "quallens.knowledge-original", true)).getText().contains("<h")),
-            "fault rule Markdown headings are rendered");
-        screenshot(ui(() -> knowledgeWindow().getContentPane()), "knowledge-first-rule");
-        ui(() -> { knowledgeWindow().dispose(); return null; });
+        var laf = com.intellij.ide.ui.LafManager.getInstance();
+        var originalTheme = ui(laf::getCurrentUIThemeLookAndFeel);
+        var settings = com.intellij.ide.ui.UISettings.getInstance();
+        boolean originalOverride = ui(settings::getOverrideLafFonts);
+        float originalFont = ui(settings::getFontSize2D);
+        float effectiveFont = originalFont > 0 ? originalFont : ui(() -> com.intellij.util.ui.UIUtil.getLabelFont().getSize2D());
+        var themes = standardThemes(laf);
+        try {
+            ui(() -> {
+                laf.setCurrentUIThemeLookAndFeel(themes.get(true)); laf.updateUI();
+                ((AbstractButton) named(knowledgeWindow(), "quallens.knowledge-rules", true)).doClick(0);
+                return null;
+            });
+            firstKnowledge("fault rule first body without changing selection");
+            var dialog = ui(HostToolsCheck::knowledgeWindow);
+            var reader = ui(() -> (JEditorPane) named(dialog, "quallens.knowledge-original", true));
+            String ruleText = ui(() -> reader.getDocument().getText(0, reader.getDocument().getLength()));
+            float baselineTabFont = ui(() -> named(dialog, "quallens.knowledge-rules", true).getFont().getSize2D());
+            check(ruleText.contains("JS-UNDEFINED-READ") && ui(() -> reader.getText().contains("<h")),
+                "first fault rule Markdown headings are rendered");
+            for (String theme : new String[]{"light", "dark", "light-large"}) {
+                ui(() -> {
+                    laf.setCurrentUIThemeLookAndFeel(themes.get(theme.equals("dark")));
+                    if (theme.equals("light-large")) {
+                        settings.setOverrideLafFonts(true); settings.setFontSize2D(effectiveFont * 1.5f);
+                        dialog.setSize(dialog.getMinimumSize().width, dialog.getHeight());
+                    }
+                    laf.updateUI();
+                    if (theme.equals("light-large")) settings.fireUISettingsChanged();
+                    return null;
+                });
+                screenshot(dialog.getContentPane(), "knowledge-first-rule-" + theme);
+                ui(() -> {
+                    var document = reader.getDocument();
+                    check(knowledgeWindow() == dialog && ruleText.equals(document.getText(0, document.getLength())),
+                        "changing theme must keep the open rule and its text");
+                    var rootView = reader.getUI().getRootView(reader);
+                    Color foreground = knowledgeTextColor(rootView, ruleText.indexOf("JS-UNDEFINED-READ"));
+                    double contrast = knowledgeContrast(foreground, reader.getBackground());
+                    check(contrast >= 4.5, "knowledge " + theme + " text contrast: " + contrast +
+                        " foreground=" + Integer.toHexString(foreground.getRGB()) +
+                        " background=" + Integer.toHexString(reader.getBackground().getRGB()));
+                    var badge = allComponents(dialog).stream().filter(JLabel.class::isInstance).map(JLabel.class::cast)
+                        .filter(label -> label.isShowing() &&
+                            ("只读规则".equals(label.getText()) || "Read-only rule".equals(label.getText())))
+                        .findFirst().orElseThrow();
+                    var bitmap = new java.awt.image.BufferedImage(badge.getWidth(), badge.getHeight(), java.awt.image.BufferedImage.TYPE_INT_RGB);
+                    var graphics = bitmap.createGraphics();
+                    try { badge.paint(graphics); } finally { graphics.dispose(); }
+                    var fill = new Color(bitmap.getRGB(4, bitmap.getHeight() / 2));
+                    check(knowledgeContrast(badge.getForeground(), fill) >= 4.5, "knowledge " + theme + " rule badge contrast");
+                    for (String id : new String[]{"quallens.knowledge-catalog", "quallens.knowledge-rules"}) {
+                        var tab = (AbstractButton) named(dialog, id, true);
+                        if (theme.equals("light-large"))
+                            check(tab.getFont().getSize2D() > baselineTabFont * 1.25f &&
+                                dialog.getWidth() == dialog.getMinimumSize().width, "test uses the enlarged font at minimum window width");
+                        var insets = tab.getInsets();
+                        var visible = new Rectangle(insets.left, insets.top,
+                            tab.getWidth() - insets.left - insets.right, tab.getHeight() - insets.top - insets.bottom);
+                        String displayed = SwingUtilities.layoutCompoundLabel(tab, tab.getFontMetrics(tab.getFont()), tab.getText(),
+                            tab.getIcon(), tab.getVerticalAlignment(), tab.getHorizontalAlignment(), tab.getVerticalTextPosition(),
+                            tab.getHorizontalTextPosition(), visible, new Rectangle(), new Rectangle(), tab.getIconTextGap());
+                        check(tab.getText().equals(displayed) && tab.getVisibleRect().width == tab.getWidth(),
+                            "knowledge " + theme + " tab title clipped: " + displayed);
+                    }
+                    passed.add("knowledge-" + theme + ": open rule text contrast=" + contrast + ", badge and tabs readable");
+                    return null;
+                });
+            }
+        } finally {
+            ui(() -> {
+                var dialog = knowledgeWindow();
+                if (dialog != null) dialog.dispose();
+                settings.setOverrideLafFonts(originalOverride); settings.setFontSize2D(originalFont);
+                laf.setCurrentUIThemeLookAndFeel(originalTheme); laf.updateUI(); settings.fireUISettingsChanged();
+                return null;
+            });
+        }
         passed.add("knowledge: catalog and fault rules automatically load first body, render Markdown, and stop spinner");
+    }
+
+    private static Color knowledgeTextColor(javax.swing.text.View view, int offset) {
+        if (view instanceof javax.swing.text.LabelView label) return label.getForeground();
+        for (int i = 0; i < view.getViewCount(); i++) {
+            var child = view.getView(i);
+            if (offset >= child.getStartOffset() && offset < child.getEndOffset()) return knowledgeTextColor(child, offset);
+        }
+        throw new AssertionError("no text view at " + offset);
+    }
+
+    private static double knowledgeContrast(Color foreground, Color background) {
+        double a = knowledgeLuminance(foreground), b = knowledgeLuminance(background);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    }
+
+    private static double knowledgeLuminance(Color color) {
+        double[] channels = {color.getRed() / 255.0, color.getGreen() / 255.0, color.getBlue() / 255.0};
+        for (int i = 0; i < channels.length; i++)
+            channels[i] = channels[i] <= 0.04045 ? channels[i] / 12.92 : Math.pow((channels[i] + 0.055) / 1.055, 2.4);
+        return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
     }
 
     /** 标题入口、默认首条正文与宿主唯一选项菜单均在当前包的真实宿主验证。 */
@@ -1757,6 +1851,10 @@ public class HostToolsCheck {
             catalogActions(projectPath, true);
             return;
         }
+        if (args.length == 4 && args[3].equals("knowledge-focus")) {
+            knowledgeEntry();
+            return;
+        }
         if (args.length == 4 && args[3].equals("preflight")) {
             preflightFlow(projectPath);
             return;
@@ -1768,6 +1866,10 @@ public class HostToolsCheck {
         if (args.length == 4 && args[3].equals("freeze-supplement")) {
             if (Files.exists(outputPath.resolve("captured-freeze.log"))) verifyCapturedFreezeProof(projectPath);
             else verifyFreezeSupplement(projectPath);
+            return;
+        }
+        if (args.length == 4 && args[3].equals("crash-compare-focus")) {
+            verifyCrashComparison(projectPath);
             return;
         }
         if (args.length == 4 && args[3].equals("docked-output")) {
@@ -2020,6 +2122,117 @@ public class HostToolsCheck {
         passed.add("history: same scan report is available in a separate IDE process");
     }
 
+    private static void verifyCrashComparison(Path projectPath) throws Exception {
+        var original = outputPath.resolve("comparison.log");
+        var content = "Reason:Signal:SIGABRT(SI_TKILL)\nFault thread info:\nTid:7, Name:worker\n#00 pc 0001 libc.so\n" + UUID.randomUUID();
+        Files.writeString(original, content);
+        var managed = projectPath.resolve(".quallens/imports").resolve(sha256(Files.readAllBytes(original)));
+        var controller = ui(() -> field(root(), "controller"));
+        var state = ui(() -> controller.getClass().getMethod("getState").invoke(controller));
+        var readRun = state.getClass().getMethod("getReport");
+        String originalId = null;
+        try {
+            ui(() -> { controller.getClass().getMethod("openFaultForm").invoke(controller); return null; });
+            awaitFor("fault import explains explicit review after local analysis", 10,
+                () -> named(root(), "quallens.fault-review-boundary", true) != null &&
+                    named(root(), "quallens.fault-ai", true) == null);
+            ui(() -> { controller.getClass().getMethod("startFault", String.class).invoke(controller, original.toString()); return null; });
+            awaitFor("current imported fault exposes comparison", 60,
+                () -> named(root(), "quallens.fault-comparison-start", true) != null);
+            check(ui(() -> named(root(), "quallens.fault-skill-review", true) == null),
+                "fault result has no alternate action that submits raw frames to an Agent");
+            originalId = ui(() -> ((com.google.gson.JsonObject) readRun.invoke(state)).get("runId").getAsString());
+            clickAsync("quallens.fault-comparison-start");
+            acceptComparisonModel();
+            awaitFor("model review shows actual scope and requires approval", 10,
+                () -> named(root(), "quallens.approval-deny", true) != null);
+            click("quallens.approval-deny");
+            awaitFor("denied review retains rule result", 15,
+                () -> named(root(), "quallens.fault-comparison-grid", true) != null &&
+                    named(root(), "quallens.fault-comparison-start", true) != null);
+            clickAsync("quallens.fault-comparison-start");
+            acceptComparisonModel();
+            awaitFor("in-flight comparison exposes approve and cancel", 10,
+                () -> named(root(), "quallens.approval-allow", true) != null &&
+                    named(root(), "quallens.fault-comparison-cancel", true) != null);
+            click("quallens.approval-allow");
+            click("quallens.fault-comparison-cancel");
+            awaitFor("cancel retains original and enables rerun", 10,
+                () -> named(root(), "quallens.fault-comparison-start", true) != null &&
+                    named(root(), "quallens.fault-comparison-export", true) == null);
+            clickAsync("quallens.fault-comparison-start");
+            acceptComparisonModel();
+            awaitFor("review has an explicit allow step", 10,
+                () -> named(root(), "quallens.approval-allow", true) != null);
+            click("quallens.approval-allow");
+            awaitFor("comparison becomes exportable", 30,
+                () -> named(root(), "quallens.fault-comparison-export", true) != null);
+            int currentWidth = ui(() -> root().getWidth());
+            try {
+                resizeDocked(750, "wide crash comparison");
+                awaitFor("comparison columns aligned at wide dock", 10, () -> comparisonStacked(false));
+                resizeDocked(340, "narrow crash comparison");
+                awaitFor("comparison columns stacked at narrow dock", 10, () -> comparisonStacked(true));
+            } finally { resizeDocked(currentWidth, "restore comparison dock"); }
+            var destination = outputPath.resolve("comparison-export.json");
+            exportCrashComparison(destination, "json");
+            var exported = com.google.gson.JsonParser.parseString(Files.readString(destination)).getAsJsonObject();
+            check("quallens.crash-comparison/2".equals(exported.get("schemaVersion").getAsString()) &&
+                "approved".equals(exported.getAsJsonObject("review").get("status").getAsString()) &&
+                "completed".equals(exported.getAsJsonArray("cases").get(0).getAsJsonObject()
+                    .getAsJsonObject("model").get("status").getAsString()), "comparison JSON contains the accepted fixture result");
+            var markdown = outputPath.resolve("comparison-export.md");
+            exportCrashComparison(markdown, "md");
+            check(Files.readString(markdown).contains(exported.get("reportId").getAsString()),
+                "Markdown and JSON represent the same report");
+            Files.writeString(managed.resolve("comparison.log"), content + "\nchanged after import");
+            clickAsync("quallens.fault-comparison-start");
+            acceptComparisonModel();
+            awaitFor("changed snapshot cannot be exported", 20,
+                () -> named(root(), "quallens.fault-comparison-start", true) != null &&
+                    named(root(), "quallens.fault-comparison-export", true) == null);
+            check(originalId.equals(ui(() -> ((com.google.gson.JsonObject) readRun.invoke(state)).get("runId").getAsString())),
+                "comparison never replaced the original fault report");
+            passed.add("crash review: deny, approve, cancel, rerun, wide/narrow, JSON/Markdown, stale snapshot and original report");
+        } finally {
+            Files.deleteIfExists(managed.resolve("identity.json"));
+            Files.deleteIfExists(managed.resolve("comparison.log"));
+            Files.deleteIfExists(managed);
+            if (originalId != null && originalId.matches("[A-Za-z0-9-]{1,128}"))
+                Files.deleteIfExists(projectPath.resolve(".quallens/runs").resolve(originalId + ".json"));
+        }
+    }
+
+    private static void exportCrashComparison(Path target, String format) throws Exception {
+        clickAsync("quallens.fault-comparison-export");
+        awaitFor("report format dialog", 10, () -> floatingControl(JOptionPane.class) != null);
+        ui(() -> {
+            var pane = floatingControl(JOptionPane.class);
+            pane.setInputValue(format); pane.setValue(JOptionPane.OK_OPTION); return null;
+        });
+        awaitFor("comparison export chooser", 10, () -> floatingControl(JFileChooser.class) != null);
+        ui(() -> { var chooser = floatingControl(JFileChooser.class); chooser.setSelectedFile(target.toFile());
+            chooser.approveSelection(); return null; });
+        awaitFor("comparison " + format + " written", 15, () -> Files.isRegularFile(target));
+    }
+
+    private static boolean comparisonStacked(boolean stacked) {
+        var grid = named(root(), "quallens.fault-comparison-grid", true);
+        return grid instanceof Container group && group.getComponentCount() == 2 &&
+            group.getComponent(0).getWidth() > 0 &&
+            (group.getComponent(1).getY() > group.getComponent(0).getY()) == stacked;
+    }
+
+    private static void acceptComparisonModel() throws Exception {
+        awaitFor("explicit comparison model dialog", 10, () -> floatingControl(JOptionPane.class) != null);
+        ui(() -> {
+            var pane = floatingControl(JOptionPane.class);
+            check(pane.getSelectionValues().length == 1, "fixture exposes only the eligible local model");
+            pane.setInputValue(pane.getSelectionValues()[0]); pane.setValue(JOptionPane.OK_OPTION);
+            return null;
+        });
+    }
+
     private static void verifyCapturedFreezeProof(Path projectPath) throws Exception {
         var original = outputPath.resolve("captured-freeze.log");
         var proof = outputPath.resolve("captured-proof.json");
@@ -2248,9 +2461,7 @@ public class HostToolsCheck {
         verifyDockedThemes(controller);
     }
 
-    private static void verifyDockedThemes(Object controller) throws Exception {
-        var laf = com.intellij.ide.ui.LafManager.getInstance();
-        var original = ui(laf::getCurrentUIThemeLookAndFeel);
+    private static Map<Boolean, com.intellij.ide.ui.laf.UIThemeLookAndFeelInfo> standardThemes(com.intellij.ide.ui.LafManager laf) throws Exception {
         var themes = ui(() -> {
             var found = new LinkedHashMap<Boolean, com.intellij.ide.ui.laf.UIThemeLookAndFeelInfo>();
             var all = laf.getInstalledThemes().iterator();
@@ -2262,6 +2473,13 @@ public class HostToolsCheck {
             return found;
         });
         check(themes.size() == 2, "real host must provide both light and dark themes");
+        return themes;
+    }
+
+    private static void verifyDockedThemes(Object controller) throws Exception {
+        var laf = com.intellij.ide.ui.LafManager.getInstance();
+        var original = ui(laf::getCurrentUIThemeLookAndFeel);
+        var themes = standardThemes(laf);
         try {
             for (var item : themes.entrySet()) {
                 boolean dark = item.getKey();
@@ -2985,7 +3203,15 @@ public class HostToolsCheck {
             var candidateType = loader.loadClass("io.quallens.service.QuickFixCandidate");
             var service = project.getService(serviceType);
             var quickFix = project.getService(quickFixType);
-            var document = ui(() -> com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().getDocument(virtual));
+            var document = ui(() -> {
+                var manager = FileEditorManager.getInstance(project);
+                manager.openFile(virtual, true);
+                var editor = manager.getSelectedTextEditor();
+                check(editor != null && editor.getContentComponent().isShowing() &&
+                    FileDocumentManager.getInstance().getFile(editor.getDocument()) == virtual,
+                    "temporary quick fix fixture has no visible editor");
+                return editor.getDocument();
+            });
             Callable<Object> scanFile = () -> ui(() -> serviceType.getMethod("scanFiles", java.util.List.class,
                 boolean.class, java.util.List.class, String.class, boolean.class).invoke(service, java.util.List.of(virtual),
                     false, java.util.List.of(), "scan", false));
@@ -3059,7 +3285,14 @@ public class HostToolsCheck {
                 ui(document::getText).equals(after + userEdit + laterEdit),
                 "exact undo must not overwrite editing done after application");
             passed.add("quick fix: manual-only finding, stale preview and undo after editing all preserve source");
-        } finally { Files.deleteIfExists(fixture); }
+        } finally {
+            ui(() -> {
+                var virtual = LocalFileSystem.getInstance().findFileByNioFile(fixture);
+                if (virtual != null) FileEditorManager.getInstance(project).closeFile(virtual);
+                return null;
+            });
+            Files.deleteIfExists(fixture);
+        }
     }
 
     private static Set<Object> fixRechecks(Object service) throws Exception {
@@ -3120,11 +3353,19 @@ public class HostToolsCheck {
                 "explicit apply or verification failed: " + proof.getContent());
             checkFixRescan(service, initial, relative, rule, after, 0);
             var beforeUndo = fixRechecks(service);
-            // 使用本次修复验证通知自己的撤销动作，不选择全局撤销栈中的其它编辑。
+            // 工具窗可能仍折叠。以可见的本次编辑器分派真实通知动作，
+            // 避免 DevEco 因触发组件不可见拒绝分派，也不绕过平台调用撤销服务。
             ui(() -> {
                 var action = proof.getActions().stream()
                     .filter(a -> "撤销本次修复".equals(a.getTemplatePresentation().getText())).findFirst().orElseThrow();
-                Notification.fire(proof, action, DataManager.getInstance().getDataContext(root()));
+                var editor = FileEditorManager.getInstance(project).getSelectedTextEditor();
+                check(editor != null && editor.getDocument() == document && editor.getContentComponent().isShowing(),
+                    "verify undo via the visible editor that owns the modified document");
+                // 真实气泡会注入通知对象；261 的 fire 只在未传上下文时自动补这个键。
+                var context = SimpleDataContext.builder()
+                    .setParent(DataManager.getInstance().getDataContext(editor.getContentComponent()))
+                    .add(Notification.KEY, proof).build();
+                Notification.fire(proof, action, context);
                 return null;
             });
             var restored = undone.get(75, TimeUnit.SECONDS);
@@ -3651,9 +3892,7 @@ public class HostToolsCheck {
         passed.add("documents: real DevEco JCEF offline catalog search and detail; user export ZIP matches every page and search index");
     }
 
-    private static void catalogActions(Path projectPath, boolean render) throws Exception {
-        var controller = ui(() -> field(root(), "controller"));
-        var state = ui(() -> field(controller, "state"));
+    private static com.google.gson.JsonObject generateCatalogReport(Object controller, Object state) throws Exception {
         ui(() -> { controller.getClass().getMethod("showDocuments").invoke(controller); return null; });
         Object previous = ui(HostToolsCheck::newest);
         click("quallens.docs-generate");
@@ -3661,13 +3900,33 @@ public class HostToolsCheck {
         var task = ui(HostToolsCheck::newest);
         awaitFor("component usage generation", 180, () -> !Set.of("queued", "running").contains(status(task)));
         check(Set.of("completed", "incomplete").contains(status(task)), "component usage usable status");
+        var result = ui(() -> (com.google.gson.JsonObject) task.getClass().getMethod("getResult").invoke(task));
+        check(result != null && "docs".equals(result.get("taskType").getAsString()), "new component usage report");
         ui(() -> { controller.getClass().getMethod("showDocuments").invoke(controller); return null; });
+        check(ui(() -> state.getClass().getMethod("getReport").invoke(state) == result), "catalog uses the new report");
         await("primary component usage list", () -> named(root(), "quallens.docs-list", true) != null &&
             ((Container) named(root(), "quallens.docs-list", true)).getComponentCount() > 0);
+        return result;
+    }
+
+    private static void catalogActions(Path projectPath, boolean render) throws Exception {
+        var controller = ui(() -> field(root(), "controller"));
+        var state = ui(() -> field(controller, "state"));
+        var run = generateCatalogReport(controller, state);
+        // 原生预览专项显式覆盖纯缓存报告，不依赖上次运行留下的缓存。
+        if (render && !"hit".equals(run.getAsJsonObject("data").getAsJsonObject("incremental").get("status").getAsString()))
+            run = generateCatalogReport(controller, state);
+        var sources = run.getAsJsonArray("evidence").asList().stream()
+            .map(com.google.gson.JsonElement::getAsJsonObject).toList();
+        if (render) {
+            var counts = new TreeMap<String, Integer>();
+            for (var source : sources) counts.merge(source.get("result").getAsString(), 1, Integer::sum);
+            check(counts.getOrDefault("extracted", 0) == 0 && counts.getOrDefault("reused-cache", 0) > 0,
+                "native preview requires a warm docs report: " + counts);
+            passed.add("catalog-preview-source-evidence: " + counts);
+        }
         check(named(root(), "quallens.docs-export", false) instanceof JButton exportButton && exportButton.isEnabled(),
             "generated docs must enable site/JSON export");
-        var run = ui(() -> (com.google.gson.JsonObject) state.getClass().getMethod("getReport").invoke(state));
-        check(run != null && run.get("taskType").getAsString().equals("docs"), "current generated report");
         var data = run.getAsJsonObject("data");
         check(named(root(), "quallens.docs-site", false) instanceof JButton siteButton &&
             siteButton.isEnabled() == hasPreviewableSite(run), "static site preview must follow generated site availability");
@@ -3682,6 +3941,8 @@ public class HostToolsCheck {
                         !Files.exists(projectPath.resolve(e.get("file").getAsString()))))
                 .findFirst().orElseThrow();
             String id = symbol.get("id").getAsString();
+            if (render) check(sources.stream().anyMatch(item -> item.get("source").equals(symbol.get("file")) &&
+                "reused-cache".equals(item.get("result").getAsString())), "selected " + kind + " comes from cached extraction");
             var sample = data.getAsJsonArray("examples").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)
                 .filter(e -> id.equals(e.get("symbolId").getAsString())).findFirst().orElseThrow();
             ui(() -> {
@@ -3740,6 +4001,27 @@ public class HostToolsCheck {
                 check(ui(() -> named(root(), "quallens.docs-preview-status", true) != null), "preview feedback is visible in primary catalog");
                 screenshot("catalog-preview-feedback-" + kind);
                 passed.add("catalog-preview-" + kind + ": exact generated page, native Previewer loaded, primary feedback visible");
+                if ("component".equals(kind)) {
+                    var stale = run.deepCopy();
+                    var context = stale.getAsJsonArray("evidence").asList().stream()
+                        .map(com.google.gson.JsonElement::getAsJsonObject)
+                        .filter(item -> "example-context".equals(item.get("result").getAsString()) &&
+                            "entry/src/main/ets/pages/Index.ets".equals(item.get("source").getAsString()))
+                        .findFirst().orElseThrow();
+                    // 模拟根外源码的磁盘哈希与报告不同，避免改动实际验证工程源码。
+                    context.addProperty("contentHash", "0".repeat(64));
+                    var loader = controller.getClass().getClassLoader();
+                    var previewFiles = loader.loadClass("io.quallens.service.ComponentPreviewFiles");
+                    try {
+                        previewFiles.getMethod("prepare", com.intellij.openapi.project.Project.class, com.google.gson.JsonObject.class, String.class)
+                            .invoke(previewFiles.getField("INSTANCE").get(null), observedProject, stale, id);
+                        throw new AssertionError("native preview accepted stale example context");
+                    } catch (java.lang.reflect.InvocationTargetException error) {
+                        check(String.valueOf(error.getCause().getMessage()).startsWith("STALE:"),
+                            "native preview must reject stale example context: " + error.getCause());
+                    }
+                    passed.add("catalog-preview-stale-context: rejects changed docs source hash outside extraction roots");
+                }
             } finally {
                 cancelPreview(previews, documents);
                 Files.deleteIfExists(target);

@@ -97,11 +97,14 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun initialize() {
         subscription = service.subscribe(::refresh)
         project.messageBus.connect(this).subscribe(LafManagerListener.TOPIC, LafManagerListener {
-            if (!disposed) { panel.themeChanged() }
+            if (!disposed) { panel.themeChanged(); runtimePages.themeChanged() }
         })
         project.messageBus.connect(this).subscribe(UISettingsListener.TOPIC, UISettingsListener {
             ApplicationManager.getApplication().invokeLater {
-                if (!disposed) { panel.themeChanged(); panel.revalidate(); panel.repaint() }
+                if (!disposed) {
+                    panel.themeChanged(); runtimePages.themeChanged()
+                    panel.revalidate(); panel.repaint()
+                }
             }
         })
         // 保留续聊上下文；报告仍由首页或历史入口显式打开。

@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
+import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { scanPressure } from './scan-pressure.mjs';
 
@@ -48,7 +49,10 @@ const docsExportFocus = process.argv.includes('--docs-export-focus');
 const designReviewFocus = process.argv.includes('--design-review-focus');
 const docsGenerateFocus = process.argv.includes('--docs-generate-focus');
 const docsTitleInspect = process.argv.includes('--docs-title-inspect');
-if ((docsExportFocus || designReviewFocus || docsGenerateFocus || docsTitleInspect) && process.argv.length !== 4 + Number(Boolean(explicitPlugin)))
+const crashCompareFocus = process.argv.includes('--crash-compare-focus');
+const knowledgeFocus = process.argv.includes('--knowledge-focus');
+if ((docsExportFocus || designReviewFocus || docsGenerateFocus || docsTitleInspect || crashCompareFocus || knowledgeFocus) &&
+    process.argv.length !== 4 + Number(Boolean(explicitPlugin)))
   throw Error('Focus regressions are standalone offline workflows');
 const soakAt = process.argv.indexOf('--soak-ms');
 const soakDuration = soakAt >= 0 ? Number(process.argv[soakAt + 1]) : undefined;
@@ -66,7 +70,8 @@ if (reportPerf !== undefined && !path.isAbsolute(reportPerf)) throw Error('--lar
 const largeReport = process.argv.includes('--large-report') || pressureReport || reportPerf !== undefined;
 if (largeReport && process.argv.length !== 4) throw Error('--large-report/--pressure-report are standalone offline workflows');
 const previewOnly = process.argv.includes('--native-preview');
-if (previewOnly && process.argv.length !== 4) throw Error('--native-preview is a standalone offline workflow');
+if (previewOnly && process.argv.length !== 4 + Number(Boolean(explicitPlugin)))
+  throw Error('--native-preview is a standalone offline workflow');
 const perf = process.argv.find(value => value.startsWith('--startup-perf='))?.slice('--startup-perf='.length);
 const lazyPages = process.argv.includes('--lazy-pages');
 if ((lazyPages && perf !== 'local') || perf !== undefined && (!['release', 'local', 'explicit'].includes(perf) ||
@@ -204,6 +209,7 @@ const output = await fs.open(path.join(paths.log, 'launcher.log'), 'w');
 const projectConfig = path.join(project, '.quallens/agent/config.json');
 const exposureFile = path.join(project, '.quallens/agent/development-exposure.json');
 let configBackup, configOwned = false, exposureBackup, exposureOwned = false, host, exited;
+let comparisonModel;
 const dockedExamples = new Map();
 const dockedExampleDir = path.join(project, 'entry/src/main/ets/quallens_examples');
 const fixtureLock = path.join(project, 'entry/oh-package-lock.json5');
@@ -228,7 +234,7 @@ hostRun: try {
         dockedExamples.set(file.name, await fs.readFile(path.join(dockedExampleDir, file.name)));
     }
   }
-  if (issue || workbenchOnly || docsExportFocus || designReviewFocus || docsGenerateFocus || docsTitleInspect || perf || previewOnly || dockedOutputOnly || startupCatalogOnly || concurrencyMode || reopenScan || process.argv.includes('--appgallery') || process.argv.includes('--live-model')) {
+  if (issue || workbenchOnly || docsExportFocus || designReviewFocus || docsGenerateFocus || docsTitleInspect || crashCompareFocus || knowledgeFocus || perf || previewOnly || dockedOutputOnly || startupCatalogOnly || concurrencyMode || reopenScan || process.argv.includes('--appgallery') || process.argv.includes('--live-model')) {
     // 新能力验收使用临时有效配置；工程历史配置可能仍带旧产品迁移标记。
     // 原字节仅留在内存，并在宿主退出后恢复，不放进日志或截图证据。
     const stat = await fs.lstat(projectConfig).catch(error => { if (error.code !== 'ENOENT') throw error; });
@@ -248,8 +254,29 @@ hostRun: try {
     configOwned = true;
     const liveModels = process.argv.includes('--live-model') ? [{ id: 'deepseek-flash', name: `DeepSeek · ${liveModel}`,
       provider: { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: liveModel, reasoning: 'high' } }] : [];
+    if (crashCompareFocus) {
+      // HTTP 夹具只验证真实宿主、Bridge 传输和取消；不冒充本机模型质效验收。
+      comparisonModel = createServer(async (request, response) => {
+        try {
+          let body = '';
+          for await (const chunk of request) body += chunk;
+          const candidate = JSON.parse(JSON.parse(body).messages[1].content).candidates[0];
+          await delay(1800);
+          response.setHeader('content-type', 'application/json');
+          response.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+            patternId: candidate.pattern.id, evidenceIds: candidate.evidenceIds,
+          }) } }] }));
+        } catch { if (!response.destroyed) { response.statusCode = 400; response.end(); } }
+      });
+      await new Promise((resolve, reject) => {
+        comparisonModel.once('error', reject);
+        comparisonModel.listen(0, '127.0.0.1', resolve);
+      });
+      liveModels.push({ id: 'crash-compare-fixture', name: 'Comparison fixture', provider: { type: 'local',
+        endpoint: `http://127.0.0.1:${comparisonModel.address().port}/v1`, model: 'fixture' } });
+    }
     await fs.writeFile(projectConfig, JSON.stringify({
-      schemaVersion: 2, revision: 0, models: liveModels, activeModelId: liveModels.length ? 'deepseek-flash' : '',
+      schemaVersion: 2, revision: 0, models: liveModels, activeModelId: !crashCompareFocus && liveModels.length ? 'deepseek-flash' : '',
       memory: { text: '', enabled: false }, globalRules: { entries: [] }, rules: { entries: [] },
       tools: { nodePath: '', cliPath: '' }, rulesLength: 'full',
       selection: { automatic: false, product: '', buildMode: 'debug', debugKitRequest: 'auto' }
@@ -272,7 +299,7 @@ hostRun: try {
   const agent = spawn(java, ['-cp', `${jar}${path.delimiter}${path.join(studio, 'lib/*')}`,
     issue ? 'HostUiCheck' : 'HostToolsCheck', String(host.pid), await fs.realpath(paths.output), paths.config, project,
     ...(issue ? [`--issue=${issue}`] : []),
-    ...(freezeOnly ? ['freeze-supplement'] : quickFixOnly ? ['quickfix'] :
+    ...(crashCompareFocus ? ['crash-compare-focus'] : knowledgeFocus ? ['knowledge-focus'] : freezeOnly ? ['freeze-supplement'] : quickFixOnly ? ['quickfix'] :
       preflightOnly ? ['preflight'] : appAnalyzerErrorOnly ? ['appanalyzer-error'] :
       dockedOutputOnly ? ['docked-output'] : startupCatalogOnly ? ['startup-catalog'] : concurrencyMode ? [concurrencyMode] :
       docsExportFocus ? ['docs-export-focus'] : designReviewFocus ? ['design-review-focus'] :
@@ -283,7 +310,7 @@ hostRun: try {
     ...(process.argv.includes('--live-model') ? ['live-model'] : [])], { stdio: 'inherit' });
   const code = await new Promise((resolve, reject) => { agent.once('error', reject); agent.once('exit', resolve); });
   if (code !== 0) throw Error(`HOST_TOOLS_FAILED: ${stage}`);
-  if (docsExportFocus || designReviewFocus || docsGenerateFocus || docsTitleInspect) {
+  if (docsExportFocus || designReviewFocus || docsGenerateFocus || docsTitleInspect || knowledgeFocus) {
     console.log(`Workbench focus check passed; scoped evidence ${paths.output}`);
     break hostRun;
   }
@@ -341,6 +368,10 @@ hostRun: try {
   }
   if (freezeOnly) {
     console.log(`Freeze supplement host checks passed; scoped evidence ${paths.output}`);
+    break hostRun;
+  }
+  if (crashCompareFocus) {
+    console.log(`Isolated comparison workflow passed (HTTP fixture); scoped evidence ${paths.output}`);
     break hostRun;
   }
   if (dockedOutputOnly || startupCatalogOnly || concurrencyMode) {
@@ -460,6 +491,10 @@ hostRun: try {
     host.kill('SIGTERM');
     const timer = setTimeout(() => host.kill('SIGKILL'), 10000);
     await exited; clearTimeout(timer);
+  }
+  if (comparisonModel) {
+    comparisonModel.closeAllConnections();
+    await new Promise(resolve => comparisonModel.close(resolve));
   }
   if (fixtureLockBefore) {
     const current = await fs.readFile(fixtureLock);

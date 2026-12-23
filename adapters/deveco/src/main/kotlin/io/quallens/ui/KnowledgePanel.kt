@@ -66,6 +66,7 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
     }
     private var sourceText = ""
     private var bodyText = ""
+    private var originalMarkup: String? = null
     private var displayMetadata = false
     private val metadata = WorkbenchStyles.quiet(WorkbenchStyles.button(WorkbenchText.text("查看元数据", "Show metadata"), "quallens.knowledge-metadata") {
         displayMetadata = !displayMetadata
@@ -450,10 +451,10 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
             border = WorkbenchMetrics.inset(4, 10, 4, 10); cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
             addActionListener { action() }
         }
-        override fun updateUI() { super.updateUI(); font = WorkbenchStyles.font(12f, isSelected); foreground = if (isSelected) WorkbenchStyles.accent else WorkbenchStyles.muted }
-        override fun getPreferredSize(): Dimension {
-            val metrics = getFontMetrics(font)
-            return Dimension(metrics.stringWidth(text) + JBUI.scale(20), maxOf(metrics.height, JBUI.scale(14)) + JBUI.scale(8))
+        override fun updateUI() {
+            super.updateUI()
+            font = WorkbenchStyles.font(12f, isSelected)
+            foreground = if (isSelected) WorkbenchStyles.accent else WorkbenchStyles.muted
         }
         override fun paintComponent(g: Graphics) {
             val copy = g.create() as Graphics2D
@@ -469,8 +470,6 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
                 copy.color = WorkbenchStyles.accent; copy.stroke = BasicStroke(JBUI.scale(1.5f))
                 copy.drawRoundRect(0, 0, width - 1, height - 1, arc, arc)
             }
-            foreground = if (isSelected) WorkbenchStyles.accent else WorkbenchStyles.muted
-            font = WorkbenchStyles.font(12f, isSelected)
             copy.dispose(); super.paintComponent(g)
         }
     }
@@ -494,6 +493,8 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
         rules.text = WorkbenchText.text("故障规则", "Fault rules")
         catalog.isSelected = !rulesMode; rules.isSelected = rulesMode
         catalog.font = WorkbenchStyles.font(12f, !rulesMode); rules.font = WorkbenchStyles.font(12f, rulesMode)
+        catalog.foreground = if (rulesMode) WorkbenchStyles.muted else WorkbenchStyles.accent
+        rules.foreground = if (rulesMode) WorkbenchStyles.accent else WorkbenchStyles.muted
     }
     private fun searchGlobal() {
         if (query.text.isBlank()) return
@@ -550,7 +551,7 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
         }
         loading(false, friendly)
         message.text = friendly; message.foreground = WorkbenchStyles.danger
-        original.text = WorkbenchStyles.html("<h2>${WorkbenchText.text("暂时无法读取", "Unable to read")}</h2><p>${TaskCommand.escape(friendly)}</p>", readingCss())
+        renderMarkup("<h2>${WorkbenchText.text("暂时无法读取", "Unable to read")}</h2><p>${TaskCommand.escape(friendly)}</p>")
         source.text = WorkbenchText.text("请求失败，查询内容已保留，可重试。", "Request failed; the query is preserved and can be retried.")
         showDetailContent()
     }
@@ -588,7 +589,9 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
         listTitle.text = WorkbenchText.text("搜索结果", "Results")
         if (filtered.isEmpty()) {
             detailTitle.text = ""; detailMeta.text = ""; detailActions.isVisible = false
-            original.text = WorkbenchStyles.html("<h2>${WorkbenchText.text("没有匹配结果", "No matching results")}</h2><p>${WorkbenchText.text("当前页签没有命中项，可切换页签或清除搜索。", "No hits in this tab; switch tabs or clear the search.")}</p>", readingCss())
+            renderMarkup("<h2>${WorkbenchText.text("没有匹配结果", "No matching results")}</h2><p>${
+                WorkbenchText.text("当前页签没有命中项，可切换页签或清除搜索。", "No hits in this tab; switch tabs or clear the search.")
+            }</p>")
             source.text = WorkbenchText.text("检索范围：内置资料与故障规则。", "Search scope: built-in references and fault rules.")
             listSummary.text = WorkbenchText.text("资料 $documentCount · 故障规则 $ruleCount", "References $documentCount · Fault rules $ruleCount")
             message.text = WorkbenchText.text("资料 $documentCount · 故障规则 $ruleCount", "References $documentCount · Fault rules $ruleCount")
@@ -657,8 +660,7 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
         detailMeta.text = listOf(sourcePath, version).filter { it.isNotBlank() }.joinToString(" · ")
         detailMeta.toolTipText = listOf(sourcePath, version, "$currentStart:$currentEnd / $currentTotal").filter { it.isNotBlank() }.joinToString(" · ")
         if (currentRule) {
-            rangeBadge.update(WorkbenchText.text("只读规则", "Read-only rule"),
-                WorkbenchStyles.tint(WorkbenchStyles.warning), WorkbenchStyles.line, WorkbenchStyles.warning)
+            updateRuleBadge()
         } else {
             rangeBadge.update(WorkbenchText.text("行 $currentStart–$currentEnd / $currentTotal", "Lines $currentStart–$currentEnd / $currentTotal"),
                 WorkbenchStyles.field, WorkbenchStyles.line, WorkbenchStyles.muted)
@@ -672,6 +674,23 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
         detailActions.isVisible = !currentRule || metadata.isVisible
         message.text = if (truncated) WorkbenchText.text("本段已截断，可继续读取后续内容", "Section truncated; continue to the next range") else ""
         showDetailContent()
+    }
+    private fun updateRuleBadge() {
+        rangeBadge.update(WorkbenchText.text("只读规则", "Read-only rule"),
+            WorkbenchStyles.tint(WorkbenchStyles.warning), WorkbenchStyles.line, WorkbenchStyles.warning)
+    }
+    fun themeChanged() {
+        updateTabs()
+        if (currentRule && rangeBadge.isVisible) updateRuleBadge()
+        originalMarkup?.let { markup ->
+            val dot = original.caret.dot
+            val mark = original.caret.mark
+            renderMarkup(markup, preservePosition = true)
+            val length = original.document.length
+            original.caret.setDot(mark.coerceAtMost(length))
+            original.caret.moveDot(dot.coerceAtMost(length))
+        }
+        revalidate(); repaint()
     }
     private fun showDetailContent() {
         (detailCards.layout as CardLayout).show(detailCards, "content")
@@ -705,7 +724,6 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
         td, th { padding: 5px 7px; border-bottom: 1px solid ${WorkbenchStyles.rgb(WorkbenchStyles.line)}; vertical-align: top; }
     """.trimIndent()
     private fun renderOriginal(preservePosition: Boolean = false) {
-        val position = detailScroll.viewport.viewPosition
         metadata.isVisible = bodyText != sourceText
         val actionLabel = if (displayMetadata) WorkbenchText.text("仅看正文", "Body only") else WorkbenchText.text("查看元数据", "Show metadata")
         metadata.text = actionLabel
@@ -719,9 +737,18 @@ class KnowledgePanel(private val request: (JsonObject) -> Unit) : JPanel(BorderL
             content = content.lineSequence().dropWhile { it != firstLine }.drop(1).joinToString("\n").trimStart('\r', '\n')
         }
         val body = TaskCommand.markdown(content)
-        original.text = WorkbenchStyles.html(if (frontMatter.isBlank()) body else
-            body.replaceFirst("<body>", "<body><pre>${TaskCommand.escape(frontMatter.trimEnd())}</pre>"), readingCss())
-        if (preservePosition) SwingUtilities.invokeLater { detailScroll.viewport.viewPosition = position }
+        val markup = if (frontMatter.isBlank()) body else
+            body.replaceFirst("<body>", "<body><pre>${TaskCommand.escape(frontMatter.trimEnd())}</pre>")
+        renderMarkup(markup, preservePosition)
+    }
+    private fun renderMarkup(markup: String, preservePosition: Boolean = false) {
+        val position = detailScroll.viewport.viewPosition
+        // Markdown 可复用；Swing 的 HTML 样式保存具体色值，必须在主题变化后重新生成。
+        originalMarkup = markup
+        original.text = WorkbenchStyles.html(markup, readingCss())
+        if (preservePosition) SwingUtilities.invokeLater {
+            if (originalMarkup === markup) detailScroll.viewport.viewPosition = position
+        }
         else original.caretPosition = 0
     }
     private fun updateButtons() {

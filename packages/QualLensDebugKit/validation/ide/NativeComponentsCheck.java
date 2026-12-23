@@ -216,9 +216,32 @@ public class NativeComponentsCheck {
         }
         throw new AssertionError("settings section not found: " + componentName);
     }
+    static void verifyRecentReportLayout(TaskHomePanel home, int width, float scale, String theme) {
+        var title = named(home, "quallens.home-recent-title");
+        check(title instanceof JLabel, "recent reports use a single-line title label at " + width + "/" + scale);
+        var label = (JLabel) title;
+        check(label.getWidth() >= label.getFontMetrics(label.getFont()).stringWidth(label.getText()),
+            "recent report title is not wrapped or clipped at " + width + "/" + scale);
+        var row = (JButton) named(home, "quallens.home-report-recent-scan-1");
+        var text = (Container) ((BorderLayout) row.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+        for (var child : text.getComponents()) {
+            if (!(child instanceof JTextArea line)) continue;
+            try {
+                var end = line.modelToView2D(line.getDocument().getLength());
+                var bounds = SwingUtilities.convertRectangle(line, new Rectangle(0, 0, line.getWidth(), line.getHeight()), row);
+                check(line.getWidth() > 0 && end != null && end.getMaxY() <= line.getHeight() &&
+                    bounds.y + bounds.height <= row.getHeight() - row.getInsets().bottom,
+                    "recent report text clipped at " + width + "/" + scale + "/" + theme +
+                        ": " + line.getText() + ", row=" + row.getHeight() + ", text=" + bounds + ", end=" + end);
+            } catch (javax.swing.text.BadLocationException failure) { throw new AssertionError(failure); }
+        }
+    }
     public static void main(String[] args) throws Exception {
-        verifyAtomicReportOutput();
-        verifyOfflineSiteExport();
+        boolean recentOnly = java.util.Arrays.equals(args, new String[]{"--recent-reports-only"});
+        if (!recentOnly) {
+            verifyAtomicReportOutput();
+            verifyOfflineSiteExport();
+        }
         Thread.setDefaultUncaughtExceptionHandler((thread, failure) -> {
             failure.printStackTrace(); System.exit(1);
         });
@@ -233,6 +256,28 @@ public class NativeComponentsCheck {
             var recentTask = new io.quallens.service.QualityTask("scan", false, "scan", false);
             recentTask.setStatus("completed"); recentTask.setResult(recentRun);
             home.update("QualLensDebugKit", "entry", "API 26", "ready", java.util.List.of(recentTask));
+            if (recentOnly) {
+                var font = UIManager.getFont("Label.font");
+                // 使用与完整布局测试相同的原生 peer，确保滚动区取得真实 viewport 宽度。
+                var frame = new JFrame("QualLens Recent Reports");
+                try {
+                    frame.setContentPane(home);
+                    frame.pack();
+                    for (float scale : new float[]{1f, 1.25f, 1.5f}) for (int width : new int[]{260, 460, 920}) {
+                        com.intellij.ui.scale.JBUIScale.setUserScaleFactor(scale);
+                        UIManager.put("Label.font", font.deriveFont(font.getSize2D() * scale));
+                        SwingUtilities.updateComponentTreeUI(home);
+                        frame.setSize(width, 860);
+                        frame.validate();
+                        layout(home);
+                        verifyRecentReportLayout(home, width, scale, "default");
+                    }
+                } finally {
+                    frame.dispose();
+                }
+                System.out.println("PASS: recent report layout (3 widths × 3 font scales)");
+                return;
+            }
             check("QualLensDebugKit".equals(((JTextArea) named(home, "quallens.home-project")).getText()), "home shows the project name");
             check(named(home, "quallens.home-report-recent-scan-1") instanceof AbstractButton, "home shows recent report rows");
             // 设计审阅与 UI 设计是两个独立入口。
@@ -1571,13 +1616,7 @@ public class NativeComponentsCheck {
                                 }
                             }
                         }
-                        if (page == home) {
-                            var title = named(home, "quallens.home-recent-title");
-                            check(title instanceof JLabel, "recent reports use a single-line title label at " + width + "/" + scale);
-                            var titleLabel = (JLabel) title;
-                            check(titleLabel.getWidth() >= titleLabel.getFontMetrics(titleLabel.getFont()).stringWidth(titleLabel.getText()),
-                                "recent report title is not wrapped or clipped at " + width + "/" + scale);
-                        }
+                        if (page == home) verifyRecentReportLayout(home, width, scale, theme);
                         if (page == documents && width == 460 && scale == 1f) {
                             var searchBar = named(documents, "quallens.docs-search-bar");
                             var filters = named(documents, "quallens.docs-filters");
@@ -1668,6 +1707,7 @@ public class NativeComponentsCheck {
                 composer.dispose(); frame.dispose();
             }
         });
+        if (recentOnly) return;
         System.out.println("Native components: draft, steering, cancellation, IME event, scope menu, document detail return and 260/320/460/600/920/1440 containment passed");
         System.out.println("Native visual contract: 260/320/460/600/920/1440 x 100/125/150% x light/dark/high-contrast passed (54 grid points per page)");
     }
