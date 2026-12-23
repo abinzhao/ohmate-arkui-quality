@@ -13,6 +13,6 @@ import { EMPTY, readCards, subscribe, type SessionCards } from './store.js';
  * @param sessionId - session to follow.
  * @returns the latest snapshot, re-rendering on every record.
  */
-export function useSessionCards(sessionId: string | undefined): SessionCards {
-  return useSyncExternalStore(subscribe, () => readCards(sessionId), () => EMPTY);
+export function useSessionCards(sessionId: string | undefined, root: string | undefined): SessionCards {
+  return useSyncExternalStore(subscribe, () => readCards(sessionId, root), () => EMPTY);
 }

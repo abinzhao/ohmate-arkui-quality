@@ -221,7 +221,8 @@ export class ComponentInspector {
       // Counts can be high frequency; emit at most one correlation event per second.
       if (watch.draws === 1 || watch.lastDrawAt - lastEventAt >= 1000) {
         lastEventAt = watch.lastDrawAt;
-        this.events.record('component-draw', this.windowId + '/' + componentId + ' draws=' + watch.draws);
+        this.events.record('component-draw', this.windowId + '/' + componentId + ' draws=' + watch.draws,
+          '', '', 'info', this.events.module, { windowId: this.windowId });
       }
     };
     this.watches.set(id, watch);

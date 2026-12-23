@@ -1,6 +1,6 @@
 # 当前验收出口
 
-当前候选见 [0.8.2-rc.2 验收记录](0.8.2-rc.2.md)；历史版本见 [0.8.1](0.8.1.md)、[0.8.0](0.8.0.md)、[0.7.1](0.7.1.md)、[0.7.0](0.7.0.md) 与 [0.6.0](0.6.0.md)。
+当前候选见 [0.8.2-rc.2 验收记录](0.8.2-rc.2.md)；正式版尚未发布，见 [0.8.2 正式发行准备记录](0.8.2.md)。历史版本见 [0.8.1](0.8.1.md)、[0.8.0](0.8.0.md)、[0.7.1](0.7.1.md)、[0.7.0](0.7.0.md) 与 [0.6.0](0.6.0.md)。
 
 [当前能力矩阵](STATUS.md) 是当前状态入口，[capabilities.json](capabilities.json) 是机器可读事实源；[P4.json](P4.json) 与 [DISTRIBUTION.json](DISTRIBUTION.json) 分别绑定当前源码证明与发行回执。
 
@@ -29,7 +29,7 @@ pnpm run test acceptance-status.mjs
 
 `release:readiness` 是 C-REL 冻结前的只读准备检查，汇总目标版本冻结、发行一致性、REL-01 发行性能收据、验收矩阵、宿主/设备层级、宿主与模型证据、两条 CI 分线回执和非作者独立复核 8 项；全部就绪退出 0，存在缺证或未冻结项退出 2，存在失效/冲突证据退出 1。它复核使用组织认可公钥签署的记录和重算指标；公钥实际归属与复核人员独立性须由组织确认。
 
-`acceptance:refresh` 从 [当前源码证明](P4.json) 刷新产物哈希并登记实际证据，源码不匹配时拒绝。刷新后运行 `pnpm run acceptance:status --write`。
+`acceptance:refresh` 从 [当前源码证明](P4.json) 和 [分发回执](DISTRIBUTION.json) 读取并核对当前四件套，再登记实际证据。可用 `--host-summary <相对路径> --host-acceptance <相对路径>` 成对登记 DevEco 收据，用 `--dsh-host <相对路径>` 登记 DSH 收据；省略时对应宿主保持未验证。刷新后运行 `pnpm run acceptance:status --write`。
 
 `acceptance:gate` 在矩阵有效但缺独立评测时退出 2。独立评测要求 v2 人工复核记录带[可信外部签名](../independent-review/README.md)，冻结评测器重算的资格和双80/双90均通过：
 

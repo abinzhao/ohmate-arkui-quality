@@ -17,6 +17,7 @@
  * panel's HTML reports and PNG posters are rendered by the host instead of the
  * renderer.
  */
+import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -205,7 +206,9 @@ async function readEntry(root: string, op: string): Promise<ResultEntry | { op: 
     if (!result || typeof result !== 'object' || typeof (result as any).operation !== 'string') {
       return { op, reason: 'not a QualLens result' };
     }
-    return { op, updatedAt: safe.mtime.toISOString(), bytes: safe.size, card: cardMeta(result) };
+    // 与实时卡片写入结果时使用同一个文件摘要。
+    const resultId = createHash('sha256').update(safe.body).digest('hex');
+    return { op, updatedAt: safe.mtime.toISOString(), bytes: safe.size, card: cardMeta(result, resultId) };
   } catch (error) {
     return { op, reason: `unreadable (${String((error as Error)?.message ?? error)})` };
   }

@@ -32,6 +32,36 @@ test('matrix validity is distinct from independent or overall acceptance', () =>
   assert.match(renderMatrix(report), /P0 整体：\*\*incomplete/);
 }));
 
+test('验收刷新只登记当前分发回执的四件套，拒绝历史版本、缺包和变更字节', () => withRoot(root => {
+  const version = '0.8.2', directory = path.join(root, 'dist', 'quallens-0.8.2');
+  fs.mkdirSync(directory, { recursive: true });
+  const names = { plugin: 'quallens-deveco-plugin-0.8.2.zip', har: 'quallens-debug-kit-0.8.2.har',
+    cli: 'quallens-cli-0.8.2.tgz', dsh: 'quallens-dsh-plugin-0.8.2.tgz' };
+  const files = Object.entries(names).map(([id, name]) => {
+    fs.writeFileSync(path.join(directory, name), id);
+    return { id, name, sha256: sha256(id), bytes: id.length };
+  });
+  const current = { sha256: digest, files: 1, packaging: { sha256: suiteHash } };
+  const receipt = { schemaVersion: 'quallens.distribution-source/2', version, productSource: current, files };
+  const read = payload => status.currentDistributionArtifacts(root, payload, version, current);
+  assert.deepEqual(read(receipt), files.map(({ id, name, sha256 }) => ({ id, path: `dist/quallens-0.8.2/${name}`, sha256 })));
+  assert.throws(() => read({ ...receipt, version: '0.8.0' }), /ACCEPTANCE_REFRESH_DISTRIBUTION/);
+  assert.throws(() => read({ ...receipt, productSource: { sha256: suiteHash } }), /ACCEPTANCE_REFRESH_DISTRIBUTION/);
+  assert.throws(() => read({ ...receipt, productSource: { ...current, packaging: { sha256: digest } } }), /ACCEPTANCE_REFRESH_DISTRIBUTION/);
+  assert.throws(() => read({ ...receipt, files: files.slice(1) }), /ACCEPTANCE_REFRESH_DISTRIBUTION/);
+  fs.writeFileSync(path.join(directory, names.cli), 'new');
+  assert.throws(() => read(receipt), /ACCEPTANCE_REFRESH_ARTIFACT:cli/);
+}));
+
+test('验收刷新明确接收同次宿主收据，不从旧版目录找默认值', () => {
+  assert.deepEqual(status.hostRefreshInputs([]), {});
+  assert.deepEqual(status.hostRefreshInputs(['--dsh-host', 'build/current/dsh.json', '--host-summary',
+    'build/current/dev.json', '--host-acceptance', 'build/current/host.json']),
+    { dshHostPath: 'build/current/dsh.json', hostSummaryPath: 'build/current/dev.json', hostAcceptancePath: 'build/current/host.json' });
+  assert.throws(() => status.hostRefreshInputs(['--host-summary', 'build/current/dev.json']), /ACCEPTANCE_REFRESH_HOST_ARGS/);
+  assert.throws(() => status.hostRefreshInputs(['--dsh-host', 'a.json', '--dsh-host', 'b.json']), /ACCEPTANCE_REFRESH_HOST_ARGS/);
+});
+
 test('topic 4 cannot pass on accuracy alone without current compile, rule-library and API20 evidence', () => withRoot(root => {
   const m = manifest(), report = inspectMatrix(root, m, { sha256: digest, files: 1 });
   report.independent = { status: 'passed' };

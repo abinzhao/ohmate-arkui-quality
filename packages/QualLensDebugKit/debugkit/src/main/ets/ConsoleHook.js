@@ -43,3 +43,12 @@ export function attachConsole(sink) {
     try { restore(); } finally { owner = undefined; }
   };
 }
+
+// 进程级 Console 仅允许单所有者；辅助采集失败不能阻止第二个 Runtime 启动。
+export function attachOptionalConsole(sink, onUnavailable) {
+  try { return attachConsole(sink); }
+  catch (error) {
+    onUnavailable(error instanceof Error ? error : new Error('CONSOLE_ATTACH_FAILED'));
+    return undefined;
+  }
+}

@@ -863,7 +863,7 @@ test('DSH client context and hydration read the host routes', async () => {
     assert.match(calls[0], /^\/api\/quallens\/context\?root=%2Fwork%2Fapp$/);
     assert.equal(await hydrateResults('session-routes', '/work/app'), 1);
     assert.match(calls[1], /^\/api\/quallens\/results\?root=%2Fwork%2Fapp$/);
-    assert.equal(readCards('session-routes').byOp.get('check')?.summary, 'checked');
+    assert.equal(readCards('session-routes', '/work/app').byOp.get('check')?.summary, 'checked');
 
     globalThis.fetch = async () => ({ ok: true, json: async () => ({ ok: true, harmony: false }) });
     assert.deepEqual(await fetchProjectContext('/work/other'), { harmony: false });
@@ -956,14 +956,96 @@ test('DSH overview keeps the newest diagnosis first after network and cache hydr
   globalThis.fetch = async () => ({ ok: true, json: async () => ({ ok: true, results }) });
   try {
     assert.equal(await hydrateResults('latest-network', root), 2);
-    assert.deepEqual(readCards('latest-network').order, ['diagnose', 'check']);
+    assert.deepEqual(readCards('latest-network', root).order, ['diagnose', 'check']);
     assert.equal(hydrateFromCache('latest-cache', root), 2);
-    assert.deepEqual(readCards('latest-cache').order, ['diagnose', 'check']);
+    assert.deepEqual(readCards('latest-cache', root).order, ['diagnose', 'check']);
   } finally {
     globalThis.fetch = originalFetch;
     if (originalStorage) Object.defineProperty(globalThis, 'localStorage', originalStorage);
     else delete globalThis.localStorage;
   }
+});
+
+test('DSH 迟到的恢复只补空位，工作区切换不覆盖实时结果', async () => {
+  const original = globalThis.fetch;
+  const reply = Promise.withResolvers();
+  const session = 'hydration-live-race';
+  const root = '/work/current';
+  const other = '/work/other';
+  const card = (op, summary, workspace = root) => ({ v: 1, op, status: 'completed', summary, project: { root: workspace } });
+  globalThis.fetch = async () => ({ ok: true, json: () => reply.promise });
+  try {
+    const pending = hydrateResults(session, root);
+    recordResult(session, card('scan', '实时'));
+    recordResult(session, card('scan', '另一工程', other));
+    reply.resolve({ ok: true, root, results: [
+      { op: 'scan', updatedAt: '2026-12-23T10:00:00.000Z', card: card('scan', '旧扫描') },
+      { op: 'check', updatedAt: '2026-12-23T09:00:00.000Z', card: card('check', '补入检查') },
+    ] });
+    assert.equal(await pending, 1);
+    const snapshot = readCards(session, root);
+    assert.deepEqual(snapshot.order, ['scan', 'check']);
+    assert.equal(snapshot.byOp.get('scan')?.summary, '实时');
+    assert.equal(snapshot.history.has('scan'), false);
+    assert.equal(readCards(session, other).byOp.get('scan')?.summary, '另一工程');
+  } finally { globalThis.fetch = original; }
+});
+
+test('DSH 同一恢复结果不增加历史，迟到的较旧恢复无法回退卡片', async () => {
+  const original = globalThis.fetch;
+  const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const storage = new Map();
+  const root = '/work/repeated';
+  const session = 'hydration-repeat';
+  const entry = (updatedAt, summary) => ({ op: 'scan', updatedAt,
+    card: { v: 1, op: 'scan', status: 'completed', summary, project: { root } } });
+  const older = entry('2026-12-23T09:00:00.000Z', '旧版');
+  const newer = entry('2026-12-23T10:00:00.000Z', '新版');
+  const reply = results => ({ ok: true, json: async () => ({ ok: true, root, results }) });
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, value),
+  } });
+  try {
+    globalThis.fetch = async () => reply([older]);
+    await hydrateResults('seed-cache', root);
+    assert.equal(hydrateFromCache(session, root), 1);
+    const initial = readCards(session, root);
+    assert.equal(hydrateFromCache(session, root), 0);
+    assert.equal(await hydrateResults(session, root), 0);
+    assert.equal(readCards(session, root), initial);
+    globalThis.fetch = async () => reply([newer]);
+    assert.equal(await hydrateResults(session, root), 1);
+    globalThis.fetch = async () => reply([older]);
+    assert.equal(await hydrateResults(session, root), 0);
+    assert.equal(readCards(session, root).byOp.get('scan')?.summary, '新版');
+    assert.deepEqual(readCards(session, root).history.get('scan')?.map(item => item.summary), ['旧版']);
+    assert.equal(hydrateFromCache('remount', root), 1);
+    assert.equal(readCards('remount', root).byOp.get('scan')?.summary, '新版');
+  } finally {
+    globalThis.fetch = original;
+    if (originalStorage) Object.defineProperty(globalThis, 'localStorage', originalStorage);
+    else delete globalThis.localStorage;
+  }
+});
+
+test('DSH 恢复和对话收到同一结果时不重复写入趋势', async () => {
+  const original = globalThis.fetch;
+  const root = '/work/same-result';
+  const session = 'hydration-same-result';
+  const first = { v: 1, op: 'scan', status: 'completed', code: 'OK', summary: '同一结果',
+    project: { root }, resultId: 'a'.repeat(64) };
+  const entry = (card, hour) => ({ op: 'scan', updatedAt: `2026-12-23T${hour}:00:00.000Z`, card });
+  let results = [entry(first, '09')];
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ ok: true, root, results }) });
+  try {
+    assert.equal(await hydrateResults(session, root), 1);
+    recordResult(session, { ...first });
+    assert.equal(readCards(session, root).history.has('scan'), false);
+    results = [entry({ ...first, resultId: 'b'.repeat(64), summary: '晚到恢复' }, '10')];
+    assert.equal(await hydrateResults(session, root), 0);
+    assert.equal(readCards(session, root).byOp.get('scan')?.summary, '同一结果');
+  } finally { globalThis.fetch = original; }
 });
 
 test('DSH discards an older workspace result even if the host responds after abort', async () => {
@@ -977,7 +1059,7 @@ test('DSH discards an older workspace result even if the host responds after abo
     abort.abort();
     complete({ ok: true, results: [{ card: { v: 1, op: 'check', status: 'completed', summary: 'old' } }] });
     assert.equal(await pending, 0);
-    assert.equal(readCards('workspace-switched').byOp.size, 0);
+    assert.equal(readCards('workspace-switched', '/old').byOp.size, 0);
   } finally { globalThis.fetch = original; }
 });
 

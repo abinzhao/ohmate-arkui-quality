@@ -150,6 +150,7 @@ export class SystemFaultCollector {
   private identity: SessionIdentity;
   private delayedDir: string;
   private cases: CrashCase[] = [];
+  private casesRevision: number = 0;
   private watcher: hiAppEvent.Watcher | undefined = undefined;
   private delayedWatcher: hiAppEvent.Watcher | undefined = undefined;
   private tail: Promise<void> = Promise.resolve();
@@ -198,6 +199,7 @@ export class SystemFaultCollector {
       return;
     }
     if (!this.active || generation !== this.generation) { return; }
+    this.casesRevision++;
     this.cases = [];
     try {
       if (saved) {
@@ -367,6 +369,7 @@ export class SystemFaultCollector {
     while (next.length - start > 8 || total > limit) { total -= sizes[start++] + 1; }
     await this.files.write('crashes.json', '[' + rows.slice(start).join(',') + ']');
     this.cases = next.slice(start);
+    this.casesRevision++;
     if (start) { this.events.log('warn', 'crash', '故障库因容量覆盖旧记录：' + start); }
     this.events.record(delayed ? 'delayed-fault' : 'crash-received', result.type + ' ' + result.session, '', result.id);
   }
@@ -380,6 +383,8 @@ export class SystemFaultCollector {
       return copy;
     });
   }
+  /** @internal 面板用来判断是否需要重建故障快照。 */
+  snapshotRevision(): number { return this.casesRevision; }
   async stop(): Promise<void> {
     this.active = false; this.generation++;
     if (this.watcher) { hiAppEvent.removeWatcher(this.watcher); this.watcher = undefined; }

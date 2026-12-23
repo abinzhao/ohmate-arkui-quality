@@ -8,7 +8,7 @@ import { setImmediate as turn } from 'node:timers/promises';
 import { analyzeAppGallery, appGallery, verifyAppGalleryInputs } from '../../core/src/appgallery/appgallery.ts';
 import { AppGalleryAnalysis } from '../../core/src/appgallery/appgallery-analysis.ts';
 import { reviewAppGalleryAi } from '../../core/src/appgallery/appgallery-ai.ts';
-import { queryAppGalleryRules } from '../../core/src/appgallery/appgallery-rules.ts';
+import { primaryLocator, queryAppGalleryRules } from '../../core/src/appgallery/appgallery-rules.ts';
 import { appGalleryMarkdown } from '../../core/src/appgallery/appgallery-reports.ts';
 import { appgalleryCommand } from '../../cli/src/appgallery.ts';
 import { zipBuffer } from '../../../scripts/zip-archive.mjs';
@@ -223,15 +223,14 @@ test('P1-11 changing candidate bytes during review invalidates the in-flight rec
 test('P1-13 all rule records separate primary locators from offline forum evidence', () => {
   const directory = queryAppGalleryRules({ limit: 100 });
   assert.equal(directory.total, 49);
-  const verified = ['AG-FL-04', 'AG-FL-07', 'AG-INFO-01', 'AG-INFO-02', 'AG-INFO-03', 'AG-INFO-07',
-    'AG-INFO-08', 'AG-UR-01', 'AG-UR-06', 'AG-UR-08', 'AG-UR-09'];
-  assert.deepEqual(directory.rules.filter(r => r.policy.verified).map(r => r.id).sort(), verified);
-  assert.equal(directory.policyCoverage.verifiedRuleCount, 11);
+  assert.deepEqual(directory.rules.filter(r => !r.policy.verified).map(r => r.id), []);
+  assert.equal(directory.policyCoverage.verifiedRuleCount, 49);
   for (const rule of directory.rules) {
     assert.equal(rule.source.kind, 'forum-explanation');
     assert.match(rule.policy.url, /doccenter-submission\//);
     if (rule.policy.verified) {
-      assert.equal(rule.policy.version, '2026-09-21 17:31');
+      if (/faq-01|50128/.test(rule.policy.url)) assert.equal(rule.policy.version, '2026-10-15 16:38');
+      else if (/\/50104\b/.test(rule.policy.url)) assert.equal(rule.policy.version, '2026-09-21 17:31');
       assert.equal(rule.policy.basis, 'official-clause');
       assert.ok(rule.policy.scope);
     } else assert.equal(rule.policy.version, null);
@@ -239,13 +238,22 @@ test('P1-13 all rule records separate primary locators from offline forum eviden
     assert.ok(rule.applicability && rule.inputs.length && rule.checks.length);
   }
   assert.equal(directory.rules.find(r => r.id === 'AG-INFO-08').policy.clause, '1.19');
-  assert.equal(directory.rules.find(r => r.id === 'AG-FL-06').policy.clause, null);
+  assert.match(directory.rules.find(r => r.id === 'AG-PR-04').policy.url, /faq-01/);
+  assert.equal(directory.rules.find(r => r.id === 'AG-36-01').policy.clause, '3.6');
+  assert.equal(directory.rules.find(r => r.id === 'AG-FL-06').policy.clause, '12 第17类');
+  assert.match(directory.rules.find(r => r.id === 'AG-INFO-06').policy.url, /\/50129\b/);
+  const labels = directory.rules.find(r => r.id === 'AG-PR-03');
+  assert.match(labels.policy.url, /\/privacy-label\b/);
+  assert.equal(labels.policy.version, null);
+  assert.match(primaryLocator(labels), /官方条款.*更新时间未公布或未核对/);
+  assert.match(primaryLocator(directory.rules.find(r => r.id === 'AG-INFO-08')), /页面更新 2026-09-21 17:31/);
+  assert.match(directory.rules.find(r => r.id === 'AG-FL-02').policy.scope, /联网.*不能/);
 });
 test('P1-13 archived report describes policy gaps independently of triggered checks', async () => {
   const data = await analyzeAppGallery({ files: [] });
   const md = appGalleryMarkdown({ data, missing: data.missing, inputHash: 'fixture' });
   for (const topic of ['资质', '年龄分级', '特殊类型', '知识产权', '实时材料']) assert.ok(md.includes(topic), topic);
-  assert.match(md, /主政策.*11\/49/); assert.match(md, /同渠道.*同主体/);
+  assert.match(md, /官方.*49\/49/); assert.match(md, /同渠道.*同主体/);
   assert.equal(data.checks.length, 0);
 });
 test('P1-13 planned automatic, material and manual checks partition each rule, not the primary policy', () => {

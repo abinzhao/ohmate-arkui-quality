@@ -30,8 +30,10 @@ function pageStateText(state: uiObserver.RouterPageState): string {
 
 export class WindowProbe {
   private ui: UIContext;
+  private windowId: string;
   private events: EventStore;
   private performance: PerformanceMonitor;
+  private currentPage: string = 'unknown';
   private draw: (() => void) | undefined = undefined;
   private active: boolean = false;
   private navigation: (info: uiObserver.NavDestinationInfo) => void;
@@ -39,13 +41,18 @@ export class WindowProbe {
   private page: (info: uiObserver.RouterPageInfo) => void;
   constructor(ui: UIContext, windowId: string, events: EventStore, performance: PerformanceMonitor,
     pageChanged: (page: string) => void) {
-    this.ui = ui; this.events = events; this.performance = performance;
+    this.ui = ui;
+    this.windowId = windowId;
+    this.events = events;
+    this.performance = performance;
     this.navigation = (info: uiObserver.NavDestinationInfo) => {
       if (!this.active) { return; }
-      this.events.windowId = windowId;
-      this.events.record('navigation', info.name + ' · ' + navStateText(info.state));
+      const name = typeof info.name === 'string' ? info.name : 'resource-' + info.name.id;
+      if (name.startsWith('quallens.')) { return; }
+      this.events.record('navigation', name + ' · ' + navStateText(info.state), '', '', 'info',
+        this.events.module, { windowId: windowId, page: name });
       if (info.state === uiObserver.NavDestinationState.ON_SHOWN) {
-        pageChanged(typeof info.name === 'string' ? info.name : 'resource-' + info.name.id);
+        pageChanged(name);
       }
     };
     this.navigationSwitch = (info: uiObserver.NavDestinationSwitchInfo) => {
@@ -55,16 +62,16 @@ export class WindowProbe {
       const fromName: string = typeof from.name === 'string' ? from.name : 'resource-' + from.name.id;
       if (fromName.startsWith('quallens.')) { return; }
       const id: ResourceStr = from.navigationId;
-      this.events.windowId = windowId;
       pageChanged('navBar:' + (typeof id === 'string' ? id : 'resource-' + id.id));
     };
     this.page = (info: uiObserver.RouterPageInfo) => {
       if (!this.active) { return; }
-      this.events.windowId = windowId;
-      this.events.record('router', info.name + ' · ' + pageStateText(info.state));
+      this.events.record('router', info.name + ' · ' + pageStateText(info.state), '', '', 'info',
+        this.events.module, { windowId: windowId, page: info.name });
       if (info.state === uiObserver.RouterPageState.ON_PAGE_SHOW) { pageChanged(info.name); }
     };
   }
+  setPage(page: string): void { this.currentPage = page; }
   start(frames: boolean = true): void {
     if (this.active) { return; }
     this.active = true;
@@ -76,7 +83,9 @@ export class WindowProbe {
         // API12 UIObserver observes drawing without requesting another Vsync.
         // Reposting FrameCallback makes an otherwise idle window continuously render.
         const draw = (): void => {
-          if (this.active && this.draw === draw) { this.performance.frame(Date.now()); }
+          if (this.active && this.draw === draw) {
+            this.performance.observeFrame({ windowId: this.windowId, page: this.currentPage });
+          }
         };
         this.draw = draw;
         this.ui.getUIObserver().on('willDraw', draw);

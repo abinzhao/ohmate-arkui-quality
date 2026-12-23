@@ -73,6 +73,15 @@ if ((lazyPages && perf !== 'local') || perf !== undefined && (!['release', 'loca
     perf === 'explicit' && !explicitPlugin || process.argv.length !== 4 + Number(lazyPages) + Number(Boolean(explicitPlugin))))
   throw Error('Use --live-host --startup-perf=release|local; --lazy-pages is only for the local bundle');
 const dockedOutputOnly = process.argv.includes('--docked-output');
+const startupCatalogOnly = process.argv.includes('--startup-catalog');
+const hostConcurrency = process.argv.slice(2).filter(value => ['--settings-conflict', '--build-agent-concurrency'].includes(value));
+if (hostConcurrency.length > 1 || hostConcurrency.length && process.argv.slice(2).some(value => value.startsWith('--') &&
+    !['--live-host', '--evidence-output', ...hostConcurrency].includes(value) && !value.startsWith('--plugin-zip=')))
+  throw Error('Host concurrency checks are standalone offline workflows');
+const concurrencyMode = hostConcurrency[0]?.slice(2);
+if (startupCatalogOnly && process.argv.slice(2).some(value => value.startsWith('--') &&
+    !['--live-host', '--startup-catalog', '--evidence-output'].includes(value) && !value.startsWith('--plugin-zip=')))
+  throw Error('--startup-catalog is a standalone offline workflow');
 const quickFixOnly = process.argv.includes('--quickfix');
 const freezeOnly = process.argv.includes('--freeze-supplement');
 const preflightOnly = process.argv.includes('--preflight');
@@ -95,6 +104,13 @@ const freezeProofInputs = [process.env.QUALLENS_FREEZE_PROOF_ORIGINAL, process.e
 if (freezeProofInputs.some(Boolean) && (!freezeOnly || !freezeProofInputs.every(Boolean)))
   throw Error('The Freeze proof test needs --freeze-supplement and both input files.');
 await fs.access(jar);
+// 宿主 ZIP 能正常加载，不代表验证工程自身的 Hvigor 插件已构建。
+if (workbenchOnly || dockedOutputOnly || concurrencyMode) {
+  const hvigorBundle = path.join(root, 'build/node/hvigor-plugin.cjs');
+  if (!(await fs.lstat(hvigorBundle).catch(error => {
+    if (error.code === 'ENOENT') return undefined; throw error;
+  }))?.isFile()) throw Error('HOST_FIXTURE_HVIGOR_REQUIRED: run pnpm build:ci-node before opening the fixture');
+}
 const stage = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-tools-host-'));
 const paths = Object.fromEntries(['config', 'system', 'log', 'plugins', 'home', 'output'].map(name => [name, path.join(stage, name)]));
 for (const folder of Object.values(paths)) await fs.mkdir(folder);
@@ -179,6 +195,8 @@ console.log(`Host locale ${locale}`);
 const vmArgs = [...options, ...localeArgs, ...launch.additionalJvmArguments.map(s => s.replaceAll('$APP_PACKAGE', path.dirname(studio))),
   ...['config', 'system', 'log', 'plugins'].map(name => `-Didea.${name}.path=${paths[name]}`),
   `-Duser.home=${paths.home}`, `-Didea.home.path=${studio}`, '-Didea.initially.ask.config=never',
+  // 仅信任本次隔离进程启动参数中登记的自有验证工程，不写用户 IDE 的信任配置。
+  '-Didea.trust.all.projects=true',
   '-Dide.show.tips.on.startup.default.value=false', '-Dide.no.platform.update=true',
   '-cp', launch.bootClassPathJarNames.map(name => path.join(studio, 'lib', name)).join(path.delimiter),
   launch.mainClass, project];
@@ -210,7 +228,7 @@ hostRun: try {
         dockedExamples.set(file.name, await fs.readFile(path.join(dockedExampleDir, file.name)));
     }
   }
-  if (issue || workbenchOnly || docsExportFocus || designReviewFocus || docsGenerateFocus || docsTitleInspect || perf || previewOnly || dockedOutputOnly || reopenScan || process.argv.includes('--appgallery') || process.argv.includes('--live-model')) {
+  if (issue || workbenchOnly || docsExportFocus || designReviewFocus || docsGenerateFocus || docsTitleInspect || perf || previewOnly || dockedOutputOnly || startupCatalogOnly || concurrencyMode || reopenScan || process.argv.includes('--appgallery') || process.argv.includes('--live-model')) {
     // 新能力验收使用临时有效配置；工程历史配置可能仍带旧产品迁移标记。
     // 原字节仅留在内存，并在宿主退出后恢复，不放进日志或截图证据。
     const stat = await fs.lstat(projectConfig).catch(error => { if (error.code !== 'ENOENT') throw error; });
@@ -256,7 +274,7 @@ hostRun: try {
     ...(issue ? [`--issue=${issue}`] : []),
     ...(freezeOnly ? ['freeze-supplement'] : quickFixOnly ? ['quickfix'] :
       preflightOnly ? ['preflight'] : appAnalyzerErrorOnly ? ['appanalyzer-error'] :
-      dockedOutputOnly ? ['docked-output'] :
+      dockedOutputOnly ? ['docked-output'] : startupCatalogOnly ? ['startup-catalog'] : concurrencyMode ? [concurrencyMode] :
       docsExportFocus ? ['docs-export-focus'] : designReviewFocus ? ['design-review-focus'] :
       docsGenerateFocus ? ['docs-generate-focus'] : docsTitleInspect ? ['docs-title-inspect'] :
       workbenchOnly ? [soakDuration !== undefined && legacySoakWorkbench && !traceDocsWait ? 'soak-workbench-legacy' : traceDocsWait ? 'workbench-docs-trace' : 'workbench'] : previewOnly ? ['native-preview'] : largeReport ? [legacyReportPerf ? 'large-report-perf-v071' : reportPerf ? 'large-report-perf' : pressureReport ? 'pressure-report' : 'large-report'] :
@@ -325,8 +343,9 @@ hostRun: try {
     console.log(`Freeze supplement host checks passed; scoped evidence ${paths.output}`);
     break hostRun;
   }
-  if (dockedOutputOnly) {
-    console.log(`Docked output checks passed; scoped evidence ${paths.output}`);
+  if (dockedOutputOnly || startupCatalogOnly || concurrencyMode) {
+    const label = concurrencyMode ?? (startupCatalogOnly ? 'Startup catalog' : 'Docked output');
+    console.log(`${label} checks passed; scoped evidence ${paths.output}`);
     break hostRun;
   }
   if (workbenchOnly || reopenScan) {

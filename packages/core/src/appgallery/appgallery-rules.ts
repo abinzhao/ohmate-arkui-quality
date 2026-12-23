@@ -4,7 +4,7 @@ import type { AppGalleryRule, AppGalleryDimension } from './appgallery-types.js'
 
 export const APPGALLERY_RULE_VERSION = '2026-11-10.2';
 // 本地规则快照、映射索引和官方页面更新时间分开记录。
-const { guideLocators, ...coverage } = index;
+const { guideLocators, relatedPrimarySources, ...coverage } = index;
 // 每个专题项保留逐条人工核对点。自动子检查独立登记，避免把目录完整度当作判定准确率。
 const groups: [string, string, AppGalleryDimension, string, string, string, string[]][] = [
   ['AG-35-01', '系统功能重复', 'value', 'value', 'System feature duplication', '提供专业能力与可感知的独特价值', ['系统功能差异', '垂直场景', '交互价值']],
@@ -92,7 +92,14 @@ export const APPGALLERY_RULES: AppGalleryRule[] = groups.map(([id, title, dimens
   if (!source || !source.url || !source.acquiredAt || !/^[a-f0-9]{64}$/.test(source.textHash)) throw Error(`APPGALLERY_SOURCE: ${name}`);
   const automatic = APPGALLERY_AUTO_CHECKS[id];
   const manualIds = manual.map((_, i) => `${id}:manual-${i + 1}`);
-  const locator = (guideLocators as Record<string, { clause: string; scope: string } | undefined>)[id];
+  const locator = (guideLocators as Record<string, { clause: string; scope: string;
+    source?: 'privacy-collection' | 'privacy-link' | keyof typeof relatedPrimarySources } | undefined>)[id];
+  const locatorSource = locator?.source;
+  const policyUrl = locatorSource === 'privacy-collection' ? index.privacyFaq[1] :
+    locatorSource === 'privacy-link' ? index.privacyFaq[0] :
+      locatorSource ? relatedPrimarySources[locatorSource] : index.guide;
+  const policyVersion = !locator ? null : !locatorSource ? index.guideUpdatedAt :
+    locatorSource === 'privacy-collection' || locatorSource === 'privacy-link' ? '2026-10-15 16:38' : null;
   const forumClause = id.startsWith('AG-35') ? '3.5' : id.startsWith('AG-36') ? '3.6' :
     id.startsWith('AG-37') ? '3.7' : id === 'AG-FL-05' ? '5' : null;
   const high = new Set(['AG-PR-01', 'AG-PR-02', 'AG-PR-03', 'AG-PR-04', 'AG-PR-05', 'AG-UR-03', 'AG-UR-04', 'AG-UR-07',
@@ -108,7 +115,7 @@ export const APPGALLERY_RULES: AppGalleryRule[] = groups.map(([id, title, dimens
     inputs: ['app-json', 'module-json', 'resources', 'ets', 'metadata', ...(name === 'privacy' ? ['privacy-policy'] : []),
       ...(dimension === 'assets' ? ['screenshots'] : []), ...(name === 'homogeneity' ? ['portfolio'] : [])],
     source: { ...source, kind: 'forum-explanation', section: `${source.title} / ${title}` },
-    policy: { url: index.guide, clause: locator?.clause ?? forumClause, version: locator ? index.guideUpdatedAt : null,
+    policy: { url: policyUrl, clause: locator?.clause ?? forumClause, version: policyVersion,
       verified: !!locator, basis: locator ? 'official-clause' : forumClause ? 'forum-reference' : 'unmapped',
       ...(locator ? { scope: locator.scope } : {}) },
     evidenceBoundary: '静态配置、文本与依赖线索不证明运行行为、材料真实性、市场状态或华为审核结论；人工项必须补现场证据',
@@ -123,7 +130,10 @@ export function appGalleryRule(id: string): AppGalleryRule {
 }
 export function primaryLocator(rule: AppGalleryRule) {
   const { clause, basis, verified, version, scope } = rule.policy;
-  if (verified) return `主政策 §${clause}（页面更新 ${version}）：${scope}`;
+  if (verified) {
+    const freshness = version ? `页面更新 ${version}` : '页面更新时间未公布或未核对';
+    return `官方条款 §${clause}（${freshness}）：${scope}`;
+  }
   return clause ? `主政策定位 ${clause}（${basis === 'forum-reference' ? '论坛转述' : '审查索引'}，原文及版本未核验）` :
     '主政策条款未对照，版本未核验';
 }

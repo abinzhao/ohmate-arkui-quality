@@ -53,6 +53,7 @@ export interface ResetParticipant {
   rollback(): Promise<void>;
 }
 export interface LogFilter { level?: string; module?: string; traceId?: string; query?: string }
+export interface RuntimeEventContext { windowId?: string; page?: string }
 export class RuntimeEvent {
   id: string = '';
   sequence: number = 0;
@@ -87,6 +88,7 @@ export interface NetworkRequest {
   headers: HeaderEntry[];
   body: string;
   traceId: string;
+  context?: RuntimeEventContext;
 }
 export interface NetworkResponse { status: number; headers: HeaderEntry[]; body: string }
 export interface NetworkAdapter {

@@ -10,6 +10,20 @@ import { captureFailure, captureOptions, captureShots } from './capture.js';
 import { outcome, type CliIO, type CliResult, type TerminalControls } from './io.js';
 import { approvalRequest } from './approval.js';
 import { terminalText } from './fix-diff.js';
+import { appGalleryImageEditor } from './appgallery-image-editor.js';
+
+async function outputFolder(root: string, output: string, signal: AbortSignal) {
+  appGalleryPath(output);
+  let folder = root;
+  for (const part of output.split('/')) {
+    signal.throwIfAborted();
+    folder = path.join(folder, part);
+    await fs.mkdir(folder, { mode: 0o700 }).catch(error => { if (error.code !== 'EEXIST') throw error; });
+    const stat = await fs.lstat(folder);
+    if (stat.isSymbolicLink() || !stat.isDirectory()) throw Error('APPGALLERY_OUTPUT_PATH');
+  }
+  return folder;
+}
 
 async function exportReports(root: string, output: string, run: QualityRun, signal: AbortSignal) {
   appGalleryPath(output);
@@ -17,13 +31,7 @@ async function exportReports(root: string, output: string, run: QualityRun, sign
   if (inputs.some(i => i.kind === 'directory' && (output === i.path || output.startsWith(i.path + '/'))) ||
     ['appgallery.json', 'appgallery.md', 'appgallery.sarif', 'appgallery-checklist.md', 'appgallery-notes.md']
       .some(name => inputs.some(i => i.path === `${output}/${name}`))) throw Error('APPGALLERY_OUTPUT_INPUT_COLLISION');
-  let folder = root;
-  for (const part of output.split('/')) {
-    folder = path.join(folder, part);
-    await fs.mkdir(folder, { mode: 0o700 }).catch(error => { if (error.code !== 'EEXIST') throw error; });
-    const stat = await fs.lstat(folder);
-    if (stat.isSymbolicLink() || !stat.isDirectory()) throw Error('APPGALLERY_OUTPUT_PATH');
-  }
+  const folder = await outputFolder(root, output, signal);
   const documents = { 'appgallery.json': JSON.stringify(run, null, 2), 'appgallery.md': appGalleryMarkdown(run),
     'appgallery.sarif': JSON.stringify(sarif(run, []), null, 2), 'appgallery-checklist.md': appGalleryChecklist(run),
     'appgallery-notes.md': appGalleryNotes(run) };
@@ -39,6 +47,15 @@ async function exportReports(root: string, output: string, run: QualityRun, sign
   return Object.keys(documents).map(name => `${output}/${name}`);
 }
 export async function appgalleryCommand(command: Command, host: CliHost, io: CliIO, terminal: TerminalControls): Promise<CliResult> {
+  if (command.name === 'appgallery prepare-images') {
+    const output = command.options.output;
+    if (typeof output !== 'string') throw Error('CLI_ARGUMENT: --output 需要提供工程内的相对目录');
+    const folder = await outputFolder(host.root, output, io.signal);
+    const name = 'appgallery-image-editor.html';
+    io.signal.throwIfAborted();
+    await fs.writeFile(path.join(folder, name), appGalleryImageEditor(), { flag: 'wx', mode: 0o600 });
+    return outcome({ file: output + '/' + name, upload: false }, 'completed', 'OK', []);
+  }
   if (command.name !== 'appgallery check') {
     const args = command.name === 'appgallery rule' ? { id: command.args[0] } :
       { offset: integer(command, 'offset', 0, 10000, 0), limit: integer(command, 'limit', 1, 100, 40) };
@@ -93,7 +110,7 @@ export async function appgalleryCommand(command: Command, host: CliHost, io: Cli
         args.screenshots = preview.screenshots;
         const consent = { provider, endpoint, model, files: preview.files };
         const description = `用途：上架截图视觉复核（个人信息、第三方元素、宣传一致性）。接收端：${provider} · ${model} · ${endpoint}。` +
-          `本轮视觉复核仅发送以上 ${images.length} 张原图及相对路径、尺寸，失败时可能对同图重试一次。不会自动遮盖，请先在本地遮盖敏感内容。拒绝则仅复核文本，Ctrl-C 取消本轮。`;
+          `本轮视觉复核仅发送以上 ${images.length} 个文件的当前内容及相对路径、尺寸，失败时可能对同图重试一次。未编辑的文件会按原图发送，可先用 appgallery prepare-images 在本地裁剪或遮盖。拒绝则仅复核文本，Ctrl-C 取消本轮。`;
         const request = approvalRequest(host.root, images, 'appgallery.reviewImages', description, consent);
         request.action.capabilities = ['send-model-images']; request.action.configRevision = frozen.configRevision;
         let timer: NodeJS.Timeout | undefined;

@@ -109,6 +109,26 @@ test('CLI help, validation and offline documents do not require a HarmonyOS proj
   } finally { await env.close(); }
 });
 
+test('CLI exports a local image preparation page without invoking a model or replacing files', async () => {
+  const env = await environment();
+  try {
+    const args = ['appgallery', 'prepare-images', '--output', 'review', '--format', 'json'];
+    const made = await env.command(args);
+    assert.equal(made.code, 0, made.stdout + made.stderr);
+    assert.equal(made.value.data.file, 'review/appgallery-image-editor.html');
+    const file = path.join(env.root, made.value.data.file);
+    const page = await fs.readFile(file, 'utf8');
+    assert.match(page, /connect-src 'none'/);
+    assert.match(page, /type="file" accept="image\/png,image\/jpeg"/);
+    assert.doesNotMatch(page, /data:image\/|https?:\/\//);
+    assert.equal((await env.command(args)).code, 1);
+    assert.equal(await fs.readFile(file, 'utf8'), page);
+    await fs.symlink(env.assets, path.join(env.root, 'linked'));
+    assert.equal((await env.command(['appgallery', 'prepare-images', '--output', 'linked', '--format', 'json'])).code, 1);
+    assert.equal(await fs.stat(path.join(env.assets, 'appgallery-image-editor.html')).catch(() => null), null);
+  } finally { await env.close(); }
+});
+
 test('CLI imports Debug Kit ZIP evidence locally and rejects altered attachments', async () => {
   const env = await environment();
   try {

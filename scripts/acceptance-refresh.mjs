@@ -1,12 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { productIdentity, readLocal, sha256, validFaultLibrary } from './acceptance-status.mjs';
+import { currentDistributionArtifacts, hostRefreshInputs, productIdentity, readLocal, sha256,
+  validFaultLibrary } from './acceptance-status.mjs';
 import { entries as testEntries } from './test-entries.mjs';
 
 // Refresh only the explicitly recorded current remediation evidence. Historical
 // host/device/model records retain their source identity and are never upgraded.
 const root = path.resolve(import.meta.dirname, '..');
+const { hostSummaryPath, hostAcceptancePath, dshHostPath } = hostRefreshInputs(process.argv.slice(2));
+const version = JSON.parse(readLocal(root, 'package.json')).version;
 const proofPath = 'docs/acceptance/P4.json';
 const proof = JSON.parse(readLocal(root, proofPath));
 const current = productIdentity(root);
@@ -17,9 +20,15 @@ const manifest = JSON.parse(fs.readFileSync(manifestPath));
 manifest.assessedAt = proof.assessedAt;
 manifest.baselineCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root }).toString().trim();
 manifest.productSource = current;
-for (const artifact of manifest.artifacts) artifact.sha256 = sha256(readLocal(root, artifact.path));
 const distribution = JSON.parse(readLocal(root, 'docs/acceptance/DISTRIBUTION.json'));
-const dist = Object.fromEntries((distribution.files ?? []).map(item => [item.id, item.sha256]));
+const releaseArtifacts = currentDistributionArtifacts(root, distribution, version, current);
+const dist = Object.fromEntries(releaseArtifacts.map(item => [item.id, item.sha256]));
+const cliRuntimePath = 'build/node/quallens.mjs';
+const replacedArtifacts = new Set([...Object.keys(dist), 'cli-runtime']);
+manifest.artifacts = [
+  ...releaseArtifacts, { id: 'cli-runtime', path: cliRuntimePath, sha256: sha256(readLocal(root, cliRuntimePath)) },
+  ...manifest.artifacts.filter(item => !replacedArtifacts.has(item.id))
+];
 const file = (relative, checks = []) => ({ path: relative, sha256: sha256(readLocal(root, relative)), checks });
 const equals = (pointer, value) => ({ pointer, equals: value });
 const add = (id, level, scope, boundary, valid, files, artifactIds = [], sourceHash = current.sha256) => {
@@ -67,15 +76,14 @@ for (const [api, scope, boundary] of [
   add(`p3-device-${api}`, 'device', scope, boundary, bound && runtime.status === 'passed' &&
     runtime.productSource?.sha256 === current.sha256, files, bound ? ['har', id] : ['har'], runtime.productSource?.sha256 ?? '');
 }
-// 0.8.0 最终宿主证据：隔离 DevEco 自动化与 DSH 宿主适配；物理输入与读屏边界在记录中明确。
-const hostSummaryPath = 'build/p4-evidence-080-final/host/host-verification-summary.json';
-const hostAcceptancePath = 'packages/QualLensDebugKit/validation/evidence/host-acceptance.json';
+// 输入来自同次取证，不能给历史记录换绑新包。
 let hostValid = false, hostFiles = [];
-if (fs.existsSync(path.join(root, hostSummaryPath)) && fs.existsSync(path.join(root, hostAcceptancePath))) {
+if (hostSummaryPath && hostAcceptancePath) {
   try {
     const summary = JSON.parse(readLocal(root, hostSummaryPath));
     const acceptance = JSON.parse(readLocal(root, hostAcceptancePath));
     hostValid = summary.status === 'passed' && summary.productSource?.sha256 === current.sha256 &&
+      summary.package?.pluginSha256 === dist.plugin &&
       acceptance.package?.pluginZip?.sha256 === dist.plugin && acceptance.package?.debugKitHar?.sha256 === dist.har &&
       acceptance.package?.cliTgz?.sha256 === dist.cli && acceptance.hostTools?.status === 'passed' &&
       Array.isArray(acceptance.items) && acceptance.items.length === 6 &&
@@ -91,11 +99,10 @@ if (fs.existsSync(path.join(root, hostSummaryPath)) && fs.existsSync(path.join(r
     ];
   } catch { hostValid = false; hostFiles = []; }
 }
-add('p3-host-verification', 'host', '隔离 DevEco 26.0.0.821 最终 0.8.0 插件宿主回归、中英文演示矩阵与流式/协议/Quick Fix 证据',
+add('p3-host-verification', 'host', `当前 ${version} DevEco 插件宿主回归及随附验证记录`,
   '宿主自动化与合成流式任务；真机物理输入、读屏与外部人工签署不在本记录范围', hostValid, hostFiles, ['plugin', 'har', 'cli']);
-const dshHostPath = 'build/p4-evidence-080-final/dsh/dsh-host-evidence.json';
 let dshValid = false, dshFiles = [];
-if (fs.existsSync(path.join(root, dshHostPath))) {
+if (dshHostPath) {
   try {
     const data = JSON.parse(readLocal(root, dshHostPath));
     dshValid = data.status === 'passed' && data.productSource?.sha256 === current.sha256 && data.package?.tgzSha256 === dist.dsh;
@@ -103,7 +110,7 @@ if (fs.existsSync(path.join(root, dshHostPath))) {
       equals('/package/tgzSha256', dist.dsh)])];
   } catch { dshValid = false; dshFiles = []; }
 }
-add('p3-dsh-host', 'host', 'DSH 0.8.0 插件包在 Headless CLI/宿主配置中的挂载、工具投影与中英文资源',
+add('p3-dsh-host', 'host', `当前 ${version} DSH 插件宿主回归及随附验证记录`,
   '不包含桌面人工鼠标键盘与真实模型人工签核', dshValid, dshFiles, ['dsh', 'cli']);
 const capabilityGaps = {
   scan: ['独立准确率由独立复核门禁给出；设备层为 API20/API26 模拟器兼容底线'],

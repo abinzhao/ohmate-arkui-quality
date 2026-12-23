@@ -11,7 +11,7 @@
 
 ## 结果判定
 
-**政策依据与覆盖范围**：49 条是本地预检目录。已在 2026-12-23 对照[应用审核指南](https://developer.huawei.com/consumer/cn/doc/doccenter-submission/50104?docScope=all)第一章的可读原文，为其中 11 条本地规则登记条款和实际覆盖范围。`appgallery rule <ID>` 的 `policy.version` 为页面标注的更新时间（2026-09-21 17:31）；`verified: true` 只表示 `scope` 所述依据已对照。比如 `AG-INFO-08` 对照 1.19 不代表工具能识别所有个人信息，`AG-INFO-02` 对照 1.9 也不为各机型尺寸上限背书。其余规则保持未核验，论坛转述仍标明来源。六篇论坛文章仅作解释辅证；采集时间和正文 SHA-256 标识离线快照，不是政策生效日期或版本。
+**政策依据与覆盖范围**：截至 2026-12-23，49 条本地规则均有明确的官方条款与适用范围。依据包括[应用审核指南](https://developer.huawei.com/consumer/cn/doc/doccenter-submission/50104?docScope=all)、[元服务审核指南](https://developer.huawei.com/consumer/cn/doc/doccenter-submission/50129?docScope=all)、[APP 备案指引](https://developer.huawei.com/consumer/cn/doc/doccenter-submission/50130?docScope=all)、[隐私标签说明](https://developer.huawei.com/consumer/cn/doc/doccenter-submission/privacy-label?docScope=all)及官方隐私常见问题。`appgallery rule <ID>` 返回条款、核对范围与已确认的页面更新时间；`verified: true` 只表示列出的范围已对照。例如截图尺寸上限、具体履约材料和单机声明的联网例外仍须另核。六篇论坛文章仅作解释辅证；采集时间和正文 SHA-256 标识离线快照，不是政策生效日期。
 
 `evidencePlan` 按自动分析、材料比对和人工复核列出每条规则的子检查；它描述能检查什么，不代表本次已经执行。旧字段 `clause` 是专题分类，不能代替 `policy.clause`。
 
@@ -39,13 +39,19 @@ DevEco 的通用“重试”只重跑本地预检。要让当前模型再做一�
 
 视觉回包须逐张匹配三个唯一检查点。全部返回有效结论且无证据缺口才计入 `vision.reviewed`；响应无效、检查点缺失或证据不足会按图和检查点列出。单次超时不取消其他图片；取消整轮则停止发起新请求。要求 AI 但未完整复核时返回 `incomplete`，本地结果仍保留；整轮取消为 `cancelled`（CLI 退出 130）。
 
-CLI 可单独选择本轮要发送的 1–3 个 PNG/JPEG 文件。例如，本地检查整个目录，只请求发送其中一张：
+CLI 可单独选择本轮要发送的 1–3 个 PNG/JPEG 文件。先生成本地编辑页：
 
 ```sh
-quallens appgallery check --screenshots review/shots --ai --ai-images review/shots/home.png
+quallens appgallery prepare-images --output review
 ```
 
-`--ai-images` 用逗号分隔工程内的文件路径，不展开目录。已有截图材料时必须从中选择；未指定或配置截图材料时，以点名的文件作为本地材料。终端会列出用途、接收模型及端点、文件数和具体路径。请先在本地检查原图，必要时自行遮盖并保存。输入本次请求 ID 批准后才向该模型发送所选原图、相对路径和尺寸，逐图检查个人信息、第三方元素、机型外观和宣传一致性；视觉请求失败时可能对同图重试一次。拒绝只继续已授权的文本复核；确认时按 Ctrl-C 取消整次任务。非交互调用不能批准，文件内容变化须重新确认。截图 Base64 不写入本地报告、证据或日志；接收服务的留存取决于该服务。
+打开 `review/appgallery-image-editor.html`，用文件选择器挑选截图。可拖框裁剪或用实色遮盖，检查预览后导出 PNG 副本。页面离线处理，不上传、不覆盖源图；退出前未导出的编辑不保留。将导出的文件放入工程的截图目录，再明确点名准备发送的副本：
+
+```sh
+quallens appgallery check --screenshots review/shots --ai --ai-images review/shots/review-edited.png
+```
+
+`--ai-images` 用逗号分隔工程内的文件路径，不展开目录。已有截图材料时必须从中选择；未指定或配置截图材料时，点名的文件也是本地材料。终端列出用途、接收模型及端点、数量和路径；输入本次请求 ID 才批准发送这些文件的当前内容、相对路径和尺寸。若点名未经编辑的文件，就会按其原内容发送。视觉请求失败时可能对同图重试一次。拒绝只继续已授权的文本复核；批准前按 Ctrl-C 不发图并取消本轮。非交互调用不能批准，文件变化须重新确认。截图 Base64 不写入报告、证据或日志；远端副本按模型服务条款保留。
 
 ### 提审备注
 

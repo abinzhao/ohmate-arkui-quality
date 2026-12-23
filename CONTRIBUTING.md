@@ -55,7 +55,7 @@ pnpm publish:dist --apply         # 分发到 npm、ohpm、IDE 插件市场和 D
 
 本机可在仓库根创建 `.constant` 并填写上述凭据；该文件已被 Git 忽略，同名环境变量优先。完整变量清单见 `pnpm publish:dist --help`、`pnpm release:atomgit --help` 与 AGENTS.md。
 
-平台发布会更新 `docs/dsh-market-index.json`（DSH「发现」页的索引源）并在 `dist/quallens-<version>/publish-receipt.json` 写入回执。发布完成后提交索引文件，使仓库原始地址返回当前版本。
+平台发布在 `dist/quallens-<version>/publish-receipt.json` 写入回执。IDE 已上传但公开列表尚不可见时记为待生效。DSH 正式包在公开 npm 仓可见且完整性与冻结 TGZ 一致时，才会将冻结索引写入 `docs/dsh-market-index.json`（DSH「发现」页的索引源）；如果仍待审批，生效后可用 `--targets dsh-index` 补做核对。确认索引写入后再提交该文件，候选版不更新正式索引。
 
 ## 提交要求
 

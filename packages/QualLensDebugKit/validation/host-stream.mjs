@@ -20,9 +20,13 @@ const version = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'u
 const plugin = path.join(root, `adapters/deveco/build/distributions/quallens-deveco-plugin-${version}.zip`);
 const har = path.join(root, 'build/node/quallens-debug-kit.har');
 const cli = path.join(root, `dist/quallens-${version}/quallens-cli-${version}.tgz`);
-await fs.access(jar); await fs.access(plugin); await fs.access(har); await fs.access(cli);
+const development = process.argv.includes('--development');
+if (development && process.argv.some(value => ['--evidence-output', '--publish-evidence'].includes(value)))
+  throw Error('HOST_STREAM_DEVELOPMENT_EVIDENCE_ONLY');
+await fs.access(jar); await fs.access(plugin);
+if (!development) { await fs.access(har); await fs.access(cli); }
 const hash = async file => createHash('sha256').update(await fs.readFile(file)).digest('hex');
-const evidence = await validationEvidence(root, 'host-stream');
+const evidence = await validationEvidence(root, development ? 'host-stream-development' : 'host-stream');
 const evidenceHost = path.join(evidence, 'host-ui');
 await fs.mkdir(evidenceHost, { recursive: true });
 const stage = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-stream-host-'));
@@ -71,31 +75,36 @@ try {
   for (const file of ['result.txt', 'stream-refresh.png', 'result-replaces-delta.png', 'approval-during-stream.png', 'cancel-stops-delta.png']) {
     await fs.copyFile(path.join(paths.output, file), path.join(evidenceHost, file));
   }
-  const evidenceValue = { schemaVersion: 'quallens.host-ui-evidence/1', generatedAt: new Date().toISOString(),
+  const pluginZip = { path: path.relative(root, plugin), sha256: await hash(plugin) };
+  const evidenceValue = { schemaVersion: development ? 'quallens.host-stream-development/1' : 'quallens.host-ui-evidence/1',
+    generatedAt: new Date().toISOString(),
     result: status, method: 'synthetic-agent-task-host-ui',
     scenarios: result.split('\n').filter(line => /^(stream-refresh|result-replaces-delta|approval-during-stream|cancel-stops-delta)$/.test(line)),
-    package: { pluginZip: { path: path.relative(root, plugin), sha256: await hash(plugin) },
+    package: development ? { pluginZip } : { pluginZip,
       debugKitHar: { path: path.relative(root, har), sha256: await hash(har) },
       cliTgz: { path: path.relative(root, cli), sha256: await hash(cli) } },
     host: { version: `DevEco Studio ${metadata.version} (${metadata.buildNumber})`,
       configuration: 'isolated configuration/HOME via validation/host-stream.mjs --live-host', project: 'packages/QualLensDebugKit' },
     files: ['result.txt', 'stream-refresh.png', 'result-replaces-delta.png', 'approval-during-stream.png', 'cancel-stops-delta.png'],
     limitations: ['Agent task events are synthesized through the real SessionInteraction/Workbench UI; model transport is covered by model-stream.mjs',
-      'protocol-2.1-rejects-old is verified separately by protocol-2.0.mjs', 'physical IME and screen reader are not covered'] };
+      'protocol-2.1-rejects-old is verified separately by protocol-2.0.mjs', 'physical IME and screen reader are not covered',
+      ...(development ? ['local plugin only; no official distribution or acceptance binding'] : [])] };
   await fs.writeFile(path.join(evidenceHost, 'host-stream.json'), JSON.stringify(evidenceValue, null, 2) + '\n');
-  const acceptanceFile = path.join(evidence, 'host-acceptance.json');
-  const acceptance = JSON.parse(await fs.readFile(acceptanceFile, 'utf8'));
-  acceptance.package = evidenceValue.package;
-  acceptance.host = evidenceValue.host;
-  for (const item of acceptance.items) {
-    if (['stream-refresh', 'approval-during-stream', 'cancel-stops-delta', 'result-replaces-delta'].includes(item.id)) {
-      item.status = 'verified'; item.evidence = ['host-ui/host-stream.json', 'host-ui/result.txt'];
-      item.reason = 'isolated DevEco host + synthetic Agent task through real Workbench UI';
-      item.verification = 'current-package-rerun'; item.verifiedAt = new Date().toISOString();
+  if (!development) {
+    const acceptanceFile = path.join(evidence, 'host-acceptance.json');
+    const acceptance = JSON.parse(await fs.readFile(acceptanceFile, 'utf8'));
+    acceptance.package = evidenceValue.package;
+    acceptance.host = evidenceValue.host;
+    for (const item of acceptance.items) {
+      if (['stream-refresh', 'approval-during-stream', 'cancel-stops-delta', 'result-replaces-delta'].includes(item.id)) {
+        item.status = 'verified'; item.evidence = ['host-ui/host-stream.json', 'host-ui/result.txt'];
+        item.reason = 'isolated DevEco host + synthetic Agent task through real Workbench UI';
+        item.verification = 'current-package-rerun'; item.verifiedAt = new Date().toISOString();
+      }
     }
+    acceptance.lastRun = { ...(acceptance.lastRun ?? {}), at: new Date().toISOString(), hostStream: 'passed' };
+    await fs.writeFile(acceptanceFile, JSON.stringify(acceptance, null, 2) + '\n');
   }
-  acceptance.lastRun = { ...(acceptance.lastRun ?? {}), at: new Date().toISOString(), hostStream: 'passed' };
-  await fs.writeFile(acceptanceFile, JSON.stringify(acceptance, null, 2) + '\n');
 } finally {
   host.kill('SIGTERM');
   const timer = setTimeout(() => host.kill('SIGKILL'), 10000);

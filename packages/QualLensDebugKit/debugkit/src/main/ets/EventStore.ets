@@ -1,4 +1,4 @@
-import { BufferStats, LogFilter, LogLevel, RuntimeEvent, byteLength } from './RuntimeTypes';
+import { BufferStats, LogFilter, LogLevel, RuntimeEvent, RuntimeEventContext, byteLength } from './RuntimeTypes';
 
 const LEVELS: string[] = ['debug', 'info', 'warn', 'error'];
 // 与 Core SENSITIVE_FIELD 保持镜像；新增字段时三端同步。
@@ -81,7 +81,9 @@ export class EventStore {
   threshold: LogLevel = 'debug';
   configVersion: number = 0;
   module: string = 'entry';
+  /** @deprecated 请随事件显式传入 context，跨窗口不应修改共享默认值。 */
   page: string = '';
+  /** @deprecated 请随事件显式传入 context，跨窗口不应修改共享默认值。 */
   windowId: string = '';
 
   constructor(session: string, clock: () => number = () => Date.now(), maxCount: number = 1000,
@@ -92,13 +94,15 @@ export class EventStore {
     this.windowMs = Math.max(1000, Math.min(300000, windowMs));
   }
 
-  log(level: LogLevel, module: string, text: string, traceId: string = ''): void {
+  log(level: LogLevel, module: string, text: string, traceId: string = '', context?: RuntimeEventContext): void {
     if (!LEVELS.includes(level) || LEVELS.indexOf(level) < LEVELS.indexOf(this.threshold)) { return; }
-    this.record('log', text, traceId, '', level, module);
+    this.record('log', text, traceId, '', level, module, context);
   }
-  mark(text: string): void { this.record('mark', text); }
+  mark(text: string, traceId: string = '', context?: RuntimeEventContext): void {
+    this.record('mark', text, traceId, '', 'info', this.module, context);
+  }
   record(kind: string, text: string, traceId: string = '', relatedId: string = '',
-    level: LogLevel = 'info', module: string = this.module): void {
+    level: LogLevel = 'info', module: string = this.module, context?: RuntimeEventContext): void {
     this.revision++;
     if (!this.collecting) { this.dropped++; return; }
     const event = new RuntimeEvent();
@@ -106,7 +110,8 @@ export class EventStore {
     event.timestamp = this.clock(); event.monotonicMs = this.monotonic();
     event.kind = kind.slice(0, 32); event.level = level; event.module = redact(module).slice(0, 128);
     event.traceId = redact(traceId).slice(0, EVENT_TRACE_ID_LIMIT); event.relatedId = relatedId.slice(0, 128);
-    event.page = redact(this.page).slice(0, 128); event.windowId = this.windowId.slice(0, 128);
+    event.page = redact((context ? context.page : this.page) || 'unknown').slice(0, 128);
+    event.windowId = redact((context ? context.windowId : this.windowId) || 'unknown').slice(0, 128);
     event.configVersion = this.configVersion;
     event.text = redact(text).slice(0, 8192);
     event.truncated = text.length > 8192;
@@ -124,10 +129,13 @@ export class EventStore {
     this.notify();
   }
   logs(filter?: LogFilter): RuntimeEvent[] {
-    return this.timeline().filter((entry: RuntimeEvent) => entry.kind === 'log' &&
+    this.prune();
+    const query = filter?.query?.toLowerCase();
+    // 筛选后再复制，避免日志页读取时为导航与网络事件创建不用的副本。
+    return this.entries.filter((entry: RuntimeEvent) => entry.kind === 'log' &&
       (!filter?.level || entry.level === filter.level) && (!filter?.module || entry.module === filter.module) &&
       (!filter?.traceId || entry.traceId === filter.traceId) &&
-      (!filter?.query || entry.text.toLowerCase().includes(filter.query.toLowerCase())));
+      (!query || entry.text.toLowerCase().includes(query))).map(copyEvent);
   }
   timeline(): RuntimeEvent[] { this.prune(); return this.entries.map(copyEvent); }
   snapshotRevision(): number { this.prune(); return this.revision; }
@@ -203,5 +211,12 @@ export class EventStore {
       this.entries.shift(); this.bytes -= this.sizes.shift() ?? 0; this.overwritten++;
     }
   }
-  dispose(): void { this.collecting = false; this.listeners.clear(); this.entries = []; this.sizes = []; this.bytes = 0; }
+  dispose(): void {
+    this.collecting = false;
+    this.listeners.clear();
+    this.entries = [];
+    this.sizes = [];
+    this.bytes = 0;
+    this.revision++;
+  }
 }

@@ -1,6 +1,6 @@
 import { stableHash, type AgentStage, type ModelMessage, type ModelSnapshot, type ModelToolCall, type ModelToolSpec,
   type QualityRun, type ModelCapabilities } from '@quallens/contracts';
-import type { KnowledgeAccess } from '@quallens/core';
+import { redact, SENSITIVE_FIELD, type KnowledgeAccess } from '@quallens/core';
 import { validateDecision, redactValue, type AgentMessage, type AgentModel, type AgentDecision } from '../providers/decision.js';
 import { modelSnapshot } from '../providers/index.js';
 import { prepareInput, type AgentInput } from '../session/input.js';
@@ -54,6 +54,11 @@ interface NativeTurn {
 }
 interface PreparedCall { call: ModelToolCall; id: string; args: Record<string, unknown> | null; invalid?: string }
 const DELTA_FLUSH = 240;
+const DELTA_INTERVAL_MS = 80;
+const endsWithHighSurrogate = (value: string, end = value.length): boolean => {
+  const unit = value.charCodeAt(end - 1);
+  return unit >= 0xd800 && unit <= 0xdbff;
+};
 /** 共享执行用例只编排状态；文件、工具、证据及报告分别有单一所有者。 */
 export async function runAgent(rawInput: AgentInput, options: AgentOptions): Promise<QualityRun> {
   const model = options.modelSnapshot ? modelSnapshot(options.modelSnapshot.config, options.modelSnapshot.configRevision) : null;
@@ -172,26 +177,54 @@ export async function runAgent(rawInput: AgentInput, options: AgentOptions): Pro
   const streamTurn = async (step: number, allowTools = true): Promise<NativeTurn> => {
     const spec: ModelToolSpec[] = allowTools ? tools.catalog().map(tool => ({ name: tool.id, description: tool.description,
       parameters: tool.inputSchema })) : [];
-    const bounded = AbortSignal.any([signal, AbortSignal.timeout(options.modelTimeoutMs ?? 45000)]), started = performance.now();
+    const delivery = new AbortController();
+    const bounded = AbortSignal.any([signal, delivery.signal, AbortSignal.timeout(options.modelTimeoutMs ?? 45000)]);
+    const started = performance.now();
     meter.estimateMessages(messages);
     const buffers = { text: '', reasoning: '' };
-    const flush = (force: boolean) => {
+    let flushTimer: NodeJS.Timeout | undefined;
+    const flush = (mode: 'size' | 'interval' | 'finish') => {
       for (const kind of ['text', 'reasoning'] as const) {
         const value = buffers[kind];
-        if (!value || (!force && value.length < DELTA_FLUSH)) continue;
-        buffers[kind] = '';
-        options.onDelta?.(kind, limited(value, DELTA_FLUSH), step);
+        if (!value || mode === 'size' && value.length < DELTA_FLUSH) continue;
+        // 短片段可能停在半个值或单词，定时刷新只提前交付可显示的批次。
+        if (mode === 'interval' && (SENSITIVE_FIELD.test(value) || redact(value) !== value ||
+          /(?:[\w@/=:.-]|\b(?:Bearer|Basic)\s+)$/i.test(value.trimEnd()))) continue;
+        const end = mode !== 'finish' && endsWithHighSurrogate(value) ? value.length - 1 : value.length;
+        if (!end) continue;
+        buffers[kind] = value.slice(end);
+        // 先脱敏再切分；同批里的键和值不能因为显示分块而分离。
+        const safe = redact(value.slice(0, end));
+        for (let offset = 0; offset < safe.length;) {
+          bounded.throwIfAborted();
+          let next = Math.min(offset + DELTA_FLUSH, safe.length);
+          if (next < safe.length && endsWithHighSurrogate(safe, next)) next--;
+          options.onDelta?.(kind, safe.slice(offset, next), step);
+          offset = next;
+        }
       }
+    };
+    const appendDelta = (kind: keyof typeof buffers, value: string) => {
+      if (!options.onDelta || !value) return;
+      buffers[kind] += value;
+      flush('size');
+      if (flushTimer !== undefined || !(buffers.text || buffers.reasoning)) return;
+      flushTimer = setTimeout(() => {
+        flushTimer = undefined;
+        if (bounded.aborted) return;
+        try { flush('interval'); }
+        catch (error) { delivery.abort(error); }
+      }, DELTA_INTERVAL_MS);
     };
     let text = '', finish: NativeTurn['finish'] = 'stop', state = '', usage: NativeTurn['usage'] = null;
     const calls = new Map<string, ModelToolCall>(), order: string[] = [];
     try {
       if (!options.model.stream) throw Error('MODEL_DRIVER: 当前模型不提供流式适配器');
       for await (const chunk of options.model.stream(messages, spec, bounded)) {
-        signal.throwIfAborted();
+        bounded.throwIfAborted();
         switch (chunk.type) {
-          case 'text-delta': text += chunk.text; buffers.text += chunk.text; flush(false); break;
-          case 'reasoning-delta': buffers.reasoning += chunk.text; flush(false); break;
+          case 'text-delta': text += chunk.text; appendDelta('text', chunk.text); break;
+          case 'reasoning-delta': appendDelta('reasoning', chunk.text); break;
           case 'reasoning-state': state = chunk.state.slice(0, 64 * 1024); break;
           case 'tool-call-start':
             if (!calls.has(chunk.id)) order.push(chunk.id);
@@ -211,8 +244,9 @@ export async function runAgent(rawInput: AgentInput, options: AgentOptions): Pro
           default: break;
         }
       }
-      flush(true);
-    } finally { modelMs += performance.now() - started; }
+      bounded.throwIfAborted();
+      flush('finish');
+    } finally { clearTimeout(flushTimer); modelMs += performance.now() - started; }
     if (usage) meter.recordUsage(usage, messages);
     return { text: limited(text, 16000), reasoning: state, finish, usage,
       calls: order.map(id => calls.get(id)!).filter(Boolean) };

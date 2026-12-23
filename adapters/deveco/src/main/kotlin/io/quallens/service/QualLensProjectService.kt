@@ -877,19 +877,41 @@ class QualLensProjectService(private val project: Project) : Disposable {
                 })
                 task.requestId = request.id; readyId.complete(request.id)
                 if (disposed || task.status == "cancelled") { bridge.cancel(request.id); return@submit }
-                val result = request.result.get(480, TimeUnit.SECONDS).getAsJsonObject("toolResult")
-                if (task.status == "cancelled" || disposed) return@submit
-                val status = result.get("status").asString
-                task.message = result.getAsJsonObject("error")?.get("message")?.asString
-                    ?: result.get("data")?.toString()?.takeLast(12000) ?: status
-                task.transition(if (epoch.get() != inputEpoch || sourceEpoch.get() != inputSources ||
-                    status == "requiresApproval") "incomplete" else status)
+                completeBridgeTask(task, request, 480, "工具链失败") { response ->
+                    synchronized(task) {
+                        if (disposed || task.status != "running") return@completeBridgeTask
+                        val result = response.getAsJsonObject("toolResult")
+                        val status = result.get("status").asString
+                        task.message = result.getAsJsonObject("error")?.get("message")?.asString
+                            ?: result.get("data")?.toString()?.takeLast(12000) ?: status
+                        task.transition(if (epoch.get() != inputEpoch || sourceEpoch.get() != inputSources ||
+                            status == "requiresApproval") "incomplete" else status)
+                    }
+                }
             } catch (e: Exception) {
-                task.requestId?.let(bridge::cancel)
-                task.message = e.message ?: "工具链失败"; task.transition(if (e is InterruptedException) "cancelled" else "failed")
+                failBridgeTask(task, e, "工具链失败")
             } finally { notifyUi() }
         } } catch (_: RejectedExecutionException) { task.message = "后台队列已满"; task.transition("failed"); notifyUi() }
         return task
+    }
+    private fun failBridgeTask(task: QualityTask, error: Throwable, fallback: String?) {
+        synchronized(task) {
+            if (disposed || task.status != "running") return
+            task.message = if (error is TimeoutException) "等待后台任务结果超时" else
+                error.message ?: error.cause?.message ?: fallback ?: error.javaClass.simpleName
+            task.transition(if (error is InterruptedException || error is CancellationException) "cancelled" else "failed")
+        }
+        task.requestId?.let(bridge::cancel)
+    }
+    private fun completeBridgeTask(task: QualityTask, request: BridgeRequest, seconds: Long, fallback: String? = null,
+                                   complete: (JsonObject) -> Unit) {
+        request.result.deliverTaskResult(workers, seconds, TimeUnit.SECONDS,
+            active = { !disposed && task.status == "running" },
+            failed = { failBridgeTask(task, it, fallback); notifyUi() },
+            complete = { response ->
+                complete(response)
+                notifyUi()
+            })
     }
     /** 最近一次已归档的 Agent 对话；用于重启后恢复上下文。 */
     fun latestConversation(): QualityTask? = tasks.lastOrNull { it.type == "agent" && it.archived && it.result != null }
@@ -907,8 +929,6 @@ class QualLensProjectService(private val project: Project) : Disposable {
             input.get("design")?.takeIf { it.isJsonObject }?.let { add("design", it.deepCopy()) }
         }
         tasks.add(task); notifyUi()
-        var inputEpoch = epoch.get()
-        var inputSources = sourceEpoch.get()
         try { task.job = workers.submit {
             try {
                 if (!task.transition("running")) return@submit
@@ -922,7 +942,6 @@ class QualLensProjectService(private val project: Project) : Disposable {
                     current
                 } finally { task.refreshingInputs = false }
                 if (disposed || task.status == "cancelled") return@submit
-                inputEpoch = epoch.get(); inputSources = sourceEpoch.get()
                 if (type in setOf("context", "integration")) {
                     // Consume delayed external toolchain writes before defining this request's inputs.
                     // Only refresh events during this preparation are exempt; editor changes still cancel.
@@ -933,8 +952,9 @@ class QualLensProjectService(private val project: Project) : Disposable {
                             ?.refresh(false, true)
                     } finally { task.refreshingInputs = false }
                     if (disposed || task.status == "cancelled" || Thread.currentThread().isInterrupted) return@submit
-                    inputEpoch = epoch.get(); inputSources = sourceEpoch.get()
                 }
+                val inputEpoch = epoch.get()
+                val inputSources = sourceEpoch.get()
                 val payload = frozenInput.deepCopy().apply {
                     addProperty("projectRoot", project.basePath)
                     if (type == "crash") ReadAction.run<RuntimeException> {
@@ -1027,25 +1047,25 @@ class QualLensProjectService(private val project: Project) : Disposable {
                     }
                 }) { task.progress = it; notifyUi() }
                 task.requestId = request.id
-                if (task.status == "cancelled") { bridge.cancel(request.id); return@submit }
+                if (disposed || task.status == "cancelled") { bridge.cancel(request.id); return@submit }
                 // Runtime separately bounds automatic work and approval waits. The host must not
                 // consume that automatic budget while the user reviews an approval.
-                val result = request.result.get(if (type == "agent") 3600 else 120, TimeUnit.SECONDS)
-                synchronized(task) {
-                    if (disposed || task.status == "cancelled") return@submit
-                    if (type == "crash" && sourceEpoch.get() != inputSources)
-                        error("CRASH_SOURCE_CHANGED: 分析期间源码发生变化，请重新关联")
-                    if (epoch.get() != inputEpoch || type in setOf("agent", "crash", "appgallery") && sourceEpoch.get() != inputSources) {
-                        result.addProperty("status", "incomplete"); result.getAsJsonArray("missing").add("工程配置已变化，结果失效")
+                completeBridgeTask(task, request, if (type == "agent") 3600 else 120) { result ->
+                    synchronized(task) {
+                        if (disposed || task.status != "running") return@completeBridgeTask
+                        if (type == "crash" && sourceEpoch.get() != inputSources)
+                            error("CRASH_SOURCE_CHANGED: 分析期间源码发生变化，请重新关联")
+                        if (epoch.get() != inputEpoch || type in setOf("agent", "crash", "appgallery") && sourceEpoch.get() != inputSources) {
+                            result.addProperty("status", "incomplete")
+                            result.getAsJsonArray("missing").add("工程配置已变化，结果失效")
+                        }
+                        task.result = result; task.transition(result.get("status").asString); lastResult = result
+                        if (type == "context" && epoch.get() == inputEpoch) projectContext = result.getAsJsonObject("data")
                     }
-                    task.result = result; task.transition(result.get("status").asString); lastResult = result
-                    if (type == "context" && epoch.get() == inputEpoch) projectContext = result.getAsJsonObject("data")
+                    archiveResult(result)
                 }
-                archiveResult(result)
             } catch (e: Exception) {
-                task.requestId?.let(bridge::cancel)
-                task.message = e.cause?.message ?: e.message ?: e.javaClass.simpleName
-                task.transition(if (e is InterruptedException || e is CancellationException) "cancelled" else "failed")
+                failBridgeTask(task, e, null)
             } finally { notifyUi() }
         } } catch (_: RejectedExecutionException) {
             task.message = "后台任务队列已满"; task.transition("failed"); notifyUi()

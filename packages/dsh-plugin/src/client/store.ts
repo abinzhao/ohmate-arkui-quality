@@ -1,12 +1,4 @@
-/**
- * Session-scoped memory of the latest QualLens result per operation.
- *
- * Tool cards are the only producer: each settled card records its bounded
- * `CardMeta`, and the right-sidebar panel reads it back. Keeping the data here
- * — module memory rather than component state — means a card that scrolls out
- * of the transcript, or a panel opened later, still sees the last result.
- * Nothing is persisted: a page reload starts empty, and the panel says so.
- */
+/** 按会话和工程记录最近的工具结果，供侧栏读取；磁盘恢复由 results.ts 管理。 */
 
 /** Bounded structured extras the panel renders beyond counts and findings. */
 export interface DesignBlock {
@@ -74,6 +66,7 @@ export interface TimelineStepView {
 /** The compact payload the host persists with every QualLens tool result. */
 export interface CardMeta {
   v: number;
+  resultId?: string;
   intent?: 'findings' | 'timeline' | 'diff' | 'tree' | 'preview' | 'metrics' | 'empty' | 'text';
   title?: string;
   rows?: { label: string; value?: string; status?: string }[];
@@ -100,6 +93,8 @@ export interface CardMeta {
 /** One session's recorded results, newest per operation plus an arrival order. */
 interface SessionRecord {
   byOp: Map<string, CardMeta>;
+  /** 仅磁盘恢复项有时间戳；实时结果优先且保持到达顺序。 */
+  restoredAt: Map<string, number>;
   /** The card each operation replaced, so the panel can show what changed. */
   previous: Map<string, CardMeta>;
   /** The last few results per operation, newest first, for the trend row. */
@@ -129,6 +124,7 @@ const MAX_OPS = 12;
 const records = new Map<string, SessionRecord>();
 const listeners = new Set<() => void>();
 const snapshots = new Map<string, SessionCards>();
+const scopeKey = (sessionId: string, root?: string): string => JSON.stringify([sessionId, root]);
 
 /**
  * Coalesce listener notifications by the cost of the previous one.
@@ -174,26 +170,43 @@ function publish(sessionId: string): void {
  * Record one settled result for a session.
  * @param sessionId - owning session; `undefined` records nothing.
  * @param meta - the card payload carried by the tool result.
+ * @param recovery - 仅恢复写入传入工程和文件时间，用于排序和去重。
  */
-export function recordResult(sessionId: string | undefined, meta: CardMeta): void {
-  if (!sessionId) return;
-  const record = records.get(sessionId) ?? { byOp: new Map(), previous: new Map(), history: new Map(), order: [], version: 0 };
+export function recordResult(sessionId: string | undefined, meta: CardMeta,
+  recovery?: { root?: string; updatedAt: number }): boolean {
+  if (!sessionId) return false;
+  const scope = scopeKey(sessionId, recovery?.root ?? meta.project?.root);
+  const record = records.get(scope) ?? { byOp: new Map(), restoredAt: new Map(),
+    previous: new Map(), history: new Map(), order: [], version: 0 };
   const replaced = record.byOp.get(meta.op);
-  if (replaced) {
+  const priorStamp = record.restoredAt.get(meta.op);
+  if (recovery && replaced && (priorStamp === undefined || recovery.updatedAt <= priorStamp)) return false;
+  const sameResult = replaced === meta || (!!meta.resultId && replaced?.resultId === meta.resultId);
+  if (!recovery && sameResult && priorStamp === undefined) return false;
+  if (recovery) record.restoredAt.set(meta.op, recovery.updatedAt);
+  else record.restoredAt.delete(meta.op);
+  if (replaced && !sameResult) {
     record.previous.set(meta.op, replaced);
     record.history.set(meta.op, [replaced, ...(record.history.get(meta.op) ?? [])].slice(0, 5));
   }
   record.byOp.set(meta.op, meta);
-  record.order = [meta.op, ...record.order.filter(op => op !== meta.op)].slice(0, MAX_OPS);
+  record.order = [meta.op, ...record.order.filter(op => op !== meta.op)]
+    .sort((left, right) => {
+      const a = record.restoredAt.get(left), b = record.restoredAt.get(right);
+      if (a === undefined) return b === undefined ? 0 : -1;
+      return b === undefined ? 1 : b - a;
+    }).slice(0, MAX_OPS);
   for (const op of [...record.byOp.keys()]) {
     if (record.order.includes(op)) continue;
     record.byOp.delete(op);
+    record.restoredAt.delete(op);
     record.previous.delete(op);
     record.history.delete(op);
   }
   record.version += 1;
-  records.set(sessionId, record);
-  publish(sessionId);
+  records.set(scope, record);
+  publish(scope);
+  return record.byOp.has(meta.op);
 }
 
 /**
@@ -201,9 +214,9 @@ export function recordResult(sessionId: string | undefined, meta: CardMeta): voi
  * @param sessionId - session to read.
  * @returns the current snapshot; a shared empty value when nothing is recorded.
  */
-export function readCards(sessionId: string | undefined): SessionCards {
+export function readCards(sessionId: string | undefined, root?: string): SessionCards {
   if (!sessionId) return EMPTY;
-  return snapshots.get(sessionId) ?? EMPTY;
+  return snapshots.get(scopeKey(sessionId, root)) ?? EMPTY;
 }
 
 export function subscribe(listener: () => void): () => void {

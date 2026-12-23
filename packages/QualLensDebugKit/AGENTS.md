@@ -43,6 +43,7 @@
 - Performance 定时任务可取消，后台/销毁释放订阅；recordTiming 为明确名称和0–24小时有限耗时，最多100项，不能冒充系统冷启动耗时。
 - Performance 保留跨采样窗口的上一绘制回调，忽略重复/倒退时间戳；生命周期切换重置回调基准，成功采样恢复采集状态。系统事件订阅包含启动、卡顿、CPU高负载、功耗和资源超限；展示收到时间和原始字段，不推断会话关联。
 - Performance 新增总 PSS/VSS/Native PSS/RSS/Shared/Private/VM总量/Native heap/图形/系统可用/应用上限/电池/GC；按 API 级别门控，缺失为 -1；应用 RSS 上限只接受转换为字节后可精确表示的正整数，非正值或超出安全整数范围保持未知；PSS 5 秒、GC 5 秒、重指标/图形/电池 30 秒独立节拍；TaskPool 采样的墙钟耗时不作为主线程 5% 预算（`PerformanceAdapter.blocking=false`），主线程阻塞型适配器仍按预算降频；`onMemoryLevel` 只记录 memory-pressure 事件，不自动 dump 或判定泄漏。
+- ArkTS 修改按 Diff 检查新增行：不超过 120 个 Unicode 字符，同行不写多个独立的赋值或声明。难以拆分的正则或 URL 记录例外原因；既有格式债务随涉及的代码收口，不全仓格式化。行宽核对与官方 Lint 覆盖分开记录。
 - Overlay 未启用采集不自动打开面板，后台/隐藏页/销毁隐藏入口；全局 Builder 根透明命中，入口与面板使用 BLOCK_HIERARCHY，业务返回需转发给 Overlay。
 - Overlay 按 onAreaChange 的挂载区域换算窗口避让；二级页隐藏系统标题栏、由面板自绘页头，不再依赖 `enableComponentSafeArea`。Scroll 顶部对齐并保留各页位置；环境回调在原 UIContext 更新，销毁按 ID 注销。
 - HAR 外壳默认占满宿主可用高度，提供 24vp 顶部圆角、单一 48vp 页头与 O 标识；不提供抓手、密度切换或全屏按钮。首页页头显示“调试面板”和环境，子页页头左侧变为返回（`quallens.page.back`）并显示动态标题/副题，页级筛选（`quallens.page.filter`）与“另存”入口只在适用时出现，关闭按钮 `quallens.close` 常驻。首页状态卡显示真实采集状态、当前环境、事件/体积、会话/构建/设备，并按“环境与请求 / 运行观察 / 工具与资料”组织十一模块（含设计核验）；有扩展时追加“自定义”组。模块行使用 31vp 图标、标题/副题省略、真实计数 badge 与箭头。数值缺失显示“—”，不补造；重启类操作只声明生效时机。网络、数据、Web 与扩展模块的数据源由宿主适配器/登记/注入/注册提供，模块副标题必须标注该依赖，未接入时保持说明而非伪造成可用。模块详情页仍使用既有真实控件，原型化视觉迁移未覆盖的页面不得写成已完成。
@@ -98,6 +99,8 @@
 - `runtime-install.mjs`验证离线发行目录、版本/hash、用户级受管安装、启动包装、并发/取消与真实进程中断恢复；`--bundle`使用已构建`build/node`完成真实TTY安装和内置知识读取，安装基目录只用临时普通FS目录并清理。`validateBundleResources`为Gradle原生资源/导出验证，使用此工程`validation/ide/BundleResourcesCheck.java`，不能替代Swing交互或外部Agent验收。
 - `heavy.mjs`验证27原件/17 LFS恢复、实际Heap/比较、八字段Ark+SQLite栈候选、HiLog脱敏及输入/取消/输出/损坏边界；`--live-llvm`编译合成ELF核对符号和BuildID。普通临时FS fixture不是HarmonyOS工程，不代表真实泄漏准确率或有效设备Rawheap转换通过。
 - `host-tools.mjs --live-host`配合`validationHostTools`自动启动隔离IDE，三轮执行设置/工具/依赖/分析器状态并核对真实Bridge终态；新取可见控件与标题动作上下文，不能代替物理点击或外部AX缓存验证。禁止附加个人IDE；退出关闭本次宿主，检查后清理输出目录。
+- `--startup-catalog`单独验证实际 DevEco 的两条启动读取、等待取消、锁归属和后续工作台可用性；只在唯一验证工程内临时持有目录锁。`--workbench`、`--docked-output`需要先用`pnpm build:ci-node`或 IDE 构建生成验证工程需要的 Hvigor 插件，即使显式指定现有 ZIP。
+- `--settings-conflict`在同一隔离 DevEco 实例打开第二个空白项目，只用于区分设置作用域；复用真实表单保存和回读。`--build-agent-concurrency`在唯一鸿蒙验证工程中实跑 Hvigor，Agent 仅使用回环模型夹具；短查询须在两条链路仍活跃时结束。两项均需预建本地 Hvigor 插件，不操作个人 IDE 或设备。
 - 宿主工具回归覆盖页间读取取消与历史搜索；`--presentation`追加实际浮窗主题/字号矩阵，并恢复测试模型设置。自产工具归档按请求ID随线程一并清理。BridgeConfig验证工具归档重开、身份损坏拒绝与质量缓存/审批隔离；NativeComponents检查标题和页签文字宽度、按钮重叠及能力中心布局。
 - `distribution.mjs`使用已构建Core和dist中的插件，验证CLI TGZ的npm离线安装、quallens命令、知识检索及单份JAR资源；在隔离用户目录验证清理后安装和旧插件备份。Agent ZIP含npm元数据并搬移至含空格路径，验证资源hash。临时解包目录为普通FS，不能计为外部Agent真实加载。
 - `environment.mjs --live-install <已存在归档目录>`校验/下载推荐稳定版固定清单的官方归档，在临时用户目录核验安装、取消、互斥、失效进程锁、原版本保留与损坏拒绝；不修改个人环境。`distribution.mjs --offline-archives <目录>`追加打包时快照平台包、无Node的PATH、真实PTY批准安装、受管复用及文件哈希拒绝；只使用普通FS临时目录。

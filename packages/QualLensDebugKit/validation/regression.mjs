@@ -9,6 +9,8 @@ import { discoverParser } from '../../core/src/parser.ts';
 import { createRequire } from 'node:module';
 import { PerformanceMonitor } from '../debugkit/src/main/ets/Performance.ets';
 import { EventStore } from '../debugkit/src/main/ets/EventStore.ets';
+import * as consoleHook from '../debugkit/src/main/ets/ConsoleHook.js';
+import * as officialLint from '../../../scripts/lint-coverage.mjs';
 import { KnowledgeIndex } from '../../core/src/knowledge.ts';
 import { analyzeDiagnostics } from '../../core/src/diagnostics.ts';
 import { crash } from '../../core/src/crash.ts';
@@ -404,7 +406,70 @@ test('knowledge matches SDK versions without mistaking protocol IDs and error nu
   }] });
   assert.deepEqual(index.search('executeAIPageCommand')[0].versions, ['API26.0.0', 'HarmonyOS 6.1.0.125']);
 });
-test('performance recovers after sample failure; cross-window gaps and stale timestamps are handled', async () => {
+test('interleaved window events carry their own context; unrelated logs stay unassigned', () => {
+  let wall = 9000, monotonic = 100;
+  const events = new EventStore('windows', () => wall, 20, 8192, 60000, () => monotonic);
+  events.record('navigation', 'A', '', '', 'info', 'entry', { windowId: 'a', page: 'list' });
+  wall = 1000; monotonic += 10;
+  events.mark('B', 'trace-b', { windowId: 'b', page: 'details' });
+  events.log('info', 'entry', 'async A', 'trace-a', { windowId: 'a', page: 'list' });
+  events.log('info', 'entry', 'unrelated');
+  assert.deepEqual(events.timeline().map(e => [e.windowId, e.page, e.traceId, e.timestamp, e.monotonicMs]), [
+    ['a', 'list', '', 9000, 100], ['b', 'details', 'trace-b', 1000, 110],
+    ['a', 'list', 'trace-a', 1000, 110], ['unknown', 'unknown', '', 1000, 110]
+  ]);
+});
+test('optional console attachment leaves the existing owner active and can be reacquired', () => {
+  const original = console.info, args = [], first = [], second = [], failures = [];
+  const platform = (...values) => { args.push(values); return 7; };
+  let detachFirst, detachAgain;
+  try {
+    console.info = platform;
+    detachFirst = consoleHook.attachConsole((kind, text) => first.push([kind, text]));
+    const skipped = consoleHook.attachOptionalConsole((kind, text) => second.push([kind, text]),
+      error => failures.push(error.message));
+    assert.equal(skipped, undefined);
+    assert.equal(console.info('hello', 42), 7);
+    detachFirst();
+    assert.equal(console.info, platform);
+    detachAgain = consoleHook.attachOptionalConsole((kind, text) => second.push([kind, text]),
+      error => failures.push(error.message));
+    assert.equal(console.info('next'), 7);
+    assert.deepEqual(args, [['hello', 42], ['next']]);
+    assert.deepEqual(first, [['info', 'hello 42']]);
+    assert.deepEqual(second, [['info', 'next']]);
+    assert.deepEqual(failures, ['CONSOLE_ALREADY_ATTACHED']);
+  } finally {
+    detachAgain?.(); detachFirst?.(); console.info = original;
+  }
+});
+test('sample durations use uptime and a quiet window does not turn resume into a frame gap', async () => {
+  let wall = 9000, now = 0;
+  const events = new EventStore('windows', () => wall, 20, 8192, 60000, () => now);
+  const monitor = new PerformanceMonitor({ sample: async () => {
+    wall -= 1000; now += 8;
+    return { cpuPercent: 1, pssBytes: 2, heapBytes: 3 };
+  }, capture: async () => { throw Error('unused'); } }, events, () => wall, () => now);
+  try {
+    monitor.setActive(true, false);
+    const window = { windowId: 'a', page: 'list' };
+    now = 10; monitor.frame(now, window); now = 100; monitor.frame(now, window);
+    now = 120; await monitor.sampleNow();
+    now = 1000; await monitor.sampleNow();
+    now = 1100; monitor.frame(now, window);
+    now = 1120; monitor.frame(now, { windowId: 'b', page: 'details' });
+    now = 1140; await monitor.sampleNow();
+    const [first, idle, resumed] = monitor.samples();
+    assert.equal(first.sampleCostMs, 8);
+    assert.equal(first.frameWindowMs, 128);
+    assert.equal(first.maxFrameGapMs, 90);
+    assert.equal(idle.fps, -1);
+    assert.equal(resumed.maxFrameGapMs, 0);
+    assert.deepEqual(events.timeline().filter(e => e.kind === 'frame-gap').map(e => [e.windowId, e.page]),
+      [['a', 'list']]);
+  } finally { monitor.dispose(); }
+});
+test('performance recovers after sample failure; cross-sample gaps and stale timestamps are handled', async () => {
   let now = 1000, fail = true;
   const adapter = { sample: async () => {
     if (fail) throw Error('unavailable');
@@ -428,6 +493,80 @@ test('performance recovers after sample failure; cross-window gaps and stale tim
   assert.equal(events.timeline().filter(event => event.kind === 'frame-gap').length, 1,
     'frame-gap events are rate limited to one per 30 seconds');
   monitor.dispose();
+});
+test('performance bounds the retained JSON by both sample count and bytes across repeated trimming', async () => {
+  let now = 1700000000000;
+  const adapter = { sample: async () => ({ cpuPercent: now % 91, pssBytes: now % 131071, heapBytes: now }),
+    capture: async () => { throw Error('unused'); } };
+  const create = (maxSamples, maxBytes) => {
+    const monitor = new PerformanceMonitor(adapter, new EventStore('history', () => now), () => now);
+    monitor.configure({ intervalMs: 1000, maxSamples, maxBytes, maxWorkPercent: 5, heapThresholdBytes: 0 });
+    monitor.setActive(true, false);
+    return monitor;
+  };
+  const source = create(600, 1048576), countBound = create(10, 131072), byteBound = create(600, 4096);
+  try {
+    for (let index = 0; index < 320; index++) {
+      now += 1000 + index;
+      await source.sampleNow(); await countBound.sampleNow(); await byteBound.sampleNow();
+      if (index % 16 !== 0 && index !== 319) continue;
+      const all = source.samples();
+      const byteExpected = [...all];
+      while (Buffer.byteLength(JSON.stringify(byteExpected)) > 4096) byteExpected.shift();
+      assert.deepEqual(byteBound.samples(), byteExpected);
+      assert.deepEqual(countBound.samples(), all.slice(-10));
+    }
+    const read = byteBound.samples();
+    read[0].heapBytes = -5;
+    assert.notEqual(byteBound.samples()[0].heapBytes, -5);
+  } finally { [source, countBound, byteBound].forEach(monitor => monitor.dispose()); }
+});
+test('official Lint coverage cannot pass a clean-looking zero-file run or missing fixture warning', () => {
+  const { lintCoverage } = officialLint;
+  const dir = path.resolve('packages/QualLensDebugKit');
+  const file = 'src/main/ets/Risk.ets', rule = 'fixture-rule';
+  const inputs = [[file, 'a'.repeat(64)]];
+  const result = (filesChecked, issues) => ({
+    summary: { filesChecked, issues: issues.length, warnings: issues.length, errors: 0, suggestions: 0 }, issues
+  });
+  const empty = lintCoverage(dir, inputs, result(0, []));
+  assert.equal(empty.status, 'incomplete');
+  assert.equal(empty.inputCount, 1);
+  assert.equal(empty.reportedFiles, 0);
+  assert.equal(lintCoverage(dir, inputs, result(1, []), [[file, rule, 6]]).status, 'failed');
+  const warning = { file: path.join(dir, file), line: 6, column: 2, rule, severity: 'Warning' };
+  const good = lintCoverage(dir, inputs, result(1, [warning]), [[file, rule, 6]]);
+  assert.equal(good.status, 'passed');
+  assert.deepEqual(good.diagnostics, [{ file, line: 6, column: 2, rule, severity: 'Warning' }]);
+  assert.equal(lintCoverage(dir, [[file, 'b'.repeat(64)]], result(1, [])).inputHash === good.inputHash, false);
+  assert.equal(lintCoverage(dir, inputs, result(1, [{ ...warning, file: '/private/other.ets' }])).status, 'failed');
+  // 无逐文件清单时，有一条发现只证明这一份文件参与检查。
+  assert.equal(lintCoverage(dir, [...inputs, ['Else.ets', 'd'.repeat(64)]], result(2, [warning])).status,
+    'incomplete');
+});
+test('official Lint trace proves clean files only from one completed pass over the exact inputs', () => {
+  const dir = path.resolve('packages/QualLensDebugKit');
+  const file = 'src/main/ets/Clean.ets', other = 'src/main/ets/Other.ets';
+  const inputs = [[file, 'a'.repeat(64)], [other, 'b'.repeat(64)]];
+  const report = { summary: { filesChecked: 0, issues: 0, warnings: 0, errors: 0, suggestions: 0 }, issues: [] };
+  const entry = (value, pid = 101) => `[2026-12-23T16:19:14.188] [INFO] [${pid}] - ${value}\n`;
+  const start = entry('hpauditor scanning start');
+  const finish = entry('hpauditor completed, exitCode:0');
+  const row = (name, pid) => entry('Executing on: ' + path.join(dir, name), pid);
+  const nativeExit = (name, code = 0) => JSON.stringify({ pid: 101, file: path.join(dir, name), code, signal: null }) + '\n';
+  const result = (log, exits = nativeExit(file) + nativeExit(other)) =>
+    officialLint.lintCoverage(dir, inputs, report, [], { log, exits });
+  assert.equal(result(start + row(file) + row(other) + finish).status, 'passed');
+  assert.deepEqual(result(start + row(file) + row(other) + finish).executionFiles, [file, other]);
+  assert.equal(result(start + row(file) + finish, nativeExit(file)).status, 'incomplete');
+  assert.notEqual(result(start + row(file) + row(other)).status, 'passed');
+  assert.notEqual(result(start + row(file) + row(other, 102) + finish).status, 'passed');
+  for (const unexpected of [row(file), row('outside.ets')]) {
+    assert.equal(result(start + row(file) + row(other) + unexpected + finish).status, 'failed');
+  }
+  assert.equal(result(start + row(file) + row(other) + entry('hpauditor completed, exitCode:1')).status, 'failed');
+  assert.equal(result(start + row(file) + row(other) + finish, nativeExit(file) + nativeExit(other, 1)).status, 'failed');
+  assert.equal(result(start + row(file) + row(other) + finish, '').status, 'incomplete');
 });
 async function rules(text) {
   const run = await scan({ projectRoot: 'packages/QualLensDebugKit', files: [

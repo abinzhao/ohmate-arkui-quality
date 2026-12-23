@@ -83,6 +83,7 @@ export interface CardRow { label: string; value?: string; status?: string }
 
 export interface CardMeta {
   v: 2;
+  resultId?: string;
   /** 呈现意图：客户端按 intent 注册渲染器，未知值回退 text。 */
   intent: CardIntent;
   title?: string;
@@ -338,7 +339,7 @@ function cardRows(result: DshResult): CardRow[] {
 }
 
 /** Build one bounded card payload; never throws so a card can't fail the tool result. */
-export function cardMeta(result: DshResult): CardMeta {
+export function cardMeta(result: DshResult, resultId = result.artifacts[0]?.contentHash): CardMeta {
   const details: Record<string, unknown> = {};
   for (const key of ['action', 'operation', 'statusAfter', 'faultlog', 'logType', 'preview', 'limitation', 'review', 'ai', 'lint', 'arkts']) {
     const value = result.details?.[key];
@@ -359,6 +360,7 @@ export function cardMeta(result: DshResult): CardMeta {
   } catch { /* a surprising payload only costs the extra block, never the card */ }
   return {
     v: 2,
+    ...(resultId && /^[a-f0-9]{64}$/u.test(resultId) ? { resultId } : {}),
     intent: cardIntent(result),
     title: result.operation,
     rows: cardRows(result),

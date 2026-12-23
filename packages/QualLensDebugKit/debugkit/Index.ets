@@ -31,7 +31,8 @@ export {
 export { EnvironmentPresetValues, createDefaultEnvironments } from './src/main/ets/EnvironmentPresets';
 export {
   ConfigEntry, ConfigPersistence, ConfigSnapshot, ConfigValue, EnvironmentDefinition, EnvironmentKind,
-  EnvironmentOverride, FlagDefinition, ResetParticipant, RuntimeEvent, LogLevel, LogFilter, BufferStats,
+  EnvironmentOverride, FlagDefinition, ResetParticipant, RuntimeEvent, RuntimeEventContext, LogLevel, LogFilter,
+  BufferStats,
   MockStorage, HeaderEntry, NetworkRequest, NetworkResponse, NetworkAdapter, MockDefinition, NetworkRecord, NetworkFilter,
   WebPageInfo, StorageResource, StorageQuery, StorageRow, StorageKind, StorageOperation, StoragePlan, StorageResult,
   StorageDescriptor, StateDefinition, StateSample, DebugPlugin, DebugPluginContext, PluginDescriptor

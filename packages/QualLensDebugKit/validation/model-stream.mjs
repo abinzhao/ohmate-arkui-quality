@@ -209,6 +209,48 @@ test('answer without a real evidence citation stays incomplete', async () => {
   assert.ok(run.missing.some(message => message.includes('引用')));
 });
 
+test('Agent 流式正文与推理保留余量、完整字符及脱敏结果', async () => {
+  const prefix = '文'.repeat(239);
+  const tail = '结'.repeat(470) + '尾';
+  const updates = { text: [], reasoning: [] };
+  const driver = { capabilities, async *stream() {
+    yield { type: 'start' };
+    yield { type: 'text-delta', text: prefix + '\ud83d' };
+    yield { type: 'reasoning-delta', text: '推'.repeat(235) + ' password=fixture-placeholder ' + tail };
+    yield { type: 'text-delta', text: '\ude42' + tail };
+    for (const text of ['甲', '乙', '丙']) yield { type: 'text-delta', text };
+    yield { type: 'finish', reason: 'stop' };
+  } };
+  const run = await runAgent({ projectRoot: project, prompt: '流式预览' }, { model: driver, ...options(),
+    onDelta: (kind, text, step) => { assert.equal(step, 1); updates[kind].push(text); } });
+  assert.equal(updates.text.join(''), prefix + '🙂' + tail + '甲乙丙');
+  assert.equal(updates.reasoning.join(''), '推'.repeat(235) + ' password=[redacted] ' + tail);
+  assert.ok([...updates.text, ...updates.reasoning].every(chunk => chunk.length <= 240 && chunk.isWellFormed()));
+  assert.equal(run.status, 'completed');
+  assert.equal(run.data.answer, updates.text.join(''));
+});
+
+test('Agent 慢流在结束前刷新并丢弃取消后的增量', async () => {
+  const controller = new AbortController();
+  const pending = Promise.withResolvers();
+  const updates = [];
+  const driver = { capabilities, async *stream(_messages, _tools, signal) {
+    yield { type: 'text-delta', text: '先显示' };
+    signal.addEventListener('abort', pending.resolve, { once: true });
+    const deadline = setTimeout(pending.resolve, 1550);
+    try { await pending.promise; } finally { clearTimeout(deadline); }
+    yield { type: 'text-delta', text: '迟到' };
+    yield { type: 'finish', reason: 'stop' };
+  } };
+  const run = await runAgent({ projectRoot: project, prompt: '慢流' }, { model: driver, ...options(), signal: controller.signal,
+    onDelta: (_kind, text) => { updates.push(text); controller.abort(); },
+    modelTimeoutMs: 1500,
+  });
+  assert.deepEqual(updates, ['先显示']);
+  assert.equal(run.status, 'cancelled');
+  assert.equal(run.data.answer, '');
+});
+
 test('cancelling a stream ends the turn as cancelled without publishing an answer', async () => {
   const controller = new AbortController();
   const driver = {

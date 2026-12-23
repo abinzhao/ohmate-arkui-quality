@@ -17,14 +17,16 @@ interface ResultEntry {
   card: CardMeta;
 }
 
-function restoreCards(sessionId: string, entries: readonly ResultEntry[]): number {
+function validatedEntries(entries: ResultEntry[], root?: string): ResultEntry[] {
+  return entries.filter(entry => entry?.card && typeof entry.op === 'string' && entry.op === entry.card.op &&
+    typeof entry.updatedAt === 'string' && Number.isFinite(Date.parse(entry.updatedAt)) &&
+    (!root || !entry.card.project || entry.card.project.root === root));
+}
+
+function restoreCards(sessionId: string, entries: readonly ResultEntry[], root?: string): number {
   let recorded = 0;
-  // The host sends newest first, while the store prepends each restored card.
-  for (let index = entries.length - 1; index >= 0; index -= 1) {
-    const card = entries[index]?.card;
-    if (!card) continue;
-    recordResult(sessionId, card);
-    recorded += 1;
+  for (const { card, updatedAt } of entries) {
+    if (recordResult(sessionId, card, { root, updatedAt: Date.parse(updatedAt) })) recorded += 1;
   }
   return recorded;
 }
@@ -80,19 +82,27 @@ export async function fetchProjectContext(root: string | undefined): Promise<Pro
 export async function hydrateResults(sessionId: string | undefined, root: string | undefined, signal?: AbortSignal): Promise<number> {
   if (!sessionId) return 0;
   const query = root ? `?root=${encodeURIComponent(root)}` : '';
-  let payload: { ok?: boolean; results?: ResultEntry[] };
+  let payload: { ok?: boolean; root?: string; results?: ResultEntry[] };
   try {
     const response = await fetch(`/api/quallens/results${query}`, { headers: { accept: 'application/json' }, signal });
     if (!response.ok) return 0;
-    payload = await response.json() as { ok?: boolean; results?: ResultEntry[] };
+    payload = await response.json() as typeof payload;
   } catch { return 0; }
   if (signal?.aborted || !payload?.ok || !Array.isArray(payload.results)) return 0;
-  const recorded = restoreCards(sessionId, payload.results);
-  // Cache the projection so a remount in this session renders instantly instead
-  // of asking the host to re-read eleven files.
+  if (root && payload.root && payload.root !== root) return 0;
+  const workspace = root ?? (typeof payload.root === 'string' ? payload.root : undefined);
+  const entries = validatedEntries(payload.results, workspace);
+  const recorded = restoreCards(sessionId, entries, workspace);
   try {
-    const key = cacheKey(payload.results);
-    if (root) (globalThis as any)?.localStorage?.setItem(cacheName(root), JSON.stringify({ key, entries: payload.results }));
+    if (workspace) {
+      const cached = new Map(readCache(workspace).map(entry => [entry.op, entry]));
+      // 晚到的响应不能使下次挂载读到更旧的同一操作。
+      const latest = entries.map(entry => {
+        const prior = cached.get(entry.op);
+        return prior && Date.parse(prior.updatedAt) >= Date.parse(entry.updatedAt) ? prior : entry;
+      });
+      globalThis.localStorage?.setItem(cacheName(workspace), JSON.stringify({ entries: latest }));
+    }
   } catch { /* no storage: the next mount simply fetches again */ }
   return recorded;
 }
@@ -100,9 +110,12 @@ export async function hydrateResults(sessionId: string | undefined, root: string
 /** One cache slot per workspace root. */
 const cacheName = (root: string): string => `quallens.results.${root}`;
 
-/** Identity of one projection: the operation and the moment it was written. */
-function cacheKey(entries: { op: string; updatedAt: string }[]): string {
-  return entries.map(entry => `${entry.op}@${entry.updatedAt}`).sort().join('|');
+function readCache(root: string): ResultEntry[] {
+  try {
+    const raw = globalThis.localStorage?.getItem(cacheName(root));
+    const parsed = raw ? JSON.parse(raw) as { entries?: ResultEntry[] } : undefined;
+    return Array.isArray(parsed?.entries) ? validatedEntries(parsed.entries, root) : [];
+  } catch { return []; }
 }
 
 /**
@@ -117,10 +130,5 @@ function cacheKey(entries: { op: string; updatedAt: string }[]): string {
  */
 export function hydrateFromCache(sessionId: string | undefined, root: string | undefined): number {
   if (!sessionId || !root) return 0;
-  try {
-    const raw = (globalThis as any)?.localStorage?.getItem(cacheName(root));
-    const parsed = raw ? JSON.parse(raw) as { entries?: ResultEntry[] } : undefined;
-    const entries = Array.isArray(parsed?.entries) ? parsed!.entries! : [];
-    return restoreCards(sessionId, entries);
-  } catch { return 0; }
+  return restoreCards(sessionId, readCache(root), root);
 }

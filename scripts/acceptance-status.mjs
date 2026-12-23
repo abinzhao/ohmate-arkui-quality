@@ -59,6 +59,43 @@ export function readLocal(root, relative, maxBytes = 128 * 1024 * 1024) {
   if (!stat.isFile() || stat.size > maxBytes) throw Error('ACCEPTANCE_FILE');
   return fs.readFileSync(file);
 }
+
+/** 刷新仅登记与当前源码和包装一致的四件套，历史目录不得参与。 */
+export function currentDistributionArtifacts(root, receipt, version, current) {
+  if (!/^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/u.test(version) ||
+    receipt?.schemaVersion !== 'quallens.distribution-source/2' || receipt.version !== version ||
+    receipt.productSource?.sha256 !== current.sha256 || receipt.productSource?.files !== current.files ||
+    receipt.productSource?.packaging?.sha256 !== current.packaging.sha256 ||
+    !Array.isArray(receipt.files) || receipt.files.length !== 4)
+    throw Error('ACCEPTANCE_REFRESH_DISTRIBUTION');
+  const expected = {
+    plugin: `quallens-deveco-plugin-${version}.zip`, har: `quallens-debug-kit-${version}.har`,
+    cli: `quallens-cli-${version}.tgz`, dsh: `quallens-dsh-plugin-${version}.tgz`
+  };
+  return Object.entries(expected).map(([id, name]) => {
+    const row = receipt.files.find(item => item?.id === id);
+    const relative = `dist/quallens-${version}/${name}`;
+    if (row?.name !== name || !validHash(row.sha256)) throw Error(`ACCEPTANCE_REFRESH_ARTIFACT:${id}`);
+    const bytes = readLocal(root, relative);
+    if (bytes.length !== row.bytes || sha256(bytes) !== row.sha256) throw Error(`ACCEPTANCE_REFRESH_ARTIFACT:${id}`);
+    return { id, path: relative, sha256: row.sha256 };
+  });
+}
+
+/** 显式输入当前验收记录；DevEco 摘要和明细须成对登记。 */
+export function hostRefreshInputs(args) {
+  const flags = { '--host-summary': 'hostSummaryPath', '--host-acceptance': 'hostAcceptancePath', '--dsh-host': 'dshHostPath' };
+  const result = {};
+  for (let index = 0; index < args.length; index += 2) {
+    const flag = args[index], value = args[index + 1];
+    if (!Object.hasOwn(flags, flag) || !value || value.startsWith('-') || Object.hasOwn(result, flags[flag]))
+      throw Error('ACCEPTANCE_REFRESH_HOST_ARGS');
+    result[flags[flag]] = value;
+  }
+  if (!!result.hostSummaryPath !== !!result.hostAcceptancePath) throw Error('ACCEPTANCE_REFRESH_HOST_ARGS');
+  return result;
+}
+
 function pointer(value, key) {
   if (key === '') return value;
   if (typeof key !== 'string' || !key.startsWith('/') || /~(?![01])/.test(key)) throw Error('ACCEPTANCE_POINTER');

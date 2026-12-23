@@ -5,7 +5,8 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readZipEntries } from './zip-archive.mjs';
-import { buildMarketIndex, validateMarketIndex, writeMarketIndex } from './dsh-market-index.mjs';
+import { buildMarketIndex, validateMarketIndex, DSH_PLUGIN_NAME } from './dsh-market-index.mjs';
+import { applyStableDshIndex, marketplaceVersionState, verifiedNpmIntegrity } from './publish-channel-state.mjs';
 import { first, loadLocalConfig } from './local-config.mjs';
 import { assertPreparedRelease } from './release-preparation.mjs';
 
@@ -22,8 +23,8 @@ if (flag('help')) {
 
 默认只输出发布计划，不访问或修改任何平台。
 --apply 需要真实 TTY 及 release:all --prepare 生成的当前候选回执；按目标依次发布：
-  dsh-index 生成 DSH 插件市场索引（dist 与 docs）
   npm       @quallens/cli 与 @quallens/dsh-plugin 发布到 npm
+  dsh-index 核对公开 npm 版本与完整性后，把随包索引同步到 docs
   ohpm      @quallens/debug-kit 发布到 ohpm 中心仓
   ide       DevEco/IntelliJ 插件 ZIP 发布到插件市场（JetBrains Marketplace 协议）
 
@@ -61,7 +62,8 @@ const names = {
   dsh: `quallens-dsh-plugin-${version}.tgz`
 };
 const directory = path.join(root, 'dist', `quallens-${version}`);
-const npmRegistry = first(value('npm-registry'), setting('QUALLENS_NPM_REGISTRY'), 'https://registry.npmjs.org/')
+const publicNpmRegistry = 'https://registry.npmjs.org/';
+const npmRegistry = first(value('npm-registry'), setting('QUALLENS_NPM_REGISTRY'), publicNpmRegistry)
   .replace(/\/?$/, '/');
 const ohpmRegistry = first(value('ohpm-registry'), setting('QUALLENS_OHPM_REGISTRY'), 'https://ohpm.openharmony.cn/ohpm')
   .replace(/\/$/, '');
@@ -81,6 +83,7 @@ const updateIndex = !flag('no-update-index');
 const failOnExisting = flag('fail-on-existing');
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+const npmIntegrity = bytes => `sha512-${createHash('sha512').update(bytes).digest('base64')}`;
 const secrets = [marketplaceToken, npmToken, setting('OHPM_PUBLISH_ID')]
   .filter(value => typeof value === 'string' && value.length >= 6);
 function sanitize(message, limit = 1200) {
@@ -217,6 +220,15 @@ function npmView(name, field, env = process.env) {
     throw Error(`PUBLISH_NPM_VIEW: ${detail}`);
   }
 }
+async function readPublicNpm(name, version) {
+  // 稳定索引的 npm 源不带 registry；用匿名官方源核对安装者实际可见的版本。
+  const response = await fetch(`${publicNpmRegistry}${encodeURIComponent(name)}/${encodeURIComponent(version)}`, {
+    headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20000)
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw Error(`PUBLISH_NPM_PUBLIC: ${response.status}`);
+  return response.json();
+}
 async function waitFor(check, attempts = 6, delay = 2000) {
   for (let attempt = 0; attempt < attempts; attempt++) {
     const result = await check();
@@ -239,18 +251,17 @@ function ohpmHasVersion(command) {
     throw Error(`PUBLISH_OHPM_VIEW: ${detail}`);
   }
 }
-async function marketplaceList(identifier) {
-  const response = await fetch(`${marketplaceUrl}/plugins/list?pluginId=${encodeURIComponent(identifier)}`, {
+async function marketplaceList() {
+  const query = new URLSearchParams({ pluginId: pluginXmlId });
+  if (channel && channel.toLowerCase() !== 'stable') query.set('channel', channel);
+  const response = await fetch(`${marketplaceUrl}/plugins/list?${query}`, {
     headers: { Accept: 'application/xml, text/xml' }, signal: AbortSignal.timeout(20000)
   });
   if (response.status === 404) return null;
   if (!response.ok) throw Error(`PUBLISH_IDE_LIST: ${response.status}`);
   return response.text();
 }
-async function marketplaceHasVersion(identifier) {
-  // /plugins/list only exposes approved updates, so a freshly uploaded version
-  // waiting for review would be uploaded again. The authenticated version list
-  // sees pending updates too.
+async function marketplaceSubmitted() {
   if (pluginId && marketplaceToken) {
     try {
       const response = await fetch(`${marketplaceUrl}/api/plugins/${encodeURIComponent(pluginId)}/updateVersions`, {
@@ -258,15 +269,14 @@ async function marketplaceHasVersion(identifier) {
         signal: AbortSignal.timeout(20000)
       });
       if (response.ok) {
-        const versions = await response.json();
-        if (Array.isArray(versions)) return versions.some(item => item?.version === version);
+        return await response.json();
       }
-    } catch { /* fall back to the public list */ }
+    } catch { /* 已优先读公开列表；后台接口不可用时没有待审证据。 */ }
   }
-  const xml = await marketplaceList(identifier);
-  if (!xml) return false;
-  return new RegExp(`<version>\\s*${version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*</version>`).test(xml);
 }
+const ideState = (submitted = false, existingList) => marketplaceVersionState({ version,
+  readPublic: () => existingList === undefined ? marketplaceList() : Promise.resolve(existingList),
+  readSubmitted: submitted ? marketplaceSubmitted : undefined });
 function npmMetadata(name, file) {
   return { name, version, registry: npmRegistry, file: path.relative(root, file) };
 }
@@ -307,7 +317,7 @@ const failures = [];
 async function target(name, execute) {
   try {
     receipt.targets[name] = await execute();
-    console.log(`已发布 ${name}：${JSON.stringify(receipt.targets[name])}`);
+    console.log(`分发结果 ${name}：${JSON.stringify(receipt.targets[name])}`);
   } catch (error) {
     const message = errorSummary(error);
     receipt.targets[name] = { status: 'failed', error: message };
@@ -316,24 +326,17 @@ async function target(name, execute) {
   }
 }
 
-if (targets.includes('dsh-index')) await target('dsh-index', async () => {
-  if (hash(await fs.readFile(indexFile)) !== preparation.candidate.files[`dist/quallens-${version}/dsh-market-index.json`])
-    throw Error('RELEASE_PREPARATION_STALE');
-  const stable = updateIndex
-    ? await writeMarketIndex(stableIndexFile, { version, packageJson: dshSourcePackage, root }) : null;
-  return { status: 'written', file: path.relative(root, indexFile),
-    stable: stable ? path.relative(root, stableIndexFile) : null, url: indexUrl, version };
-});
-
 if (targets.includes('npm')) await target('npm', async () => {
   const results = [];
   const auth = npmAuthEnv();
   try {
-    for (const [name, artifact] of [['@quallens/cli', artifacts.cli], ['@quallens/dsh-plugin', artifacts.dsh]]) {
+    for (const [name, artifact] of [['@quallens/cli', artifacts.cli], [DSH_PLUGIN_NAME, artifacts.dsh]]) {
+      const expected = npmIntegrity(artifact.bytes);
       const existing = npmView(name, 'version', auth.env);
-      if (existing) {
+      if (existing === version) {
         if (failOnExisting) throw Error(`PUBLISH_NPM_EXISTS: ${name}@${version}`);
-        results.push({ name, version, status: 'skipped-existing' });
+        const integrity = verifiedNpmIntegrity(name, npmView(name, 'dist.integrity', auth.env), expected);
+        results.push({ name, version, status: 'skipped-existing', integrity });
         continue;
       }
       const npmArgs = ['publish', artifact.file, '--access', 'public', '--registry', npmRegistry,
@@ -343,8 +346,13 @@ if (targets.includes('npm')) await target('npm', async () => {
         run(npmCommand(), npmArgs, { stdio: ['ignore', 'pipe', 'pipe'], timeout: 300000, env: auth.env });
       } catch (error) {
         const detail = output(error);
-        if (/E409|previously staged version/iu.test(detail)) {
+        if (/previously staged version/iu.test(detail)) {
           results.push({ name, version, status: 'staged-pending-approval', reason: detail.slice(0, 400) });
+          continue;
+        }
+        if (!failOnExisting && /\bE409\b/u.test(detail) && npmView(name, 'version', auth.env) === version) {
+          const integrity = verifiedNpmIntegrity(name, npmView(name, 'dist.integrity', auth.env), expected);
+          results.push({ name, version, status: 'skipped-existing', integrity });
           continue;
         }
         throw error;
@@ -355,15 +363,24 @@ if (targets.includes('npm')) await target('npm', async () => {
           reason: 'publish 命令成功，但 npm registry 尚未返回该版本；可能在 staged 审批或传播中' });
         continue;
       }
-      const integrity = npmView(name, 'dist.integrity', auth.env);
-      const expected = `sha512-${createHash('sha512').update(artifact.bytes).digest('base64')}`;
-      if (typeof integrity !== 'string' || integrity !== expected)
-        throw Error(`PUBLISH_NPM_INTEGRITY: ${name} ${integrity ?? 'null'} != ${expected}`);
+      const integrity = verifiedNpmIntegrity(name, npmView(name, 'dist.integrity', auth.env), expected);
       results.push({ name, version, status: 'published', integrity });
     }
   } finally { auth.cleanup(); }
-  return { status: results.every(item => item.status === 'published') ? 'published' : 'submitted',
+  return { status: results.every(item => ['published', 'skipped-existing'].includes(item.status)) ? 'verified-in-registry' : 'submitted',
     registry: npmRegistry, packages: results };
+});
+
+if (targets.includes('dsh-index')) await target('dsh-index', async () => {
+  const frozen = await fs.readFile(indexFile);
+  if (hash(frozen) !== preparation.candidate.files[`dist/quallens-${version}/dsh-market-index.json`])
+    throw Error('RELEASE_PREPARATION_STALE');
+  const frozenIndex = validateMarketIndex(JSON.parse(frozen.toString('utf8')));
+  if (frozenIndex.plugins[0].versions[0].version !== version) throw Error('PUBLISH_IDENTITY: DSH 市场索引');
+  const state = await applyStableDshIndex({ name: DSH_PLUGIN_NAME, version, integrity: npmIntegrity(artifacts.dsh.bytes),
+    frozen, update: updateIndex, readPublic: readPublicNpm, write: bytes => fs.writeFile(stableIndexFile, bytes) });
+  return { ...state, file: path.relative(root, indexFile),
+    stable: state.status === 'written' ? path.relative(root, stableIndexFile) : null, url: indexUrl, version };
 });
 
 if (targets.includes('ohpm')) await target('ohpm', async () => {
@@ -388,12 +405,13 @@ if (targets.includes('ohpm')) await target('ohpm', async () => {
 if (targets.includes('ide')) await target('ide', async () => {
   if (!marketplaceToken) throw Error('PUBLISH_IDE_TOKEN: 需要 QUALLENS_IDE_MARKET_TOKEN 或 JETBRAINS_MARKETPLACE_TOKEN');
   const identifier = pluginId || pluginXmlId;
-  const existing = await marketplaceHasVersion(identifier);
-  if (existing) {
+  const list = await marketplaceList();
+  const existing = await ideState(true, list);
+  if (existing !== 'missing') {
     if (failOnExisting) throw Error(`PUBLISH_IDE_EXISTS: ${version}`);
-    return { status: 'skipped-existing', marketplace: marketplaceUrl, pluginId: identifier, version };
+    return { status: existing === 'public' ? 'skipped-existing' : 'submitted-not-public',
+      marketplace: marketplaceUrl, pluginId: identifier, version };
   }
-  const list = await marketplaceList(identifier);
   if (list === null && !pluginId)
     throw Error('PUBLISH_IDE_FIRST: 插件市场尚无该插件；请先在插件市场手动上传首个版本，再把数字 ID 设为 QUALLENS_IDE_PLUGIN_ID');
   const form = new FormData();
@@ -406,17 +424,21 @@ if (targets.includes('ide')) await target('ide', async () => {
   });
   const text = await response.text();
   if (!response.ok) {
-    if (/already exists|duplicate|version.+exist/iu.test(text))
-      return { status: 'skipped-existing', marketplace: marketplaceUrl, pluginId: identifier, version };
+    if (/already exists|duplicate|version.+exist/iu.test(text)) {
+      const state = await ideState(true);
+      if (state !== 'missing') return { status: state === 'public' ? 'skipped-existing' : 'submitted-not-public',
+        marketplace: marketplaceUrl, pluginId: identifier, version };
+    }
     throw Error(`PUBLISH_IDE_UPLOAD: ${response.status} ${sanitize(text)}`);
   }
-  const visible = await waitFor(() => marketplaceHasVersion(identifier), 3, 3000);
-  return { status: visible ? 'published' : 'submitted', marketplace: marketplaceUrl,
-    pluginId: identifier, version, response: text.slice(0, 400) };
+  const visible = await waitFor(async () => (await ideState()) === 'public', 3, 3000);
+  return { status: visible ? 'published' : 'submitted-not-public', marketplace: marketplaceUrl,
+    pluginId: identifier, version, response: sanitize(text, 400) };
 });
 
 receipt.completedAt = new Date().toISOString();
-receipt.status = failures.length ? 'failed' : 'completed';
+const awaitingVisibility = Object.values(receipt.targets).some(item => /^(?:submitted|staged|pending-public)/u.test(item.status));
+receipt.status = failures.length ? 'failed' : awaitingVisibility ? 'pending-publication' : 'completed';
 receipt.failures = failures;
 const receiptFile = path.join(directory, 'publish-receipt.json');
 await fs.writeFile(receiptFile, JSON.stringify(receipt, null, 2) + '\n');

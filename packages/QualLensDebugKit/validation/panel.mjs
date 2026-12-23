@@ -810,6 +810,53 @@ function model(storage = {}) {
   value.refresh = () => {};
   return value;
 }
+test('four panels reuse unchanged evidence and refresh each stream when its input changes', () => {
+  let time = 1000, networkRevision = 0, faultRevision = 0;
+  const runtimeEvents = new EventStore('refresh', () => time, 1000, 1048576, 1000);
+  runtimeEvents.log('info', 'demo', 'keep');
+  const calls = { logs: 0, timeline: 0, network: 0, faults: 0 };
+  const logs = runtimeEvents.logs.bind(runtimeEvents);
+  const timeline = runtimeEvents.timeline.bind(runtimeEvents);
+  runtimeEvents.logs = filter => { calls.logs++; return logs(filter); };
+  runtimeEvents.timeline = () => { calls.timeline++; return timeline(); };
+  const rows = [], faults = [], empty = () => [];
+  const runtime = {
+    configuration: { getCurrentConfig: () => ({ panel: 'overview' }) }, journal: {}, events: runtimeEvents,
+    network: { records: filter => {
+      calls.network++; return rows.filter(row => !filter?.query || row.id.includes(filter.query));
+    }, snapshotRevision: () => networkRevision, listMockRules: empty },
+    faults: { list: () => { calls.faults++; return [...faults]; }, snapshotRevision: () => faultRevision },
+    performance: { samples: empty, snapshots: empty, timings: empty },
+    storage: { list: empty }, states: { list: empty }, web: { list: empty }, plugins: { list: empty },
+    extensions: { list: empty }
+  };
+  const panels = Array.from({ length: 4 }, (_, idx) => {
+    const value = new DebugPanelModel(runtime, {}, {}, String(idx));
+    value.opened = true;
+    return value;
+  });
+  const tick = () => panels.forEach(panel => panel.refresh());
+  for (let index = 0; index < 150; index++) tick();
+  assert.deepEqual(calls, { logs: 4, timeline: 4, network: 4, faults: 4 });
+  rows.push({ id: 'new' }); networkRevision++;
+  tick();
+  assert.deepEqual(calls, { logs: 4, timeline: 4, network: 8, faults: 4 });
+  assert.equal(panels[0].requests[0].id, 'new');
+  faults.push({ id: 'older', timestamp: 2 }, { id: 'newer', timestamp: 3 }); faultRevision++;
+  tick();
+  assert.equal(calls.faults, 8);
+  assert.equal(panels[0].crashes[0].id, 'newer');
+  panels[0].networkQuery = 'missing'; panels[0].refreshNetwork();
+  assert.equal(panels[0].requests.length, 0, 'filters must apply even when the underlying revision is unchanged');
+  panels[0].paused = true;
+  time = 2300;
+  tick();
+  assert.equal(panels[0].logs.length, 1);
+  assert.equal(panels[1].logs.length, 0, 'expiry must invalidate the live view without new capture');
+  assert.equal(panels[0].events.length, 0, 'pausing logs must not freeze the timeline');
+  panels[0].paused = false; tick();
+  assert.equal(panels[0].logs.length, 0);
+});
 test('30 panel reopen cycles detach listeners and discard queued updates from older openings', async () => {
   const value = model();
   value.opened = false;

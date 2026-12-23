@@ -1,4 +1,5 @@
 import { common, bundleManager, ApplicationStateChangeCallback } from '@kit.AbilityKit';
+import { systemDateTime } from '@kit.BasicServicesKit';
 import { util } from '@kit.ArkTS';
 import { UIContext } from '@kit.ArkUI';
 import { DEBUG, QUALLENS_DEBUG_KIT } from '../../../BuildProfile';
@@ -19,7 +20,7 @@ import { LeakWatch } from './LeakWatch';
 import { ResourceEventRecorder } from './ResourceEventRecorder';
 import { SystemTrace, SystemTraceStartResult, SystemTraceStopResult } from './SystemTrace';
 import { RuntimeLifecycle, RuntimeWork } from './RuntimeLifecycle';
-import { attachConsole } from './ConsoleHook';
+import { attachOptionalConsole } from './ConsoleHook';
 import { PanelExtensionRegistry, ExtensionDataSources } from './PanelExtensions';
 import {
   ConfigSnapshot, EnvironmentDefinition, FlagDefinition, NetworkRecord, RuntimeEvent, StorageDescriptor, errorText, validId
@@ -133,7 +134,9 @@ export class DebugRuntime {
     this.faultLogExtension = options.faultLogExtension === true;
     this.identity = { session: 's-' + util.generateRandomUUID(true), bundle: bundle, build: options.buildId,
       module: options.scope, startedAt: options.startedAt };
-    this.events = new EventStore(this.identity.session); this.events.collecting = false;
+    const uptime = (): number => systemDateTime.getUptime(systemDateTime.TimeType.ACTIVE);
+    this.events = new EventStore(this.identity.session, () => Date.now(), 1000, 1048576, 60000, uptime);
+    this.events.collecting = false;
     this.events.module = options.scope;
     this.configuration = new Configuration(options.defaultEnvironment, new PreferencesPersistence(context, options.scope));
     options.environments.forEach((env: EnvironmentDefinition) => this.configuration.registerEnvironment(env));
@@ -145,14 +148,15 @@ export class DebugRuntime {
       }
     }
     this.files = new SandboxFiles(context.filesDir, options.scope);
-    this.network = new Network(this.configuration, this.events, () => Date.now(), this.files);
+    this.network = new Network(this.configuration, this.events, () => Date.now(), this.files, uptime);
     this.network.setCollecting(false);
     this.storage = new StorageRegistry(this.events); this.states = new StateRegistry(this.events);
     this.plugins = new PluginRegistry(this.configuration, this.events, 3000, this.network, false);
     this.journal = new SessionJournal(this.files, this.events, this.identity);
     // HiDebug writes to application files, whereas the journal belongs to this HAP's files.
     const heapFilesDir: string = context.getApplicationContext().filesDir;
-    this.performance = new PerformanceMonitor(new SystemPerformanceAdapter(heapFilesDir, options.scope), this.events);
+    this.performance = new PerformanceMonitor(new SystemPerformanceAdapter(heapFilesDir, options.scope),
+      this.events, () => Date.now(), uptime);
     this.faults = new SystemFaultCollector(this.journal, this.files, this.events, this.identity,
       context.cacheDir);
     this.web = new WebDebug(context, this.events, this.network.rules,
@@ -184,10 +188,17 @@ export class DebugRuntime {
       }, async (): Promise<void> => { if (this.journalReady) { await this.journal.dispose(); } }));
     this.lifecycle.register(new RuntimeCallbacks('console',
       async (): Promise<void> => {
-        this.detachConsole = attachConsole((level: string, text: string) =>
+        this.detachConsole = attachOptionalConsole((level: string, text: string) =>
           this.events.log(level === 'error' ? 'error' : level === 'warn' ? 'warn' :
-            level === 'debug' ? 'debug' : 'info', 'console', text));
-      }, async (): Promise<void> => { if (this.detachConsole) { this.detachConsole(); this.detachConsole = undefined; } },
+            level === 'debug' ? 'debug' : 'info', 'console', text),
+          (error: Error) => this.events.log('warn', 'console', '自动采集不可用：' + errorText(error)));
+      }, async (): Promise<void> => {
+        const detach = this.detachConsole;
+        this.detachConsole = undefined;
+        try { if (detach) { detach(); } } catch (error) {
+          this.events.log('warn', 'console', errorText(error as Error));
+        }
+      },
       async (): Promise<void> => {}));
     this.lifecycle.register(new RuntimeCallbacks('faults', async (): Promise<void> => { await this.faults.start(); },
       async (): Promise<void> => { await this.faults.stop(); }, async (): Promise<void> => {}));
@@ -304,8 +315,9 @@ export class DebugRuntime {
   pageChanged(windowId: string, page: string): void {
     const slot = this.windows.get(windowId);
     if (!slot || page.startsWith('quallens.')) { return; }
-    slot.page = page; this.events.windowId = windowId; this.events.page = page;
-    this.events.record('page', page);
+    slot.page = page;
+    slot.probe.setPage(page);
+    this.events.record('page', page, '', '', 'info', this.events.module, { windowId: windowId, page: page });
     const available = this.foreground && !slot.hiddenPages.includes(page);
     slot.surface.visible(available && this.configuration.getCurrentConfig().enabled, available);
   }

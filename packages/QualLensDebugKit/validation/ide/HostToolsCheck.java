@@ -1774,6 +1774,18 @@ public class HostToolsCheck {
             verifyDockedOutput(projectPath);
             return;
         }
+        if (args.length == 4 && args[3].equals("startup-catalog")) {
+            verifyStartupCatalog(projectPath);
+            return;
+        }
+        if (args.length == 4 && args[3].equals("settings-conflict")) {
+            verifySettingsConflict(projectPath);
+            return;
+        }
+        if (args.length == 4 && args[3].equals("build-agent-concurrency")) {
+            verifyBuildAgentConcurrency(projectPath);
+            return;
+        }
         if (args.length == 4 && args[3].startsWith("reopen-scan=")) {
             workbenchReopenScan(args[3].substring("reopen-scan=".length()));
             return;
@@ -2233,11 +2245,350 @@ public class HostToolsCheck {
         check(ui(() -> window.getType() == com.intellij.openapi.wm.ToolWindowType.DOCKED),
             "tool window is still docked");
         passed.add("docked settings and local Markdown fixture: " + narrow + " / " + wide + " actual px");
+        verifyDockedThemes(controller);
+    }
+
+    private static void verifyDockedThemes(Object controller) throws Exception {
+        var laf = com.intellij.ide.ui.LafManager.getInstance();
+        var original = ui(laf::getCurrentUIThemeLookAndFeel);
+        var themes = ui(() -> {
+            var found = new LinkedHashMap<Boolean, com.intellij.ide.ui.laf.UIThemeLookAndFeelInfo>();
+            var all = laf.getInstalledThemes().iterator();
+            while (all.hasNext()) {
+                var theme = all.next();
+                var name = theme.getName().toLowerCase(Locale.ROOT);
+                if (!name.contains("high contrast") && !name.contains("高对比")) found.putIfAbsent(theme.isDark(), theme);
+            }
+            return found;
+        });
+        check(themes.size() == 2, "real host must provide both light and dark themes");
+        try {
+            for (var item : themes.entrySet()) {
+                boolean dark = item.getKey();
+                ui(() -> {
+                    laf.setCurrentUIThemeLookAndFeel(item.getValue());
+                    laf.updateUI();
+                    controller.getClass().getMethod("newTask").invoke(controller);
+                    return null;
+                });
+                awaitFor("applied theme and visible docked home", 20, () ->
+                    laf.getCurrentUIThemeLookAndFeel().isDark() == dark && named(root(), "quallens.home-check-current", true) != null);
+                int narrow = resizeDocked(320, dark ? "dark narrow" : "light narrow");
+                check(ui(HostToolsCheck::dockedActionsFit), "themed actions do not fit at narrow width");
+                int wide = resizeDocked(920, dark ? "dark wide" : "light wide");
+                check(wide >= narrow + 140 && ui(HostToolsCheck::dockedActionsFit), "themed actions do not fit at wide width");
+                passed.add("docked " + (dark ? "dark" : "light") + " theme: both home actions fit at " + narrow + " / " + wide + " actual px");
+            }
+        } finally {
+            ui(() -> { laf.setCurrentUIThemeLookAndFeel(original); laf.updateUI(); return null; });
+        }
+    }
+
+    private static boolean dockedActionsFit() {
+        return window.getType() == com.intellij.openapi.wm.ToolWindowType.DOCKED &&
+            fullyVisibleAction(named(root(), "quallens.home-check-current", true)) &&
+            fullyVisibleAction(named(root(), "quallens.home-import-issue", true));
     }
 
     private static boolean fullyVisibleAction(Component component) {
         return component instanceof JButton button && button.getWidth() > 0 && button.getHeight() > 0 &&
             button.getVisibleRect().contains(new Rectangle(0, 0, button.getWidth(), button.getHeight()));
+    }
+
+    private static void verifySettingsConflict(Path projectPath) throws Exception {
+        var primary = Arrays.stream(ProjectManager.getInstance().getOpenProjects())
+            .filter(project -> projectPath.toString().equals(project.getBasePath())).findFirst().orElseThrow();
+        var isolatedHome = outputPath.getParent().resolve("home").toRealPath();
+        check(isolatedHome.equals(Path.of(System.getProperty("user.home")).toRealPath()), "isolated settings HOME required");
+        // 第二窗只需要独立项目设置作用域，不创建第二个 HarmonyOS 工程。
+        var secondaryPath = Files.createDirectory(outputPath.resolve("settings-workspace")).toRealPath();
+        var manager = com.intellij.openapi.project.ex.ProjectManagerEx.getInstanceEx();
+        var task = com.intellij.ide.impl.OpenProjectTask.build().asNewProject().withForceOpenInNewFrame(true);
+        var secondary = manager.openProject(secondaryPath, task);
+        check(secondary != null && secondary != primary && secondaryPath.toString().equals(secondary.getBasePath()),
+            "a separate isolated project window is required");
+        try {
+            var wm = com.intellij.openapi.wm.WindowManager.getInstance();
+            var secondManager = ToolWindowManager.getInstance(secondary);
+            awaitFor("two distinct visible DevEco frames", 45, () -> wm.getFrame(primary) != null &&
+                wm.getFrame(secondary) != null && wm.getFrame(primary) != wm.getFrame(secondary) &&
+                wm.getFrame(primary).isShowing() && wm.getFrame(secondary).isShowing() &&
+                secondManager.getToolWindow("QualLens") != null);
+            var firstPanel = displayedSettings(window);
+            var secondPanel = displayedSettings(ui(() -> secondManager.getToolWindow("QualLens")));
+            var first = ui(() -> firstPanel.getClass().getMethod("draft").invoke(firstPanel));
+            var second = ui(() -> secondPanel.getClass().getMethod("draft").invoke(secondPanel));
+            var options = first.getClass();
+            var getHash = options.getMethod("getGlobalMemoryHash");
+            var getGlobal = options.getMethod("getGlobalMemory");
+            var getProject = options.getMethod("getMemory");
+            var hash = (String) getHash.invoke(first);
+            check(hash.matches("[a-f0-9]{64}") && hash.equals(getHash.invoke(second)), "both windows must start with the same global revision");
+            var winner = "settings-window-one-fixture";
+            var draft = "settings-window-two-fixture";
+            var projectText = "settings-window-two-project-fixture";
+            options.getMethod("setGlobalMemory", String.class).invoke(first, winner);
+            options.getMethod("setGlobalMemory", String.class).invoke(second, draft);
+            options.getMethod("setMemory", String.class).invoke(second, projectText);
+            var saved = persistSettings(firstPanel, first).get(20, TimeUnit.SECONDS);
+            check(winner.equals(getGlobal.invoke(saved)) && !hash.equals(getHash.invoke(saved)), "first global write was not confirmed");
+            var conflict = persistSettings(secondPanel, second);
+            try {
+                conflict.get(20, TimeUnit.SECONDS);
+                throw new AssertionError("both windows wrote the same global revision");
+            } catch (ExecutionException failed) {
+                var failure = failed.getCause();
+                check(failure.getClass().getSimpleName().equals("SettingsSaveFailure"), "unexpected settings failure class");
+                var receipt = (com.google.gson.JsonObject) failure.getClass().getMethod("getReceipt").invoke(failure);
+                check("saved".equals(receipt.get("project").getAsString()) && "conflict".equals(receipt.get("global").getAsString()),
+                    "project and global receipts did not distinguish the partial save");
+            }
+            var secondDraft = ui(() -> secondPanel.getClass().getMethod("draft").invoke(secondPanel));
+            check(draft.equals(getGlobal.invoke(secondDraft)), "losing global draft content was lost");
+            check((Boolean) ui(() -> secondPanel.getClass().getMethod("dirty").invoke(secondPanel)), "losing global edit is no longer dirty");
+            // 工程保存回显受管 Markdown；全局样式落盘采用尾部换行。
+            var savedProject = Files.readString(secondaryPath.resolve(".quallens/agent/memory/project.md"));
+            check(savedProject.contains(projectText) && savedProject.equals(getProject.invoke(secondDraft)),
+                "secondary draft did not adopt the canonical saved project document");
+            var label = ui(() -> {
+                var error = (Component) field(secondPanel, "error");
+                check(error.isShowing(), "scope receipt must be shown in the losing window");
+                return (String) error.getClass().getMethod("getText").invoke(error);
+            });
+            check(label.contains("Project: saved; global: conflict, not saved") ||
+                label.contains("工程：已保存；全局：冲突，未保存"), "visible settings status did not explain the partial save");
+            check((winner + "\n").equals(Files.readString(isolatedHome.resolve(".agents/AGENTS.md"))),
+                "losing global draft must never reach disk");
+            var secondConfig = com.google.gson.JsonParser.parseString(Files.readString(secondaryPath.resolve(".quallens/agent/config.json")))
+                .getAsJsonObject();
+            check(projectText.equals(secondConfig.getAsJsonObject("memory").get("text").getAsString()), "secondary project save was not durable");
+            passed.add("settings-conflict: two real DevEco windows, one global winner, visible partial-save receipt, losing draft retained");
+        } finally {
+            check(ui(() -> com.intellij.openapi.application.WriteIntentReadAction.compute(() -> manager.forceCloseProject(secondary))),
+                "isolated settings window must close");
+        }
+    }
+
+    private static Object displayedSettings(ToolWindow target) throws Exception {
+        ui(() -> { target.activate(null, true); return null; });
+        awaitFor("settings workbench visible", 35, () -> target.getContentManager().getContentCount() > 0 &&
+            target.getContentManager().getContent(0).getComponent().isShowing());
+        var panel = target.getContentManager().getContent(0).getComponent();
+        var controller = ui(() -> field(panel, "controller"));
+        ui(() -> { controller.getClass().getMethod("showSettings").invoke(controller); return null; });
+        awaitFor("settings draft loaded", 35, () -> named(panel, "quallens.settings-tabs", true) != null &&
+            named(panel, "quallens.settings-loading", true) == null);
+        return ui(() -> panel.getClass().getMethod("getPreferences").invoke(panel));
+    }
+
+    private static CompletableFuture<?> persistSettings(Object panel, Object options) throws Exception {
+        // 复用设置弹窗的真实保存入口，避免两个模态框争夺事件派发。
+        return ui(() -> {
+            var persist = panel.getClass().getDeclaredMethod("persist", options.getClass(), options.getClass());
+            persist.setAccessible(true);
+            return (CompletableFuture<?>) persist.invoke(panel, options, null);
+        });
+    }
+
+    private static void verifyBuildAgentConcurrency(Path project) throws Exception {
+        var service = ui(() -> field(field(root(), "controller"), "service"));
+        var type = service.getClass();
+        var bridge = type.getMethod("getBridge").invoke(service);
+        requireCatalogRead(catalogEnvironmentRequest(bridge), "Bridge before build and Agent");
+        var modelStarted = new CountDownLatch(1);
+        var releaseReply = new CountDownLatch(1);
+        var modelFinished = new CountDownLatch(1);
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/chat/completions", exchange -> {
+            try {
+                exchange.getRequestBody().readNBytes(1024 * 1024);
+                modelStarted.countDown();
+                if (!releaseReply.await(80, TimeUnit.SECONDS)) return;
+                var reply = new com.google.gson.JsonObject();
+                reply.addProperty("type", "final"); reply.addProperty("text", "本地并发验证回执");
+                reply.addProperty("tool", ""); reply.add("arguments", new com.google.gson.JsonObject());
+                reply.add("citations", new com.google.gson.JsonArray());
+                var message = new com.google.gson.JsonObject(); message.addProperty("content", reply.toString());
+                var item = new com.google.gson.JsonObject(); item.add("message", message); item.addProperty("finish_reason", "stop");
+                var list = new com.google.gson.JsonArray(); list.add(item);
+                var response = new com.google.gson.JsonObject(); response.add("choices", list);
+                byte[] bytes = response.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, bytes.length); exchange.getResponseBody().write(bytes);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            } catch (java.io.IOException disconnected) {
+                // IDE 取消后关闭模型连接是正常终态。
+            } finally { exchange.close(); modelFinished.countDown(); }
+        });
+        server.start();
+        Object agent = null, build = null;
+        try {
+            var options = ((CompletableFuture<?>) type.getMethod("refreshPreferences").invoke(service)).get(20, TimeUnit.SECONDS);
+            var optionsType = options.getClass();
+            var modelType = type.getClassLoader().loadClass("io.quallens.service.QualLensPreferences$ModelOptions");
+            var model = modelType.getConstructor(String.class, String.class, String.class, String.class).newInstance(
+                "parallel-local", "Local concurrency fixture", "http://127.0.0.1:" + server.getAddress().getPort() + "/v1", "fixture");
+            modelType.getMethod("setTools", Boolean.class).invoke(model, false);
+            modelType.getMethod("setContextTokens", Integer.class).invoke(model, 131072);
+            @SuppressWarnings("unchecked")
+            var models = (java.util.List<Object>) optionsType.getMethod("getModels").invoke(options);
+            models.clear(); models.add(model);
+            optionsType.getMethod("setActiveModelId", String.class).invoke(options, "parallel-local");
+            optionsType.getMethod("setProduct", String.class).invoke(options, "default");
+            ((CompletableFuture<?>) type.getMethod("updatePreferences", optionsType).invoke(service, options)).get(20, TimeUnit.SECONDS);
+            var input = new com.google.gson.JsonObject();
+            input.addProperty("prompt", "只回复本地并发测试完成。");
+            input.add("history", new com.google.gson.JsonArray());
+            input.add("snapshots", new com.google.gson.JsonArray());
+            agent = ui(() -> type.getMethod("runTask", String.class, String.class, com.google.gson.JsonObject.class)
+                .invoke(service, "Agent concurrency fixture", "agent", input));
+            check(modelStarted.await(30, TimeUnit.SECONDS), "Agent did not reach its local HTTP model");
+            build = ui(() -> type.getMethod("buildProject").invoke(service));
+            var buildTask = build;
+            var pid = (Long) bridge.getClass().getMethod("getPid").invoke(bridge);
+            var bridgeProcess = ProcessHandle.of(pid).orElseThrow();
+            ProcessHandle builder;
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(45);
+            for (;;) {
+                var observed = bridgeProcess.descendants().filter(process -> process.info().arguments().stream()
+                    .flatMap(Arrays::stream).anyMatch(arg -> arg.endsWith("/hvigorw.js"))).findFirst();
+                if (observed.isPresent()) { builder = observed.get(); break; }
+                check(status(buildTask).equals("running") && System.nanoTime() < deadline,
+                    "real Hvigor child was not observed; task=" + status(buildTask));
+                Thread.sleep(10);
+            }
+            var shortTask = ui(() -> type.getMethod("inspectContext").invoke(service));
+            awaitFor("short context read while build and Agent are active", 25, () -> !Set.of("queued", "running").contains(status(shortTask)));
+            check("completed".equals(status(shortTask)) && "running".equals(status(buildTask)) &&
+                "running".equals(status(agent)) && builder.isAlive() && modelFinished.getCount() == 1,
+                "short read did not complete during both slow operations");
+            passed.add("build-agent-concurrency: a short context read completed while a real Hvigor child and the local Agent reply were pending");
+            var agentTask = agent;
+            ui(() -> { type.getMethod("cancel", agentTask.getClass()).invoke(service, agentTask); return null; });
+            check("cancelled".equals(status(agentTask)), "Agent did not reach cancelled");
+            releaseReply.countDown();
+            check(modelFinished.await(10, TimeUnit.SECONDS) && "cancelled".equals(status(agentTask)), "late model reply replaced cancellation");
+            awaitFor("build and owned Hvigor child reach terminal state", 90, () ->
+                !Set.of("queued", "running").contains(status(buildTask)) && !builder.isAlive());
+            check("completed".equals(status(buildTask)), "Hvigor build did not finish successfully: " + status(buildTask));
+            check(Files.isRegularFile(project.resolve("entry/build/default/outputs/default/entry-default-unsigned.hap")),
+                "build did not produce the registered Demo HAP");
+            requireCatalogRead(catalogEnvironmentRequest(bridge), "Bridge after completion and cancellation");
+            passed.add("build-agent-concurrency: build produced the Demo HAP, owned child exited and Agent cancellation remained terminal");
+        } finally {
+            releaseReply.countDown();
+            server.stop(0);
+            for (var pending : new Object[]{agent, build}) if (pending != null && Set.of("queued", "running").contains(status(pending)))
+                ui(() -> { type.getMethod("cancel", pending.getClass()).invoke(service, pending); return null; });
+        }
+    }
+
+    /** 在真实工作台用启动同款双请求制造争用，再从 IDE Bridge 取消一个实际等待者。 */
+    private static void verifyStartupCatalog(Path project) throws Exception {
+        var controller = ui(() -> field(root(), "controller"));
+        var service = field(controller, "service");
+        var bridge = service.getClass().getMethod("getBridge").invoke(service);
+        var pending = (Map<?, ?>) field(bridge, "pending");
+        var status = service.getClass().getMethod("getEnvironmentStatus");
+        var bootstrap = catalogEnvironmentRequest(bridge);
+        requireCatalogRead(bootstrap, "initial user-facing environment read");
+        awaitOnEdt("startup Bridge queue empty", 30, pending::isEmpty);
+        var previous = status.invoke(service);
+        Path locks = project;
+        for (String part : new String[]{".quallens", "agent", "locks"}) {
+            locks = locks.resolve(part);
+            try { Files.createDirectory(locks); }
+            catch (FileAlreadyExistsException existing) {
+                check(Files.isDirectory(locks, LinkOption.NOFOLLOW_LINKS), "invalid catalog lock directory");
+            }
+        }
+        var directory = locks;
+        Object[] requests;
+        try (var barrier = new CatalogBarrier(catalogLock(directory, "thread-catalog"))) {
+            ui(() -> {
+                service.getClass().getMethod("discoverTools", String.class).invoke(service, "");
+                service.getClass().getMethod("refreshEnvironmentStatus").invoke(service);
+                return null;
+            });
+            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1500);
+            while (true) {
+                var entries = pending.entrySet().toArray(Map.Entry[]::new);
+                if (entries.length == 2 && Files.isRegularFile(catalogLock(directory, "thread:ide-tool-" + entries[0].getKey())) &&
+                    Files.isRegularFile(catalogLock(directory, "thread:ide-tool-" + entries[1].getKey()))) {
+                    requests = new Object[]{entries[0].getValue(), entries[1].getValue()};
+                    break;
+                }
+                check(System.nanoTime() < deadline, "two IDE startup requests did not overlap at the catalog");
+                Thread.sleep(10);
+            }
+        }
+        for (var request : requests) requireCatalogRead(request, "startup read");
+        awaitOnEdt("both startup reads finish after catalog release", 45, () -> pending.isEmpty() &&
+            status.invoke(service) != null && status.invoke(service) != previous);
+        passed.add("startup-catalog: two real IDE startup reads waited together and both completed");
+
+        try (var barrier = new CatalogBarrier(catalogLock(directory, "thread-catalog"))) {
+            var request = catalogEnvironmentRequest(bridge);
+            var id = request.getClass().getMethod("getId").invoke(request);
+            var result = (CompletableFuture<?>) request.getClass().getMethod("getResult").invoke(request);
+            var waiter = catalogLock(directory, "thread:ide-tool-" + id);
+            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1500);
+            while (!Files.isRegularFile(waiter)) {
+                check(!result.isDone() && System.nanoTime() < deadline, "IDE request did not reach the catalog wait");
+                Thread.sleep(10);
+            }
+            bridge.getClass().getMethod("cancel", String.class).invoke(bridge, id);
+            while (Files.exists(waiter, LinkOption.NOFOLLOW_LINKS)) {
+                check(System.nanoTime() < deadline, "cancelled catalog waiter did not release its own thread");
+                Thread.sleep(10);
+            }
+            check(result.isCancelled() && barrier.stillOwned(), "cancel must preserve the current catalog owner");
+        }
+        requireCatalogRead(catalogEnvironmentRequest(bridge), "next IDE request");
+        check(Files.notExists(catalogLock(directory, "thread-catalog"), LinkOption.NOFOLLOW_LINKS), "catalog lock remained after success");
+        ui(() -> { controller.getClass().getMethod("openCheckForm").invoke(controller); return null; });
+        await("workbench remains usable after catalog cancellation", () -> named(root(), "quallens.check-start", true) != null);
+        passed.add("startup-catalog: IDE cancellation released the waiter, preserved the owner and allowed the next read");
+    }
+
+    private static void requireCatalogRead(Object request, String stage) throws Exception {
+        var future = (CompletableFuture<?>) request.getClass().getMethod("getResult").invoke(request);
+        var response = ((com.google.gson.JsonObject) future.get(30, TimeUnit.SECONDS)).getAsJsonObject("toolResult");
+        check(response != null && "completed".equals(response.get("status").getAsString()), stage + " did not complete");
+    }
+
+    private static Object catalogEnvironmentRequest(Object bridge) throws Exception {
+        var payload = new com.google.gson.JsonObject();
+        payload.addProperty("operation", "toolchain.execute");
+        payload.addProperty("toolId", "toolchain.environment");
+        kotlin.jvm.functions.Function1<com.google.gson.JsonObject, kotlin.Unit> event = ignored -> kotlin.Unit.INSTANCE;
+        kotlin.jvm.functions.Function1<Double, kotlin.Unit> progress = ignored -> kotlin.Unit.INSTANCE;
+        return bridge.getClass().getMethod("request", String.class, com.google.gson.JsonObject.class,
+            kotlin.jvm.functions.Function1.class, kotlin.jvm.functions.Function1.class)
+            .invoke(bridge, "runtime", payload, event, progress);
+    }
+
+    private static Path catalogLock(Path directory, String resource) throws Exception {
+        return directory.resolve(sha256(("\"" + resource + "\"").getBytes(java.nio.charset.StandardCharsets.UTF_8)) + ".lock");
+    }
+
+    private static final class CatalogBarrier implements AutoCloseable {
+        private final Path file;
+        private final String contents;
+        CatalogBarrier(Path file) throws java.io.IOException {
+            this.file = file;
+            contents = "{\"pid\":" + ProcessHandle.current().pid() + ",\"token\":\"" +
+                UUID.randomUUID() + "\",\"resource\":\"thread-catalog\"}";
+            Files.writeString(file, contents, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        }
+        boolean stillOwned() throws java.io.IOException {
+            return Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && contents.equals(Files.readString(file));
+        }
+        @Override public void close() throws java.io.IOException {
+            check(stillOwned(), "catalog barrier ownership changed");
+            Files.delete(file);
+        }
     }
 
     private static int resizeDocked(int requested, String label) throws Exception {
@@ -2278,7 +2629,8 @@ public class HostToolsCheck {
         ui(() -> { controller.getClass().getMethod("openCheckForm").invoke(controller); return null; });
         if (legacyBaseline) awaitFor("legacy check form ready", 10, () ->
             named(root(), "quallens.check-scope-project", true) != null && named(root(), "quallens.check-start", true) != null);
-        var previous = ui(HostToolsCheck::newest);
+        var state = ui(() -> controller.getClass().getMethod("getState").invoke(controller));
+        var previous = ui(() -> stateTask(state));
         click("quallens.check-scope-project");
         if (legacyBaseline && !ui(() -> named(root(), "quallens.check-start", true) instanceof AbstractButton)) {
             // 旧基线多轮长测偶发在范围点击后短暂切走检查页；仅对旧基线等待并重新进入一次，候选路径不变。
@@ -2293,15 +2645,21 @@ public class HostToolsCheck {
         check((locale != null && locale.startsWith("zh") ? "开始检查" : "Start check").equals(label),
             "the real host renders the requested scan locale; label=" + label);
         click("quallens.check-start");
-        awaitFor("new project scan", 30, () -> newest() != previous);
-        var task = ui(HostToolsCheck::newest);
+        awaitFor("new selected project scan", 30, () -> stateTask(state) != null && stateTask(state) != previous);
+        var task = ui(() -> stateTask(state));
         awaitFor("project scan result", 120, () -> !Set.of("queued", "running").contains(status(task)));
         var report = ui(() -> (com.google.gson.JsonObject) task.getClass().getMethod("getResult").invoke(task));
         check(report != null, "project scan missing result: " + status(task) + " · " +
             ui(() -> task.getClass().getMethod("getMessage").invoke(task)));
         Files.writeString(outputPath.resolve("project-scan.json"), report.toString());
-        await("project scan finding list", () -> named(root(), "quallens.check-findings", true) instanceof JList<?> list
-            && list.getModel().getSize() > 0);
+        try {
+            await("project scan finding list", () -> named(root(), "quallens.check-findings", true) instanceof JList<?> list
+                && list.getModel().getSize() > 0);
+        } finally {
+            Files.writeString(outputPath.resolve("scan-display-state.txt"), ui(() ->
+                "page=" + rootPage() + ", selected=" + (stateTask(state) == task) + ", task=" + status(task) +
+                ", " + symbolReportIdentity(field(controller, "service"), task)) + "\n");
+        }
         if (verifyFullReport) {
             ui(() -> {
                 var cards = (Container) field(root(), "pages");
@@ -2389,8 +2747,12 @@ public class HostToolsCheck {
             var button = named(root(), id, true);
             check(button instanceof AbstractButton action && action.isEnabled(), "symbol action missing or disabled: " + id);
         }
+        var service = ui(() -> field(controller, "service"));
+        var identityBeforeDefinition = ui(() -> symbolReportIdentity(service, task));
         var beforeEditor = ui(() -> editorPosition(manager));
         var definitionOutcome = symbolOutcome("quallens.symbol-definition", manager, beforeEditor, false);
+        Files.writeString(outputPath.resolve("symbol-report-identity.txt"), identityBeforeDefinition + "\n" +
+            ui(() -> symbolReportIdentity(service, task)) + "\n");
         check(!definitionOutcome.startsWith("dialog:"), "symbol definition failed: " + definitionOutcome);
         check(definitionOutcome.startsWith("jump:"), "symbol definition must open a project source file: " + definitionOutcome);
         Files.writeString(outputPath.resolve("project-scan-symbol.json"), "{\"outcome\":\"" + jsonEscape(definitionOutcome) +
@@ -2401,6 +2763,8 @@ public class HostToolsCheck {
         // A2 follow-up: references must really open a project location, not only show a button.
         var beforeReferences = ui(() -> editorPosition(manager));
         var referencesOutcome = symbolOutcome("quallens.symbol-references", manager, beforeReferences, true);
+        Files.writeString(outputPath.resolve("symbol-report-identity.txt"), ui(() -> symbolReportIdentity(service, task)) + "\n",
+            StandardOpenOption.APPEND);
         check(referencesOutcome.startsWith("jump:"), "symbol references must open a project source file: " + referencesOutcome);
         Files.writeString(outputPath.resolve("project-scan-references.json"),
             "{\"outcome\":\"" + jsonEscape(referencesOutcome) + "\"}");
@@ -2427,6 +2791,18 @@ public class HostToolsCheck {
         // Opening an editor can auto-hide the docked tool window; restore it for later checks.
         ui(() -> { window.activate(null, true); return null; });
         Thread.sleep(800);
+    }
+
+    private static String symbolReportIdentity(Object service, Object task) throws Exception {
+        String[] epochs = {"epoch", "sourceEpoch", "dependencyEpoch"};
+        String[] readers = {"getInputEpoch", "getInputSources", "getInputDependencies"};
+        var stamp = new StringJoiner(", ");
+        for (int i = 0; i < epochs.length; i++) {
+            long current = ((java.util.concurrent.atomic.AtomicLong) field(service, epochs[i])).get();
+            var captured = task.getClass().getMethod(readers[i]).invoke(task);
+            stamp.add(epochs[i] + "=" + captured + "/" + current);
+        }
+        return stamp.toString();
     }
 
     private static JDialog quickFixDialog() {

@@ -45,7 +45,7 @@ export function appGalleryMarkdown(run: QualityRun): string {
     (!data.results ? `\n\n## 历史检查记录\n\n${data.checks.map(check => `### ${check.checkId} ${line(check.label)}\n\n判定：${check.status}\n\n问题说明：${line(check.missing.join('；') || check.reason || '需用当前项目重新检查')}\n\n整改建议：${line(check.suggestion ?? '重新检查当前项目')}`).join('\n\n')}` : '') +
     `\n\nAI 复核：${data.ai.status}${data.ai.vision ? `；视觉：${data.ai.vision.status}（完整复核 ${data.ai.vision.reviewed} 张）` : ''}\n\n## 政策覆盖\n\n` +
     (data.policyCoverage ? (data.policyCoverage.guideUpdatedAt
-      ? `主政策对应条款已对照 ${data.policyCoverage.verifiedRuleCount}/${data.policyCoverage.totalRules} 条本地规则；指南页面更新 ${data.policyCoverage.guideUpdatedAt}。仅核验对应条款范围。\n\n`
+      ? `官方来源已对照 ${data.policyCoverage.verifiedRuleCount}/${data.policyCoverage.totalRules} 条本地规则；仅核验每条所列范围，来源有已核对的更新时间时单独标出。\n\n`
       : `主政策原文及版本未核验；本地定位索引 ${data.policyCoverage.indexVersion}。\n\n`) +
       `政策未覆盖（全章）：${data.policyCoverage.outsideCoverage.join('、')}。\n\n${data.policyCoverage.beforeSubmission}\n\n` +
       `${data.policyCoverage.overview}\n\n${data.policyCoverage.guide}\n\n论坛解释辅证（离线快照）：\n` +

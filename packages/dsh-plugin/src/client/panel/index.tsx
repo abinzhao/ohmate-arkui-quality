@@ -67,7 +67,6 @@ export function QualLensPanel(props: any): ReactNode {
   const ctx = getPluginContext();
   const subscribe = useCallback((listener: () => void) => watchWorkspace(ctx, listener), [ctx]);
   const sessionId = useSyncExternalStore(subscribe, () => resolveSessionId(props, ctx), () => undefined);
-  const sessionCards = useSessionCards(sessionId);
   const [tab, setTab] = useState<TabKey>('overview');
   const root = useSyncExternalStore(subscribe, () => workspaceRootOf(ctx, sessionId), () => undefined);
   const [retry, setRetry] = useState(0);
@@ -81,17 +80,8 @@ export function QualLensPanel(props: any): ReactNode {
   const flash = receipt?.key === key ? receipt : undefined;
   const tabsId = useId();
   const confirmedRoot = context?.root ?? root;
-  const matches = (card: { project?: { root: string } }) => card.project?.root === confirmedRoot && !!confirmedRoot;
-  const order = sessionCards.order.filter(op => {
-    const card = sessionCards.byOp.get(op);
-    return card && matches(card);
-  });
-  const cards = context?.harmony ? {
-    ...sessionCards, order,
-    byOp: new Map([...sessionCards.byOp].filter(([, card]) => matches(card))),
-    previous: new Map([...sessionCards.previous].filter(([, card]) => matches(card))),
-    history: new Map([...sessionCards.history].map(([op, items]) => [op, items.filter(matches)])),
-  } : EMPTY;
+  const sessionCards = useSessionCards(sessionId, confirmedRoot);
+  const cards = context?.harmony && confirmedRoot ? sessionCards : EMPTY;
   const [assets, setAssets] = useState<AssetsForm>(DEFAULT_ASSETS);
   const [device, setDevice] = useState<DeviceForm>(DEFAULT_DEVICE);
   const [appgallery, setAppGallery] = useState<AppGalleryForm>(DEFAULT_APPGALLERY);

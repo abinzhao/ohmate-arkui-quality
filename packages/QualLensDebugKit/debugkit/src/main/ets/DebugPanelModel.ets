@@ -91,6 +91,12 @@ export class DebugPanelModel {
   private disposed: boolean = false;
   private designLoading: boolean = false;
   private designProbe: DesignProbe = new DesignProbe();
+  private logsRevision: number = -1;
+  private timelineRevision: number = -1;
+  private networkRevision: number = -1;
+  private faultsRevision: number = -1;
+  private relatedTimelineRevision: number = -1;
+  private relatedNetworkRevision: number = -1;
   @Trace opened: boolean = false;
   @Trace mounted: boolean = false;
   @Trace module: string = '';
@@ -382,12 +388,7 @@ export class DebugPanelModel {
     this.journalFlushedAt = this.runtime.journal.lastFlushedAt;
     this.journalOverwritten = this.runtime.journal.lastOverwritten;
     this.journalError = this.runtime.journal.lastError;
-    if (!this.paused) { this.refreshLogs(); }
-    this.refreshNetwork();
-    this.events = this.runtime.events.timeline();
-    if (this.related?.kind === 'logs' || this.related?.kind === 'requests') {
-      this.updateRelatedTrace(this.related.kind, this.events);
-    }
+    this.refreshEvidence();
     this.samples = this.runtime.performance.samples(); this.captures = this.runtime.performance.snapshots();
     this.timings = this.runtime.performance.timings();
     this.resources = this.runtime.storage.list(); this.states = this.runtime.states.list();
@@ -398,10 +399,31 @@ export class DebugPanelModel {
       // Unregister already releases the plugin; only discard the panel's stale presentation.
       this.activePlugin = ''; this.selectedPlugin = ''; this.pluginContent = '';
     }
-    // New faults must be visible even when older cards fill the first viewport.
-    this.crashes = this.runtime.faults.list().sort((a: CrashCase, b: CrashCase): number => b.timestamp - a.timestamp);
     this.info = this.runtime.infoSnapshot;
     if (this.module === 'design' && this.design.timestamp === 0) { this.captureDesign(); }
+  }
+  private refreshEvidence(): void {
+    const eventsRevision = this.runtime.events.snapshotRevision();
+    const networkRevision = this.runtime.network.snapshotRevision();
+    const faultsRevision = this.runtime.faults.snapshotRevision();
+    if (!this.paused && eventsRevision !== this.logsRevision) { this.refreshLogs(); }
+    if (eventsRevision !== this.timelineRevision) {
+      this.events = this.runtime.events.timeline();
+      this.timelineRevision = eventsRevision;
+    }
+    if (networkRevision !== this.networkRevision) { this.refreshNetwork(); }
+    if (faultsRevision !== this.faultsRevision) {
+      // 最新故障仍优先展示；不在其它数据更新时重建故障列表。
+      this.crashes = this.runtime.faults.list().sort((a: CrashCase, b: CrashCase): number => b.timestamp - a.timestamp);
+      this.faultsRevision = faultsRevision;
+    }
+    const related = this.related?.kind;
+    if ((related === 'logs' || related === 'requests') &&
+      (eventsRevision !== this.relatedTimelineRevision || networkRevision !== this.relatedNetworkRevision)) {
+      this.updateRelatedTrace(related, this.events);
+      this.relatedTimelineRevision = eventsRevision;
+      this.relatedNetworkRevision = networkRevision;
+    }
   }
   captureDesign(): void {
     if (this.designLoading || !this.opened || this.disposed) { return; }
@@ -418,11 +440,16 @@ export class DebugPanelModel {
     });
   }
   refreshLogs(): void {
-    this.logs = this.runtime.events.logs({ query: this.logQuery, level: this.logLevel, module: this.logModule, traceId: this.traceId });
+    const revision = this.runtime.events.snapshotRevision();
+    this.logs = this.runtime.events.logs({ query: this.logQuery, level: this.logLevel,
+      module: this.logModule, traceId: this.traceId });
+    this.logsRevision = revision;
   }
   refreshNetwork(): void {
+    const revision = this.runtime.network.snapshotRevision();
     this.requests = this.runtime.network.records({ query: this.networkQuery, domain: this.domain,
       path: this.requestPath, status: this.status.trim() ? Number(this.status) : undefined });
+    this.networkRevision = revision;
   }
   mocks(): MockDefinition[] { return this.runtime.network.listMockDefinitions(); }
   mockRuleList(): MockRule[] {

@@ -4,7 +4,7 @@ import { MockRule, MockRuleCheckpoint, MockRuleEngine } from './MockRules';
 import { bytesText, statusText } from './PanelLogic';
 import {
   HeaderEntry, MockDefinition, MockStorage, NetworkAdapter, NetworkCondition, NetworkFilter, NetworkRecord, NetworkRequest,
-  NetworkResponse, byteLength, errorText, validId
+  NetworkResponse, RuntimeEventContext, byteLength, errorText, validId
 } from './RuntimeTypes';
 
 class AdapterSlot {
@@ -174,9 +174,11 @@ export class Network {
   private sequence: number = 0;
   private collecting: boolean = true;
   private generation: number = 0;
+  private historyRevision: number = 0;
   private bytes: number = 0;
   private disposed: boolean = false;
   private clock: () => number;
+  private monotonic: () => number;
   private condition: NetworkCondition = 'normal';
   private storage: MockStorage | undefined;
   private saveTimer: number = -1;
@@ -188,8 +190,9 @@ export class Network {
   dropped: number = 0;
 
   constructor(configuration: Configuration, events: EventStore, clock: () => number = () => Date.now(),
-    storage?: MockStorage) {
+    storage?: MockStorage, monotonic?: () => number) {
     this.configuration = configuration; this.events = events; this.clock = clock; this.storage = storage;
+    this.monotonic = monotonic ?? clock;
   }
   registerAdapter(adapter: NetworkAdapter): () => void {
     if (this.disposed || !validId(adapter.id) || this.adapters.has(adapter.id) || this.adapters.size >= 32 ||
@@ -355,6 +358,8 @@ export class Network {
     const slot = this.adapters.get(request.adapterId);
     if (!slot?.active) { throw new Error('NETWORK_ADAPTER_MISSING'); }
     this.validate(request, slot);
+    const started = this.monotonic();
+    const context: RuntimeEventContext = { windowId: request.context?.windowId, page: request.context?.page };
     const snapshot = this.configuration.freeze();
     const generation = this.generation, collecting = this.collecting, condition = this.condition;
     const enabled = this.mockEnabled();
@@ -443,13 +448,13 @@ export class Network {
     } finally {
       active.close();
       this.active.delete(result.id);
-      result.durationMs = Math.max(0, this.clock() - result.timestamp);
+      result.durationMs = Math.max(0, this.monotonic() - started);
       result.stale = this.configuration.getCurrentConfig().version !== snapshot.version;
       if (collecting && this.collecting && generation === this.generation) {
         this.store(result);
-        this.events.record('network', request.method + ' ' + redact(request.url) + ' → ' +
+        this.events.record('network', result.request.method + ' ' + redact(result.request.url) + ' → ' +
           result.response.status + ' (' + result.source + (result.stale ? ', stale' : '') + ')',
-        request.traceId, result.id);
+          result.request.traceId, result.id, 'info', this.events.module, context);
       }
     }
   }
@@ -475,6 +480,8 @@ export class Network {
       (!filter?.domain || record.request.url.split('/')[2] === filter.domain) &&
       (!filter?.path || record.request.url.includes(filter.path))).map((record: NetworkRecord) => copyRecord(record));
   }
+  /** @internal 面板用来判断是否需要重建历史快照。 */
+  snapshotRevision(): number { return this.historyRevision; }
   setCollecting(collecting: boolean): void { this.generation++; this.collecting = collecting; }
   /** 导入外部 HAR 1.x：只登记为历史记录，来源标记 har，不重放、不注册适配器。 */
   importHar(text: string): number {
@@ -548,6 +555,7 @@ export class Network {
   listMockDefinitions(): MockDefinition[] { return this.mocks.slice(); }
   private store(record: NetworkRecord): void {
     if (this.disposed) { return; }
+    this.historyRevision++;
     const copy = copyRecord(record, true);
     copy.truncated = record.request.body.length > 16384 || record.response.body.length > 16384;
     copy.request.body = copy.request.body.slice(0, 16384);
@@ -584,6 +592,7 @@ export class Network {
   }
   dispose(): void {
     this.disposed = true;
+    this.historyRevision++;
     if (this.saveTimer >= 0) { clearTimeout(this.saveTimer); this.saveTimer = -1; }
     this.active.forEach((request: ActiveRequest) => request.stop('NETWORK_CANCELLED'));
     this.adapters.forEach((slot: AdapterSlot) => {
