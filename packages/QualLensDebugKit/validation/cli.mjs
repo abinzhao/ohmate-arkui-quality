@@ -17,6 +17,8 @@ import { serveMcp } from '../../cli/src/mcp.ts';
 import { KnowledgeIndex, verifyFix, htmlReport, markdownReport, reportSummary } from '../../core/src/index.ts';
 import { archiveScan } from '../../core/src/report-archive.ts';
 import { firstStudioRoot } from '../../core/src/studio.ts';
+import { discoverFiles, discoverParser, qualityTaskContext, readScanBuildInputs, resolveQualityScope, RULE_VERSION } from '../../core/src/index.ts';
+import { CORE_VERSION, SCHEMA_VERSION, stableHash } from '../../contracts/src/index.ts';
 import { contentHash, EventCursor, validateRuntimeMessage } from '../../contracts/src/index.ts';
 import { zipBuffer } from '../../../scripts/zip-archive.mjs';
 const { build } = createRequire(path.resolve('package.json'))('esbuild');
@@ -891,6 +893,27 @@ module.exports = { ...real, count: () => calls, createSourceFile(...args) { call
     };
     await verify(true);
     await verify(false);
+    // 按未绑定 AST 语义的基线算法重建整份缓存，报告字节和 SDK 身份均有效。
+    const cachePath = path.join(root, '.quallens/reports/scan.cache.json');
+    const cached = JSON.parse(await fs.readFile(cachePath, 'utf8'));
+    const { context, qualityOptions } = await qualityTaskContext(root);
+    const scope = await resolveQualityScope(root, { context, product: 'default', mode: 'product' });
+    const files = await discoverFiles(root, { roots: scope.sourceRoots });
+    const ark = discoverParser();
+    const legacyInputs = { context: context.inputHash, product: 'default', targetApi: context.products[0].targetApi,
+      buildMode: 'debug', targets: context.modules.map(m => m.targets),
+      files: files.files.map(f => [f.file, f.contentHash, f.revision]), missing: files.missing,
+      core: CORE_VERSION, rules: RULE_VERSION, schema: SCHEMA_VERSION,
+      parser: { languageVersion: ark.version, sdkVersion: ark.sdkVersion, fingerprint: await ark.cacheFingerprint() },
+      node: process.version, options: { required: true }, moduleScope: scope.inputHash,
+      scanInputs: await readScanBuildInputs(root, scope, qualityOptions) };
+    for (const fields of [{}, { astSemantics: 3 }, { astSemantics: 4 }]) {
+      const legacyKey = stableHash({ ...legacyInputs, ...fields });
+      const receipt = JSON.parse(await fs.readFile(cachePath, 'utf8'));
+      await fs.writeFile(cachePath, JSON.stringify({ ...receipt, key: stableHash({ key: legacyKey, sdkInputs: cached.sdkInputs }) }));
+      await verify(true);
+      await verify(false);
+    }
     const resource = path.join(root, 'entry/src/main/resources/base/element/string.json');
     await fs.writeFile(resource, '{"string":[{"name":"module_desc","value":"changed"}]}');
     await verify(true);

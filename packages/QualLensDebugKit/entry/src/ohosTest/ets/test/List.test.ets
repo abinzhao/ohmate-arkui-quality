@@ -1,4 +1,5 @@
 import { describe, it, expect } from '@ohos/hypium';
+import networkFallbackSuite from './NetworkFallback.test';
 
 export default function testsuite(): void {
   describe('QualLensEntryTest', () => {
@@ -14,4 +15,5 @@ export default function testsuite(): void {
       expect(kit.wildcardMatch('/api/*', '/private/items')).assertFalse();
     });
   });
+  networkFallbackSuite();
 }

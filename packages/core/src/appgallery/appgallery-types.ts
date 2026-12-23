@@ -10,8 +10,11 @@ export type AppGalleryDetector = 'static' | 'heuristic' | 'metadata' | 'manual' 
 export interface AppGalleryRule {
   id: string; title: string; titleEn: string; dimension: AppGalleryDimension; clause: string;
   detector: AppGalleryDetector; aiEligible: boolean; applicability: string; checks: string[];
+  evidencePlan: { automatic: string[]; material: string[]; manual: string[] };
   severity: 'high' | 'medium' | 'low'; blocking: boolean; inputs: string[];
-  source: { slug: string; url: string; section: string; acquiredAt: string; textHash: string };
+  source: { kind: 'forum-explanation'; slug: string; url: string; section: string; acquiredAt: string; textHash: string };
+  policy: { url: string; clause: string | null; version: string | null; verified: boolean;
+    basis: 'official-clause' | 'review-reference' | 'forum-reference' | 'unmapped'; scope?: string };
   evidenceBoundary: string; suggestion: string; suggestionEn: string;
 }
 export interface AppGalleryCheck {
@@ -36,7 +39,7 @@ export interface AppGalleryResultItem {
 }
 export interface AppGalleryModelTransport {
   identity: { provider: string; endpoint: string; model: string; configuration?: ProviderConfig; configRevision?: number;
-    /** false 表示当前模型不接受图片输入；缺省按支持处理。 */
+    /** 仅 true 表示已声明图片输入能力。 */
     images?: boolean };
   complete(messages: { role: 'system' | 'user'; content: string;
     images?: { mediaType: 'image/png' | 'image/jpeg' | 'image/webp'; base64: string; name?: string }[] }[],
@@ -46,10 +49,12 @@ export interface AppGalleryAnalysisInput {
   files: TextSnapshot[]; targetApi?: number; compatibleApi?: number; product?: string;
   metadata?: Record<string, unknown>; portfolio?: Record<string, unknown>; privacyPolicy?: string;
   screenshots?: { file: string; contentHash: string; bytes: number; format: string; width: number | null; height: number | null;
-    /** 仅在启用模型复核时读取；不进入报告、证据或日志。 */ base64?: string }[];
+    /** 仅为本轮批准的原图编码；不进入报告、证据或日志。 */ base64?: string }[];
   icons?: { app?: AppGalleryIcon; submission?: AppGalleryIcon; recent: AppGalleryIcon[] };
   permissionDefinitions?: unknown; permissionHash?: string; referenceDate?: string;
   modelPolicy?: 'none' | 'optional' | 'required'; modelTransport?: AppGalleryModelTransport;
+  /** 宿主当次确认的接收端和文件快照；不是工程配置或模型工具参数。 */
+  imageConsent?: { provider: string; endpoint: string; model: string; files: { file: string; contentHash: string }[] };
   officialAnalyzer?: AppAnalyzerImport;
   userContext?: { memory?: string; rules?: string };
   scanScope?: AppGalleryScanScope; artifact?: AppGalleryArtifact;
@@ -85,10 +90,12 @@ export interface AppAnalyzerImport {
 export interface AppGalleryScanScope {
   product?: string; modules: string[]; files: number; bytes: number;
   excludedModules: { path: string; reason: string }[]; artifact?: string; truncated: boolean;
+  artifactHash?: string; artifactIssue?: string; artifactBuild?: AppGalleryArtifact['buildOutput'];
 }
 export interface AppGalleryArtifact {
   file: string; contentHash: string; bytes: number; module: Record<string, unknown>;
   packInfo?: Record<string, unknown>; entries: string[];
+  buildOutput?: { product: string; module: string; target: string; manifest: string };
 }
 export interface AppGalleryCheckInput extends Omit<AppGalleryAnalysisInput, 'files' | 'metadata' | 'portfolio' | 'screenshots' | 'artifact'> {
   projectRoot: string; metadata?: string; portfolio?: string; screenshots?: string[];
@@ -124,11 +131,15 @@ export interface AppGalleryData {
   };
   scanScope?: AppGalleryScanScope;
   officialAnalyzer?: AppAnalyzerImport;
-  capabilities?: { ruleId: string; title: string; dimension: AppGalleryDimension; status: string; checks: string[] }[];
+  capabilities?: { ruleId: string; title: string; dimension: AppGalleryDimension; status: string; checks: string[];
+    policy?: AppGalleryRule['policy']; forumSource?: AppGalleryRule['source'] }[];
+  policyCoverage?: { indexVersion: string; overview: string; guide: string; privacyFaq: string[]; reviewReference: string;
+    outsideCoverage: string[]; beforeSubmission: string; guideUpdatedAt?: string; overviewUpdatedAt?: string;
+    checkedAt?: string; verifiedRuleCount?: number; totalRules?: number };
   analysisBasis: 'project-evidence';
   ai: { status: 'disabled' | 'unavailable' | 'completed' | 'partial' | 'invalid' | 'failed' | 'timeout' | 'cancelled';
     assessments: AppGalleryAssessment[]; requested: string[]; model?: AppGalleryModelTransport['identity'];
-    vision?: { status: 'skipped' | 'completed' | 'partial' | 'failed' | 'unavailable'; reviewed: number; findings: number } };
+    vision?: { status: 'skipped' | 'completed' | 'partial' | 'failed' | 'unavailable' | 'cancelled'; reviewed: number; findings: number } };
   summary: { high: number; medium: number; low: number; manual: number; blockers: number; gaps: number;
     compliant: number; nonCompliant: number; missing: number; triggeredRules: number;
     confirmed?: number; candidates?: number; materialGaps?: number; passed?: number; scanGaps?: number;

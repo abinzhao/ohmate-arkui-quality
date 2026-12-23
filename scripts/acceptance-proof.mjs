@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { productIdentity, readLocal } from './acceptance-status.mjs';
+import { collectBuiltFaultLibrary, productIdentity, readLocal } from './acceptance-status.mjs';
 import { currentDeviceRun, deviceHapIdentity } from './device-evidence.mjs';
 
 // Build the machine-readable P4 proof from actual run outputs. The script never
@@ -60,10 +60,7 @@ const realDocs = docs(value('real-docs'), value('real-log'));
 const projects = JSON.parse(read(value('real-projects')));
 if (projects.gates?.sourceObservation !== true) throw Error('ACCEPTANCE_PROOF_REAL_PROJECTS');
 
-const catalog = JSON.parse(execFileSync(process.execPath, [path.join(root, 'build/node/quallens.mjs'),
-  'rules', 'catalog', '--format', 'json'], { cwd: root, encoding: 'utf8', timeout: 120000, maxBuffer: 16 * 1024 * 1024 }));
-const counts = catalog.data?.data?.counts ?? catalog.data?.counts ?? catalog.counts ?? catalog;
-if (!Number.isInteger(counts.total) || !Number.isInteger(counts.mechanisms)) throw Error('ACCEPTANCE_PROOF_FAULT_LIBRARY');
+const faultLibrary = collectBuiltFaultLibrary(root);
 
 function device(relative, smokeRelative, hapRelative, expectedApi) {
   if (!relative) return { reportPath: null, status: 'not-run', device: { apiVersion: null }, productSource: null };
@@ -110,7 +107,7 @@ const proof = {
     }
   },
   docs: { unique: uniqueDocs, real: realDocs },
-  faultLibrary: { counts: { total: counts.total, mechanisms: counts.mechanisms } },
+  faultLibrary,
   realProjects: {
     summaryPath: value('real-projects'),
     productSource: projects.productSource,

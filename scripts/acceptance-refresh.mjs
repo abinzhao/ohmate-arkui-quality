@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { productIdentity, readLocal, sha256 } from './acceptance-status.mjs';
+import { productIdentity, readLocal, sha256, validFaultLibrary } from './acceptance-status.mjs';
 import { entries as testEntries } from './test-entries.mjs';
 
 // Refresh only the explicitly recorded current remediation evidence. Historical
@@ -41,9 +41,9 @@ for (const [key, id, scope] of [['unique', 'p3-docs-compile', '唯一验证工�
       equals('/summary/examples/unverified', 0)]), file(result.logPath)]);
 }
 add('p3-fault-library', 'logic', `构建态${proof.faultLibrary.counts.total}条、${proof.faultLibrary.counts.mechanisms}个机制与唯一ID/字段回归`, '条数不能替代根因正确率',
-  proof.faultLibrary.counts.total >= 50 && proof.faultLibrary.counts.mechanisms >= 50,
-  [file(proofPath, [equals('/faultLibrary/counts/total', proof.faultLibrary.counts.total),
-    equals('/faultLibrary/counts/mechanisms', proof.faultLibrary.counts.mechanisms)])], ['cli-runtime']);
+  validFaultLibrary(proof.faultLibrary) && typeof proof.faultLibrary.runtimeSha256 === 'string' &&
+    manifest.artifacts.some(item => item.id === 'cli-runtime' && item.sha256 === proof.faultLibrary.runtimeSha256),
+  [file(proofPath, [equals('/faultLibrary', proof.faultLibrary)])], ['cli-runtime']);
 add('p3-real-observation', 'logic', `${proof.realProjects.count ?? '所列'}个真实工程当前源码只读扫描及 source-only 真值复核表`,
   '没有人工真值、独立冻结或签署；不计发现率/根因正确率', proof.realProjects.gates.sourceObservation === true,
   [file(proof.realProjects.summaryPath, [equals('/gates/sourceObservation', true)])], [], proof.realProjects.productSource.sha256);

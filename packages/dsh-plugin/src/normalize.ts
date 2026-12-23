@@ -147,6 +147,13 @@ export function failureEnvelope(code: string, message: string): CliEnvelope {
   return { schemaVersion: '1.0', status: 'failed', code, data: null, missing: [truncate(redactText(message), 2000)] };
 }
 
+function cancelledTask(envelope: CliEnvelope, operation: DshResult['operation'], root: string): DshResult {
+  const taskId = isRecord(envelope.data) ? asString(envelope.data.taskId) : undefined;
+  return { schemaVersion: 'quallens.dsh-result/1.0', operation, status: 'cancelled', code: envelope.code,
+    summary: '本次任务已取消', project: { root }, counts: {}, findings: [], coverage: [], gaps: [], items: [],
+    artifacts: [], details: taskId ? { taskId } : {}, verification: 'not-run', truncated: false, nextActions: [] };
+}
+
 /** Unwrap `ToolResult.data` while preserving command-specific payloads. */
 /** Terminal control sequences are presentation-only; strip them before matching text. */
 const ANSI_SEQUENCE = /\u001b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|[()][A-Za-z0-9]|[=>])/g;
@@ -373,6 +380,7 @@ function normalizeQualityRun(envelope: CliEnvelope, options: {
   fallbackSummary: string;
   details?: Record<string, unknown>;
 }): DshResult {
+  if (envelope.status === 'cancelled') return cancelledTask(envelope, options.operation, options.root);
   const payload = payloadOf(envelope);
   const run = isRecord(payload) ? payload : {};
   const report = isRecord(run.report) ? run.report : undefined;
@@ -465,6 +473,7 @@ export function normalizePreflight(envelope: CliEnvelope, options: { root: strin
 export function normalizeDesignEvidence(envelope: CliEnvelope, options: {
   root: string; maxFindings: number; evidence: string; contract?: string;
 }): DshResult {
+  if (envelope.status === 'cancelled') return cancelledTask(envelope, 'design_evidence', options.root);
   const base = normalizeDesignReview(envelope, { root: options.root, maxFindings: options.maxFindings });
   return {
     ...base, operation: 'design_evidence',
@@ -538,33 +547,33 @@ export function normalizeFaultPreflight(envelope: CliEnvelope, options: {
 }
 
 export interface TaskProgressView {
-  taskId: string; operation: string; projectRoot: string; startedAt: string; elapsedMs: number; status: string;
+  taskId: string; operation: string; projectRoot: string; startedAt: string; elapsedMs: number; status: 'running' | 'cancelling';
 }
 
 /** Task progress/cancel for the current project's active read-only CLI calls. */
 export function normalizeTask(input: {
   action: 'progress' | 'cancel'; root: string; tasks: TaskProgressView[];
-  taskId?: string; cancelled?: boolean; reason?: string;
+  taskId?: string; cancelRequested?: boolean; reason?: string;
 }): DshResult {
   const active = input.tasks.slice(0, 20);
   const lines = active.map(task => `${task.taskId} · ${task.operation} · ${task.status} · ${task.elapsedMs}ms`);
   if (input.action === 'cancel') {
-    const ok = input.cancelled === true;
+    const ok = input.cancelRequested === true;
     return {
-      schemaVersion: 'quallens.dsh-result/1.0', operation: 'task', status: ok ? 'cancelled' : 'failed',
-      code: ok ? 'CANCELLED' : input.reason ?? 'TASK_NOT_FOUND',
-      summary: ok ? `已取消当前工程只读任务 ${input.taskId}` : `未找到当前工程的可取消只读任务 ${input.taskId ?? ''}`.trim(),
+      schemaVersion: 'quallens.dsh-result/1.0', operation: 'task', status: ok ? 'completed' : 'failed',
+      code: ok ? 'CANCEL_REQUESTED' : input.reason ?? 'TASK_NOT_FOUND',
+      summary: ok ? `已请求取消当前工程只读任务 ${input.taskId}，正在等待执行结束` : `未找到当前工程的可取消只读任务 ${input.taskId ?? ''}`.trim(),
       project: { root: input.root }, counts: { active: active.length }, findings: [], coverage: [],
       gaps: ok ? [] : [input.reason ?? 'TASK_NOT_FOUND'], items: [], artifacts: [],
-      details: { action: 'cancel', taskId: input.taskId ?? null, cancelled: ok,
+      details: { action: 'cancel', taskId: input.taskId ?? null, cancelRequested: ok, ...(ok ? { taskStatus: 'cancelling' } : {}),
         ...(input.reason ? { reason: input.reason } : {}) },
       verification: 'not-run', truncated: false,
-      nextActions: ok ? ['需要重跑时重新发起同一只读检查；旧审批不会复用'] : ['先用 progress 查看当前工程活动任务'],
+      nextActions: ok ? ['等待原任务返回取消结果'] : ['先用 progress 查看当前工程活动任务'],
     };
   }
   return {
     schemaVersion: 'quallens.dsh-result/1.0', operation: 'task', status: 'completed', code: 'OK',
-    summary: active.length ? `当前工程有 ${active.length} 个运行中只读任务` : '当前工程没有运行中的只读任务',
+    summary: active.length ? `当前工程有 ${active.length} 个活动只读任务` : '当前工程没有活动只读任务',
     project: { root: input.root }, counts: { active: active.length }, findings: [], coverage: [], gaps: [],
     items: active.map(task => ({ id: task.taskId, title: `${task.operation} · ${task.elapsedMs}ms`, source: task.status })),
     ...(lines.length ? { text: lines.join('\n') } : {}), artifacts: [],
@@ -575,6 +584,7 @@ export function normalizeTask(input: {
 }
 
 export function normalizeDiagnose(envelope: CliEnvelope, options: { root: string; maxFindings: number }): DshResult {
+  if (envelope.status === 'cancelled') return cancelledTask(envelope, 'diagnose', options.root);
   const payload = payloadOf(envelope);
   const report = isRecord(payload) ? payload : {};
   const taskReport = isRecord(report.report) ? report.report : undefined;
@@ -650,6 +660,7 @@ function qualityRunOf(value: unknown): Record<string, unknown> | undefined {
 }
 
 export function normalizeDesignReview(envelope: CliEnvelope, options: { root: string; maxFindings: number }): DshResult {
+  if (envelope.status === 'cancelled') return cancelledTask(envelope, 'design_review', options.root);
   const payload = payloadOf(envelope);
   const data = isRecord(payload) ? payload : {};
   const audit = isRecord(data.audit) ? data.audit : {};
@@ -1047,6 +1058,7 @@ export type HeavyAction = 'status' | 'heap' | 'compare' | 'native' | 'hilog' | '
  * sees a bounded preview plus artifact hashes.
  */
 export function normalizeHeavy(envelope: CliEnvelope, options: { root: string; action: HeavyAction }): DshResult {
+  if (envelope.status === 'cancelled') return cancelledTask(envelope, 'heavy', options.root);
   const payload = payloadOf(envelope);
   const data = isRecord(payload) ? payload : {};
   const status = statusOf(envelope, data);
@@ -1114,6 +1126,7 @@ function truncatedNote(total: number, returned: number): string | undefined {
 export function normalizeCheck(envelope: CliEnvelope, options: {
   root: string; action: 'official' | 'compat'; maxFindings: number;
 }): DshResult {
+  if (envelope.status === 'cancelled') return cancelledTask(envelope, 'check', options.root);
   const payload = payloadOf(envelope);
   const data = isRecord(payload) ? payload : {};
   const rawFindings = Array.isArray(data.findings) ? data.findings : [];
@@ -1177,6 +1190,7 @@ const UI_MISSING_LABELS: Record<string, string> = {
  * is what the project's own design system produced.
  */
 export function normalizeUiDesign(envelope: CliEnvelope, options: { root: string; action: 'generate' | 'brief' }): DshResult {
+  if (envelope.status === 'cancelled') return cancelledTask(envelope, 'ui_design', options.root);
   const payload = payloadOf(envelope);
   const data = isRecord(payload) ? payload : {};
   const status = statusOf(envelope, data);

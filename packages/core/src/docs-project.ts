@@ -13,7 +13,7 @@ interface DocsModuleDeclaration {
 }
 export interface DocsProjectMeta {
   modules: DocsModule[]; pages: DocsPage[]; cards: DocsCard[];
-  dependencies: DocsDependency; fingerprint: [string, string][]; missing: string[];
+  dependencies: DocsDependency; fingerprint: [string, string | null][]; missing: string[];
 }
 
 function stringOf(value: unknown): string { return typeof value === 'string' ? value.trim() : ''; }
@@ -50,7 +50,7 @@ function resolveImport(from: string, spec: string, known: Set<string>): string |
 export async function readDocsProject(root: string, overrides: Record<string, string>, files: TextSnapshot[],
                                       locale: 'zh-CN' | 'en' = 'zh-CN'): Promise<DocsProjectMeta> {
   const zh = locale === 'zh-CN';
-  const fingerprint: [string, string][] = [];
+  const fingerprint: DocsProjectMeta['fingerprint'] = [];
   const missing: string[] = [];
   const known = new Set(files.map(file => file.file));
   const texts = new Map(files.map(file => [file.file, file.text]));
@@ -76,16 +76,14 @@ export async function readDocsProject(root: string, overrides: Record<string, st
     return [...seen];
   };
   const read = async (relative: string): Promise<string | undefined> => {
-    const override = overrides[relative];
-    if (typeof override === 'string') { fingerprint.push([relative, contentHash(override)]); return override; }
-    try {
+    let text = overrides[relative];
+    if (typeof text !== 'string') try {
       const target = await withinRoot(root, relative);
       const stat = await fs.stat(target);
-      if (!stat.isFile() || stat.size > 1024 * 1024) return undefined;
-      const text = await fs.readFile(target, 'utf8');
-      fingerprint.push([relative, contentHash(text)]);
-      return text;
-    } catch { return undefined; }
+      if (stat.isFile() && stat.size <= 1024 * 1024) text = await fs.readFile(target, 'utf8');
+    } catch { /* 未读到的可选声明也参与身份，文件出现后不能沿用旧结果。 */ }
+    fingerprint.push([relative, typeof text === 'string' ? contentHash(text) : null]);
+    return typeof text === 'string' ? text : undefined;
   };
   const profile = parseJson5(await read('build-profile.json5')) as DocsBuildProfile | undefined;
   const modules: DocsModule[] = [];

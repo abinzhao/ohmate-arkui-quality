@@ -28,6 +28,7 @@ import com.intellij.psi.PsiManager
 import com.intellij.psi.ExternalChangeActionUtil
 import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
 import io.quallens.bridge.CoreBridgeClient
+import io.quallens.bridge.BridgeRequest
 import io.quallens.bridge.Protocol
 import io.quallens.actions.QualLensWorkbenchService
 import io.quallens.ui.WorkbenchText
@@ -41,6 +42,19 @@ import java.util.concurrent.*
 import java.util.concurrent.atomic.AtomicLong
 
 private val MANAGED_EXAMPLE = Regex("^QualLens_.*\\.ets$")
+
+internal class SettingsSaveFailure(val receipt: JsonObject, val confirmed: QualLensPreferences.Options?, detail: String) :
+    IllegalStateException(run {
+        fun label(key: String) = when (receipt.get(key)?.asString) {
+            "saved" -> WorkbenchText.text("已保存", "saved")
+            "unchanged" -> WorkbenchText.text("未改动", "unchanged")
+            "notAttempted" -> WorkbenchText.text("未提交", "not attempted")
+            "conflict" -> WorkbenchText.text("冲突，未保存", "conflict, not saved")
+            else -> WorkbenchText.text("未确认", "unconfirmed")
+        }
+        WorkbenchText.text("工程：${label("project")}；全局：${label("global")}。请重新载入并比较。",
+            "Project: ${label("project")}; global: ${label("global")}. Reload and compare.") + " " + detail
+    })
 
 data class Snapshot(val file: VirtualFile, val relative: String, val revision: Long, val text: String, val hash: String,
                     val identity: InputIdentity)
@@ -61,6 +75,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
     private val epoch = AtomicLong()
     private val sourceEpoch = AtomicLong()
     private val dependencyEpoch = AtomicLong()
+    private val docsEpoch = AtomicLong()
     private val waiting = ConcurrentHashMap<String, ScheduledFuture<*>>()
     private val running = ConcurrentHashMap<String, QualityTask>()
     @Volatile private var initialized = false
@@ -252,6 +267,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
                 // The editor multicaster is application-wide, including other open projects.
                 if (!projectInput(file.path)) return
                 when {
+                    QualityInputFiles.docsProfile(file.path) -> docsInputsChanged()
                     configurationFile(file) -> configurationChanged(ExternalChangeActionUtil.isExternalDocumentChangeInProgress())
                     QualityInputFiles.dependencies(file.path) -> dependencyInputsChanged()
                     QualityInputFiles.source(file.path) -> invalidate(file)
@@ -264,6 +280,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
         project.messageBus.connect(this).subscribe(VirtualFileManager.VFS_CHANGES, object : BulkFileListener {
             override fun before(events: List<VFileEvent>) {
                 val relevant = events.filter { projectInput(it.path) }
+                if (relevant.any { QualityInputFiles.docsProfile(it.path) }) docsInputsChanged()
                 // 依赖锁只推进依赖世代；文档、工程配置与 Crash 报告不依赖锁内容。
                 if (relevant.any { QualityInputFiles.dependencies(it.path) }) dependencyInputsChanged()
                 if (relevant.any { QualityInputFiles.relevant(it.path) || it.file?.isDirectory == true })
@@ -376,6 +393,11 @@ class QualLensProjectService(private val project: Project) : Disposable {
         notifyUi(); schedule(file)
     }
     fun configurationChanged() = configurationChanged(false)
+    private fun docsInputsChanged() {
+        docsEpoch.incrementAndGet()
+        tasks.filter { it.type == "docs" && it.status in setOf("queued", "running") }.forEach(::cancel)
+        notifyUi()
+    }
     /** 依赖锁刷新只淘汰依赖图结果；文档、工程配置、Crash 报告与只读引用保持有效。 */
     fun dependencyInputsChanged() {
         dependencyEpoch.incrementAndGet()
@@ -512,6 +534,13 @@ class QualLensProjectService(private val project: Project) : Disposable {
     }
     fun generateDocs() = scanProject("docs")
 
+    fun compileDocumentExample(run: JsonObject, id: String): BridgeRequest {
+        require(findingEligible(run) && FileDocumentManager.getInstance().unsavedDocuments.isEmpty()) {
+            "请保存工程并重新生成组件文档后重试"
+        }
+        return bridge.request("runtime", DocsCompilation.request(project.basePath ?: error("工程路径不可用"), run, id))
+    }
+
     /** 重新生成文档前只清理受管示例，保留同目录用户文件；失败作为缺证而不是静默通过。 */
     private fun cleanManagedExamples(root: String, missing: MutableList<String>) {
         val rootPath = Path.of(root)
@@ -547,27 +576,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
         addProperty("operation", "config.read")
     })
     fun updatePreferences(options: QualLensPreferences.Options): CompletableFuture<QualLensPreferences.Options> =
-        configuration(JsonObject().apply {
-            addProperty("operation", "config.update"); addProperty("expectedRevision", options.revision)
-            add("config", AgentConfigCodec.encode(options))
-        }).thenCompose { saved ->
-            if (options.globalMemory.isBlank()) CompletableFuture.completedFuture(saved)
-            else {
-                val future = CompletableFuture<QualLensPreferences.Options>()
-                bridge.request("runtime", JsonObject().apply {
-                    addProperty("operation", "memory.global.write")
-                    addProperty("text", options.globalMemory)
-                    addProperty("expectedHash", options.globalMemoryHash)
-                }).result.whenComplete { _, failure ->
-                    ApplicationManager.getApplication().invokeLater({
-                        if (disposed) future.cancel(false)
-                        else if (failure != null) future.completeExceptionally(failure)
-                        else future.complete(saved)
-                    }, ModalityState.any())
-                }
-                future
-            }
-        }
+        configuration(AgentConfigCodec.settingsSave(options))
     /** 连接测试只发一次最小请求；结果不进入报告、历史或日志。 */
     fun probeModel(provider: JsonObject): CompletableFuture<JsonObject> {
         val future = CompletableFuture<JsonObject>()
@@ -680,20 +689,17 @@ class QualLensProjectService(private val project: Project) : Disposable {
         // 模态表单等待这个结果关闭；不能把完成回调排到该表单关闭之后。
         val modality = ModalityState.defaultModalityState()
         bridge.request("runtime", payload).result.whenComplete { result, failure ->
-            val decoded = if (failure == null) runCatching {
-                val global = result.getAsJsonObject("globalMemory")
-                val project = result.getAsJsonObject("projectMemory")
-                val base = AgentConfigCodec.decode(result.getAsJsonObject("config"))
-                base.copy(contextStatus = result.getAsJsonObject("memory")?.deepCopy(),
-                    globalMemory = global?.get("text")?.takeUnless { it.isJsonNull }?.asString ?: "",
-                    globalMemoryHash = global?.get("hash")?.takeUnless { it.isJsonNull }?.asString ?: "",
-                    globalMemoryPath = global?.get("path")?.takeUnless { it.isJsonNull }?.asString ?: "",
-                    projectMemoryPath = project?.get("path")?.takeUnless { it.isJsonNull }?.asString ?: "",
-                    memory = project?.get("text")?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotEmpty() } ?: base.memory)
-            } else Result.failure(failure)
+            val saving = payload.get("operation").asString == "settings.save"
+            val replyReceipt = result?.getAsJsonObject("receipt")
+            val receipt = replyReceipt ?: if (saving) JsonObject().apply {
+                for (scope in listOf("project", "global")) addProperty(scope, if (payload.has(scope)) "unconfirmed" else "unchanged")
+            } else null
+            val saveError = result?.getAsJsonObject("saveError")?.get("message")?.asString
+                ?: if (saving && replyReceipt == null) failure?.message ?: "CONFIG_RECEIPT_MISSING" else null
+            val decoded = if (failure == null) runCatching { AgentConfigCodec.decodeSettings(result) } else Result.failure(failure)
             ApplicationManager.getApplication().invokeLater({
                 if (disposed) { future.cancel(false); return@invokeLater }
-                decoded.onSuccess { options ->
+                decoded.mapCatching { options ->
                     val previous = QualLensPreferences.get(project).state
                     QualLensPreferences.get(project).loadState(options)
                     automatic = options.automatic; configurationError = ""
@@ -701,10 +707,16 @@ class QualLensProjectService(private val project: Project) : Disposable {
                     // 模型/记忆保存只影响下一次输入，不能取消进行中的 Turn。
                     if (previous.nodePath != options.nodePath) discoverTools(options.nodePath)
                     if (previous.product != options.product) configurationChanged(true, preserveAgent = true)
-                    future.complete(QualLensPreferences.get(project).state)
+                    QualLensPreferences.get(project).state
+                }.onSuccess { confirmed ->
+                    if (receipt != null && saveError != null) {
+                        val partial = SettingsSaveFailure(receipt, confirmed, saveError)
+                        configurationError = partial.message.orEmpty(); future.completeExceptionally(partial)
+                    } else future.complete(confirmed)
                 }.onFailure {
-                    configurationError = it.cause?.message ?: it.message ?: "配置保存失败"
-                    future.completeExceptionally(it)
+                    val problem = if (receipt != null) SettingsSaveFailure(receipt, null, saveError ?: "CONFIG_READBACK") else it
+                    configurationError = problem.cause?.message ?: problem.message ?: "配置保存失败"
+                    future.completeExceptionally(problem)
                 }
                 notifyUi()
             }, modality)
@@ -1149,17 +1161,23 @@ class QualLensProjectService(private val project: Project) : Disposable {
             InputIdentity(file.url, Path.of(project.basePath!!).relativize(Path.of(file.path)).toString().replace('\\', '/'),
                 document.modificationStamp, Protocol.hash(text), epoch.get()))
     }
-    fun current(file: VirtualFile): CachedResult? {
+    fun current(file: VirtualFile): CachedResult? = currentResult(file, loadUnopened = false)
+
+    /** 用户主动预览时可在后台短读锁内重新读取未打开文件的文档；装饰和 Inspection 仍只读缓存。 */
+    fun currentForQuickFix(file: VirtualFile): CachedResult? = currentResult(file, loadUnopened = true)
+
+    private fun currentResult(file: VirtualFile, loadUnopened: Boolean): CachedResult? {
         val result = cache[file.url] ?: return null
-        val document = FileDocumentManager.getInstance().getCachedDocument(file) ?: return null
         val relative = project.basePath?.let { Path.of(it).relativize(Path.of(file.path)).toString().replace('\\', '/') } ?: return null
         if (!file.isValid) return null
         val identity = result.snapshot.identity
         // 项目树装饰按节点调用本方法；先比较文档版本与世代，只有可能有效时才计算正文哈希。
-        if (identity.url != file.url || identity.relative != relative ||
-            identity.revision != document.modificationStamp || identity.epoch != epoch.get()) return null
+        if (identity.url != file.url || identity.relative != relative || identity.epoch != epoch.get()) return null
         if (result.projectSources != null && result.projectSources != sourceEpoch.get()) return null
-        return result.takeIf { identity.hash == Protocol.hash(document.immutableCharSequence.toString()) }
+        val documents = FileDocumentManager.getInstance()
+        val document = documents.getCachedDocument(file) ?: (if (loadUnopened) documents.getDocument(file) else null) ?: return null
+        return result.takeIf { identity.revision == document.modificationStamp &&
+            identity.hash == Protocol.hash(document.immutableCharSequence.toString()) }
     }
     fun scanFiles(files: List<VirtualFile>, auto: Boolean, missing: List<String> = emptyList(), type: String = "scan",
                   quickFixRecheck: Boolean = false): QualityTask? {
@@ -1185,12 +1203,25 @@ class QualLensProjectService(private val project: Project) : Disposable {
                 if (task.status == "queued" && !task.transition("running")) return
                 task.inputEpoch = inputEpoch; task.inputSources = inputSources
                 task.inputDependencies = inputDependencies; task.usesDependencyInputs = type == "scan"
+                if (type == "docs") task.docsEpoch = docsEpoch.get()
                 var bytes = 0
                 val snapshots = files.mapNotNull { file ->
                     if (disposed || task.status == "cancelled" || Thread.currentThread().isInterrupted) return
                     val s = snapshot(file, retainedDocuments) ?: return@mapNotNull null
                     val size = s.text.toByteArray(Charsets.UTF_8).size
-                    if (size > 1024 * 1024 || bytes + size > 4 * 1024 * 1024) null else { bytes += size; s }
+                    val limit = minOf(1024 * 1024, 4 * 1024 * 1024 - bytes)
+                    if (size > limit) return@mapNotNull null
+                    val savedDocs = type == "docs" && !ReadAction.compute<Boolean, RuntimeException> {
+                        FileDocumentManager.getInstance().isFileModified(file)
+                    }
+                    if (savedDocs) {
+                        // 编辑器把已保存的换行归一为 LF；Core 和编译器需要使用同一份磁盘字节。
+                        val diskBytes = file.length
+                        if (diskBytes !in 0..limit.toLong()) return@mapNotNull null
+                        val (raw, hash) = QualityInputFiles.savedDocsSnapshot(Path.of(project.basePath!!), s.relative, diskBytes, s.text)
+                        bytes += diskBytes.toInt()
+                        s.copy(text = raw, hash = hash)
+                    } else { bytes += size; s }
                 }
                 if (disposed || task.status == "cancelled") return
                 check(snapshots.isNotEmpty()) { "范围内没有有效文件" }
@@ -1249,7 +1280,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
                     if (skipped > 0) result.getAsJsonArray("missing").add("$skipped 个文件无法获取有效快照")
                 }
                 var stale = epoch.get() != inputEpoch || (scope == "project" && sourceEpoch.get() != inputSources) ||
-                    (type == "scan" && dependencyEpoch.get() != inputDependencies)
+                    (type == "scan" && dependencyEpoch.get() != inputDependencies) || (type == "docs" && task.docsEpoch != docsEpoch.get())
                 val qualityInputs = result.getAsJsonObject("data")?.getAsJsonObject("qualityInputs")?.getAsJsonArray("files")
                 qualityInputs?.forEach { item ->
                     val identity = item.asJsonObject
@@ -1268,7 +1299,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
                     synchronized(task) {
                         if (disposed || task.status == "cancelled" || project.isDisposed) return@run
                         stale = stale || epoch.get() != inputEpoch || scope == "project" && sourceEpoch.get() != inputSources ||
-                            type == "scan" && dependencyEpoch.get() != inputDependencies
+                            type == "scan" && dependencyEpoch.get() != inputDependencies || type == "docs" && task.docsEpoch != docsEpoch.get()
                         if (!stale && type == "scan") snapshots.forEach { s ->
                             cache[s.file.url] = CachedResult(s, result, if (scope == "project") inputSources else null)
                         }
@@ -1277,6 +1308,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
                                 if (epoch.get() != inputEpoch) add("工程配置已变化")
                                 if (scope == "project" && sourceEpoch.get() != inputSources) add("工程源码已变化")
                                 if (type == "scan" && dependencyEpoch.get() != inputDependencies) add("依赖锁已变化")
+                                if (type == "docs" && task.docsEpoch != docsEpoch.get()) add("文档页面表已变化")
                                 if (isEmpty()) add("扫描期间文件被修改")
                             }
                             result.addProperty("status", "incomplete")
@@ -1344,6 +1376,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
         return text.takeIf { qualityInputMatches(identity) }
     }
     fun findingEligible(run: JsonObject): Boolean = tasks.any { !it.archived && it.result === run &&
+        (it.type != "docs" || it.docsEpoch == docsEpoch.get()) &&
         it.inputEpoch == epoch.get() && it.inputSources == sourceEpoch.get() &&
         (!it.usesDependencyInputs || it.inputDependencies == dependencyEpoch.get()) }
     fun cancel(task: QualityTask) {

@@ -18,12 +18,14 @@ const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-validation-'));
 try {
   const entry = process.argv[2] ?? 'regression.mjs';
   if (!['appgallery.mjs', 'governance.mjs', 'deep.mjs', 'regression.mjs', 'repository.mjs', 'repair.mjs', 'evaluate.mjs', 'knowledge.mjs', 'knowledge-issues.mjs', 'knowledge-source.mjs',
-    'contracts.mjs', 'providers.mjs', 'diagnosis.mjs', 'model-stream.mjs', 'evidence.mjs', 'config.mjs', 'bridge.mjs', 'agent-runtime.mjs', 'toolchain.mjs', 'quickfix.mjs', 'api20.mjs', 'release-evidence.mjs', 'protocol-2.0.mjs', 'live-providers.mjs',
+    'contracts.mjs', 'providers.mjs', 'diagnosis.mjs', 'model-stream.mjs', 'evidence.mjs', 'config.mjs', 'settings-catalog-concurrency.mjs', 'bridge.mjs', 'agent-runtime.mjs', 'toolchain.mjs', 'quickfix.mjs', 'api20.mjs', 'release-evidence.mjs', 'protocol-2.0.mjs', 'live-providers.mjs',
     'acceptance/acceptance.mjs', 'development-baseline.mjs', 'module-scope.mjs', 'design.mjs', 'ui-design.mjs', 'assets.mjs', 'visual-golden.mjs', 'live-product.mjs',
     'environment.mjs', 'heavy.mjs', 'runtime-install.mjs', 'distribution.mjs', 'cli.mjs', 'dsh-plugin.mjs', 'memory.mjs', 'evolution.mjs', 'knowledge-search.mjs', 'boundaries.mjs', 'docs.mjs', 'rules.mjs', 'panel.mjs', 'configuration.mjs', 'mock-rules.mjs', 'structured.mjs', 'skills.mjs', 'ai-eval.mjs', 'test-run.mjs', 'acceptance-status.mjs', 'real-projects.mjs', 'p1-quality.mjs', 'performance.mjs',
     'p2-scan.mjs', 'p2-fix.mjs', 'p2-eval.mjs', 'p2-timeline.mjs', 'pack-device-issues.mjs', 'baseline.mjs', 'trend.mjs', 'publish.mjs', 'api26.mjs', 'design-material.mjs', 'appanalyzer.mjs', 'release-crash.mjs', 'gates.mjs', 'preflight.mjs', 'pc.mjs', 'startup.mjs', 'skill-review.mjs', 'report-compare.mjs', 'knowledge-community.mjs', 'offline-privacy.mjs', 'cplusplus.mjs'].includes(entry)) throw Error('VALIDATION_ENTRY');
-  const output = path.join(temp, 'run.mjs');
-  await build({ entryPoints: [path.join(import.meta.dirname, entry)], outfile: output,
+  // 并发用例自行用 esbuild 构造两个独立 Bridge；其 esbuild 需要保留原生模块位置。
+  const selfBundled = entry === 'settings-catalog-concurrency.mjs';
+  const output = selfBundled ? path.join(import.meta.dirname, entry) : path.join(temp, 'run.mjs');
+  if (!selfBundled) await build({ entryPoints: [path.join(import.meta.dirname, entry)], outfile: output,
     bundle: true, platform: 'node', format: 'esm', target: 'node22',
     loader: { '.ets': 'ts' }, resolveExtensions: ['.ts', '.ets', '.mjs', '.js', '.json'],
     banner: { js: 'import { createRequire as __require } from "node:module"; const require = __require(import.meta.url);' } });

@@ -99,7 +99,7 @@ async function deterministic(command: Command, host: CliHost, io: CliIO, termina
   if (command.name.startsWith('skills ')) return skillsCommand(command, host);
   if (command.name.startsWith('evolution ')) return evolutionCommand(command, host, io);
   if (command.name === 'skill inspect') return skillReviewCommand(command);
-  if (command.name.startsWith('appgallery ')) return appgalleryCommand(command, host, io);
+  if (command.name.startsWith('appgallery ')) return appgalleryCommand(command, host, io, terminal);
   if (command.name === 'preflight') return preflightCommand(command, host, io);
   if (command.name.startsWith('assets ')) return assetsCommand(command, host, io);
   const call = async (id: string, args: Record<string, unknown> = {}) => fromTool(await host.call(id, args, io.signal));

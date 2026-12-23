@@ -1,5 +1,5 @@
 import lazy { http } from '@kit.NetworkKit';
-import { BusinessError } from '@kit.BasicServicesKit';
+import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { HeaderEntry, NetworkAdapter, NetworkRequest, NetworkResponse, byteLength } from './RuntimeTypes';
 
 /** One disposable native HTTP object per request, no cookies/cache or implicit cross-origin redirects. */
@@ -13,6 +13,8 @@ export class HttpNetworkAdapter implements NetworkAdapter {
     const origin = /^https?:\/\/[^/?#]+/.exec(request.url)?.[0] ?? '';
     if (!this.allowedOrigins.includes(origin) || origin.includes('@')) { throw new Error('HTTP_ORIGIN'); }
     if (byteLength(request.body) > 65536) { throw new Error('HTTP_BODY_LIMIT'); }
+    // 旧版 Network Kit 无法禁止自动重定向，连首个请求也不能发出。
+    if (!(deviceInfo.sdkApiVersion >= 23)) { throw new Error('HTTP_REDIRECT_CONTROL_UNAVAILABLE: requires API23+'); }
     const headers: Record<string, string> = {};
     request.headers.forEach((entry: HeaderEntry) => { headers[entry.key] = entry.value; });
     const client = http.createHttp(); this.requests.set(requestId, client);

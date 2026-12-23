@@ -1,11 +1,6 @@
 {
   "apiType": "stageMode",
   "buildOption": {
-    "externalNativeOptions": {
-      "path": "./src/main/cpp/CMakeLists.txt",
-      "arguments": "",
-      "cppFlags": ""
-    },
     "resOptions": {
       "copyCodeResource": {
         "enable": false
@@ -13,6 +8,14 @@
     }
   },
   "buildOptionSet": [
+    {
+      "name": "debug",
+      "externalNativeOptions": {
+        "path": "./src/main/cpp/CMakeLists.txt",
+        "arguments": "",
+        "cppFlags": ""
+      }
+    },
     {
       "name": "release",
       "arkOptions": {

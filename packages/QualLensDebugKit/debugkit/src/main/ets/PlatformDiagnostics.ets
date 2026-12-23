@@ -7,9 +7,9 @@ import { sampleProcess } from './ProcessProbe';
 import { MemoryCapture, PerformanceAdapter, PerformanceOptions, ProcessMetrics } from './Performance';
 import { EventStore, redact } from './EventStore';
 import { JournalStorage, SessionIdentity, SessionJournal } from './SessionJournal';
-import { errorText, validId } from './RuntimeTypes';
-import { CrashFrame, SystemCrashParams, allowedFaultLog, delayedFault, FAULT_FILE_LIMIT, FAULT_LOG_WATCHER_NAME,
-  FAULT_FILE_NAME, FAULT_INBOX_LIMIT, FAULT_ROW_LIMIT, faultBatchFits } from './FaultInbox';
+import { byteLength, errorText, validId } from './RuntimeTypes';
+import { CrashFrame, SystemCrashParams, allowedFaultLog, delayedFault, discardFaultFile, faultFileTime,
+  FAULT_FILE_LIMIT, FAULT_INBOX_PATTERNS, FAULT_LOG_WATCHER_NAME, FAULT_ROW_LIMIT } from './FaultInbox';
 
 export class SystemPerformanceAdapter implements PerformanceAdapter {
   /** hidebug 采样在 TaskPool 中执行；墙钟耗时不能作为主线程预算。 */
@@ -188,8 +188,18 @@ export class SystemFaultCollector {
   async start(): Promise<void> {
     if (this.active) { return; }
     this.active = true; const generation = ++this.generation;
+    let saved: string;
+    try { saved = await this.files.read('crashes.json'); }
+    catch (_) {
+      if (generation === this.generation) {
+        this.active = false; this.status = '故障库不可读，未确认暂存项';
+        this.events.log('warn', 'crash', this.status);
+      }
+      return;
+    }
+    if (!this.active || generation !== this.generation) { return; }
+    this.cases = [];
     try {
-      const saved = await this.files.read('crashes.json');
       if (saved) {
         const cases = JSON.parse(saved) as CrashCase[];
         if (!Array.isArray(cases) || cases.length > 8) {
@@ -198,7 +208,7 @@ export class SystemFaultCollector {
         this.cases = cases.filter((item: CrashCase) => validStoredCrash(item, this.identity.bundle));
         if (this.cases.length !== cases.length) { this.events.log('warn', 'crash', 'CRASH_STORE_SCHEMA: 已跳过无效记录'); }
       }
-    } catch (error) { this.events.log('warn', 'crash', errorText(error as Error)); }
+    } catch (_) { this.events.log('warn', 'crash', 'CRASH_STORE_SCHEMA'); }
     if (!this.active || generation !== this.generation) { return; }
     await this.loadDelayedFault(generation);
     if (!this.active || generation !== this.generation) { return; }
@@ -251,33 +261,49 @@ export class SystemFaultCollector {
   private async loadDelayedFault(generation: number): Promise<void> {
     if (!this.delayedDir) { return; }
     try {
-      const names = await fileIo.listFile(this.delayedDir,
-        { listNum: FAULT_INBOX_LIMIT, filter: { displayName: ['quallens-fault-*.json'] } });
-      for (const name of names.filter((name: string) => FAULT_FILE_NAME.test(name)).sort()) {
+      const names = await fileIo.listFile(this.delayedDir, { filter: { displayName: FAULT_INBOX_PATTERNS } });
+      for (const name of names.sort()) {
         if (!this.active || generation !== this.generation) { return; }
+        const stagedAt = faultFileTime(name);
+        if (stagedAt === undefined) { continue; }
         try {
           const path = this.delayedDir + '/' + name;
           const stat = await fileIo.lstat(path);
-          if (!stat.isFile() || stat.isSymbolicLink() || stat.size > FAULT_FILE_LIMIT) { throw new Error('FAULT_INBOX_FILE'); }
+          if (!stat.isFile() && !stat.isSymbolicLink()) { continue; }
+          const pending = name.endsWith('.tmp');
+          if (stat.isSymbolicLink() || discardFaultFile(stagedAt, stat.size, pending, Date.now())) {
+            await fileIo.unlink(path);
+            this.events.log('warn', 'crash', '已清理过期或异常故障暂存项');
+            continue;
+          }
+          if (pending) { continue; }
           const raw = await fileIo.readText(path, { length: FAULT_FILE_LIMIT });
-          const rows = JSON.parse(raw) as SystemCrashParams[];
-          if (!faultBatchFits(raw) || !Array.isArray(rows) || !rows.length || rows.length > FAULT_ROW_LIMIT) {
-            throw new Error('FAULT_INBOX_SCHEMA');
+          if (byteLength(raw) !== stat.size) { throw new Error('FAULT_INBOX_READ_SIZE'); }
+          let rows: SystemCrashParams[] = [];
+          try { rows = JSON.parse(raw) as SystemCrashParams[]; } catch (_) { /* 格式损坏不会因重试而恢复。 */ }
+          if (!Array.isArray(rows) || !rows.length || rows.length > FAULT_ROW_LIMIT) {
+            await fileIo.unlink(path);
+            this.events.log('warn', 'crash', '已清理格式无效的故障暂存项');
+            continue;
           }
           // 按条写盘；中途失败保留原文件，下次依靠已落盘的故障 ID 跳过重复项。
+          let rejected = 0;
           for (const row of rows) {
             if (!this.active || generation !== this.generation) { return; }
             const params = delayedFault(row, row?.crash_type ?? '');
-            if (!params || params.bundle_name !== this.identity.bundle) { throw new Error('FAULT_INBOX_IDENTITY'); }
+            if (!params || params.bundle_name !== this.identity.bundle || (params.time ?? 0) > Date.now()) {
+              rejected++; continue;
+            }
             await this.receive(params, true);
           }
           await fileIo.unlink(path);
-        } catch (error) {
-          this.events.log('warn', 'crash', '延迟故障未确认，保留待重试：' + redact(errorText(error as Error)));
+          if (rejected) { this.events.log('warn', 'crash', '已清理无效故障行：' + rejected); }
+        } catch (_) {
+          this.events.log('warn', 'crash', '延迟故障未确认，保留待重试');
         }
       }
-    } catch (error) {
-      this.events.log('warn', 'crash', '延迟故障目录不可读：' + redact(errorText(error as Error)));
+    } catch (_) {
+      this.events.log('warn', 'crash', '延迟故障目录不可读');
     }
   }
   private enqueue(params: SystemCrashParams, generation: number): void {
@@ -331,9 +357,17 @@ export class SystemFaultCollector {
       } catch (error) { result.missing.push('外部日志不可读: ' + redact(errorText(error as Error))); }
     }
     if (params.log_over_limit) { result.missing.push('系统日志配额超限'); }
-    const next = this.cases.concat([result]).slice(-8);
-    await this.files.write('crashes.json', JSON.stringify(next));
-    this.cases = next;
+    const next = this.cases.concat([result]);
+    const rows = next.map((item: CrashCase): string => JSON.stringify(item));
+    const sizes = rows.map((raw: string): number => byteLength(raw));
+    const limit = 2 * 1024 * 1024;
+    if (sizes[sizes.length - 1] + 2 > limit) { throw new Error('CRASH_STORE_LIMIT'); }
+    let total = 2 + rows.length - 1 + sizes.reduce((sum: number, size: number): number => sum + size, 0);
+    let start = 0;
+    while (next.length - start > 8 || total > limit) { total -= sizes[start++] + 1; }
+    await this.files.write('crashes.json', '[' + rows.slice(start).join(',') + ']');
+    this.cases = next.slice(start);
+    if (start) { this.events.log('warn', 'crash', '故障库因容量覆盖旧记录：' + start); }
     this.events.record(delayed ? 'delayed-fault' : 'crash-received', result.type + ' ' + result.session, '', result.id);
   }
   list(): CrashCase[] {

@@ -2,11 +2,11 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { channel } from 'node:diagnostics_channel';
-import { qualityGate, qualityJunit, executeTask, discoverFiles, projectContext, resolveQualityScope, sarif, markdownReport, RULE_VERSION, renderDocsOutputs, type DocsData } from '@quallens/core';
+import { qualityGate, qualityJunit, executeTask, discoverFiles, projectContext, resolveQualityScope, sarif, markdownReport, RULE_VERSION, renderDocsOutputs, attachTaskReport, DOCS_MANIFEST_SCHEMA, withinRoot, type DocsData } from '@quallens/core';
 import { CORE_VERSION, SCHEMA_VERSION, stableHash, contentHash, type QualityRun } from '@quallens/contracts';
-import { discoverParser, qualityTaskContext, loadFaultRuleLibrary, renderFaultRulesMarkdown,
+import { SCAN_AST_SEMANTICS, discoverParser, qualityTaskContext, loadFaultRuleLibrary, renderFaultRulesMarkdown,
   readScanBuildInputs, matchScanBuildSdk, type ScanBuildInputs } from '@quallens/core';
-import { verifyExamples } from './examples.js';
+import { verifyExamples, type recordExampleCompilation } from './examples.js';
 import { registerKitPolicy } from './kit-policy.js';
 import { registerAppGallery } from './appgallery.js';
 const verifiedScanInput = channel('quallens.hvigor.scan-input-verified');
@@ -30,6 +30,39 @@ export interface QualityNode {
 interface BuildContext {
   getCurrentProduct(): { getProductName(): string }; getBuildMode(): string;
   targets?(callback: (target: { getTargetName(): string }) => void): void;
+}
+/** 只继承本次仍能生成相同源码的成功示例。清单、诊断和依赖始终取本次 Core 结果。 */
+function restoreDocsReceipt(run: QualityRun, previous: QualityRun, product: string, buildMode: string) {
+  const receipt = previous.environment.exampleCompilation as ReturnType<typeof recordExampleCompilation> | undefined;
+  if (receipt?.inputHash !== run.inputHash || receipt.product !== product || receipt.buildMode !== buildMode ||
+    receipt.exitCode !== 0 || !receipt.examples.length) return;
+  const current = new Map((run.data as DocsData).examples.map(example => [example.symbolId, example]));
+  const prior = new Map((previous.data as DocsData).examples.map(example => [example.symbolId, example]));
+  for (const item of receipt.examples) {
+    const sample = current.get(item.symbolId), old = prior.get(item.symbolId);
+    if (item.inputHash !== run.inputHash || item.status !== 'passed' || !sample || sample.status !== 'unverified' ||
+      old?.status !== 'passed' || sample.text !== old.text) return;
+  }
+  for (const item of receipt.examples) current.get(item.symbolId)!.status = 'passed';
+  run.environment.exampleCompilation = receipt;
+}
+
+/** 只回收旧清单登记的详情页；保留站点目录中的其它文件。 */
+async function pruneDocsPages(output: string, run: QualityRun) {
+  const manifest = await fs.readFile(path.join(output, 'components.json'), 'utf8').then(
+    text => { try { return JSON.parse(text); } catch { return undefined; } },
+    error => { if (error.code !== 'ENOENT') throw error; });
+  if (manifest?.schema !== DOCS_MANIFEST_SCHEMA || manifest.projectId !== run.projectId || !Array.isArray(manifest.symbols)) return;
+  const current = new Set((run.data as DocsData).symbols.map(symbol => symbol.id));
+  for (const symbol of manifest.symbols) {
+    const id = symbol?.id;
+    if (typeof id !== 'string' || !/^[a-f0-9]{24}$/.test(id) || current.has(id)) continue;
+    const relative = `site/pages/${id}.html`;
+    try {
+      const file = await withinRoot(output, relative);
+      if ((await fs.lstat(file)).isFile()) await fs.unlink(file);
+    } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+  }
 }
 export function quallensQuality(options: {
   required?: boolean; verifyExamples?: boolean; product?: string; buildMode?: string; targetApi?: number;
@@ -60,12 +93,20 @@ export function quallensQuality(options: {
         await fs.mkdir(output, { recursive: true });
         const parser = discoverParser();
         const parserFingerprint = type === 'scan' ? await parser.cacheFingerprint?.() : undefined;
-        const canReuse = type === 'docs' || !!(scanInputs?.complete && parserFingerprint &&
+        // 文档身份由 Core 计算；其按文件缓存负责热提取，插件不另猜页面表或公共类型依赖。
+        const docsRun = type === 'docs' ? await executeTask('docs', {
+          projectRoot: root, files: snapshots.files, product: product.name
+        }) : undefined;
+        const canReuse = docsRun ? !!(docsRun.data as DocsData).configurationInputs?.length &&
+          !docsRun.errors.length && !snapshots.missing.length :
+          !!(scanInputs?.complete && parserFingerprint &&
           !parser.configWarnings.length && !snapshots.missing.length && !moduleScope?.unresolvedDependencies.length);
-        const key = stableHash({ context: context.inputHash, product: product.name, targetApi: product.targetApi,
+        const key = docsRun ? stableHash({ docs: docsRun.inputHash, product: product.name, buildMode,
+          core: CORE_VERSION, schema: SCHEMA_VERSION, parser: docsRun.environment.parserVersion, node: process.version
+        }) : stableHash({ context: context.inputHash, product: product.name, targetApi: product.targetApi,
           buildMode, targets: context.modules.map(m => m.targets),
           files: snapshots.files.map(f => [f.file, f.contentHash, f.revision]), missing: snapshots.missing,
-          core: CORE_VERSION, rules: RULE_VERSION, schema: SCHEMA_VERSION,
+          core: CORE_VERSION, rules: RULE_VERSION, astSemantics: SCAN_AST_SEMANTICS, schema: SCHEMA_VERSION,
           parser: { languageVersion: parser.version, sdkVersion: parser.sdkVersion, fingerprint: parserFingerprint },
           node: process.version, options,
           moduleScope: moduleScope?.inputHash,
@@ -78,15 +119,16 @@ export function quallensQuality(options: {
         // 每次任务均核对当前输入与报告；不让 Hvigor 跳过 required 判定。
         if (!verify && canReuse) try {
           const cached = JSON.parse(await fs.readFile(cacheFile, 'utf8'));
-          if (cached.key === stableHash({ key, sdkInputs: cached.sdkInputs })) {
+          if ((!docsRun || cached.compiled === true) && cached.key === stableHash({ key, sdkInputs: cached.sdkInputs })) {
             const text = await fs.readFile(reportFile, 'utf8');
             if (cached.hash !== contentHash(text)) throw Error('CACHE_REPORT_HASH');
             const previous = JSON.parse(text) as QualityRun;
-            if (previous.status === 'completed' && previous.schemaVersion === SCHEMA_VERSION &&
+            if ((previous.status === 'completed' || docsRun && previous.status === 'incomplete') &&
+              (!docsRun || previous.inputHash === docsRun.inputHash) && previous.schemaVersion === SCHEMA_VERSION &&
               previous.taskType === type && previous.projectId === context.projectId &&
               (type !== 'scan' || await matchScanBuildSdk(cached.sdkInputs))) {
-              run = previous;
-              sdkInputs = cached.sdkInputs;
+              if (docsRun) restoreDocsReceipt(docsRun, previous, product.name, buildMode);
+              else { run = previous; sdkInputs = cached.sdkInputs; }
             }
           }
         } catch { /* 不存在或损坏的缓存重查。 */ }
@@ -95,32 +137,47 @@ export function quallensQuality(options: {
           console.log(`QualLens UP-TO-DATE ${type} ${key}`);
         }
         else {
-          run = await executeTask(type, { projectRoot: root, files: snapshots.files, product: product.name,
+          run = docsRun ?? await executeTask(type, { projectRoot: root, files: snapshots.files, product: product.name,
             scanScope: type === 'scan' ? 'project' : undefined, moduleScope,
             selectedModules: moduleScope?.selectedModules.map(module => module.path) },
             type === 'scan' && canReuse ? inputs => { observed = inputs; } : undefined);
           run.environment.buildMode = buildMode;
           run.missing.push(...snapshots.missing);
           if (run.missing.length) run.status = 'incomplete';
+          if (docsRun && (snapshots.missing.length || run.environment.exampleCompilation)) {
+            renderDocsOutputs(run); attachTaskReport(run);
+          }
           // 如果读取期间发生修改，只使用本次结果，不把它登记为先前输入的缓存。
           if (observed && observed.project === scanInputs?.project && observed.exclusion === scanInputs.exclusion &&
             run.environment.contextHash === context.inputHash && run.environment.moduleScopeHash === moduleScope?.inputHash &&
             parserFingerprint === await discoverParser().cacheFingerprint?.()) sdkInputs = observed.sdk;
         }
-        let selectedPassed = false;
+        if (type === 'docs' && !run.environment.exampleCompilation) {
+          for (const name of ['examples.json', 'examples-build.log'])
+            await fs.rm(path.join(output, name), { force: true });
+        }
+        let selectedPassed = false, verificationError: Error | undefined;
         if (verify) {
-          const verified = await verifyExamples(root, run, { product: product.name, buildMode, symbolIds });
-          await fs.writeFile(path.join(output, 'examples-build.log'), verified.log);
-          await fs.writeFile(path.join(output, 'examples.json'), JSON.stringify(verified, null, 2));
-          if (verified.exitCode !== 0) run.status = 'failed';
-          selectedPassed = !!symbolIds && verified.exitCode === 0 &&
-            verified.environment.examples.length === symbolIds.length &&
-            verified.environment.examples.every(example => example.status === 'passed');
+          try {
+            const verified = await verifyExamples(root, run, { product: product.name, buildMode, symbolIds });
+            await fs.writeFile(path.join(output, 'examples-build.log'), verified.log);
+            await fs.writeFile(path.join(output, 'examples.json'), JSON.stringify(verified, null, 2));
+            if (verified.exitCode !== 0) run.status = 'failed';
+            selectedPassed = !!symbolIds && verified.exitCode === 0 &&
+              verified.environment.examples.length === symbolIds.length &&
+              verified.environment.examples.every(example => example.status === 'passed');
+          } catch (error) {
+            verificationError = error instanceof Error ? error : Error(String(error));
+            run.status = 'failed'; run.errors.push(verificationError.message);
+            renderDocsOutputs(run); attachTaskReport(run);
+          }
         }
         const report = JSON.stringify(run, null, 2);
         await fs.writeFile(reportFile, report);
-        await fs.writeFile(cacheFile, JSON.stringify(run.status === 'completed' && canReuse && (type === 'docs' || sdkInputs) ?
-          { key: stableHash({ key, sdkInputs }), hash: contentHash(report), sdkInputs } : {}));
+        await fs.writeFile(cacheFile, JSON.stringify(canReuse && (type === 'docs' ?
+          run.status === 'completed' || run.status === 'incomplete' : run.status === 'completed' && sdkInputs) ?
+          { key: stableHash({ key, sdkInputs }), hash: contentHash(report), sdkInputs,
+            ...(docsRun ? { compiled: !!run.environment.exampleCompilation } : {}) } : {}));
         await fs.writeFile(path.join(output, `${type}.md`), markdownReport(run));
         const gate = qualityGate(run);
         await fs.writeFile(path.join(output, `${type}.junit.xml`), qualityJunit(run));
@@ -129,6 +186,7 @@ export function quallensQuality(options: {
           // 站点与机器清单同源；示例编译结果写回后三者一起更新。旧缓存报告缺少清单时按原结果补渲染。
           const data = run.data as DocsData;
           if (!data.json || !data.markdown) renderDocsOutputs(run);
+          await pruneDocsPages(output, run);
           await fs.writeFile(path.join(output, 'components.html'), data.html);
           await fs.writeFile(path.join(output, 'components.md'), data.markdown!);
           await fs.writeFile(path.join(output, 'components.json'), data.json!);
@@ -139,6 +197,7 @@ export function quallensQuality(options: {
             await fs.writeFile(target, text);
           }
         }
+        if (verificationError) throw verificationError;
         if (symbolIds ? !selectedPassed : options.required !== false && gate.status !== 'passed')
           throw Error(`QUALITY: ${run.status}，${run.findings.length} 条风险，报告 ${output}`);
       }

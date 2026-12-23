@@ -8,6 +8,7 @@ import { selectModulePaths, type ModuleDependencyEdge } from '../module-scope.js
 import { readQualityProject } from '../quality-project.js';
 import { readZipEntries } from '../crash-import.js';
 import { appGalleryConfiguration, appGalleryPath } from './appgallery-config.js';
+import { approvedImageFiles } from './appgallery-consent.js';
 import { firstStudioRoot } from '../studio.js';
 export { appGalleryPath } from './appgallery-config.js';
 import type { AppGalleryCheckInput, AppGalleryAnalysisInput, AppGalleryArtifact, AppGalleryIcon, AppGalleryScanScope } from './appgallery-types.js';
@@ -127,48 +128,89 @@ function filterReader(reader: QualityReader, excluded: { path: string; reason: s
     text.startsWith(`${prefix}:`) || text.startsWith(`${prefix}/`))));
 }
 
-async function readArtifact(reader: QualityReader, root: string, requested?: string): Promise<AppGalleryArtifact | undefined> {
-  const candidates: string[] = [];
-  if (requested) candidates.push(appGalleryPath(requested));
-  else {
-    const output = 'entry/build/default/outputs/default';
-    try {
-      const entries = await fs.readdir(path.join(root, output), { withFileTypes: true });
-      candidates.push(...entries.filter(entry => entry.isFile() && /\.hap$/i.test(entry.name))
-        .sort((a, b) => Number(b.name.includes('signed')) - Number(a.name.includes('signed')))
-        .slice(0, 20).map(entry => `${output}/${entry.name}`));
-    } catch { /* No default build output is a normal material gap. */ }
+async function readArtifact(reader: QualityReader, modules: ModuleInfo[], selected: string[], product?: string, requested?: string):
+Promise<{ artifact?: AppGalleryArtifact; issue?: string }> {
+  const gap = (reason: string) => ({ issue: reason + '；请明确选择当前产品及最终 HAP（--product / --artifact）' });
+  let file = requested && appGalleryPath(requested), buildOutput: AppGalleryArtifact['buildOutput'];
+  if (!file) {
+    if (!product || !/^[\w.-]+$/.test(product) || ['.', '..'].includes(product)) return gap('未确定构建产品身份');
+    const targets = modules.filter(m => selected.includes(m.path) && ['entry', 'feature'].includes(m.type))
+      .flatMap(module => module.targets.filter(t => t.products.includes(product)).map(target => ({ module, target: target.name })));
+    if (targets.length !== 1) return gap('未确定唯一的 HAP 模块和构建 target');
+    const { module, target } = targets[0];
+    if (!/^[\w.-]+$/.test(target) || ['.', '..'].includes(target)) return gap('构建 target 身份无效');
+    const base = `${module.path}/build/${product}`;
+    const manifest = `${base}/intermediates/hap_metadata/${target}/output_metadata.json`;
+    const bytes = await reader.read(manifest, false, false, 256 * 1024);
+    if (!bytes) return gap('未读取到所选 target 的 Hvigor 输出清单');
+    let rows;
+    try { rows = JSON.parse(bytes.toString('utf8')); } catch { return gap('构建输出清单格式无效'); }
+    const name = Array.isArray(rows) && rows.length === 1 ? rows[0]?.hapName : undefined;
+    if (typeof name !== 'string' || !/^[^/\\\0]+\.hap$/i.test(name)) return gap('构建输出清单未列出唯一 HAP');
+    const output = `${base}/outputs/${target}`;
+    const before = reader.missing.length;
+    const entries = (await reader.directoryEntries(output))?.filter(e => /\.hap$/i.test(e.name));
+    if (reader.missing.length !== before || entries?.length !== 1 || entries[0].type !== 'file' || entries[0].name !== name)
+      return gap('输出目录中存在多候选、清单过期或无法完整核对目录');
+    file = appGalleryPath(`${output}/${name}`);
+    buildOutput = { product, module: module.name, target, manifest };
+  } else {
+    if (!/\.hap$/i.test(file)) return gap('指定材料不是 HAP');
+    for (const m of modules) {
+      const prefix = m.path + '/build/';
+      if (!file.startsWith(prefix)) continue;
+      const [owner, outputs, target] = file.slice(prefix.length).split('/');
+      if (outputs === 'outputs' && (owner !== product || !selected.includes(m.path) ||
+        (m.targets.length && !m.targets.some(t => t.name === target && t.products.includes(owner))))) return gap('指定 HAP 的构建路径与产品/模块/target 不匹配');
+    }
   }
-  for (const file of [...new Set(candidates)]) {
-    const buffer = await reader.read(file, requested !== undefined, true, 32 * 1024 * 1024);
-    const identity = reader.identities.find(item => item.file === file);
-    if (!buffer || !identity) continue;
-    try {
-      const entries = readZipEntries(buffer, { count: 20000, entryBytes: 16 * 1024 * 1024,
-        totalBytes: 32 * 1024 * 1024, zipBytes: 32 * 1024 * 1024, ratio: 1000, dataOnly: false });
-      const moduleEntry = entries.find(entry => entry.name === 'module.json');
-      if (!moduleEntry) continue;
-      const module = JSON.parse(moduleEntry.data.toString('utf8')) as Record<string, unknown>;
-      const packEntry = entries.find(entry => entry.name === 'pack.info');
-      let packInfo: Record<string, unknown> | undefined;
-      if (packEntry) try { packInfo = JSON.parse(packEntry.data.toString('utf8')) as Record<string, unknown>; } catch { /* optional */ }
-      return { file, contentHash: identity.contentHash, bytes: identity.bytes, module, packInfo,
-        entries: entries.map(entry => entry.name) };
-    } catch { /* Invalid archives are reported as a material gap by the analyzer. */ }
-  }
-  return undefined;
+  const buffer = await reader.read(file, true, true, 32 * 1024 * 1024);
+  const identity = reader.identities.find(item => item.file === file);
+  if (!buffer || !identity) return gap('HAP 无法完整读取');
+  try {
+    const entries = readZipEntries(buffer, { count: 20000, entryBytes: 16 * 1024 * 1024,
+      totalBytes: 32 * 1024 * 1024, zipBytes: 32 * 1024 * 1024, ratio: 1000, dataOnly: false });
+    const moduleEntry = entries.find(entry => entry.name === 'module.json');
+    if (!moduleEntry) return gap('HAP 缺少 module.json');
+    const module = JSON.parse(moduleEntry.data.toString('utf8')) as Record<string, unknown>;
+    if (!module || typeof module !== 'object' || Array.isArray(module)) return gap('HAP 内 module.json 结构无效');
+    const embedded = module.module as { name?: unknown; type?: unknown } | null;
+    if (!product || !modules.some(m => selected.includes(m.path) && m.name === embedded?.name && m.type === embedded?.type &&
+      ['entry', 'feature'].includes(m.type)) || (buildOutput && embedded?.name !== buildOutput.module))
+      return gap('HAP 内模块身份缺失或与当前产品模块不符');
+    const packEntry = entries.find(entry => entry.name === 'pack.info');
+    let packInfo: Record<string, unknown> | undefined;
+    if (packEntry) try { packInfo = JSON.parse(packEntry.data.toString('utf8')) as Record<string, unknown>; } catch { /* optional */ }
+    return { artifact: { file, contentHash: identity.contentHash, bytes: identity.bytes, module, packInfo,
+      entries: entries.map(entry => entry.name), buildOutput } };
+  } catch { return gap('HAP 或内部清单无法解析'); }
 }
 
 function scanScope(reader: QualityReader, product: string | undefined, modules: string[],
-                   excludedModules: { path: string; reason: string }[], artifact?: AppGalleryArtifact): AppGalleryScanScope {
+                   excludedModules: { path: string; reason: string }[], artifact?: AppGalleryArtifact, issue?: string): AppGalleryScanScope {
   return {
     ...(product ? { product } : {}), modules, files: reader.identities.filter(item => item.kind !== 'directory').length,
     bytes: reader.identities.reduce((sum, item) => sum + item.bytes, 0), excludedModules,
-    ...(artifact ? { artifact: artifact.file } : {}),
+    ...(artifact ? { artifact: artifact.file, artifactHash: artifact.contentHash, artifactBuild: artifact.buildOutput } : {}),
+    ...(issue ? { artifactIssue: issue } : {}),
     truncated: reader.missing.some(text => /上限|截断|truncat/i.test(text))
   };
 }
-export async function readAppGallery(input: AppGalleryCheckInput) {
+/** 本地预览使用与实际检查相同的材料、路径及字节边界，不编码原图。 */
+export async function previewAppGalleryImages(input: AppGalleryCheckInput, paths: string[]) {
+  if (!paths.length || paths.length > 3 || new Set(paths).size !== paths.length)
+    throw Error('APPGALLERY_IMAGE_SELECTION: 请选择 1–3 个不重复的截图文件');
+  paths.forEach(appGalleryPath);
+  const read = await readAppGallery({ ...input, modelPolicy: 'none', modelTransport: undefined }, paths);
+  const files = paths.map(file => {
+    const shot = read.screenshots.find(s => s.file === file && ['png', 'jpeg'].includes(s.format));
+    if (!shot) throw Error('APPGALLERY_IMAGE_SELECTION: 所选文件必须是本轮截图材料中的 PNG/JPEG 普通文件，不能选择目录');
+    return { file, contentHash: shot.contentHash };
+  });
+  return { files, screenshots: read.effective.screenshots };
+}
+
+export async function readAppGallery(input: AppGalleryCheckInput, fallbackScreenshots?: string[]) {
   for (const value of [input.metadata, input.privacyPolicy, input.portfolio, ...(input.screenshots ?? [])])
     if (value !== undefined) appGalleryPath(value);
   if (input.screenshots && (!Array.isArray(input.screenshots) || input.screenshots.length > 20)) throw Error('APPGALLERY_SCREENSHOTS_LIMIT');
@@ -210,6 +252,7 @@ export async function readAppGallery(input: AppGalleryCheckInput) {
       effective.screenshots ??= configured.screenshots;
       effective.includeDevelopmentModules ??= configured.includeDevelopmentModules;
   }
+  effective.screenshots ??= fallbackScreenshots;
   const load = async (name: string | undefined, size: number) => {
     if (!name) return;
     const buffer = await reader.read(appGalleryPath(name), true, false, size);
@@ -226,6 +269,7 @@ export async function readAppGallery(input: AppGalleryCheckInput) {
     else await reader.read(appGalleryPath(effective.privacyPolicy), true, false, 1024 * 1024);
   }
   const screenshots: NonNullable<AppGalleryAnalysisInput['screenshots']> = [], directories: string[] = [];
+  const approved = approvedImageFiles(input);
   const maxScreenshots = input.limits?.maxScreenshots ?? 20;
   if (!Number.isInteger(maxScreenshots) || maxScreenshots < 1 || maxScreenshots > 200) throw Error('APPGALLERY_SCREENSHOTS_LIMIT');
   const image = async (file: string) => {
@@ -234,8 +278,10 @@ export async function readAppGallery(input: AppGalleryCheckInput) {
     if (!buffer) return;
     const identity = reader.identities.find(i => i.file === file)!;
     if (buffer.length > 10 * 1024 * 1024) { reader.missingInput(file, '截图超过10MiB', 'Screenshot exceeds 10MiB'); return; }
-    screenshots.push({ file, bytes: buffer.length, contentHash: identity.contentHash, ...appGalleryImageHeader(buffer),
-      ...(input.modelPolicy && input.modelPolicy !== 'none' ? { base64: buffer.toString('base64') } : {}) });
+    const header = appGalleryImageHeader(buffer);
+    screenshots.push({ file, bytes: buffer.length, contentHash: identity.contentHash, ...header,
+      ...(['png', 'jpeg'].includes(header.format) && approved.some(f => f.file === file && f.contentHash === identity.contentHash)
+        ? { base64: buffer.toString('base64') } : {}) });
   };
   for (const name of new Set(effective.screenshots ?? [])) {
     const entries = await reader.directoryEntries(name);
@@ -294,9 +340,9 @@ export async function readAppGallery(input: AppGalleryCheckInput) {
   }
   for (const override of overrides) if (!reader.identities.some(file => file.file === override.file))
     reader.missingInput(override.file, '审核快照不在实际读取范围内', 'Review snapshot was not consumed');
-  const artifact = await readArtifact(reader, root, effective.artifact);
   filterReader(reader, selection.excluded);
-  const scope = scanScope(reader, product?.name, selection.selected, selection.excluded, artifact);
+  const { artifact, issue } = await readArtifact(reader, context.modules, selection.selected, product?.name, effective.artifact);
+  const scope = scanScope(reader, product?.name, selection.selected, selection.excluded, artifact, issue);
   return { reader, root, context, product, metadata, portfolio, screenshots, icons, directories, effective,
     permissionDefinitions, permissionHash, sdkReader, artifact, scanScope: scope };
 }

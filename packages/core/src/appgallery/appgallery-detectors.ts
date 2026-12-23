@@ -65,7 +65,8 @@ export function checkAppGalleryDetectors(a: AppGalleryAnalysis) {
 
   const profile = a.json(a.file('build-profile.json5'));
   const products = Array.isArray(profile?.app?.products) ? profile.app.products as Record<string, any>[] : [];
-  const selected = products.find(item => item.name === a.input.product) ?? products[0];
+  const selected = a.input.product ? products.find(item => item.name === a.input.product) :
+    products.length === 1 ? products[0] : undefined;
   if (selected) {
     const target = apiNumber(selected.targetSdkVersion), compatible = apiNumber(selected.compatibleSdkVersion);
     if (!target || !compatible) a.needed('AG-FL-08:api-range', [a.ref(a.file('build-profile.json5')!)],
@@ -79,22 +80,33 @@ export function checkAppGalleryDetectors(a: AppGalleryAnalysis) {
   const artifact = a.input.artifact;
   if (!artifact) {
     if (appFile || a.file('build-profile.json5')) a.needed('AG-FL-08:artifact', refs,
-      '未找到可核验的发布 HAP，无法检查 buildMode/debug、版本和包名',
-      '提供发布 HAP 或将其放入 entry/build/default/outputs/default 后重新检查');
+      a.input.scanScope?.artifactIssue ?? '未找到可核验的发布 HAP，无法检查 buildMode/debug、版本和包名',
+      '明确选择当前构建产品及提审 HAP 后重新检查');
   } else {
     const module = artifact.module as { app?: Record<string, any> };
-    const submitted = module.app ?? {};
-    const debug = submitted.debug === true || submitted.buildMode === 'debug';
-    if (debug) a.add('AG-FL-08:artifact', appFile,
+    const submitted = module?.app ?? {};
+    const evidence = [a.artifactRef()!, ...refs];
+    const release = (a.input.metadata?.submission as { release?: { artifactSha256?: unknown } } | undefined)?.release;
+    const pinned = release?.artifactSha256;
+    if (pinned !== undefined && (typeof pinned !== 'string' || !/^[a-fA-F0-9]{64}$/.test(pinned) ||
+      pinned.toLowerCase() !== artifact.contentHash)) {
+      a.needed('AG-FL-08:artifact', [...evidence, 'supplied:metadata'], '所选 HAP 与提审材料 SHA-256 不匹配或声明无效，不能核验为本次候选');
+    } else if (submitted.debug === true || submitted.buildMode === 'debug') a.add('AG-FL-08:artifact', appFile,
       `${artifact.file} 的 module.json 标记为 buildMode=${String(submitted.buildMode)} / debug=${String(submitted.debug)}，不能作为正式发布包`, 'static', undefined, [a.artifactRef()!]);
-    else if (submitted.buildMode && submitted.buildMode !== 'release') a.add('AG-FL-08:artifact', appFile,
-      `${artifact.file} 的 buildMode 不是 release：${String(submitted.buildMode)}`, 'static', undefined, [a.artifactRef()!]);
-    else a.checked('AG-FL-08:artifact', [a.artifactRef()!], false,
-      `已读取 ${artifact.file} 的 module.json，未发现 debug 构建标记；签名和设备安装另验`);
-    if (submitted.bundleName && app?.bundleName && submitted.bundleName !== app.bundleName)
-      a.add('AG-FL-08:artifact', appFile, `HAP bundleName 与 AppScope/app.json5 不一致：${submitted.bundleName} ≠ ${app.bundleName}`, 'static', undefined, [a.artifactRef()!]);
-    if (submitted.versionName && app?.versionName && submitted.versionName !== app.versionName)
-      a.add('AG-FL-08:artifact', appFile, `HAP versionName 与 AppScope/app.json5 不一致：${submitted.versionName} ≠ ${app.versionName}`, 'static', undefined, [a.artifactRef()!]);
+    else if (submitted.buildMode !== 'release' || submitted.debug !== false)
+      a.needed('AG-FL-08:artifact', evidence, 'HAP 缺少可核验的 buildMode=release 和 debug=false 声明');
+    else {
+      for (const field of ['bundleName', 'versionName', 'versionCode']) {
+        const actual = submitted[field], expected = selected?.[field] ?? app?.[field];
+        const valid = (v: unknown) => field === 'versionCode' ? Number.isSafeInteger(v) : typeof v === 'string' && !!v.trim();
+        if (!valid(actual) || !valid(expected)) a.needed('AG-FL-08:artifact', evidence, `缺少可比对的 HAP / 工程 ${field}`);
+        else if (actual !== expected) a.add('AG-FL-08:artifact', appFile,
+          `HAP ${field} 与工程声明不一致：${actual} ≠ ${expected}；请核对是否为陈旧包`, 'static', undefined, evidence);
+      }
+      if (!a.data.checks.some(c => c.checkId === 'AG-FL-08:artifact')) a.checked('AG-FL-08:artifact',
+        pinned ? [...evidence, 'supplied:metadata'] : evidence, false,
+        `所选 HAP 声明 release、debug=false，包名与版本匹配；${pinned ? '已比对提审材料声明的哈希' : '未提供提审哈希，不证明是最终包'}；签名、安装另验`);
+    }
   }
 
   for (const file of permissionFiles(a)) {

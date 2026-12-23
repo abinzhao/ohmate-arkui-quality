@@ -29,8 +29,8 @@ export class IssueExport {
     if (!validId(scope)) { throw new Error('EXPORT_SCOPE'); }
     this.files = files; this.filesDir = filesDir; this.scope = scope;
   }
-  private select(journal: SessionJournal, faults: SystemFaultCollector, crashId: string): ExportSelection {
-    const active = journal.snapshot();
+  private select(journal: SessionJournal, faults: SystemFaultCollector, crashId: string,
+    active: SessionRecord): ExportSelection {
     if (!crashId) { return { session: active, detached: false, current: true }; }
     const crash = faults.list().find((item) => item.id === crashId);
     if (!crash) { throw new Error('CRASH_UNAVAILABLE'); }
@@ -45,7 +45,7 @@ export class IssueExport {
   }
   preview(journal: SessionJournal, events: EventStore, performance: PerformanceMonitor,
     faults: SystemFaultCollector, raw: boolean, crashId: string): string {
-    const selected = this.select(journal, faults, crashId);
+    const selected = this.select(journal, faults, crashId, journal.snapshot());
     const session = selected.session;
     const logs = selected.current ? events.logs() : session.events.filter((item) => item.kind === 'log');
     const window = selected.detached ? '缺失（没有匹配的落盘会话）' : logs.length ?
@@ -68,7 +68,7 @@ export class IssueExport {
     this.busy = true;
     try {
       const missing: string[] = info.missing.slice();
-      const selection = this.select(journal, faults, crashId);
+      const selection = this.select(journal, faults, crashId, await journal.committed());
       const session = selection.session;
       const crash = selection.crash;
       if (crash) {

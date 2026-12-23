@@ -4,9 +4,23 @@ import { byteLength } from './RuntimeTypes';
 /** 主进程预登记与扩展接管必须使用同一观察者名。 */
 export const FAULT_LOG_WATCHER_NAME: string = 'quallens_faultlog';
 export const FAULT_INBOX_LIMIT: number = 16;
+export const FAULT_INBOX_BYTES: number = 1024 * 1024;
+const FAULT_TTL_MS: number = 24 * 60 * 60 * 1000;
 export const FAULT_FILE_LIMIT: number = 98304;
 export const FAULT_ROW_LIMIT: number = 8;
 export const FAULT_FILE_NAME: RegExp = /^quallens-fault-\d{1,16}-[a-z0-9-]{1,80}\.json$/;
+export const FAULT_INBOX_PATTERNS: string[] = ['quallens-fault-*.json', 'quallens-fault-*.json.tmp'];
+
+/** 只识别自产文件名；未过期的临时文件可能仍由另一进程写入。 */
+export function faultFileTime(name: string): number | undefined {
+  const leaf = name.endsWith('.tmp') ? name.slice(0, -4) : name;
+  if (!FAULT_FILE_NAME.test(leaf)) { return undefined; }
+  return Number(leaf.split('-')[2]);
+}
+export function discardFaultFile(time: number, size: number, pending: boolean, now: number): boolean {
+  return !Number.isSafeInteger(time) || time <= 0 || time > now || now - time >= FAULT_TTL_MS ||
+    !Number.isSafeInteger(size) || size < 0 || size > FAULT_FILE_LIMIT || (!pending && size === 0);
+}
 
 export interface CrashFrame {
   file?: string; pc?: string; symbol?: string; line?: number; column?: number;

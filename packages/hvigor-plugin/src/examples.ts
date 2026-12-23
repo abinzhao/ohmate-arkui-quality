@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { contentHash, type QualityRun } from '@quallens/contracts';
-import { type DocsData, type ArkExample, declaredPageProfile, discoverParser, projectContext, withinRoot, renderDocsOutputs,
+import { type DocsData, type ArkExample, declaredPageProfile, discoverFiles, discoverParser, projectContext, withinRoot, renderDocsOutputs,
   attachTaskReport, integrationPlan } from '@quallens/core';
 import { applyIntegration } from './integration.js';
 import { spawnDeveco, stopProcessTree } from './process.js';
@@ -140,25 +140,40 @@ export async function verifyExamples(root: string, run: QualityRun, options: {
   const context = await projectContext(root), groups = exampleCompilePlan(run, options.symbolIds);
   if (context.status !== 'ready') throw Error('CONTEXT: 需要真实完整工程');
   if (!groups.length) throw Error('EXAMPLES: 没有声明支持的示例');
+  if (groups.some(group => group.examples.some(example => example.inputHash !== run.inputHash)))
+    throw Error('STALE: 所选示例不属于当前文档输入');
   if (run.environment.contextHash && run.environment.contextHash !== context.inputHash)
     throw Error('STALE: 工程配置已变化，请重新生成文档');
   const parserVersion = discoverParser().sdkVersion;
   if (run.environment.parserVersion && run.environment.parserVersion !== parserVersion)
     throw Error('STALE: ArkTS 解析器已变化，请重新生成文档');
   const sources = new Map(run.evidence.map(evidence => [evidence.source, evidence.contentHash]));
-  async function checkSources(directory: string) {
-    for (const [file, expected] of sources) {
+  const data = run.data as DocsData;
+  if (!data.configurationInputs?.length) throw Error('STALE: 缺少文档配置身份，请重新生成文档');
+  const configuration = data.configurationInputs;
+  async function checkInputs(directory: string) {
+    options.signal?.throwIfAborted();
+    const current = await discoverFiles(directory);
+    if (current.truncated || current.files.length !== sources.size ||
+      current.files.some(file => sources.get(file.file) !== file.contentHash))
+      throw Error('STALE: 提取后源码已变化，请重新生成文档');
+    for (const [file, expected] of configuration) {
       options.signal?.throwIfAborted();
-      const current = await withinRoot(directory, file)
-        .then(source => fs.readFile(source, 'utf8')).then(contentHash, () => undefined);
-      if (current !== expected) throw Error('STALE: 提取后源码已变化，请重新生成文档');
+      let hash: string | null = null;
+      try {
+        const source = await withinRoot(directory, file), stat = await fs.stat(source);
+        if (!stat.isFile() || stat.size > 1024 * 1024) throw Error('CONFIG_SIZE');
+        hash = contentHash(await fs.readFile(source, 'utf8'));
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw Error(`STALE: 无法核对文档配置 ${file}`);
+      }
+      if (hash !== expected) throw Error(`STALE: 文档配置已变化 ${file}，请重新生成文档`);
     }
   }
-  await checkSources(root);
+  await checkInputs(root);
   const product = options.product ?? context.products[0]?.name;
   const selectedProduct = context.products.find(p => p.name === product);
   if (!selectedProduct) throw Error('PRODUCT');
-  const data = run.data as DocsData;
   const temp = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'quallens-verify-'));
   const scratch = path.join(temp, 'project');
   let log = '', exitCode: number | null = null;
@@ -168,7 +183,9 @@ export async function verifyExamples(root: string, run: QualityRun, options: {
       (!path.relative(root, source).startsWith('.quallens' + path.sep) ||
         ['hvigor-plugin.cjs', 'integration.json'].includes(path.relative(root, source).split(path.sep)[1])) });
     // 先校验副本仍符合提取时的输入；后续构建准备会有意改写副本的 Hvigor 入口。
-    await checkSources(scratch);
+    await checkInputs(scratch);
+    if ((await projectContext(scratch)).inputHash !== context.inputHash)
+      throw Error('STALE: 编译副本与提取时的工程配置不同');
     // 临时副本仅编译示例；移除已验证的受管理接入，避免 verifyExamples 构建递归调用自身。
     if (await fs.stat(path.join(scratch, '.quallens/integration.json')).then(() => true, () => false))
       await applyIntegration(scratch, await integrationPlan(scratch, { product, action: 'remove' }));
@@ -234,14 +251,6 @@ export async function verifyExamples(root: string, run: QualityRun, options: {
       });
       if (options.signal?.aborted) stop();
     });
-    // The isolated build can finish successfully after the live workspace changed.
-    // Do not attach its result to the now-stale document.
-    await checkSources(root);
-    const currentContext = await projectContext(root);
-    if (currentContext.status !== 'ready' || currentContext.inputHash !== context.inputHash)
-      throw Error('STALE: 工程配置已变化，请重新生成文档');
-    if (discoverParser().sdkVersion !== parserVersion)
-      throw Error('STALE: ArkTS 解析器已变化，请重新生成文档');
     if (exitCode === 0) for (const entry of entries) {
       // loader.json 的 compileEntry 不含路由页面；使用本次编译实际生成的页面源码映射。
       const relative = `${entry.modulePath}/build/${product}/intermediates/source_map/${entry.target}/sourceMaps.map`;
@@ -260,6 +269,13 @@ export async function verifyExamples(root: string, run: QualityRun, options: {
       for (const item of inputs) if (item.target === `${entry.moduleName}@${entry.target}`) item.compilerObserved = true;
     }
     const sdk = await readExampleCompilerSdk(scratch, options.buildMode ?? 'debug');
+    // 构建结果属于副本；签发前重新核对工作区，避免迟到结果盖过新输入。
+    await checkInputs(root);
+    const currentContext = await projectContext(root);
+    if (currentContext.status !== 'ready' || currentContext.inputHash !== context.inputHash)
+      throw Error('STALE: 工程配置已变化，请重新生成文档');
+    if (discoverParser().sdkVersion !== parserVersion)
+      throw Error('STALE: ArkTS 解析器已变化，请重新生成文档');
     options.signal?.throwIfAborted();
     const tested = groups.flatMap(group => group.examples);
     const receipt = recordExampleCompilation(run, tested, {

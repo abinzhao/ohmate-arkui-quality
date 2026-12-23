@@ -26,6 +26,10 @@ export function inspectReleaseEntries(entries: { name: string; data: Buffer }[])
       signatures.some(s => entry.data.includes(Buffer.from(s)))) errors.push(`Kit残留: ${entry.name}`);
     if (app?.bundleName === validationBundle && demoSignatures.some(s => entry.data.includes(Buffer.from(s))))
       errors.push(`验证工程故障或 Mock 夹具残留: ${entry.name}`);
+    // 唯一 Demo 的扫描样本用这对导出属性与 N-API 调用；消费方同名库不受限制。
+    if (app?.bundleName === validationBundle && entry.data.subarray(0, 4).equals(Buffer.from([0x7f, 0x45, 0x4c, 0x46])) &&
+      entry.data.includes(Buffer.from('saveJSObject\0')) && entry.data.includes(Buffer.from('napi_create_reference\0')))
+      errors.push(`验证工程 Native 扫描夹具残留: ${entry.name}`);
   }
   return errors;
 }

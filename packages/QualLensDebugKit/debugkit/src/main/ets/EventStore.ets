@@ -37,7 +37,7 @@ export function redactBackup(raw: string): string {
   }
 }
 const JSON_SECRET = new RegExp(`(["'](?:${SENSITIVE_KEY})["']\\s*:\\s*)"([^"\\\\]|\\\\.)*"`, 'gi');
-const KEY_VALUE_SECRET = new RegExp(`((?:${SENSITIVE_KEY})\\s*["']?\\s*[:=]\\s*["']?)[^\\s"',;&}\\]]+`, 'gi');
+const KEY_VALUE_SECRET = new RegExp(`((?:${SENSITIVE_KEY})\\s*["']?\\s*[:=]\\s*["']?)(?:\\[redacted\\]|[^\\s"',;&}\\]]+)`, 'gi');
 export function redact(text: string): string {
   return text.slice(0, 65536)
     .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [redacted]')
@@ -69,6 +69,7 @@ export class EventStore {
   private entries: RuntimeEvent[] = [];
   private sizes: number[] = [];
   private bytes: number = 0;
+  private revision: number = 0;
   private sequence: number = 0;
   private overwritten: number = 0;
   private dropped: number = 0;
@@ -98,6 +99,7 @@ export class EventStore {
   mark(text: string): void { this.record('mark', text); }
   record(kind: string, text: string, traceId: string = '', relatedId: string = '',
     level: LogLevel = 'info', module: string = this.module): void {
+    this.revision++;
     if (!this.collecting) { this.dropped++; return; }
     const event = new RuntimeEvent();
     event.sequence = ++this.sequence; event.id = this.session + '-' + event.sequence;
@@ -115,7 +117,7 @@ export class EventStore {
     }
     if (event.truncated) { this.truncated++; }
     const size = byteLength(JSON.stringify(event));
-    if (size > this.maxBytes) { this.dropped++; return; }
+    if (size > this.maxBytes || size > 65536) { this.dropped++; return; }
     this.prune();
     while (this.entries.length >= this.maxCount || this.bytes + size > this.maxBytes) { this.evict(); }
     this.entries.push(event); this.sizes.push(size); this.bytes += size;
@@ -128,6 +130,18 @@ export class EventStore {
       (!filter?.query || entry.text.toLowerCase().includes(filter.query.toLowerCase())));
   }
   timeline(): RuntimeEvent[] { this.prune(); return this.entries.map(copyEvent); }
+  snapshotRevision(): number { this.prune(); return this.revision; }
+  /** 只复制预算内最近的连续事件，不从内存缓冲中移除。 */
+  snapshotTail(fits: (stats: BufferStats) => boolean): RuntimeEvent[] {
+    const stats = this.stats();
+    let start = 0;
+    while (!fits(stats) && start < this.entries.length) {
+      stats.bytes -= this.sizes[start++];
+      stats.count--; stats.overwritten++;
+      stats.oldestTimestamp = this.entries[start]?.timestamp ?? 0;
+    }
+    return this.entries.slice(start).map(copyEvent);
+  }
   stats(): BufferStats {
     this.prune();
     const result = new BufferStats();
@@ -142,6 +156,7 @@ export class EventStore {
       ' trace=' + event.traceId + ' ' + event.text).join('\n');
   }
   clearLogs(): void {
+    this.revision++;
     this.entries = this.entries.filter((item: RuntimeEvent) => item.kind !== 'log');
     this.sizes = this.entries.map((item: RuntimeEvent) => byteLength(JSON.stringify(item)));
     this.bytes = this.sizes.reduce((sum: number, size: number) => sum + size, 0);
@@ -177,11 +192,14 @@ export class EventStore {
     } finally { this.notifying = false; }
   }
   private prune(): void {
+    // 停采时保留最后的观测窗口；恢复采集后再按当前单调时钟裁剪。
+    if (!this.collecting) { return; }
     const threshold = this.monotonic() - this.windowMs;
     while (this.entries.length && this.entries[0].monotonicMs < threshold) { this.evict(); }
   }
   private evict(): void {
     if (this.entries.length) {
+      this.revision++;
       this.entries.shift(); this.bytes -= this.sizes.shift() ?? 0; this.overwritten++;
     }
   }

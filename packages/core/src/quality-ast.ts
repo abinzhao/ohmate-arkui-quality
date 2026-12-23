@@ -48,6 +48,8 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
     return false;
   };
   const uiRoot = (node: AstNode): AstNode => {
+    // 多个规则遍历所有节点；非调用节点不需要做链式组件判定。
+    if (node?.kind !== k.CallExpression && node?.kind !== k.EtsComponentExpression) return;
     const root = rootUiCall(node, parser);
     if (!root || (root.kind !== k.EtsComponentExpression && root.kind !== k.CallExpression) ||
       root.expression?.kind !== k.Identifier) return;
@@ -309,8 +311,8 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
   analyzePerformanceAst(analysis, parser, source, snapshot, sdk, uiRoot, renders, structOf, local, preorder);
   analyzeLifecycleAst(analysis, parser, source, snapshot, sdk, uiRoot, structOf, local, preorder);
   analyzeLeakAst(analysis, parser, source, snapshot, sdk, structOf, local, preorder);
-  analyzeArktsContract(analysis, parser, source, snapshot, targetApi);
-  analyzeArkuiExtraAst(analysis, parser, source, snapshot, sdk, uiRoot, renders, structOf);
+  analyzeArktsContract(analysis, parser, source, snapshot, targetApi, preorder);
+  analyzeArkuiExtraAst(analysis, parser, source, snapshot, sdk, uiRoot, renders, structOf, preorder);
   let maximum = analysis.dimension('state-granularity').metrics.maxObservedConsumers as number ?? 0;
   for (const [struct, fields] of consumers) for (const [name, sites] of fields) {
     maximum = Math.max(maximum, sites.size);

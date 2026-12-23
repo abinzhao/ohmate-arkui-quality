@@ -64,7 +64,8 @@ export class ProjectRuntime {
           const previous = await this.recover(identity.threadId);
           if (previous.uncertainActions.length) throw Error('RECOVERY_REQUIRED: 上次副作用结果待核验，不能直接重放');
         } catch (error) { if (!isMissing(error)) throw error; }
-        journal = await ThreadJournal.open(root, identity);
+        journal = await ThreadJournal.open(root, identity,
+          options.signal ? AbortSignal.any([options.signal, control.signal]) : control.signal);
         const artifacts = new ArtifactStore(root, identity.threadId);
         const inputArtifact = await artifacts.put(JSON.stringify(redactValue({ prompt: prepared.prompt,
           history: prepared.history, userContext: prepared.userContext, memory: memorySnapshot,
@@ -125,12 +126,13 @@ export class ProjectRuntime {
     const signal = AbortSignal.any([controller.signal, ...(options.signal ? [options.signal] : [])]);
     const done = Promise.resolve().then(async () => {
       const root = await fs.realpath(this.projectRoot);
-      const journal = await ThreadJournal.open(root, acceptedIdentity);
+      const journal = await ThreadJournal.open(root, acceptedIdentity, signal);
       let registry: ToolRegistry | undefined;
       let started = false;
       try {
         const previous = await this.recover(identity.threadId);
         if (previous.uncertainActions.length) throw Error('RECOVERY_REQUIRED');
+        signal.throwIfAborted();
         await journal.append('turn-start', { toolId, argumentsHash: stableHash(acceptedArgs), inputHash: identity.inputHash });
         started = true;
         registry = new ToolRegistry({ ...options, policy, journal, locks: new ResourceLocks(root),

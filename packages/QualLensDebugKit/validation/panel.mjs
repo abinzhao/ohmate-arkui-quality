@@ -4,6 +4,8 @@ import vm from 'node:vm';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
+import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { decodeIssue } from '../../core/src/issue-import.ts';
@@ -64,8 +66,10 @@ const { build } = createRequire(path.resolve('package.json'))('esbuild');
 // these tests make no claim about rendering, native focus or platform file pickers.
 const deviceStubs = {
   '@kit.ArkUI': 'export class FrameCallback {}\nexport const window = {};',
-  '@kit.PerformanceAnalysisKit': 'export const hiAppEvent = globalThis.appEvents; export const hidebug = {}; export const hilog = globalThis.testHilog;',
-  '@kit.ArkTS': 'export const taskpool = {}; export const util = {};',
+  '@kit.PerformanceAnalysisKit': 'export class FaultLogExtensionAbility {} export const hiAppEvent = globalThis.appEvents; export const hidebug = {}; export const hilog = globalThis.testHilog;',
+  '@kit.ArkTS': 'export const taskpool = {}; export const util = globalThis.testUtil;',
+  '@kit.ArkData': 'export const preferences = {}; export const relationalStore = {};',
+  'BuildProfile': 'export const DEBUG = true;',
   '@kit.BasicServicesKit': 'export const deviceInfo = globalThis.testDeviceInfo;',
   '@kit.ArkWeb': 'export const webview = {};',
   '@kit.AbilityKit': 'export const common = {};',
@@ -73,6 +77,7 @@ const deviceStubs = {
   '@kit.CoreFileKit': `export const fileIo = globalThis.testFiles; export const statfs = {};
     export const picker = { DocumentViewPicker: class { save(options) { return globalThis.testPicker(options); } } };`,
   './ProcessProbe': 'export const sampleProcess = () => [];',
+  './PlatformArchive': 'export const SystemArchiveCodec = globalThis.testArchiveCodec;',
   './ComponentInspector': 'export class ComponentTree { nodes = []; missing = []; }',
   './RuntimeInfo': 'export class RuntimeInfoSnapshot { fields = []; missing = []; }'
 };
@@ -83,26 +88,40 @@ const bundle = await build({
     export { MockRule } from './MockRules';
     export { PanelFiles } from './PanelFiles';
     export { IssueArchive } from './IssueArchive';
+    export { IssueExport } from './IssueExport';
     export { EventStore } from './EventStore';
+    export { SandboxFiles } from './PlatformStorage';
     export { SystemFaultCollector } from './PlatformDiagnostics';
     export { StateRegistry } from './Registries';
+    export { default as FaultLogReceiver } from '../../../../entry/src/main/ets/faultlog/FaultLogReceiver';
     export { SessionJournal } from './SessionJournal';`,
     resolveDir: path.resolve('packages/QualLensDebugKit/debugkit/src/main/ets') },
   bundle: true, write: false, platform: 'node', format: 'cjs', target: 'node22',
   loader: { '.ets': 'ts' }, resolveExtensions: ['.ets', '.ts'],
   tsconfigRaw: { compilerOptions: { experimentalDecorators: true } },
   plugins: [{ name: 'device-services', setup(builder) {
+    builder.onResolve({ filter: /^@quallens\/debug-kit\/src\/main\/ets\/FaultInbox$/ },
+      () => ({ path: path.resolve('packages/QualLensDebugKit/debugkit/src/main/ets/FaultInbox.ets') }));
     builder.onResolve({ filter: /.*/ }, args => Object.hasOwn(deviceStubs, args.path) ?
       { path: args.path, namespace: 'device-service' } : undefined);
     builder.onLoad({ filter: /.*/, namespace: 'device-service' }, args => ({ contents: deviceStubs[args.path] }));
-    builder.onLoad({ filter: /(?:PanelFiles|PlatformDiagnostics)\.ets$/ }, async args => ({
+    builder.onLoad({ filter: /(?:PanelFiles|PlatformDiagnostics|PlatformStorage)\.ets$/ }, async args => ({
       loader: 'ts', contents: (await fs.readFile(args.path, 'utf8')).replace(/^import lazy /gm, 'import ')
     }));
   } }]
 });
 const sandbox = {
-  module: { exports: {} }, console, setTimeout, clearTimeout,
+  module: { exports: {} }, console, setTimeout, clearTimeout, setInterval, clearInterval,
   testFiles: {},
+  testArchiveCodec: class {
+    encode(s) { return Buffer.from(s); }
+    decode(b) { return Buffer.from(b).toString('utf8'); }
+    async digest(b) { return createHash('sha256').update(b).digest('hex'); }
+    async compress(b) { return deflateRawSync(b); }
+    async decompress(b) { return inflateRawSync(b); }
+  },
+  testUtil: { TextEncoder: class { encodeInto(value) { return Uint8Array.from(Buffer.from(value)); } },
+    generateRandomUUID: () => 'staged-test' },
   testDeviceInfo: {},
   testHilog: { info() {}, warn() {} },
   ObservedV2: value => value, Trace: () => {}, $r: name => name,
@@ -229,7 +248,7 @@ test('API21+ pre-registers an empty delayed watcher independently of the foregro
 
 test('delayed freeze and crash are retried after a failed write and acknowledged only after storage', async () => {
   const identity = { session: 'fixture', build: 'fixture', bundle: 'com.example.app', module: 'entry', startedAt: 100 };
-  const inbox = 'quallens-fault-1000-test.json';
+  const inbox = 'quallens-fault-' + Date.now() + '-test.json';
   const path = '/inbox/' + inbox;
   const rows = JSON.stringify([
     { time: 200, bundle_name: identity.bundle, crash_type: 'AppFreeze', exception: { name: 'THREAD_BLOCK_6S' } },
@@ -273,6 +292,266 @@ test('delayed freeze and crash are retried after a failed write and acknowledged
   await duplicate.stop();
 });
 
+const MiB = 1024 * 1024;
+const fixtureIdentity = { session: 'bounded', module: 'entry', build: '测试🧪', bundle: 'example.test', startedAt: 100 };
+function memoryFiles() {
+  const files = new Map();
+  return { files, read: async name => files.get(name) ?? '', async write(name, value) {
+    assert.ok(Buffer.byteLength(value) <= 2 * MiB, 'SandboxFiles full UTF-8 limit');
+    files.set(name, value);
+  } };
+}
+for (const delta of [-1, 0, 1]) {
+  test('journal complete UTF-8 envelope at 2 MiB ' + delta, async () => {
+    const storage = memoryFiles(), events = new EventStore('bounded', () => 200, 5000, 4 * MiB);
+    const journal = new SessionJournal(storage, events, fixtureIdentity, () => 200);
+    const base = journal.snapshot(), mixed = '测🧪\n"'.repeat(1000);
+    const rawSize = (rows, stats) => Buffer.byteLength(JSON.stringify({ ...base, events: rows, stats }));
+    while (events.stats().bytes < 2 * MiB - 17000) events.mark(mixed);
+    const before = events.timeline(), stats = events.stats();
+    events.mark('');
+    const last = events.timeline().at(-1), empty = events.stats();
+    const room = 2 * MiB + delta - rawSize([...before, last], empty);
+    // 先用每个占 6 字节的 JSON 转义字符填充，再用 ASCII 补足剩余字节。
+    assert.ok(room > 0 && room < 48000);
+    const tail = '\u0001'.repeat(Math.floor(room / 6)) + '.'.repeat(room % 6);
+    const input = new EventStore('bounded', () => 200, 5000, 4 * MiB);
+    for (let i = 0; i < stats.count; i++) input.mark(mixed);
+    input.mark(tail);
+    assert.equal(rawSize(input.timeline(), input.stats()), 2 * MiB + delta);
+    const actual = new SessionJournal(storage, input, fixtureIdentity, () => 200);
+    await actual.initialize();
+    const saved = JSON.parse(storage.files.get('current.json'));
+    assert.equal(saved.events.at(-1).text, tail);
+    assert.equal(saved.events[0].sequence, delta === 1 ? 2 : 1);
+    assert.equal(saved.stats.count, saved.events.length);
+    assert.equal(saved.stats.bytes, saved.events.reduce((n, row) => n + Buffer.byteLength(JSON.stringify(row)), 0));
+    assert.equal(saved.stats.overwritten, delta === 1 ? 1 : 0);
+  });
+}
+
+test('4 MiB live ring exports newest suffix, restarts from disk and both issue readers report loss', async t => {
+  const events = new EventStore('bounded', () => 300);
+  events.configure(5000, 4 * MiB);
+  const storage = memoryFiles(), journal = new SessionJournal(storage, events, fixtureIdentity, () => 300);
+  await journal.initialize();
+  for (let i = 0; i < 300; i++) events.mark('🧪测\n'.repeat(2000));
+  const live = events.stats();
+  assert.ok(live.bytes > 4 * MiB - 20000 && live.overwritten > 0);
+  await journal.flush();
+  const restart = new SessionJournal(storage, new EventStore('next', () => 400),
+    { ...fixtureIdentity, session: 'next', startedAt: 400 }, () => 400);
+  await restart.initialize();
+  const saved = restart.previous();
+  assert.equal(saved.events.at(-1).sequence, 300);
+  assert.equal(saved.events[0].sequence, 301 - saved.events.length);
+  assert.equal(saved.stats.overwritten, 300 - saved.events.length);
+  assert.ok(saved.stats.overwritten > live.overwritten);
+  assert.equal(events.stats().count, live.count, 'persistence must not evict live events');
+  const codec = { encode: s => Buffer.from(s), decode: b => Buffer.from(b).toString('utf8'),
+    digest: async b => createHash('sha256').update(b).digest('hex'),
+    compress: async b => deflateRawSync(b), decompress: async b => inflateRawSync(b) };
+  const archive = new IssueArchive(codec), zip = await archive.create(saved, [], []);
+  const opened = await archive.open(zip);
+  assert.equal(opened.session.stats.overwritten, saved.stats.overwritten);
+  const host = decodeIssue([{ name: 'manifest.json', data: codec.encode(JSON.stringify(opened.manifest)) },
+    ...opened.files], Buffer.from(zip), 'bounded.zip');
+  assert.ok(host.missing.some(text => text.includes('覆盖')));
+  assert.equal(host.timeline.length, Math.min(saved.events.length, 200));
+  t.diagnostic(`300 events: live=${live.count}/${live.bytes} B, restored=${saved.stats.count}/${Buffer.byteLength(storage.files.get('previous.json'))} B (full JSON), overwritten=${saved.stats.overwritten}, newest=${saved.events.at(-1).sequence}`);
+});
+
+for (const delta of [-1, 0, 1]) {
+  test('live 4 MiB event budget ' + delta + ' evicts only when the event bytes overflow', () => {
+    const events = new EventStore('bounded', () => 300);
+    events.configure(5000, 4 * MiB);
+    assert.throws(() => events.configure(5000, 4 * MiB + 1), /EVENT_BUFFER_BUDGET/);
+    while (events.stats().bytes < 4 * MiB - 30000) events.mark('测🧪'.repeat(2000));
+    const rows = events.timeline(), sequence = rows.at(-1).sequence + 1;
+    const empty = { ...rows.at(-1), sequence, id: 'bounded-' + sequence, text: '' };
+    const room = 4 * MiB + delta - events.stats().bytes - Buffer.byteLength(JSON.stringify(empty));
+    const tail = '\u0001'.repeat(Math.floor(room / 6)) + '.'.repeat(room % 6);
+    events.mark(tail);
+    assert.equal(events.timeline().at(-1).text, tail);
+    assert.equal(events.stats().overwritten, delta === 1 ? 1 : 0);
+    assert.equal(events.stats().bytes, 4 * MiB + delta - (delta === 1 ? Buffer.byteLength(JSON.stringify(rows[0])) : 0));
+  });
+}
+
+test('invalid event clock cannot replace the last readable snapshot', async () => {
+  let monotonic = 200;
+  const events = new EventStore('bounded', () => 200, 1000, MiB, 60000, () => monotonic);
+  const storage = memoryFiles(), journal = new SessionJournal(storage, events, fixtureIdentity, () => 200);
+  events.mark('saved'); await journal.initialize();
+  const saved = storage.files.get('current.json');
+  monotonic = NaN; events.mark('invalid');
+  await assert.rejects(journal.flush(), /JOURNAL_SCHEMA/);
+  assert.equal(storage.files.get('current.json'), saved);
+});
+
+test('unchanged flush skips IO; eviction, close and failed writes keep an honest durable watermark', async () => {
+  let now = 200, fail = false, writes = 0;
+  const storage = memoryFiles(), write = storage.write;
+  storage.write = async (name, text) => {
+    if (fail) throw Error('ENOSPC');
+    writes++; await write(name, text);
+  };
+  const events = new EventStore('bounded', () => now);
+  const journal = new SessionJournal(storage, events, fixtureIdentity, () => now);
+  await journal.initialize();
+  events.mark('saved'); await journal.flush();
+  now++;
+  await journal.flush();
+  assert.equal(writes, 2, 'unchanged snapshot is not rewritten');
+  events.mark('unsaved'); fail = true;
+  await assert.rejects(journal.flush(), /ENOSPC/);
+  assert.ok(journal.lastError);
+  assert.equal(journal.lastFlushedAt, 200);
+  fail = false;
+  // 重启只读取完整落盘的当前槽，不带入写失败时滞留在内存中的事件。
+  const cloned = memoryFiles();
+  cloned.files.set('current.json', storage.files.get('current.json'));
+  const next = new SessionJournal(cloned, new EventStore('next', () => now),
+    { ...fixtureIdentity, session: 'next', startedAt: now }, () => now);
+  await next.initialize();
+  assert.deepEqual(Array.from(next.previous().events, e => e.text), ['saved']);
+  await journal.flush();
+  assert.equal(journal.lastError, '');
+  now += 60001; await journal.flush();
+  assert.equal(JSON.parse(storage.files.get('current.json')).events.length, 0);
+  await journal.dispose();
+  assert.equal(JSON.parse(storage.files.get('current.json')).closedAt, now);
+});
+
+test('failed rotation never clobbers last good current; initialization can retry', async () => {
+  const storage = memoryFiles(), events = new EventStore('bounded', () => 200);
+  events.mark('last-success');
+  await new SessionJournal(storage, events, fixtureIdentity, () => 200).initialize();
+  const previous = storage.files.get('current.json'), write = storage.write;
+  storage.write = async (name, value) => { if (name === 'previous.json') throw Error('ENOSPC'); await write(name, value); };
+  const restart = new SessionJournal(storage, new EventStore('next', () => 300),
+    { ...fixtureIdentity, session: 'next', startedAt: 300 }, () => 300);
+  await assert.rejects(restart.initialize(), /ENOSPC/);
+  assert.equal(storage.files.get('current.json'), previous);
+  storage.write = write;
+  await restart.initialize();
+  assert.equal(restart.previous().events.at(-1).text, 'last-success');
+});
+
+test('停采超过 60 秒后销毁，保留停止时写入的轨迹并能在重启后恢复', async () => {
+  let wall = 200, monotonic = 1000;
+  const storage = memoryFiles(), write = storage.write, writes = [];
+  storage.write = async (name, raw) => {
+    await write(name, raw);
+    if (name === 'current.json') writes.push({ wall, record: JSON.parse(raw) });
+  };
+  const events = new EventStore('bounded', () => wall, 1000, MiB, 60000, () => monotonic);
+  const journal = new SessionJournal(storage, events, fixtureIdentity, () => wall);
+  await journal.initialize();
+  journal.start();
+  try {
+    events.mark('停采前的故障线索');
+    wall += 10; monotonic += 10;
+    journal.stop();
+    events.record('lifecycle', 'stopped');
+    events.collecting = false;
+    await journal.flush();
+    const stopped = writes.at(-1);
+    assert.equal(stopped.wall, wall);
+    assert.deepEqual(stopped.record.events.map(e => e.text), ['停采前的故障线索', 'stopped']);
+    wall += 60001; monotonic += 60001;
+    await journal.dispose();
+    const closed = writes.at(-1);
+    assert.equal(closed.wall, wall);
+    assert.equal(closed.record.closedAt, wall);
+    assert.equal(closed.record.flushedAt, journal.lastFlushedAt);
+    assert.deepEqual(closed.record.events, stopped.record.events);
+    assert.deepEqual(closed.record.stats, stopped.record.stats);
+    const restart = new SessionJournal(storage, new EventStore('next', () => wall),
+      { ...fixtureIdentity, session: 'next', startedAt: wall }, () => wall);
+    await restart.initialize();
+    assert.deepEqual(JSON.parse(JSON.stringify(restart.previous())), closed.record);
+  } finally { journal.stop(); }
+});
+
+test('旧槽读取超限仍恢复当前槽；任一槽暂时不可读时，两份磁盘原件保持不变', async () => {
+  await localInbox(async dir => {
+    const api = sandbox.testFiles;
+    Object.assign(api, { access: async file => fsSync.existsSync(file), mkdir: fs.mkdir, listFile: fs.readdir,
+      open: async file => ({ fd: fsSync.openSync(file, 'wx') }), close: file => fsSync.closeSync(file.fd),
+      write: api.writeSync, fsync: fsSync.fsyncSync, rename: fs.rename });
+    const storage = new sandbox.module.exports.SandboxFiles(dir, 'entry');
+    await storage.initialize();
+    const make = (session, time) => {
+      const events = new EventStore(session, () => time);
+      events.mark(session);
+      return new SessionJournal(storage, events, { ...fixtureIdentity, session, startedAt: time }, () => time);
+    };
+    await make('older', 200).initialize();
+    await make('good', 300).initialize();
+    const previous = storage.path('previous.json'), current = storage.path('current.json');
+    const good = await fs.readFile(current, 'utf8'), older = await fs.readFile(previous, 'utf8');
+    const next = make('next', 400), read = api.readText;
+    for (const blocked of [previous, current]) {
+      api.readText = async file => { if (file === blocked) throw Error('EIO'); return read(file); };
+      await assert.rejects(next.initialize(), /EIO/);
+      assert.equal(await fs.readFile(current, 'utf8'), good);
+      assert.equal(await fs.readFile(previous, 'utf8'), older);
+    }
+    api.readText = read;
+    // 填充合法 JSON 的尾部空白，由文件层而非 JSON 解析器拒绝。
+    await fs.writeFile(previous, older + ' '.repeat(2 * MiB + 1 - Buffer.byteLength(older)));
+    assert.equal((await fs.stat(previous)).size, 2 * MiB + 1);
+    await assert.rejects(storage.read('previous.json'), /FILE_READ_LIMIT/);
+    await next.initialize();
+    assert.equal(JSON.stringify(next.previous()), good);
+    assert.equal(await storage.read('previous.json'), good);
+    assert.equal(JSON.parse(await storage.read('current.json')).identity.session, 'next');
+  });
+});
+
+test('redacted fault text has stable bytes across journal reads and rotation', async () => {
+  const storage = memoryFiles(), events = new EventStore('bounded', () => 200);
+  events.mark('token=fixture-value');
+  const journal = new SessionJournal(storage, events, fixtureIdentity, () => 200);
+  await journal.initialize();
+  const original = storage.files.get('current.json');
+  assert.doesNotMatch(original, /fixture-value/);
+  const restart = new SessionJournal(storage, new EventStore('next', () => 300),
+    { ...fixtureIdentity, session: 'next', startedAt: 300 }, () => 300);
+  await restart.initialize();
+  assert.equal(JSON.stringify(restart.previous()), original);
+});
+
+test('journal reports a failed initial write, and retries on the same runtime', async () => {
+  const storage = memoryFiles(), write = storage.write;
+  storage.write = async () => { throw Error('ENOSPC'); };
+  const journal = new SessionJournal(storage, new EventStore('bounded', () => 300), fixtureIdentity, () => 300);
+  await assert.rejects(journal.initialize(), /ENOSPC/);
+  assert.equal(journal.lastFlushedAt, 0);
+  assert.ok(journal.lastError);
+  storage.write = write;
+  await journal.initialize();
+  assert.equal(journal.lastFlushedAt, 300);
+  assert.equal(journal.lastError, '');
+});
+
+test('actual issue export reopens the last committed session, not a newer capture timestamp', async () => {
+  let now = 200, zip;
+  const storage = memoryFiles(), events = new EventStore('bounded', () => now);
+  const journal = new SessionJournal(storage, events, fixtureIdentity, () => now);
+  events.mark('committed'); await journal.initialize();
+  const exporter = new sandbox.module.exports.IssueExport({ ...storage, path: s => s,
+    async writeBytes(name, data) { assert.equal(name, 'last-issue.zip'); zip = data; } }, '/unused');
+  now = 210;
+  await journal.flush();
+  const perf = { samples: () => [], timings: () => [], snapshots: () => [] };
+  await exporter.create(journal, events, { exportHar: () => '{}' }, perf, { list: () => [] }, { missing: [] });
+  const opened = await exporter.open(zip);
+  assert.equal(JSON.stringify(opened.session), storage.files.get('current.json'));
+  assert.equal(opened.session.flushedAt, journal.lastFlushedAt);
+});
+
 test('the extension projects only bounded fault fields before the cross-process write', () => {
   const cause = 'token=fixture-only';
   const row = delayedFault({ time: 200, bundle_name: 'com.example.app', unused: 'omit-me',
@@ -284,6 +563,129 @@ test('the extension projects only bounded fault fields before the cross-process 
   assert.doesNotMatch(value, /fixture-only|omit-me|\/other\/test.log/);
   assert.equal(row.exception.frames.length, 8);
   assert.equal(row.exception.stack.length, 2048);
+});
+
+async function localInbox(run) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-fault-test-'));
+  const api = sandbox.testFiles, original = { ...api };
+  const list = (root, options) => {
+    const patterns = options.filter.displayName.map(s => new RegExp('^' + s.replaceAll('.', '\\.').replaceAll('*', '.*') + '$'));
+    const names = fsSync.readdirSync(root).filter(name => patterns.some(p => p.test(name)));
+    return options.listNum ? names.slice(0, options.listNum) : names;
+  };
+  Object.assign(api, { listFileSync: list, listFile: async (...args) => list(...args),
+    lstatSync: fsSync.lstatSync, lstat: fs.lstat, unlinkSync: fsSync.unlinkSync, unlink: fs.unlink,
+    readText: name => fs.readFile(name, 'utf8'), OpenMode: { CREATE: 1, WRITE_ONLY: 2 },
+    openSync: file => ({ fd: fsSync.openSync(file, 'wx') }), closeSync: fsSync.closeSync,
+    writeSync: (fd, chunk) => fsSync.writeSync(fd, Buffer.from(chunk)),
+    fsyncSync: fsSync.fsyncSync, renameSync: fsSync.renameSync });
+  try { await run(dir); } finally {
+    for (const key of Object.keys(api)) delete api[key];
+    Object.assign(api, original);
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+}
+
+test('fault extension counts full UTF-8 staged and pending bytes and reclaims expired slots', async () => {
+  await localInbox(async dir => {
+    const now = Date.now(), leaf = (time, id) => path.join(dir, 'quallens-fault-' + time + '-' + id + '.json');
+    const row = { time: now - 1000, bundle_name: fixtureIdentity.bundle, crash_type: 'JsError',
+      exception: { stack: '合成🧪', message: 'token=fixture-private' } };
+    const staged = JSON.stringify([delayedFault(row, 'JsError')]);
+    const receiver = new sandbox.module.exports.FaultLogReceiver();
+    receiver.context = { cacheDir: dir };
+    for (let i = 0; i < 10; i++) await fs.writeFile(leaf(now, 'keep' + i), ' '.repeat(96 * 1024));
+    const pending = leaf(now, 'pending') + '.tmp';
+    // 距下一批还差一个字节；按字符数判断会错误放行。
+    await fs.writeFile(pending, ' '.repeat(64 * 1024 - Buffer.byteLength(staged) + 1));
+    const expired = leaf(now - 86400001, 'expired'), abandoned = expired + '.tmp';
+    await fs.writeFile(expired, '[]'); await fs.writeFile(abandoned, 'x');
+    sandbox.testDeviceInfo.sdkApiVersion = 21;
+    try {
+      receiver.onFaultReportReady();
+      const emit = () => sandbox.appEvents.watcher.onReceive('OS', [{ name: 'APP_CRASH', appEventInfos: [{ params: row }] }]);
+      emit();
+      assert.equal(fsSync.existsSync(expired) || fsSync.existsSync(abandoned), false);
+      assert.equal((await fs.readdir(dir)).length, 11, 'full inbox rejects new batch without acknowledging old ones');
+      await fs.truncate(pending, (await fs.stat(pending)).size - 1);
+      emit();
+      const names = await fs.readdir(dir), target = names.find(name => name.endsWith('-staged-test.json'));
+      assert.ok(target, 'a batch that exactly fills the budget is allowed');
+      assert.equal(await fs.readFile(path.join(dir, target), 'utf8'), staged);
+      assert.doesNotMatch(staged, /fixture-private/);
+      assert.equal(names.reduce((n, name) => n + fsSync.statSync(path.join(dir, name)).size, 0), MiB);
+    } finally { receiver.onDisconnect(); delete sandbox.testDeviceInfo.sdkApiVersion; }
+  });
+});
+
+test('fault consumer cleans expired, malformed and oversized entries, retries IO, preserves unrelated files', async () => {
+  await localInbox(async dir => {
+    const now = Date.now(), leaf = (id, time = now) => path.join(dir, 'quallens-fault-' + time + '-' + id + '.json');
+    const row = { time: now - 1000, bundle_name: fixtureIdentity.bundle, crash_type: 'AppFreeze' };
+    const expired = leaf('expired', now - 86400001), pending = leaf('pending') + '.tmp';
+    const retry = leaf('retry'), keep = path.join(dir, 'host-file.txt'), mixed = leaf('mixed');
+    const discard = [expired, expired + '.tmp', leaf('corrupt'), leaf('big'), leaf('empty'), leaf('link')];
+    await fs.writeFile(expired, JSON.stringify([row])); await fs.writeFile(expired + '.tmp', 'x');
+    await fs.writeFile(discard[2], '{'); await fs.writeFile(discard[3], '测'.repeat(32769));
+    await fs.writeFile(discard[4], '[]'); await fs.writeFile(keep, 'untouched'); await fs.symlink(keep, discard[5]);
+    await fs.writeFile(pending, 'writer'); await fs.writeFile(retry, JSON.stringify([{ ...row, time: now - 2000 }]));
+    await fs.writeFile(mixed, JSON.stringify([{ ...row, bundle_name: 'different' }, row]));
+    const directory = leaf('directory'); await fs.mkdir(directory);
+    const read = sandbox.testFiles.readText;
+    sandbox.testFiles.readText = name => name === retry ? Promise.reject(Error('EIO')) : read(name);
+    const storage = memoryFiles(), events = new EventStore('bounded', () => now);
+    const collector = new SystemFaultCollector({}, storage, events, fixtureIdentity, dir);
+    try {
+      await collector.start();
+      assert.equal(collector.list().length, 1, 'valid row in mixed batch is still committed');
+      assert.equal(collector.list()[0].timestamp, row.time);
+      assert.equal(discard.filter(name => fsSync.lstatSync(name, { throwIfNoEntry: false })).length, 0);
+      assert.equal(fsSync.existsSync(mixed), false);
+      assert.equal(fsSync.existsSync(retry), true);
+      assert.ok(events.logs().some(e => /清理/.test(e.text)));
+      assert.equal(await fs.readFile(keep, 'utf8'), 'untouched');
+      assert.ok(fsSync.existsSync(pending) && fsSync.statSync(directory).isDirectory());
+    } finally { await collector.stop(); }
+  });
+});
+
+test('unreadable crash store cannot be overwritten or acknowledge a delayed file', async () => {
+  await localInbox(async dir => {
+    const now = Date.now(), name = path.join(dir, 'quallens-fault-' + now + '-retry.json');
+    await fs.writeFile(name, JSON.stringify([{ time: now - 500, bundle_name: fixtureIdentity.bundle, crash_type: 'JsError' }]));
+    const storage = memoryFiles(), read = storage.read;
+    storage.read = async () => { throw Error('EIO'); };
+    const collector = new SystemFaultCollector({}, storage, new EventStore('bounded'), fixtureIdentity, dir);
+    try {
+      await collector.start();
+      assert.ok(fsSync.existsSync(name) && !storage.files.has('crashes.json'));
+      storage.read = read;
+      await collector.start();
+      assert.equal(collector.list().length, 1);
+      assert.equal(fsSync.existsSync(name), false);
+    } finally { await collector.stop(); }
+  });
+});
+
+test('large escaped fault excerpts keep the newest cases within the complete crash-store byte limit', async () => {
+  await localInbox(async dir => {
+    const now = Date.now(), leaf = path.join(dir, 'quallens-fault-' + now + '-large.json');
+    const rows = Array.from({ length: 8 }, (_, i) => ({ time: now - 80 + i, bundle_name: fixtureIdentity.bundle,
+      crash_type: 'AppFreeze', external_log: ['/data/storage/el2/log/fixture.log'] }));
+    await fs.writeFile(leaf, JSON.stringify(rows));
+    const api = sandbox.testFiles, stat = api.lstat, read = api.readText;
+    api.lstat = name => name === rows[0].external_log[0] ?
+      { size: 65536, isFile: () => true, isSymbolicLink: () => false } : stat(name);
+    api.readText = name => name === rows[0].external_log[0] ? '\u0001'.repeat(65536) : read(name);
+    const storage = memoryFiles(), collector = new SystemFaultCollector({}, storage, new EventStore('bounded'), fixtureIdentity, dir);
+    try {
+      await collector.start();
+      assert.equal(fsSync.existsSync(leaf), false, 'an otherwise valid batch cannot be permanently wedged at 2 MiB');
+      const saved = JSON.parse(storage.files.get('crashes.json'));
+      assert.ok(saved.length > 0 && saved.length < rows.length);
+      assert.deepEqual(saved.map(item => item.timestamp), rows.slice(-saved.length).map(row => row.time));
+    } finally { await collector.stop(); }
+  });
 });
 
 test('the same crash or delayed freeze archive can be imported after a flush between fault and receipt', async () => {

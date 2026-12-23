@@ -5,6 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
+import { stableHash, contentHash } from '../../contracts/src/identity.ts';
+import { largeFixtureSources } from '../../../scripts/generate-large-fixture.mjs';
 import { evaluateReleasePair, subjectIdentity, subjectArtifacts } from '../../../scripts/release-performance.mjs';
 import * as releasePerformanceTools from '../../../scripts/release-performance.mjs';
 import { entries, sdkEntries, readSuiteResult } from '../../../scripts/test-entries.mjs';
@@ -421,6 +424,67 @@ test('压力扫描单列预期覆盖截断，拒绝诊断、异机和结果漂�
     assert.equal((await evaluateSemantic(undefined, r => { r.sdkFilesSha256 = hash('7'); })).status, 2, 'SDK 声明文件变化仍缺证');
     assert.equal((await evaluateSemantic(undefined, r => { delete r.requestSha256; })).status, 2, '新旧身份字段不能混用');
   } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('压力报告只接受源码证实的整句分号迁移，候选和基线的其他字段仍须逐字相同', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-plan-gate-'));
+  t.after(() => fs.rm(dir, {recursive: true, force: true}));
+  const files = [...largeFixtureSources(5000)].map(({name, text}) => ({file: 'entry/src/main/ets/perf/' + name, text}));
+  const expr = 'this.count = this.count', fix = ({file, text}) => {
+    const start = text.indexOf(expr + ';'), end = start + expr.length;
+    return {ruleId: 'ARKUI-STATE-SELF-ASSIGN', file, range: {start, end}, fixCapability: 'safe-local',
+      fixPlan: {file, contentHash: contentHash(text), revision: 'performance-fixture',
+        edits: [{start, end, expectedText: expr, newText: ''}]}};
+  };
+  const original = {scope: files.map(f => f.file), status: 'incomplete', errors: [],
+    missing: ['风险数量达到 2000 上限，结果未全量输出'], dimensions: [], excluded: [], findings: [
+      ...files.filter(f => f.text.includes(expr + ';')).slice(0, 2).map(fix),
+      ...Array.from({length: 1998}, (_, id) => ({id, ruleId: 'OTHER'}))]};
+  const corrected = structuredClone(original);
+  for (const f of corrected.findings.slice(0, 2)) {const e = f.fixPlan.edits[0]; e.end++; e.expectedText += ';';}
+  const digest = stableHash('control');
+  const sample = {mode: 'production', warmup: 1, fileCount: 5000, conditions: {
+    fixtureSha256: stableHash(files.map(f => [f.file, contentHash(f.text)])), sdkSha256: digest,
+    validationSha256: digest, machineSha256: digest, inputSha256: digest},
+    requestSha256: digest, sdkFilesSha256: digest, reportSha256: digest, idleRssBytes: 10,
+    coverage: {status: 'incomplete', scopeCount: 5000, findingLimitReached: true},
+    samples: Array.from({length: 30}, () => ({elapsedMs: 500, peakRssBytes: 250_000_000}))};
+  const check = async (change, setup) => {
+    const actual = structuredClone(corrected); change?.(actual);
+    const row = {schemaVersion: 'quallens.scan-pressure-performance/1',
+      baseline: {...sample, bundleSha256: stableHash('A'), resultSha256: stableHash(original)},
+      candidate: {...sample, bundleSha256: stableHash('B'), resultSha256: stableHash(actual)},
+      statementPlanProof: {schema: 'quallens.pressure-statement-plan/1',
+        gzip: gzipSync(JSON.stringify(actual)).toString('base64')}};
+    setup?.(row);
+    const p = path.join(dir, 'sample.json'); await fs.writeFile(p, JSON.stringify(row));
+    return spawnSync(process.execPath, ['scripts/performance-gate.mjs', '--scan-pressure', p], {encoding: 'utf8'});
+  };
+  const ok = await check(); assert.equal(ok.status, 0, ok.stderr); assert.match(ok.stdout, /整句分号.*2 条/);
+  for (const change of [
+    r => { r.findings[0].fixPlan.edits[0].end++; },
+    r => { r.findings[0].fixPlan.edits[0].expectedText += '\n'; },
+    r => { r.findings[0].fixPlan.edits[0].newText = ';'; },
+    r => { r.findings[0].fixPlan.edits.push(r.findings[0].fixPlan.edits[0]); },
+    r => { r.findings[1] = original.findings[1]; },
+    r => { r.findings[0].fixPlan.contentHash = digest; },
+    r => { r.findings[2].ruleId = 'CHANGED'; },
+    r => { r.findings.pop(); }, r => { r.dimensions.push('changed'); },
+    r => { r.missing.push('missing file'); }
+  ]) assert.equal((await check(change)).status, 1);
+  assert.equal((await check(undefined, r => { r.candidate.resultSha256 = digest; })).status, 1);
+  assert.equal((await check(undefined, r => { r.baseline.resultSha256 = digest; })).status, 1);
+  assert.equal((await check(undefined, r => {
+    [r.baseline, r.candidate] = [r.candidate, r.baseline];
+    r.statementPlanProof.gzip = gzipSync(JSON.stringify(original)).toString('base64');
+  })).status, 1, '从整句补丁退回表达式不能按正向迁移通过');
+  assert.equal((await check(undefined, r => {
+    r.baseline.conditions = r.candidate.conditions = {...sample.conditions, fixtureSha256: digest};
+  })).status, 1, '只有固定的压力夹具可采用此对照');
+  assert.equal((await check(undefined, r => { delete r.statementPlanProof; })).status, 1);
+  assert.equal((await check(undefined, r => { r.statementPlanProof.gzip = 'bad'; })).status, 1);
+  assert.equal((await check(undefined, r => { r.candidate.sdkFilesSha256 = stableHash('other SDK'); })).status, 2);
+  assert.equal((await check(undefined, r => { r.candidate.samples[0].peakRssBytes = 321_000_000; })).status, 1);
 });
 
 test('知识门禁从五个独立进程原始样本重算，不把缺身份或缺查询当通过', async () => {

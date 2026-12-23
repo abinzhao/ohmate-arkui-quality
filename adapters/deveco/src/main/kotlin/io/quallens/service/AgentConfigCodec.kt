@@ -4,6 +4,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.intellij.openapi.util.JDOMUtil
+import io.quallens.bridge.Protocol
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
@@ -51,6 +52,17 @@ object AgentConfigCodec {
             QualLensPreferences.RuleOptions(entry.get("id").asString, entry.get("title").asString,
                 entry.get("text").asString, entry.get("enabled").asBoolean, entry.get("builtin")?.asBoolean ?: false)
         }.toMutableList()
+    fun decodeSettings(result: JsonObject): QualLensPreferences.Options {
+        val base = decode(result.getAsJsonObject("config"))
+        val global = result.getAsJsonObject("globalMemory")
+        val project = result.getAsJsonObject("projectMemory")
+        fun field(group: JsonObject?, key: String) = group?.get(key)?.takeUnless { it.isJsonNull }?.asString.orEmpty()
+        val displayed = field(project, "text").ifEmpty { base.memory }
+        return base.copy(contextStatus = result.getAsJsonObject("memory")?.deepCopy(),
+            globalMemory = field(global, "text"), globalMemoryHash = field(global, "hash"),
+            globalMemoryPath = field(global, "path"), projectMemoryPath = field(project, "path"),
+            memory = displayed, loadedProjectMemory = displayed)
+    }
     fun encode(options: QualLensPreferences.Options): JsonObject {
         QualLensPreferences.validate(options)
         val config = checkNotNull(options.shared?.deepCopy()) { "CONFIG_NOT_READY: 共享配置尚未加载" }
@@ -77,6 +89,36 @@ object AgentConfigCodec {
         config.add("globalRules", ruleGroup(options.globalRules, config.getAsJsonObject("globalRules")))
         config.add("rules", ruleGroup(options.rules, config.getAsJsonObject("rules")))
         return config
+    }
+    /** Diff against the form's own snapshot, not the most recently refreshed service state. */
+    fun settingsSave(options: QualLensPreferences.Options): JsonObject {
+        val next = encode(options)
+        val loaded = decode(checkNotNull(options.shared))
+        options.loadedProjectMemory?.let { loaded.memory = it }
+        val before = encode(loaded)
+        val changes = JsonObject()
+        for ((group, value) in next.entrySet()) {
+            if (value == before.get(group)) continue
+            if (value.isJsonObject) {
+                val old = before.getAsJsonObject(group)
+                for ((key, item) in value.asJsonObject.entrySet()) {
+                    if (item != old?.get(key)) changes.add("$group.$key", item)
+                }
+            } else changes.add(group, value)
+        }
+        return JsonObject().apply {
+            addProperty("operation", "settings.save")
+            if (changes.size() != 0) add("project", JsonObject().apply {
+                addProperty("expectedRevision", options.revision); add("changes", changes)
+            })
+            if ((options.globalMemoryHash.isNotEmpty() || options.globalMemory.isNotEmpty()) &&
+                Protocol.hash(options.globalMemory) != options.globalMemoryHash) {
+                require(options.globalMemoryHash.isNotEmpty()) { "CONFIG_NOT_READY" }
+                add("global", JsonObject().apply {
+                    addProperty("expectedHash", options.globalMemoryHash); addProperty("text", options.globalMemory)
+                })
+            }
+        }
     }
     fun provider(model: QualLensPreferences.ModelOptions): JsonObject = JsonObject().apply {
         addProperty("type", QualLensPreferences.providerType(model.endpoint, model.type))

@@ -9,6 +9,7 @@ import com.intellij.ui.components.JBTextArea
 import com.intellij.util.ui.JBUI
 import io.quallens.service.QualLensPreferences
 import io.quallens.service.AgentConfigCodec
+import io.quallens.service.SettingsSaveFailure
 import io.quallens.service.UiPreferences
 import java.awt.*
 import java.nio.charset.CodingErrorAction
@@ -892,7 +893,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                     if (failure == null) { state.load(saved); error.text = ""; completion.complete(saved) }
                     else {
                         // 即时开关保存失败时回滚显示值；表单草稿仍保留给用户重试。
-                        rollback?.let { state.load(it) }
+                        state.saveFailed(failure, rollback)
                         showFailure(failure); completion.completeExceptionally(failure)
                     }
                     refresh()
@@ -1397,6 +1398,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         }
     }
     private fun validationMessage(failure: Throwable): String {
+        generateSequence(failure) { it.cause }.filterIsInstance<SettingsSaveFailure>().firstOrNull()?.let { return it.message.orEmpty() }
         val message = failure.cause?.message ?: failure.message ?: ""
         if ("CONFIG_CONFLICT" in message) return text("配置已被另一窗口更新；草稿已保留，请重新载入并比较。",
             "Settings changed in another window. Your draft is retained; reload and compare.")

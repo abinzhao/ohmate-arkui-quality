@@ -1,10 +1,12 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { stableHash } from '@quallens/contracts';
 import { isMissing, managedDirectory, readBounded } from './files.js';
 
 export interface ResourceLease { paths: string[]; release(): Promise<void> }
+class ResourceBusy extends Error {}
 /** Only a demonstrably dead local PID permits reclamation; malformed, reused-PID or active locks fail closed. */
 export class ResourceLocks {
   constructor(readonly projectRoot: string) {}
@@ -25,6 +27,24 @@ export class ResourceLocks {
       await fs.unlink(file);
       return true;
     } finally { await handle.close(); await fs.unlink(guard); }
+  }
+  /** Only these short metadata transactions may wait. Tool/thread leases remain fail-fast. */
+  async acquireTransaction(resource: 'thread-catalog' | 'global-style', signal?: AbortSignal): Promise<ResourceLease> {
+    const deadline = performance.now() + 2000;
+    let backoff = 10;
+    for (;;) {
+      signal?.throwIfAborted();
+      try { return await this.acquire([resource], signal); }
+      catch (error) {
+        const remaining = deadline - performance.now();
+        if (!(error instanceof ResourceBusy) || remaining <= 0) throw error;
+        try { await delay(Math.min(backoff, remaining), undefined, { signal }); }
+        catch (waitError) { signal?.throwIfAborted(); throw waitError; }
+        signal?.throwIfAborted();
+        if (performance.now() >= deadline) throw error;
+        backoff = Math.min(80, backoff * 2);
+      }
+    }
   }
   async acquire(resources: string[], signal?: AbortSignal): Promise<ResourceLease> {
     signal?.throwIfAborted();
@@ -52,10 +72,10 @@ export class ResourceLocks {
         try { handle = await fs.open(file, 'wx', 0o600); }
         catch (error) {
           if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-          if (!await this.reclaim(file)) throw Error(`RESOURCE_BUSY: ${resource}`);
+          if (!await this.reclaim(file)) throw new ResourceBusy(`RESOURCE_BUSY: ${resource}`);
           try { handle = await fs.open(file, 'wx', 0o600); }
           catch (retry) {
-            if ((retry as NodeJS.ErrnoException).code === 'EEXIST') throw Error(`RESOURCE_BUSY: ${resource}`);
+            if ((retry as NodeJS.ErrnoException).code === 'EEXIST') throw new ResourceBusy(`RESOURCE_BUSY: ${resource}`);
             throw retry;
           }
         }

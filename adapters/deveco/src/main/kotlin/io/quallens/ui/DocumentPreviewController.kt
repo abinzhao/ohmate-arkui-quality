@@ -16,7 +16,7 @@ import io.quallens.service.ComponentPreviewFiles
 import io.quallens.service.NativePreview
 import io.quallens.service.QualLensProjectService
 import io.quallens.bridge.BridgeRequest
-import io.quallens.bridge.Protocol
+import io.quallens.service.DocsCompilation
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
@@ -124,31 +124,21 @@ class DocumentPreviewController(private val project: Project, private val servic
             panel.compilationState(run, id, WorkbenchText.text("正在编译示例", "Compiling an example"), "", WorkbenchStyles.accent)
             return
         }
-        require(service.findingEligible(run) && FileDocumentManager.getInstance().unsavedDocuments.isEmpty()) {
-            "请保存工程并重新生成组件文档后重试"
-        }
         val sample = run.getAsJsonObject("data").getAsJsonArray("examples").firstOrNull {
             it.asJsonObject.get("symbolId")?.asString == id
         }?.asJsonObject ?: error("示例不可用")
         val text = sample.get("text")?.asString?.takeIf(String::isNotBlank) ?: error("示例不可用")
-        val environment = run.getAsJsonObject("environment")
-        val product = environment?.get("product")?.takeIf { it.isJsonPrimitive }?.asString ?: error("请先选择工程产品")
-        val parserVersion = environment.get("parserVersion")?.takeIf { it.isJsonPrimitive }?.asString
-        val contextHash = environment.get("contextHash")?.takeIf { it.isJsonPrimitive }?.asString
-        require(!parserVersion.isNullOrBlank() && !contextHash.isNullOrBlank()) { "请重新生成组件文档后再编译示例" }
-        val request = service.bridge.request("runtime", JsonObject().apply {
-            addProperty("operation", "docs.compileExample")
-            addProperty("projectRoot", project.basePath)
-            addProperty("symbolId", id); addProperty("exampleHash", Protocol.hash(text)); addProperty("product", product)
-            addProperty("parserVersion", parserVersion); addProperty("contextHash", contextHash)
-        })
+        val request = service.compileDocumentExample(run, id)
+        val inputHash = run.get("inputHash").asString
         compilation = request
         panel.compilationState(run, id, WorkbenchText.text("正在编译示例", "Compiling example"), "", WorkbenchStyles.accent)
         request.result.whenComplete { response, error ->
             ApplicationManager.getApplication().invokeLater {
                 if (disposed || compilation !== request) return@invokeLater
                 compilation = null
-                if (error?.message?.startsWith("STALE:") == true || error?.cause?.message?.startsWith("STALE:") == true) {
+                val receipt = response?.getAsJsonObject("compilation")
+                if (error?.message?.startsWith("STALE:") == true || error?.cause?.message?.startsWith("STALE:") == true ||
+                    (error == null && !DocsCompilation.matches(receipt, inputHash, id))) {
                     panel.refreshCompilationValidity { it !== run }
                     return@invokeLater
                 }
@@ -157,7 +147,6 @@ class DocumentPreviewController(private val project: Project, private val servic
                         WorkbenchText.text("请保存源码并重新生成文档。", "Save the source and generate the docs again."), WorkbenchStyles.warning)
                     return@invokeLater
                 }
-                val receipt = response?.getAsJsonObject("compilation")
                 val passed = receipt?.get("exitCode")?.asInt == 0
                 val targets = receipt?.getAsJsonArray("targets")?.joinToString("、") { it.asString }.orEmpty()
                 val api = receipt?.get("targetApi")?.asInt

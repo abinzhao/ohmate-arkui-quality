@@ -7,6 +7,7 @@ import { fileIo } from '@kit.CoreFileKit';
 import { systemDateTime } from '@kit.BasicServicesKit';
 import { process } from '@kit.ArkTS';
 import { DemoState, DemoLaunch } from './DemoState';
+import { createDemoHttpAdapter } from './DemoHttpAdapter';
 import { triggerLabCrash, LAB_CRASH_IDS, LAB_WORK_IDS, createLabItems, durationLabel } from './utils/FaultCases';
 import { KitModule, Runtime, Overlay, Snapshot, ResetHook, Value, Mapping, Plugin, PluginContext, Extension,
   ExtensionContextPort, ExtensionSnapshotData, ExtensionSectionData,
@@ -225,7 +226,7 @@ export class DemoSession {
       // Retain demo controls after first activation so collection toggles do not rebuild them.
       if (snapshot.enabled) { this.state.testingReady = true; }
     }));
-    runtime.network.registerAdapter(kit.createHttpNetworkAdapter('demo.http', [ORIGIN, 'http://127.0.0.1:18766']));
+    runtime.network.registerAdapter(createDemoHttpAdapter(kit, [ORIGIN, 'http://127.0.0.1:18766']));
     for (const scenario of ['success', 'empty', 'error', 'timeout']) {
       runtime.network.registerMock({
         interfaceId: 'demo.items', scenario: scenario,

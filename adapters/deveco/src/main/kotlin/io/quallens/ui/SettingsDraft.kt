@@ -1,6 +1,7 @@
 package io.quallens.ui
 
 import io.quallens.service.QualLensPreferences
+import io.quallens.service.SettingsSaveFailure
 import java.util.UUID
 
 /** 表单草稿独立于编辑控件和持久配置；验证后的候选在远端保存成功前不替换已保存值。 */
@@ -12,6 +13,16 @@ internal class SettingsDraft {
     }
     fun snapshot(): QualLensPreferences.Options = working.detached().copy(endpoint = "", model = "")
     fun dirty(): Boolean = snapshot().copy(endpoint = saved.endpoint, model = saved.model) != saved
+    fun saveFailed(failure: Throwable, rollback: QualLensPreferences.Options?) {
+        val partial = generateSequence(failure) { it.cause }.filterIsInstance<SettingsSaveFailure>().firstOrNull()
+        val confirmed = partial?.confirmed
+        if (confirmed != null && partial.receipt.get("project")?.asString == "saved") {
+            val candidate = snapshot()
+            load(confirmed)
+            if (partial.receipt.get("global")?.asString !in setOf("saved", "unchanged"))
+                commit(confirmed.copy(globalMemory = candidate.globalMemory, globalMemoryHash = candidate.globalMemoryHash))
+        } else if (rollback != null) load(confirmed ?: rollback)
+    }
     fun commit(candidate: QualLensPreferences.Options) {
         val next = candidate.detached()
         require(next.nodePath.none(Char::isISOControl)) { "Node 请填写绝对路径或留空自动发现" }

@@ -45,6 +45,8 @@ export interface DocsDependency {
 export interface DocsData { symbols: PublicSymbol[]; examples: ArkExample[]; html: string; markdown?: string; json?: string;
   site?: Record<string, string>; locale?: 'zh-CN' | 'en';
   pages?: DocsPage[]; cards?: DocsCard[]; dependencies?: DocsDependency;
+  /** 提取实际读取的配置；null 表示当时未读到，旧报告不能据此签发编译回执。 */
+  configurationInputs?: DocsProjectMeta['fingerprint'];
   /** 仅在显式提供缓存目录时记录增量提取与阶段耗时。 */
   incremental?: { enabled: true; status: 'miss' | 'hit' | 'partial' | 'invalidated' | 'corrupt';
     identity: string; files: number; parsedFiles: number; reusedFiles: number;
@@ -396,8 +398,12 @@ function example(symbol: PublicSymbol, inputHash: string, definitions: DocsTypeI
   return result;
 }
 /** 源码 AST 提取只覆盖配置根中的公开契约，错误和不支持项逐项保留。 */
-interface DocsCacheFile { schema: 'quallens.docs-cache/1'; identity: string; exampleInputHash?: string; files: Record<string, {
-  contentHash: string; symbols: PublicSymbol[]; examples: ArkExample[] }> }
+const DOCS_CACHE_SCHEMA = 'quallens.docs-cache/2';
+interface FileExtraction {
+  contentHash: string; symbols: PublicSymbol[]; examples: ArkExample[]; missing: string[];
+}
+interface DocsCacheFile { schema: typeof DOCS_CACHE_SCHEMA; identity: string; exampleInputHash: string;
+  files: Record<string, FileExtraction> }
 async function readDocsCache(directory: string | undefined) {
   if (!directory) return { cache: undefined as DocsCacheFile | undefined, corrupt: false };
   try {
@@ -405,8 +411,14 @@ async function readDocsCache(directory: string | undefined) {
     const stat = await fs.lstat(file);
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 16 * 1024 * 1024) return { cache: undefined, corrupt: true };
     const parsed = JSON.parse(await fs.readFile(file, 'utf8')) as Partial<DocsCacheFile> | null;
-    if (!parsed || parsed.schema !== 'quallens.docs-cache/1' || typeof parsed.identity !== 'string' ||
-      !parsed.files || typeof parsed.files !== 'object' || Array.isArray(parsed.files)) return { cache: undefined, corrupt: true };
+    if (!parsed || parsed.schema !== DOCS_CACHE_SCHEMA || typeof parsed.identity !== 'string' ||
+      typeof parsed.exampleInputHash !== 'string' || !parsed.files || typeof parsed.files !== 'object' || Array.isArray(parsed.files) ||
+      Object.entries(parsed.files).some(([file, entry]) => !entry || typeof entry.contentHash !== 'string' ||
+        !Array.isArray(entry.symbols) || !Array.isArray(entry.examples) || !Array.isArray(entry.missing) ||
+        entry.symbols.length !== entry.examples.length || entry.examples.some((sample, i) =>
+          !sample || !entry.symbols[i] || entry.symbols[i].file !== file || entry.symbols[i].id !== sample.symbolId ||
+          sample.inputHash !== parsed.exampleInputHash || !['unverified', 'unsupported'].includes(sample.status)) ||
+        !entry.missing.every(message => typeof message === 'string'))) return { cache: undefined, corrupt: true };
     return { cache: parsed as DocsCacheFile, corrupt: false };
   } catch (error) {
     return { cache: undefined, corrupt: (error as NodeJS.ErrnoException).code !== 'ENOENT' };
@@ -418,7 +430,7 @@ async function writeDocsCache(directory: string | undefined, identity: string, e
   try {
     const target = path.resolve(directory), file = path.join(target, 'docs-cache.json');
     await fs.mkdir(target, { recursive: true });
-    const body = JSON.stringify({ schema: 'quallens.docs-cache/1', identity, exampleInputHash, files });
+    const body = JSON.stringify({ schema: DOCS_CACHE_SCHEMA, identity, exampleInputHash, files });
     if (Buffer.byteLength(body) > 16 * 1024 * 1024) return;
     const tmp = `${file}.${randomUUID()}.tmp`;
     await fs.writeFile(tmp, body, { flag: 'wx' });
@@ -429,7 +441,8 @@ async function writeDocsCache(directory: string | undefined, identity: string, e
 export async function docs(input: DocsInput): Promise<QualityRun> {
   const locale = docsLocale(input.locale);
   const startedAt = new Date().toISOString();
-  const allFiles = [...new Map(input.files.map(s => [s.file, s])).values()];
+  const allFiles = [...new Map(input.files.map(s => [s.file, s])).values()]
+    .sort((a, b) => a.file < b.file ? -1 : a.file > b.file ? 1 : 0);
   const roots = (input.roots ?? ['components', 'component', 'utils']).map(root => ({
     path: projectPath(root.trim()),
     directoryName: !/[\\/]/.test(root.trim()),
@@ -441,25 +454,27 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
   });
   const targetApi = input.targetApi === undefined ? 20 : input.targetApi;
   let project: DocsProjectMeta;
+  let configurationInputs: DocsData['configurationInputs'];
   try {
     project = await readDocsProject(path.resolve(input.projectRoot), input.configurationFiles ?? {}, allFiles, locale);
+    // 依赖锁只推进独立依赖世代，不属于文档编译身份。
+    configurationInputs = project.fingerprint.filter(([file]) => !file.endsWith('oh-package-lock.json5'));
   } catch (error) {
     project = { modules: [], pages: [], cards: [], dependencies: { modules: [], edges: [], packages: [], issues: [] },
       fingerprint: [], missing: [`工程声明读取失败：${error instanceof Error ? error.message : 'unknown'}`] };
   }
-  // 依赖锁只推进独立依赖世代：文档输入身份排除锁文件，避免锁刷新使文档/报告失效。
-  const configurationFiles = project.fingerprint.filter(([file]) => !file.endsWith('oh-package-lock.json5'));
   // 类型构造与页面关系还读取文档根外的源码；编译身份须绑定这些输入。
   const sourceInputs = allFiles.map(snapshot => [snapshot.file, snapshot.contentHash]);
   const exampleVersion = 2;
-  const inputHash = stableHash({ files, sourceInputs, roots: input.roots ?? ['components', 'component', 'utils'], targetApi,
-    configurationHash: input.configurationHash, configurationFiles, locale, exampleVersion });
+  // IDE 修改戳和磁盘 mtime 不是文档内容；保留在 evidence 中，不用于跨宿主编译身份。
+  const inputHash = stableHash({ sourceInputs, roots: input.roots ?? ['components', 'component', 'utils'], targetApi,
+    configurationHash: input.configurationHash, configurationFiles: configurationInputs, locale, exampleVersion });
   const run: QualityRun = { schemaVersion: SCHEMA_VERSION, runId: randomUUID(), taskType: 'docs', producer: `core@${CORE_VERSION}`,
     projectId: contentHash(path.resolve(input.projectRoot)), scope: files.map(s => s.file), inputHash,
     environment: { coreVersion: CORE_VERSION, targetApi }, status: 'completed', startedAt, finishedAt: '',
     findings: [], evidence: [], missing: [], errors: [] };
   const data: DocsData = { symbols: [], examples: [], html: '', locale,
-    pages: project.pages, cards: project.cards, dependencies: project.dependencies }; run.data = data;
+    pages: project.pages, cards: project.cards, dependencies: project.dependencies, configurationInputs }; run.data = data;
   run.missing.push(...project.missing);
   if (!files.length) run.missing.push('配置 components/utils 根中没有源码');
   let typeDefinitions: DocsTypeIndex = { scopes: new Map(), implementations: new Map() };
@@ -472,11 +487,11 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
     const parser = discoverParser(input.parserPath), k = parser.SyntaxKind;
     run.environment.parserVersion = parser.sdkVersion;
     const cacheIdentity = stableHash({ roots: input.roots ?? ['components', 'component', 'utils'], targetApi,
-      configurationFiles, configurationHash: input.configurationHash, locale, parserVersion: parser.sdkVersion, exampleVersion });
+      configurationFiles: configurationInputs, configurationHash: input.configurationHash, locale, parserVersion: parser.sdkVersion, exampleVersion });
     const loadedCache = await readDocsCache(input.cacheDirectory);
     const cache = loadedCache.corrupt ? undefined : loadedCache.cache;
     const cacheValid = !!cache && cache.identity === cacheIdentity;
-    // 契约按文件复用；示例还依赖跨文件类型，旧缓存无该身份时只复用契约。
+    // 契约按文件复用；示例还依赖根外类型，跨文件输入变化时重建。
     const reusableExamples = cacheValid && cache!.exampleInputHash === inputHash;
     const reusable = new Set<string>();
     if (cacheValid) for (const snapshot of files) {
@@ -487,27 +502,35 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
     if (!reusableExamples || reusable.size < files.length || !files.length)
       typeDefinitions = discoverTypeDefinitions(allFiles, parser);
     const documentFiles = new Set(files.map(snapshot => snapshot.file));
-    for (const snapshot of allFiles.filter(snapshot => !documentFiles.has(snapshot.file))) {
+    const recordSource = (snapshot: TextSnapshot, result: string, missing: string[] = []) => {
       run.evidence.push({ id: `source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`, source: snapshot.file,
         sourceVersion: snapshot.revision, inputHash, contentHash: snapshot.contentHash, createdAt: startedAt,
-        environment: run.environment, result: 'example-context', missing: [] });
-    }
+        environment: run.environment, result, missing });
+    };
+    for (const snapshot of allFiles) if (!documentFiles.has(snapshot.file)) recordSource(snapshot, 'example-context');
     run.missing.push(...parser.configWarnings);
+    const cacheFiles: DocsCacheFile['files'] = Object.create(null);
     let parsedFiles = 0;
     for (const snapshot of files) {
       if (reusable.has(snapshot.file)) {
         const entry = cache!.files[snapshot.file];
+        run.missing.push(...entry.missing);
+        cacheFiles[snapshot.file] = { ...entry, examples: [] };
         data.symbols.push(...structuredClone(entry.symbols));
         if (reusableExamples) for (const sample of entry.examples)
           cachedExamples.set(sample.symbolId, { ...structuredClone(sample), inputHash });
-        run.evidence.push({ id: `source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`, source: snapshot.file,
-          sourceVersion: snapshot.revision, inputHash, contentHash: snapshot.contentHash, createdAt: startedAt,
-          environment: run.environment, result: 'reused-cache', missing: [] });
+        recordSource(snapshot, 'reused-cache', entry.missing);
         continue;
       }
       parsedFiles++;
       const file = parser.parse(snapshot.file, snapshot.text), text = (n: AstNode): string => n?.getText(file) ?? '';
-      if (file.parseDiagnostics.length) { run.errors.push(`${snapshot.file}: 源码无法完整解析`); continue; }
+      if (file.parseDiagnostics.length) {
+        const error = `${snapshot.file}: 源码无法完整解析`;
+        run.errors.push(error);
+        recordSource(snapshot, 'parse-error', [error]);
+        continue;
+      }
+      const missingStart = run.missing.length, symbolStart = data.symbols.length;
       const modifiers = (n: AstNode): AstNode[] => [...(n.modifiers ?? []), ...(n.decorators ?? [])];
       const has = (n: AstNode, kind: number) => modifiers(n).some(m => m.kind === kind);
       const decorators = (n: AstNode): string[] => modifiers(n).filter(m => m.kind === k.Decorator)
@@ -619,9 +642,10 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
           }
         }
       }
-      run.evidence.push({ id: `source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`, source: snapshot.file,
-        sourceVersion: snapshot.revision, inputHash, contentHash: snapshot.contentHash, createdAt: startedAt,
-        environment: run.environment, result: 'extracted', missing: [] });
+      const missing = run.missing.slice(missingStart);
+      if (input.cacheDirectory) cacheFiles[snapshot.file] = { contentHash: snapshot.contentHash,
+        symbols: data.symbols.slice(symbolStart), examples: [], missing };
+      recordSource(snapshot, 'extracted', missing);
     }
     const extractMs = performance.now() - extractStarted;
     const examplesStarted = performance.now();
@@ -634,16 +658,7 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
       data.incremental = { enabled: true, status, identity: cacheIdentity, files: files.length, parsedFiles,
         reusedFiles: reusable.size, stages: [{ stage: 'extract', ms: extractMs },
           { stage: 'examples', ms: performance.now() - examplesStarted }] };
-      const cacheFiles: DocsCacheFile['files'] = {};
-      for (const symbol of data.symbols) {
-        const entry = cacheFiles[symbol.file] ??= { contentHash: contentHash(files.find(file => file.file === symbol.file)?.text ?? ''),
-          symbols: [], examples: [] };
-        entry.symbols.push(symbol);
-      }
-      for (const sample of data.examples) {
-        const symbol = data.symbols.find(item => item.id === sample.symbolId);
-        if (symbol && cacheFiles[symbol.file]) cacheFiles[symbol.file].examples.push(sample);
-      }
+      data.examples.forEach((sample, i) => cacheFiles[data.symbols[i].file].examples.push(sample));
       await writeDocsCache(input.cacheDirectory, cacheIdentity, inputHash, cacheFiles);
     }
   } catch (error) {

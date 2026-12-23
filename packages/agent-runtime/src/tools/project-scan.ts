@@ -28,9 +28,9 @@ export async function runProjectScan(root: string, options: ScanOptions, signal:
   if (context.status !== 'ready') return { missing: [...context.missing, ...context.errors] };
   const scope = await resolveQualityScope(root, { context, product: options.product, mode: 'product', signal });
   const cacheDirectory = options.cache ? await projectScanCacheDirectory(root).catch(() => undefined) : undefined;
-  const scanBatch = async (files: Awaited<ReturnType<typeof sources.read>>[], missing: string[]) => {
+  const scanBatch = async (files: Awaited<ReturnType<typeof sources.read>>[], missing: string[], batchFactCount?: number) => {
     const run = await analyze('scan', { projectRoot: root, product: options.product, files, scanScope: 'project',
-      ...(cacheDirectory ? { cacheDirectory } : {}) }, signal);
+      ...(cacheDirectory ? { cacheDirectory } : {}), ...(batchFactCount ? { batchFactCount } : {}) }, signal);
     run.missing = [...new Set([...run.missing, ...missing])];
     if (run.missing.length && run.status === 'completed') run.status = 'incomplete';
     return attachTaskReport(run);
@@ -59,8 +59,7 @@ export async function runProjectScan(root: string, options: ScanOptions, signal:
     const { found, files } = await readBatch(options.batch, cursor);
     const missing = found.missing.filter(message => !message.startsWith('扫描范围达到'));
     if (files.length) {
-      crossFile.add(files);
-      runs.push(await scanBatch(files, missing));
+      runs.push(await scanBatch(files, missing, crossFile.add(files)));
     } else {
       gaps.push(...missing);
     }

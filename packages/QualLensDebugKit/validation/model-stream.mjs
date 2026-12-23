@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { createAgentModel, runAgent, modelSnapshot, ResourceLocks, probeModel } from '../../agent-runtime/src/index.ts';
+import { ApprovalPolicy, createAgentModel, executeToolDag, runAgent, modelSnapshot, ResourceLocks, probeModel,
+  ToolRegistry } from '../../agent-runtime/src/index.ts';
 import { streamingModel, wireMessage } from '../../agent-runtime/src/providers/streaming.ts';
 import { providerCapabilities } from '../../agent-runtime/src/providers/capabilities.ts';
 import { toolNames } from '../../agent-runtime/src/providers/tool-names.ts';
@@ -413,24 +414,167 @@ test('only read tools without resource locks are parallelised', async () => {
   assert.deepEqual(order, ['test.locked1:start', 'test.locked1:end', 'test.locked2:start', 'test.locked2:end']);
 });
 
-test('a failure during a parallel batch stops scheduling later reads', async () => {
+for (const first of ['completed', 'failed', 'throw', 'incomplete', 'cancelled', 'invalid']) {
+  test(`P1-16 serial ${first}: only usable input reaches host approval and the bound writer`, async () => {
+    const calls = [], seen = [], policy = new ApprovalPolicy(), root = fs.realpathSync(project);
+    const run = await runAgent({ projectRoot: root, prompt: '检查本地质量摘要' }, {
+      knowledge, model: scripted([{ calls: [
+        { id: 'check', name: 'test.check', arguments: first === 'invalid' ? '[]' : '{}' },
+        { id: 'report', name: 'test.report', arguments: '{}' },
+      ] }, { text: '检查结束' }], seen),
+      tools: { analysis, policy, locks: { projectRoot: root, acquire: async () => ({ release() {} }) },
+        onApproval: request => { calls.push('approval'); policy.respond(request.id, 'approve'); },
+        configure: async registry => {
+          register(registry, 'test.check', 'read', () => {
+            calls.push('check');
+            if (first === 'throw') throw Error('FIXTURE_FAILURE');
+            return { status: first, data: { checked: first === 'completed' } };
+          });
+          registry.register({ id: 'test.report', version: '1', description: 'local report fixture', effect: 'build',
+            inputSchema: { type: 'object', properties: {}, additionalProperties: false }, outputSchema: {},
+            requiredCapabilities: [], resourceLocks: ['fixture:report'], timeoutMs: 5000, outputLimit: 1024 },
+          () => { calls.push('report'); return { data: {} }; },
+          { projectRoot: root, targets: [root], configRevision: 1, executableHash: 'a'.repeat(64) });
+        } }
+    });
+    assert.deepEqual(calls, first === 'completed' ? ['check', 'approval', 'report'] : first === 'invalid' ? [] : ['check']);
+    if (first === 'cancelled') { assert.equal(run.status, 'cancelled'); return; }
+    const replies = seen[1].filter(message => message.role === 'tool');
+    assert.deepEqual(replies.map(reply => reply.toolCallId), ['check', 'report']);
+    if (first !== 'completed') {
+      assert.equal(run.status, 'incomplete');
+      assert.match(replies[1].content, /TOOL_NOT_EXECUTED/);
+      assert.equal(run.data.steps.some(step => step.tool === 'test.report'), false);
+    }
+  });
+}
+
+test('P1-16 parallel failure drains launched reads in model order but never starts queued reads', async () => {
+  const started = [], events = [], seen = [];
+  const names = ['test.slow', 'test.failed', 'test.queued'];
+  const run = await runAgent({ projectRoot: project, prompt: '并行检查' }, {
+    knowledge, maxParallelTools: 2,
+    model: scripted([{ calls: names.map(name => ({ id: name, name, arguments: '{}' })) }, { text: '检查结束' }], seen),
+    onEvent: event => { if (event.phase === 'tool-start') events.push(event.text.split(' ')[0]); },
+    tools: { analysis, configure: async registry => {
+      for (const name of names) register(registry, name, 'read', async () => {
+        started.push(name);
+        if (name === names[0]) await new Promise(resolve => setImmediate(resolve));
+        return { data: {}, status: name === names[1] ? 'failed' : 'completed' };
+      });
+    } }
+  });
+  assert.deepEqual(started, names.slice(0, 2));
+  assert.deepEqual(events, started);
+  assert.deepEqual(run.data.steps.map(step => [step.tool, step.status]), [[names[0], 'completed'], [names[1], 'rejected']]);
+  const replies = seen[1].filter(message => message.role === 'tool');
+  assert.deepEqual(replies.map(message => message.toolCallId), names);
+  assert.match(replies[1].content, /TOOL_ERROR/);
+  assert.match(replies[2].content, /TOOL_NOT_EXECUTED/);
+  assert.deepEqual([run.data.toolGraph.calls, run.data.toolGraph.skipped], [2, 1]);
+  assert.equal(run.evidence.length, 1);
+});
+
+test('P1-16 a cited independent read cannot turn a partially failed batch into a complete run', async () => {
+  const names = ['test.checked', 'test.unavailable'];
+  const run = await runAgent({ projectRoot: project, prompt: '检查两份质量记录' }, {
+    knowledge, model: batchDriver(names.map(name => ({ id: name, name, arguments: '{}' }))),
+    tools: { analysis, configure: async registry => {
+      register(registry, names[0], 'read', () => ({ data: {} }));
+      register(registry, names[1], 'read', () => ({ status: 'failed', data: null, missing: ['fixture unavailable'] }));
+    } }
+  });
+  assert.equal(run.data.toolGraph.skipped, 0);
+  assert.equal(run.evidence.length, 1);
+  assert.match(run.data.answer, new RegExp(run.evidence[0].id));
+  assert.equal(run.status, 'incomplete');
+  assert.match(run.missing.join(' '), /test\.unavailable/);
+});
+
+test('P1-16 pending approval is not usable input for a second approval', async () => {
+  const root = fs.realpathSync(project), calls = [], asked = [], policy = new ApprovalPolicy();
+  const names = ['test.firstReport', 'test.secondReport'];
+  const run = await runAgent({ projectRoot: root, prompt: '检查批准状态' }, {
+    knowledge, model: batchDriver(names.map(name => ({ id: name, name, arguments: '{}' }))),
+    tools: { analysis, policy, locks: { projectRoot: root },
+      journal: { append: async (type, record) => { if (type === 'pipeline' && record.asked) asked.push(record.toolId); },
+        checkpoint: async () => {} },
+      configure: async registry => {
+        for (const id of names) registry.register({ id, version: '1', description: id, effect: 'build',
+          inputSchema: { type: 'object', properties: {}, additionalProperties: false }, outputSchema: {},
+          resourceLocks: ['fixture:report'], requiredCapabilities: [], timeoutMs: 5000, outputLimit: 1024 },
+        () => { calls.push(id); return { data: {} }; },
+        { projectRoot: root, targets: [root], configRevision: 1, executableHash: 'a'.repeat(64) });
+      } }
+  });
+  assert.deepEqual(asked, names.slice(0, 1));
+  assert.deepEqual(calls, []);
+  assert.equal(run.status, 'incomplete');
+});
+
+for (const mode of ['failed', 'throw', 'retry', 'cancelled']) {
+  test(`P1-16 DAG ${mode}: only a successful attempt feeds dependent arguments`, async () => {
+    const calls = [], resolved = [];
+    const node = (id, extra = {}) => ({ id, toolId: id, args: {}, effect: 'read', ...extra });
+    const dag = await executeToolDag([node('check', { maxRetries: mode === 'retry' || mode === 'cancelled' ? 1 : 0 }),
+      node('report', { effect: 'build', dependsOn: ['check'], resolveArgs: done => {
+        resolved.push(done.check); return { checked: done.check.status };
+      } }), node('independent')], async n => {
+      calls.push(n.id);
+      if (n.id === 'check') {
+        if (mode === 'throw') throw Error('FIXTURE_FAILURE');
+        if (mode !== 'retry' || calls.length === 1) return { status: mode === 'cancelled' ? mode : 'failed' };
+      }
+      return { status: 'completed' };
+    }, { maxConcurrent: 1, resultStatus: result => result.status, continueIndependentReads: true });
+    assert.equal(dag.outcomes.check.status, mode === 'throw' ? 'failed' : mode === 'retry' ? 'completed' : mode);
+    assert.equal(dag.stats.retries, Number(mode === 'retry'));
+    assert.equal(dag.outcomes.check.attempts, mode === 'retry' ? 2 : 1);
+    assert.equal(dag.outcomes.report.status, mode === 'retry' ? 'completed' : 'skipped');
+    assert.deepEqual(resolved, mode === 'retry' ? [{ status: 'completed' }] : []);
+    assert.equal(calls.filter(name => name === 'report').length, Number(mode === 'retry'));
+    assert.equal(calls.filter(name => name === 'independent').length, Number(mode !== 'cancelled'));
+    if (mode === 'failed') assert.deepEqual(dag.outcomes.check.result, { status: 'failed' });
+  });
+}
+
+test('P1-16 cancelled read never journals its late success as a completed result', async () => {
+  const records = [], started = Promise.withResolvers(), finish = Promise.withResolvers();
+  const registry = new ToolRegistry({ journal: { append: async (type, record) => records.push({ type, ...record }) } });
+  register(registry, 'test.read', 'read', async () => { started.resolve(); return finish.promise; });
   const controller = new AbortController();
+  const pending = registry.execute('id', 'test.read', {}, controller.signal);
+  await started.promise;
+  controller.abort(Error('CANCELLED'));
+  await assert.rejects(pending, /CANCELLED/);
+  finish.resolve({ data: { late: true } });
+  await registry.drain();
+  assert.deepEqual(records.filter(r => r.type === 'result').map(r => r.status), ['cancelled']);
+});
+
+test('P1-16 cancelling a parallel batch retains the prior read and stops later reads', async () => {
+  const controller = new AbortController();
+  const entered = Promise.withResolvers();
   let started = 0;
   const handler = async (_args, signal) => {
     started++;
+    entered.resolve();
     await new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Error('CANCELLED')), { once: true }));
     return { data: {} };
   };
   const running = runAgent({ projectRoot: project, prompt: '取消并行' }, {
-    model: batchDriver([{ id: 'c1', name: 'test.p1', arguments: '{}' }, { id: 'c2', name: 'test.p2', arguments: '{}' }]),
+    model: batchDriver(['test.done', 'test.p1', 'test.p2'].map(name => ({ id: name, name, arguments: '{}' }))),
     knowledge, maxParallelTools: 1, signal: controller.signal,
-    tools: { analysis, configure: async registry => { register(registry, 'test.p1', 'read', handler);
+    tools: { analysis, configure: async registry => { register(registry, 'test.done', 'read', () => ({ data: {} }));
+      register(registry, 'test.p1', 'read', handler);
       register(registry, 'test.p2', 'read', handler); } }
   });
-  setTimeout(() => controller.abort(Error('CANCELLED')), 20);
+  await entered.promise;
+  controller.abort(Error('CANCELLED'));
   const run = await running;
   assert.equal(run.status, 'cancelled');
   assert.equal(started, 1, 'after cancellation the second read is never started');
+  assert.deepEqual(run.evidence.map(item => item.source), ['test.done']);
 });
 
 test('HTTP failures are terminal and never retried', async () => {

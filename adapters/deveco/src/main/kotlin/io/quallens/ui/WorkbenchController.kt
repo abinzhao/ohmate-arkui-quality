@@ -171,7 +171,9 @@ class WorkbenchController(private val project: Project) : Disposable {
         panel.showPage("appgallery-form"); refresh()
     }
     fun startAppGallery(input: JsonObject) = safe {
-        launch("appgallery") { service.runTask(WorkbenchText.text("上架审核", "AppGallery review"), "appgallery", input) }
+        launch("appgallery", appGalleryReviewAction(input) { request ->
+            service.runTask(WorkbenchText.text("上架审核", "AppGallery review"), "appgallery", request)
+        })
     }
     fun runDesignPreview() = startDesignPreview(JsonObject())
 
@@ -1027,7 +1029,8 @@ class WorkbenchController(private val project: Project) : Disposable {
                 val target = QualityInputFiles.guarded(root, relative)
                 val file = LocalFileSystem.getInstance().findFileByNioFile(target) ?: error("源文件不可用")
                 ReadAction.compute<QuickFixCandidate?, RuntimeException> {
-                    QuickFixService.get(project).candidate(file, row.finding)
+                    val current = service.currentForQuickFix(file) ?: return@compute null
+                    QuickFixService.get(project).candidate(file, row.finding, current)
                 } ?: error("源码已变化或该问题不支持安全修复，请重新检查")
             }
             ApplicationManager.getApplication().invokeLater {

@@ -3,7 +3,8 @@ import { fileIo } from '@kit.CoreFileKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { util } from '@kit.ArkTS';
 import { DEBUG } from 'BuildProfile';
-import { delayedFault, faultBatchFits, FAULT_FILE_LIMIT, FAULT_INBOX_LIMIT, FAULT_LOG_WATCHER_NAME, FAULT_ROW_LIMIT, SystemCrashParams }
+import { delayedFault, discardFaultFile, faultBatchFits, faultFileTime, FAULT_FILE_LIMIT, FAULT_INBOX_BYTES,
+  FAULT_INBOX_LIMIT, FAULT_INBOX_PATTERNS, FAULT_LOG_WATCHER_NAME, FAULT_ROW_LIMIT, SystemCrashParams }
   from '@quallens/debug-kit/src/main/ets/FaultInbox';
 
 /** API21+ delayed fault receiver. It only persists bounded system event fields for the next launch. */
@@ -83,8 +84,25 @@ export default class FaultLogReceiver extends FaultLogExtensionAbility {
     const pending = target + '.tmp';
     let created = false;
     try {
-      const names = fileIo.listFileSync(dir, { listNum: FAULT_INBOX_LIMIT, filter: { displayName: ['quallens-fault-*.json'] } });
-      if (names.length >= FAULT_INBOX_LIMIT) { throw new Error('FAULT_INBOX_FULL'); }
+      const names = fileIo.listFileSync(dir, { filter: { displayName: FAULT_INBOX_PATTERNS } });
+      const now = Date.now();
+      let count = 0, total = 0;
+      for (const name of names) {
+        const stagedAt = faultFileTime(name);
+        if (stagedAt === undefined) { continue; }
+        const path = dir + '/' + name, stat = fileIo.lstatSync(path);
+        if (!stat.isFile() && !stat.isSymbolicLink()) { continue; }
+        if (stat.isSymbolicLink() || discardFaultFile(stagedAt, stat.size, name.endsWith('.tmp'), now)) {
+          fileIo.unlinkSync(path);
+          this.trace('extension-cleaned-entry');
+          continue;
+        }
+        count++; total += stat.size;
+      }
+      if (count >= FAULT_INBOX_LIMIT || total + bytes.length > FAULT_INBOX_BYTES) {
+        hilog.warn(0x514c, 'QualLensFault', '延迟故障暂存配额已满，未保存新批次');
+        return;
+      }
       const file = fileIo.openSync(pending, fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY);
       created = true;
       try {
@@ -95,7 +113,7 @@ export default class FaultLogReceiver extends FaultLogExtensionAbility {
           offset += written;
         }
         fileIo.fsyncSync(file.fd);
-} finally { fileIo.closeSync(file.fd); }
+      } finally { fileIo.closeSync(file.fd); }
       fileIo.renameSync(pending, target);
       this.trace('extension-staged-rows', rows.length);
     } catch (_) {

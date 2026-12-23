@@ -196,13 +196,66 @@ export function matrixDocumentCurrent(root, report) {
   try { return readLocal(root, 'docs/acceptance/STATUS.md', 2 * 1024 * 1024).toString('utf8') === renderMatrix(report); }
   catch { return false; }
 }
+const faultClasses = new Map([['mechanism', 'mechanisms'], ['signal', 'signals'],
+  ['fault-classification', 'faultClassifications'], ['static-risk', 'staticRisks'], ['procedure', 'procedures']]);
+export function validFaultLibrary(row) {
+  const counts = row?.counts;
+  return validHash(row?.sourceHash) && counts?.team === 0 && Number.isSafeInteger(counts.total) &&
+    counts.total >= 50 && row.uniqueIds === counts.total && counts.mechanisms >= 60 &&
+    [...faultClasses.values()].every(key => Number.isSafeInteger(counts[key]) && counts[key] >= 0) &&
+    row.categoryTotal === counts.total && [...faultClasses.values()].reduce((n, key) => n + counts[key], 0) === counts.total;
+}
+/** 对同一构建态目录逐页重新计数；摘要字段本身不能证明某个 ID 是直接机制。 */
+export function collectFaultLibrary(readPage) {
+  const ids = new Set(), actual = Object.fromEntries([...faultClasses.values()].map(key => [key, 0]));
+  let first;
+  do {
+    const page = readPage(ids.size);
+    first ??= page;
+    if (!page?.ruleCatalog || !validHash(page.sourceHash) || page.sourceHash !== first.sourceHash ||
+        page.offset !== ids.size || page.total !== first.total || !Number.isSafeInteger(page.total) ||
+        page.total !== page.counts?.total || !Array.isArray(page.items) || !page.items.length ||
+        ids.size + page.items.length > page.total || ['team', ...Object.keys(actual)].some(k => page.counts[k] !== first.counts[k]))
+      throw Error('ACCEPTANCE_PROOF_FAULT_LIBRARY_PAGE');
+    for (const item of page.items) {
+      const key = faultClasses.get(item?.classification);
+      if (!key || !item.faultRule || item.sourceHash !== page.sourceHash || !text(item.id) || ids.has(item.id))
+        throw Error('ACCEPTANCE_PROOF_FAULT_LIBRARY_ITEM');
+      ids.add(item.id); actual[key]++;
+    }
+  } while (ids.size < first.total);
+  const row = { sourceHash: first.sourceHash, uniqueIds: ids.size,
+    categoryTotal: Object.values(actual).reduce((a, b) => a + b, 0), counts: first.counts };
+  if (!validFaultLibrary(row) || Object.keys(actual).some(k => actual[k] !== row.counts[k]))
+    throw Error('ACCEPTANCE_PROOF_FAULT_LIBRARY_COUNTS');
+  return row;
+}
+/** 分页前后复核真正执行的 CLI 字节，刷新矩阵时不得把旧目录改绑到新构建。 */
+export function collectBuiltFaultLibrary(root) {
+  const name = 'build/node/quallens.mjs', hash = () => sha256(readLocal(root, name));
+  const runtimeSha256 = hash();
+  const proof = collectFaultLibrary(offset => {
+    if (hash() !== runtimeSha256) throw Error('ACCEPTANCE_PROOF_FAULT_LIBRARY_RUNTIME');
+    const result = JSON.parse(execFileSync(process.execPath, [path.join(root, name), 'rules', 'catalog',
+      '--format', 'json', '--limit', '100', '--offset', String(offset)],
+      { cwd: root, encoding: 'utf8', timeout: 120000, maxBuffer: 16 * 1024 * 1024 }));
+    if (result.status !== 'completed' || result.data?.status !== 'completed') throw Error('ACCEPTANCE_PROOF_FAULT_LIBRARY_RUN');
+    return result.data.data;
+  });
+  if (hash() !== runtimeSha256) throw Error('ACCEPTANCE_PROOF_FAULT_LIBRARY_RUNTIME');
+  return { ...proof, runtimeSha256 };
+}
 /** Accuracy cannot replace current compilation or minimum-device execution. */
 export function inspectTopic4(report, manifest) {
   const evidence = new Map(report.evidence.map(record => [record.id, record]));
   const qualified = (record, id) => {
     const checks = record.files.flatMap(file => file.checks ?? []);
     if (id === 'docsExamples') return checks.some(check => check.pointer.endsWith('/compilation/exitCode') && check.equals === 0);
-    if (id === 'faultLibrary') return checks.some(check => check.pointer.endsWith('/counts/total') && Number.isInteger(check.equals) && check.equals >= 50);
+    if (id === 'faultLibrary') {
+      const runtime = manifest.artifacts?.find(artifact => artifact.id === 'cli-runtime')?.sha256;
+      return validHash(runtime) && record.artifactIds.includes('cli-runtime') &&
+        checks.some(check => check.pointer === '/faultLibrary' && validFaultLibrary(check.equals) && check.equals.runtimeSha256 === runtime);
+    }
     return record.deviceApis?.some(api => id === 'api20Device' ? api === 20 : api === 20 || api === 26);
   };
   const requirements = [

@@ -2,12 +2,14 @@ import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
 import { ConfigStore, modelSnapshot, type AppGalleryExecutionContext } from '@quallens/agent-runtime';
-import { appGalleryPath, appGalleryMarkdown, appGalleryChecklist, appGalleryNotes, verifyAppGalleryInputs, sarif, type AppGalleryData } from '@quallens/core';
+import { appGalleryPath, appGalleryMarkdown, appGalleryChecklist, appGalleryNotes, previewAppGalleryImages, verifyAppGalleryInputs, sarif, type AppGalleryData } from '@quallens/core';
 import type { QualityRun, ArtifactReference } from '@quallens/contracts';
 import type { CliHost } from './host.js';
 import { integer, type Command } from './arguments.js';
 import { captureFailure, captureOptions, captureShots } from './capture.js';
-import { outcome, type CliIO, type CliResult } from './io.js';
+import { outcome, type CliIO, type CliResult, type TerminalControls } from './io.js';
+import { approvalRequest } from './approval.js';
+import { terminalText } from './fix-diff.js';
 
 async function exportReports(root: string, output: string, run: QualityRun, signal: AbortSignal) {
   appGalleryPath(output);
@@ -36,7 +38,7 @@ async function exportReports(root: string, output: string, run: QualityRun, sign
   }
   return Object.keys(documents).map(name => `${output}/${name}`);
 }
-export async function appgalleryCommand(command: Command, host: CliHost, io: CliIO): Promise<CliResult> {
+export async function appgalleryCommand(command: Command, host: CliHost, io: CliIO, terminal: TerminalControls): Promise<CliResult> {
   if (command.name !== 'appgallery check') {
     const args = command.name === 'appgallery rule' ? { id: command.args[0] } :
       { offset: integer(command, 'offset', 0, 10000, 0), limit: integer(command, 'limit', 1, 100, 40) };
@@ -44,6 +46,15 @@ export async function appgalleryCommand(command: Command, host: CliHost, io: Cli
     return outcome(result, result.status, result.error?.code ?? (result.status === 'completed' ? 'OK' : 'INCOMPLETE'), result.missing);
   }
   const o = command.options, args: Record<string, unknown> = {};
+  const images = typeof o['ai-images'] === 'string' ? o['ai-images'].split(',').map(s => s.trim()) : undefined;
+  if (images) {
+    if (o.ai !== true || images.length > 3 || new Set(images).size !== images.length ||
+      images.some(s => !s || s.length > 1024 || /[\p{Cc}\p{Cf}]/u.test(s) || terminalText(s) !== s))
+      throw Error('CLI_ARGUMENT: --ai-images 需要 --ai 和 1–3 个可明确展示的不重复截图文件');
+    images.forEach(appGalleryPath);
+    if (!terminal.interactive) return outcome(null, 'requiresApproval', 'APPROVAL_TTY_REQUIRED',
+      ['未发送文本或图片；请在真实终端核对原图范围，或移除 --ai-images 仅复核文本']);
+  }
   for (const [flag, key] of [['metadata', 'metadata'], ['privacy-policy', 'privacyPolicy'], ['portfolio', 'portfolio'],
     ['artifact', 'artifact'], ['appanalyzer', 'appanalyzer']])
     if (o[flag] !== undefined) { appGalleryPath(String(o[flag])); args[key] = o[flag]; }
@@ -71,9 +82,35 @@ export async function appgalleryCommand(command: Command, host: CliHost, io: Cli
     if (selected) {
       const frozen = modelSnapshot(selected.provider, config.revision);
       context.provider = frozen.config; context.configRevision = frozen.configRevision;
+      if (images) {
+        if (!frozen.capabilities.inputModalities.includes('image'))
+          throw Error('APPGALLERY_IMAGE_UNAVAILABLE: 当前模型不支持图片；请移除 --ai-images 仅复核文本');
+        const { type: provider, endpoint, model } = frozen.config;
+        if ([endpoint, model].some(s => terminalText(s) !== s || /[\p{Cc}\p{Cf}]/u.test(s)))
+          throw Error('APPGALLERY_IMAGE_SELECTION: 不能明确展示接收端；未发送图片');
+        const preview = await previewAppGalleryImages({ ...args, projectRoot: host.root, signal: io.signal,
+          product: typeof o.product === 'string' ? o.product : undefined }, images);
+        args.screenshots = preview.screenshots;
+        const consent = { provider, endpoint, model, files: preview.files };
+        const description = `用途：上架截图视觉复核（个人信息、第三方元素、宣传一致性）。接收端：${provider} · ${model} · ${endpoint}。` +
+          `本轮视觉复核仅发送以上 ${images.length} 张原图及相对路径、尺寸，失败时可能对同图重试一次。不会自动遮盖，请先在本地遮盖敏感内容。拒绝则仅复核文本，Ctrl-C 取消本轮。`;
+        const request = approvalRequest(host.root, images, 'appgallery.reviewImages', description, consent);
+        request.action.capabilities = ['send-model-images']; request.action.configRevision = frozen.configRevision;
+        let timer: NodeJS.Timeout | undefined;
+        try {
+          const approved = await new Promise<boolean>((resolve, reject) => {
+            timer = setTimeout(() => reject(Error('APPROVAL_EXPIRED: 请重新确认图片范围')), Math.max(0, request.expiresAt - Date.now()));
+            terminal.approve(request, decision => resolve(decision === 'approve'));
+          });
+          io.signal.throwIfAborted();
+          if (Date.now() >= request.expiresAt) throw Error('APPROVAL_EXPIRED: 请重新确认图片范围');
+          if (approved) context.imageConsent = consent;
+        } finally { clearTimeout(timer); }
+      }
     }
   }
   const result = await host.call('appgallery.check', args, io.signal, context);
+  if (result.status === 'cancelled') return outcome(result, 'cancelled', 'CANCELLED', result.missing);
   if (result.error) return outcome(result, result.status, result.error.code, result.missing);
   const observation = result.data as QualityRun;
   const ref = (observation.data as { reportArtifact: ArtifactReference }).reportArtifact;
@@ -90,12 +127,14 @@ export async function appgalleryCommand(command: Command, host: CliHost, io: Cli
   const truncated = Buffer.byteLength(JSON.stringify(run)) > 2 * 1024 * 1024;
   const shown = truncated ? observation : run;
   // 未配置模型时本轮 AI 复核未执行，不能按 completed 退出 0。
-  const status = run.status === 'failed' ? 'failed' : truncated || missingModel ? 'incomplete' : run.status;
+  const status = run.status === 'cancelled' || run.status === 'failed' ? run.status :
+    truncated || missingModel ? 'incomplete' : run.status;
   const gaps = [...new Set([...run.missing, ...captureGaps,
     ...(truncated ? ['终端观察已截断；完整报告请读取受管产物或使用 --output 导出'] : [])])];
   const finalStatus = captureGaps.length && status === 'completed' ? 'incomplete' : status;
   return outcome({ ...result, status: finalStatus, truncated, data: shown, exported,
     ...(captured ? { capture: { status: captured.result.status, directory: captured.directory,
       device: captured.device, files: captured.files } } : {}) }, finalStatus,
-    missingModel ? 'MODEL_REQUIRED' : finalStatus === 'completed' ? 'OK' : 'INCOMPLETE', gaps);
+    finalStatus === 'cancelled' ? 'CANCELLED' : finalStatus === 'failed' ? 'APPGALLERY_FAILED' :
+      missingModel ? 'MODEL_REQUIRED' : finalStatus === 'completed' ? 'OK' : 'INCOMPLETE', gaps);
 }

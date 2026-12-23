@@ -13,7 +13,8 @@ const allowedChildren: Record<string, Set<string>> = {
 /** ArkUI rendering/list/state checks derived from rendering-control and scrollable-component skills. */
 export function analyzeArkuiExtraAst(analysis: QualityAnalysis, parser: ArkParser, source: AstNode,
   snapshot: TextSnapshot, sdk: QualitySdk, uiRoot: (node: AstNode) => AstNode,
-  renders: (node: AstNode, callbacks?: boolean) => boolean, structOf: (node: AstNode) => AstNode) {
+  renders: (node: AstNode, callbacks?: boolean) => boolean, structOf: (node: AstNode) => AstNode,
+  preorder: readonly AstNode[]) {
   const k = parser.SyntaxKind, text = (node: AstNode): string => node?.getText(source) ?? '';
   const decorators = (node: AstNode): string[] => (node?.modifiers ?? node?.decorators ?? [])
     .filter((m: AstNode) => m.kind === k.Decorator).map((m: AstNode) => text(m.expression).split('(')[0]);
@@ -210,9 +211,8 @@ export function analyzeArkuiExtraAst(analysis: QualityAnalysis, parser: ArkParse
           '非 Hyperlink 组件调用 preventDefault', 'preventDefault called on a non-Hyperlink component',
           '仅 Hyperlink 明确支持 preventDefault；改用组件支持的事件控制方式。', 'Only Hyperlink explicitly supports preventDefault; use the component-supported event control.', 0.85);
     }
-    parser.forEachChild(node, visit);
   }
-  visit(source);
+  for (const node of preorder) visit(node);
   for (const [struct, calls] of watcher) {
     const removed = new Set<string>(), visited = new Set<AstNode>();
     const identity = (call: AstNode): string | undefined => {

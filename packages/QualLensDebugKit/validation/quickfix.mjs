@@ -25,6 +25,64 @@ function scanText(projectRoot, text) {
 
 const selfAssign = run => run.findings.filter(f => f.ruleId === 'ARKUI-STATE-SELF-ASSIGN');
 
+const assignment = 'this.count = this.count';
+const withMethod = body => [
+  '@ComponentV2', 'struct Case {', '  @Local count: number = 0;', '  mutate() {',
+  ...body, '  }', "  build() { Text('case') }", '}'
+].join('\r\n');
+
+test('自赋值删除覆盖独立语句边界，保留相邻语句和注释，应用后解析和复扫通过', async () => {
+  const root = path.resolve('packages/QualLensDebugKit');
+  for (const statement of [assignment + ';', '(' + assignment + ');', assignment]) {
+    const body = ['    this.count++;', '    { /* before */ ' + statement + ' /* after */ }', '    this.count--;'];
+    const text = withMethod(body);
+    const first = await scanText(root, text);
+    assert.deepEqual(first.errors, []);
+    const [finding] = selfAssign(first);
+    assert.equal(finding?.fixCapability, 'safe-local', statement);
+    const preview = applyEdits(text, 'quickfix', finding.fixPlan);
+    assert.equal(preview, text.replace(statement, ''));
+    const second = await scanText(root, preview);
+    assert.deepEqual(second.errors, []);
+    assert.ok(second.evidence.some(item => item.source === file && item.result === 'parsed'));
+    assert.deepEqual(selfAssign(second), []);
+  }
+});
+
+test('表达式、单语句分支和不能安全拼接的自赋值只给人工建议', async () => {
+  const body = [
+    '    consume(' + assignment + ');',
+    '    const cb = () => (' + assignment + ');',
+    '    if (flag) ' + assignment + '; else consume(1);',
+    '    while (flag) ' + assignment + ';',
+    '    const value = (' + assignment + ');',
+    '    this.count = /* keep */ this.count;',
+    '    consume(1)', '    ' + assignment + ';', '    [1].forEach(cb);',
+    '    return (' + assignment + ');'
+  ];
+  const text = withMethod(body);
+  const run = await scanText(path.resolve('packages/QualLensDebugKit'), text);
+  assert.deepEqual(run.errors, []);
+  const findings = selfAssign(run);
+  assert.equal(findings.length, 8);
+  assert.deepEqual(findings.map(item => item.fixCapability), Array(8).fill('manual'));
+  assert.ok(findings.every(item => !item.fixPlan && item.suggestion));
+});
+
+test('自赋值的缓存命中保留语句补丁，不把人工建议提升为可删除', async t => {
+  const cacheDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-quickfix-cache-'));
+  t.after(() => fs.rm(cacheDirectory, { recursive: true, force: true }));
+  const text = withMethod(['    ' + assignment + ';', '    return (' + assignment + ');']);
+  const input = { projectRoot: path.resolve('packages/QualLensDebugKit'), files: snapshots(text), cacheDirectory };
+  const cold = await scan(input), warm = await scan(input);
+  assert.equal(warm.data.incremental.hits, 1);
+  assert.deepEqual(selfAssign(warm), selfAssign(cold));
+  const [safe, manual] = selfAssign(warm);
+  assert.equal(safe.fixPlan.edits[0].expectedText, assignment + ';');
+  assert.equal(manual.fixCapability, 'manual');
+  assert.ok(!manual.fixPlan);
+});
+
 async function cliFixture(run, text = "header 😀\r\nold\r\nkeep\r\nold\r\nlast") {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-fix-review-')));
   const target = path.join(root, 'Example.ets');

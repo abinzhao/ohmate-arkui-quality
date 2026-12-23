@@ -1,7 +1,10 @@
 import sources from '../../resources/official/appgallery/sources.json' with { type: 'json' };
+import index from '../../resources/official/appgallery/policy-index.json' with { type: 'json' };
 import type { AppGalleryRule, AppGalleryDimension } from './appgallery-types.js';
 
 export const APPGALLERY_RULE_VERSION = '2026-11-10.2';
+// 本地规则快照、映射索引和官方页面更新时间分开记录。
+const { guideLocators, ...coverage } = index;
 // 每个专题项保留逐条人工核对点。自动子检查独立登记，避免把目录完整度当作判定准确率。
 const groups: [string, string, AppGalleryDimension, string, string, string, string[]][] = [
   ['AG-35-01', '系统功能重复', 'value', 'value', 'System feature duplication', '提供专业能力与可感知的独特价值', ['系统功能差异', '垂直场景', '交互价值']],
@@ -54,6 +57,8 @@ const groups: [string, string, AppGalleryDimension, string, string, string, stri
   ['AG-FL-07', '提交桌面最近任务图标', 'assets', 'release', 'Store desktop and mission icons', '三者完全一致；启动页图标不能代替最近任务图标', ['桌面渲染', '最近任务渲染', '非默认图标']],
   ['AG-FL-08', '发布可搜索条件', 'release', 'release', 'Store search availability', '核对 HarmonyOS 5+、设备 API 范围、发布类型与定时上架', ['系统版本', 'API范围', '发布设备', '上架时间', 'IPv6']]
 ];
+export const APPGALLERY_POLICY_COVERAGE = { ...coverage,
+  verifiedRuleCount: groups.filter(([id]) => Object.hasOwn(guideLocators, id)).length, totalRules: groups.length };
 export const APPGALLERY_AUTO_CHECKS: Record<string, [string, AppGalleryRule['detector']][]> = {
   'AG-35-01': [['keywords', 'heuristic']], 'AG-35-02': [['static-content', 'heuristic']],
   'AG-35-03': [['prank', 'heuristic']], 'AG-35-04': [['web-container', 'heuristic']],
@@ -86,17 +91,26 @@ export const APPGALLERY_RULES: AppGalleryRule[] = groups.map(([id, title, dimens
   const source = sources.find(s => s.name === name);
   if (!source || !source.url || !source.acquiredAt || !/^[a-f0-9]{64}$/.test(source.textHash)) throw Error(`APPGALLERY_SOURCE: ${name}`);
   const automatic = APPGALLERY_AUTO_CHECKS[id];
+  const manualIds = manual.map((_, i) => `${id}:manual-${i + 1}`);
+  const locator = (guideLocators as Record<string, { clause: string; scope: string } | undefined>)[id];
+  const forumClause = id.startsWith('AG-35') ? '3.5' : id.startsWith('AG-36') ? '3.6' :
+    id.startsWith('AG-37') ? '3.7' : id === 'AG-FL-05' ? '5' : null;
   const high = new Set(['AG-PR-01', 'AG-PR-02', 'AG-PR-03', 'AG-PR-04', 'AG-PR-05', 'AG-UR-03', 'AG-UR-04', 'AG-UR-07',
     'AG-UR-10', 'AG-FL-02', 'AG-FL-03', 'AG-FL-06', 'AG-INFO-03', 'AG-INFO-07', 'AG-INFO-08', 'AG-UR-06', 'AG-UR-08', 'AG-FL-08']);
   return { id, title, titleEn, dimension, clause: id.startsWith('AG-35') ? '3.5' : id.startsWith('AG-36') ? '3.6' :
     id.startsWith('AG-37') ? '3.7' : name, detector: automatic[0][1],
     aiEligible: automatic.some(c => c[1] === 'heuristic'), applicability: `涉及“${title}”的实际业务或提审材料；未找到线索不证明不适用`,
-    checks: [...automatic.map(c => `${id}:${c[0]}`), ...manual.map((_, i) => `${id}:manual-${i + 1}`)],
+    checks: [...automatic.map(c => `${id}:${c[0]}`), ...manualIds],
+    evidencePlan: { automatic: automatic.filter(c => c[1] !== 'metadata').map(c => `${id}:${c[0]}`),
+      material: automatic.filter(c => c[1] === 'metadata').map(c => `${id}:${c[0]}`), manual: manualIds },
     severity: high.has(id) ? 'high' : id.startsWith('AG-35') || id.startsWith('AG-36') || id.startsWith('AG-37') ? 'medium' : 'low',
     blocking: ['AG-PR-01', 'AG-PR-02', 'AG-PR-04', 'AG-PR-05', 'AG-UR-10', 'AG-FL-02', 'AG-FL-03', 'AG-FL-06', 'AG-INFO-03', 'AG-FL-08'].includes(id),
     inputs: ['app-json', 'module-json', 'resources', 'ets', 'metadata', ...(name === 'privacy' ? ['privacy-policy'] : []),
       ...(dimension === 'assets' ? ['screenshots'] : []), ...(name === 'homogeneity' ? ['portfolio'] : [])],
-    source: { ...source, section: `${source.title} / ${title}` },
+    source: { ...source, kind: 'forum-explanation', section: `${source.title} / ${title}` },
+    policy: { url: index.guide, clause: locator?.clause ?? forumClause, version: locator ? index.guideUpdatedAt : null,
+      verified: !!locator, basis: locator ? 'official-clause' : forumClause ? 'forum-reference' : 'unmapped',
+      ...(locator ? { scope: locator.scope } : {}) },
     evidenceBoundary: '静态配置、文本与依赖线索不证明运行行为、材料真实性、市场状态或华为审核结论；人工项必须补现场证据',
     suggestion, suggestionEn: `Review ${titleEn.toLowerCase()} against the linked official requirements; verify behavior and submission materials.`,
   };
@@ -107,9 +121,16 @@ export function appGalleryRule(id: string): AppGalleryRule {
   if (!rule) throw Error('APPGALLERY_RULE_NOT_FOUND');
   return rule;
 }
+export function primaryLocator(rule: AppGalleryRule) {
+  const { clause, basis, verified, version, scope } = rule.policy;
+  if (verified) return `主政策 §${clause}（页面更新 ${version}）：${scope}`;
+  return clause ? `主政策定位 ${clause}（${basis === 'forum-reference' ? '论坛转述' : '审查索引'}，原文及版本未核验）` :
+    '主政策条款未对照，版本未核验';
+}
 export function queryAppGalleryRules(input: { id?: string; offset?: number; limit?: number } = {}) {
   const offset = input.offset ?? 0, limit = input.limit ?? 40;
   if (!Number.isInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 100) throw Error('APPGALLERY_PAGINATION');
   return { schemaVersion: 'quallens.appgallery-rules/1.0', version: APPGALLERY_RULE_VERSION,
-    total: APPGALLERY_RULES.length, offset, rules: input.id ? [appGalleryRule(input.id)] : APPGALLERY_RULES.slice(offset, offset + limit) };
+    total: APPGALLERY_RULES.length, offset, policyCoverage: APPGALLERY_POLICY_COVERAGE,
+    rules: input.id ? [appGalleryRule(input.id)] : APPGALLERY_RULES.slice(offset, offset + limit) };
 }

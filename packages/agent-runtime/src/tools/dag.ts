@@ -1,4 +1,4 @@
-import { stableHash, type ToolEffect } from '@quallens/contracts';
+import { stableHash, type ToolEffect, type ToolResult } from '@quallens/contracts';
 
 export interface ToolDagNode {
   id: string;
@@ -12,14 +12,14 @@ export interface ToolDagNode {
   /** 依赖节点完成后，用其结果解析本轮参数（如引用前序产物）。 */
   resolveArgs?: (completed: Record<string, unknown>) => Record<string, unknown>;
 }
-export type ToolDagNodeStatus = 'queued' | 'waiting' | 'running' | 'retry' | 'completed' | 'failed' | 'skipped';
+export type ToolDagNodeStatus = 'queued' | 'waiting' | 'running' | 'retry' | ToolResult['status'] | 'skipped';
 export interface ToolDagProgress {
   nodeId: string; toolId: string; status: ToolDagNodeStatus; attempt: number;
   dependsOn: string[]; completed: number; total: number;
 }
 export interface ToolDagOutcome<T> {
   id: string;
-  status: 'completed' | 'failed' | 'skipped';
+  status: ToolResult['status'] | 'skipped';
   attempts: number;
   result?: T;
   error?: string;
@@ -29,7 +29,8 @@ export interface ToolDagResult<T> {
   outcomes: Record<string, ToolDagOutcome<T>>;
   order: string[];
   duplicates: string[];
-  stats: { nodes: number; completed: number; failed: number; skipped: number; retries: number; maxConcurrent: number; parallelBatches: number };
+  stats: { nodes: number; completed: number; failed: number; skipped: number; incomplete: number; requiresApproval: number;
+    cancelled: number; retries: number; maxConcurrent: number; parallelBatches: number };
 }
 export interface ToolDagOptions<T> {
   signal?: AbortSignal;
@@ -37,6 +38,11 @@ export interface ToolDagOptions<T> {
   maxNodes?: number;
   defaultRetries?: number;
   onProgress?: (progress: ToolDagProgress) => void;
+  onOutcome?: (outcome: ToolDagOutcome<T>) => void;
+  /** Plain values use promise semantics. Tool executors explicitly classify their result envelopes. */
+  resultStatus?: (result: T) => ToolResult['status'];
+  /** After a failure only independent, unlocked reads may opt in to starting. Cancellation always stops admission. */
+  continueIndependentReads?: boolean;
   isRetryable?: (error: unknown, node: ToolDagNode) => boolean;
 }
 
@@ -107,6 +113,8 @@ export async function executeToolDag<T>(nodes: ToolDagNode[], execute: (node: To
   const results: Record<string, unknown> = {};
   const order: string[] = [];
   let resolvedCount = 0, retries = 0, maxConcurrentSeen = 0, parallelBatches = 0;
+  let stopped = false, cancelled = false;
+  const mayStart = (node: ToolDagNode) => !cancelled && (!stopped || (options.continueIndependentReads && !isExclusive(node)));
   const emit = (node: ToolDagNode, status: ToolDagNodeStatus, attempt = 0) => {
     options.onProgress?.({
       nodeId: node.id, toolId: node.toolId, status, attempt,
@@ -115,8 +123,11 @@ export async function executeToolDag<T>(nodes: ToolDagNode[], execute: (node: To
   };
   const resolve = (node: ToolDagNode, outcome: ToolDagOutcome<T>) => {
     outcomes[node.id] = outcome;
-    if (outcome.result !== undefined) results[node.id] = outcome.result;
+    if (outcome.status === 'completed' && outcome.result !== undefined) results[node.id] = outcome.result;
+    if (outcome.status !== 'completed' && outcome.status !== 'skipped') stopped = true;
+    if (outcome.status === 'cancelled') cancelled = true;
     resolvedCount++;
+    options.onOutcome?.(outcome);
   };
   const executeNode = async (node: ToolDagNode): Promise<void> => {
     const args = node.resolveArgs ? node.resolveArgs({ ...results }) : node.args;
@@ -127,25 +138,28 @@ export async function executeToolDag<T>(nodes: ToolDagNode[], execute: (node: To
       signal.throwIfAborted();
       attempt++;
       emit(node, attempt === 1 ? 'running' : 'retry', attempt);
+      let outcome: ToolDagOutcome<T>, cause: unknown;
       try {
         const result = await execute(resolvedNode, signal);
         signal.throwIfAborted();
-        order.push(node.id);
-        resolve(node, { id: node.id, status: 'completed', attempts: attempt, result });
-        emit(node, 'completed', attempt);
-        return;
+        const status = options.resultStatus?.(result) ?? 'completed';
+        outcome = { id: node.id, status, attempts: attempt, result };
+        cause = result;
       } catch (error) {
         if (signal.aborted) {
-          resolve(node, { id: node.id, status: 'failed', attempts: attempt, error: 'CANCELLED' });
-          emit(node, 'failed', attempt);
+          resolve(node, { id: node.id, status: 'cancelled', attempts: attempt, error: 'CANCELLED' });
+          emit(node, 'cancelled', attempt);
           throw signal.reason ?? Error('CANCELLED');
         }
-        const retryable = attempt <= retryLimit && (options.isRetryable?.(error, node) ?? true);
-        if (retryable) { retries++; emit(node, 'retry', attempt); continue; }
-        resolve(node, { id: node.id, status: 'failed', attempts: attempt, error: String(error).slice(0, 500) });
-        emit(node, 'failed', attempt);
-        return;
+        outcome = { id: node.id, status: 'failed', attempts: attempt, error: String(error).slice(0, 500) };
+        cause = error;
       }
+      if (outcome.status === 'failed' && mayStart(node) && attempt <= retryLimit && (isRead(node) || node.idempotent) &&
+        (options.isRetryable?.(cause, node) ?? true)) { retries++; continue; }
+      if (outcome.status === 'completed') order.push(node.id);
+      resolve(node, outcome);
+      emit(node, outcome.status, attempt);
+      return;
     }
   };
 
@@ -161,9 +175,9 @@ export async function executeToolDag<T>(nodes: ToolDagNode[], execute: (node: To
         const node = byId.get(id)!;
         const deps = dependencies.get(id) ?? [];
         const failed = deps.find(dep => outcomes[dep] && outcomes[dep].status !== 'completed');
-        if (failed) {
+        if (failed || !mayStart(node)) {
           pending.delete(id);
-          resolve(node, { id, status: 'skipped', attempts: 0, error: 'TOOL_DEPENDENCY_FAILED' });
+          resolve(node, { id, status: 'skipped', attempts: 0, error: failed ? 'TOOL_DEPENDENCY_FAILED' : 'TOOL_NOT_EXECUTED' });
           emit(node, 'skipped');
           changed = true; continue;
         }
@@ -221,6 +235,9 @@ export async function executeToolDag<T>(nodes: ToolDagNode[], execute: (node: To
       nodes: total,
       completed: list.filter(item => item.status === 'completed').length,
       failed: list.filter(item => item.status === 'failed').length,
+      incomplete: list.filter(item => item.status === 'incomplete').length,
+      requiresApproval: list.filter(item => item.status === 'requiresApproval').length,
+      cancelled: list.filter(item => item.status === 'cancelled').length,
       skipped: list.filter(item => item.status === 'skipped').length,
       retries, maxConcurrent: maxConcurrentSeen, parallelBatches
     }

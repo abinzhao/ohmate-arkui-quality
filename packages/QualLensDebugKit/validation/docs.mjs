@@ -1,4 +1,6 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
+import './docs-cache-cases.mjs';
+import './docs-bridge-identity.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -16,6 +18,9 @@ const projectAt = process.argv.indexOf('--project');
 const project = path.resolve(projectAt >= 0 ? process.argv[projectAt + 1] : 'packages/QualLensDebugKit');
 if (projectAt >= 0 && (!process.argv[projectAt + 1] || !process.argv.includes('--live-build')))
   throw Error('A real --project requires --live-build');
+
+const cacheDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-docs-suite-'));
+after(() => fs.rm(cacheDirectory, { recursive: true, force: true }));
 
 test('示例按声明读取同一行字段、忽略旧注释并省略可空剩余参数', async () => {
   const file = 'entry/src/main/ets/utils/Issue73.ts';
@@ -58,7 +63,43 @@ test('示例类型绑定不依赖文件顺序，调用别名避开来源类型',
 
 async function generate() {
   const { files } = await discoverFiles(project);
-  return executeTask('docs', { projectRoot: project, files, product: 'default', locale: 'zh-CN' });
+  return executeTask('docs', { projectRoot: project, files, product: 'default', locale: 'zh-CN', cacheDirectory });
+}
+
+function unsupportedContracts(run) {
+  const symbols = new Map(run.data.symbols.map(symbol => [symbol.id, symbol]));
+  return run.data.examples.filter(example => example.status === 'unsupported').map(example => {
+    assert.ok(example.reason?.trim(), example.symbolId);
+    const { file, name } = symbols.get(example.symbolId);
+    return { symbolId: example.symbolId, file, name, reason: example.reason };
+  });
+}
+
+function injectTypeError(sample) {
+  const marker = 'build() {', at = sample.text.indexOf(marker);
+  assert.notEqual(at, -1, '示例中必须存在注入位置');
+  const line = sample.text.slice(0, at).split('\n').length;
+  sample.text = sample.text.replace(marker, "private broken: number = 'not a number';\n  " + marker);
+  return line;
+}
+
+function checkProfileControls(profile, positive, broken, target, line) {
+  const passed = positive.environment.exampleCompilation, failed = broken.environment.exampleCompilation;
+  const pageProfile = 'entry/src/main/resources/base/profile/' + profile + '.json';
+  const input = receipt => receipt.inputs.find(item => item.file === target.file && item.pageProfile === pageProfile);
+  assert.equal(passed.inputHash, positive.inputHash);
+  assert.equal(failed.inputHash, broken.inputHash);
+  assert.equal(passed.sdk.status, 'observed');
+  assert.equal(passed.exitCode, 0);
+  assert.equal(input(passed)?.compilerObserved, true);
+  assert.ok(input(failed));
+  assert.ok(Number.isInteger(failed.exitCode) && failed.exitCode !== 0);
+  assert.equal(target.status, 'failed');
+  const location = failed.firstErrors.find(error => error.symbolId === target.symbolId && error.file === target.file);
+  assert.equal(location?.line, line);
+  assert.ok(location.column > 0);
+  console.log(JSON.stringify({ profile, inputHash: positive.inputHash, positive: { exitCode: 0, input: input(passed), sdk: passed.sdk },
+    negative: { exitCode: failed.exitCode, inputHash: broken.inputHash, location }, unsupported: unsupportedContracts(positive) }));
 }
 
 test('component docs match a deep explicit root with standard relative path notation', async () => {
@@ -241,7 +282,7 @@ test('Markdown keeps the same source version and return contract as the machine 
   { skip: projectAt >= 0 ? '内置 VersionedContract 夹具仅适用于唯一验证工程；外部工程只跑提取与实编' : false }, async () => {
   const file = 'entry/src/main/ets/utils/VersionedContract.ets';
   const text = '/** Returns the label.\n * @since 20\n */\nexport function label(count: number = 1): string { return String(count); }';
-  const run = await executeTask('docs', { projectRoot: project, locale: 'zh-CN',
+  const run = await executeTask('docs', { projectRoot: project, cacheDirectory, locale: 'zh-CN',
     files: [{ file, text, revision: '1', contentHash: contentHash(text) }] });
   const [symbol] = JSON.parse(run.data.json).symbols;
   assert.equal(symbol.version, '20');
@@ -338,6 +379,7 @@ async function compileHere(run, symbolIds) {
 if (projectAt >= 0) {
   test('existing real-project public examples compile and a type-error control fails', async () => {
     const run = await generate();
+    console.log(JSON.stringify({ unsupported: unsupportedContracts(run) }));
     const before = JSON.parse(run.data.json).summary;
     assert.ok(before.publicComponents > 0, 'real-project compilation needs public component examples');
     assert.equal(before.publicComponentsWithExample, before.publicComponents, JSON.stringify(run.data.symbols
@@ -369,7 +411,7 @@ test('required literal-union parameters receive a declared literal instead of an
   const text = "export type ResultKind = 'error' | 'empty';\n@ComponentV2\nexport struct LiteralCase {\n" +
     "  @Require @Param kind: ResultKind;\n  build() { Text(this.kind) }\n}\n";
   const file = 'entry/src/main/ets/components/LiteralCase.ets';
-  const run = await executeTask('docs', { projectRoot: project, files: [{ file, text, revision: 'literal-union', contentHash: contentHash(text) }], locale: 'zh-CN' });
+  const run = await executeTask('docs', { projectRoot: project, cacheDirectory, files: [{ file, text, revision: 'literal-union', contentHash: contentHash(text) }], locale: 'zh-CN' });
   const sample = run.data.examples.find(example => run.data.symbols.find(symbol => symbol.id === example.symbolId)?.name === 'LiteralCase');
   assert.ok(sample);
   assert.notEqual(sample.status, 'unsupported');
@@ -379,7 +421,7 @@ test('an interface with required methods cannot become a fabricated empty-object
   const text = 'export interface MethodContract {\n  execute(): void;\n}\n' +
     'export function acceptContract(value: MethodContract): void {}\n';
   const file = 'entry/src/main/ets/utils/MethodContract.ets';
-  const run = await executeTask('docs', { projectRoot: project, files: [{ file, text, revision: 'method-contract', contentHash: contentHash(text) }] });
+  const run = await executeTask('docs', { projectRoot: project, cacheDirectory, files: [{ file, text, revision: 'method-contract', contentHash: contentHash(text) }] });
   const sample = run.data.examples.find(example => run.data.symbols.find(symbol => symbol.id === example.symbolId)?.name === 'acceptContract');
   assert.ok(sample);
   assert.equal(sample.status, 'unsupported');
@@ -390,7 +432,7 @@ test('examples do not construct private instances or infer array result types', 
     'export function bind(subject: Singleton): void {}\n' +
     'export async function asyncItems(): Promise<AnyType[]> { return []; }\n';
   const file = 'entry/src/main/ets/utils/ExampleContracts.ets';
-  const run = await executeTask('docs', { projectRoot: project,
+  const run = await executeTask('docs', { projectRoot: project, cacheDirectory,
     files: [{ file, text, revision: 'typed-examples', contentHash: contentHash(text) }] });
   const example = name => run.data.examples.find(item => run.data.symbols.find(symbol => symbol.id === item.symbolId)?.name === name);
   assert.equal(example('Singleton.close').status, 'unsupported');
@@ -403,7 +445,7 @@ test('a public instance example omits optional constructor dependencies and reje
     'export class OptionalHook {\n  constructor(label: string, hook?: HostHook) {}\n  run(): void {}\n}\n' +
     'export class RequiredHook {\n  constructor(hook: HostHook) {}\n  run(): void {}\n}\n';
   const file = 'entry/src/main/ets/utils/ConstructorExamples.ets';
-  const run = await executeTask('docs', { projectRoot: project,
+  const run = await executeTask('docs', { projectRoot: project, cacheDirectory,
     files: [{ file, text, revision: 'constructor-examples', contentHash: contentHash(text) }] });
   const example = name => run.data.examples.find(item => run.data.symbols.find(symbol => symbol.id === item.symbolId)?.name === name);
   assert.equal(example('OptionalHook.run').status, 'unverified');
@@ -416,7 +458,7 @@ test('a callback returning an array keeps its declared component default instead
     '  @Param selector: (value: string) => string[][] = (_value: string): string[][] => [];\n' +
     "  build() { Text('callback') }\n}\n";
   const file = 'entry/src/main/ets/components/CallbackCase.ets';
-  const run = await executeTask('docs', { projectRoot: project, files: [{ file, text, revision: 'callback-array', contentHash: contentHash(text) }] });
+  const run = await executeTask('docs', { projectRoot: project, cacheDirectory, files: [{ file, text, revision: 'callback-array', contentHash: contentHash(text) }] });
   const sample = run.data.examples.find(example => run.data.symbols.find(symbol => symbol.id === example.symbolId)?.name === 'CallbackCase');
   assert.ok(sample);
   assert.notEqual(sample.status, 'unsupported');
@@ -618,8 +660,9 @@ if (process.argv.includes('--live-build')) test('real Hvigor build compiles ever
   }
   // Negative control: the build must really compile example pages, so one type error fails and is attributed.
   const broken = await generate();
-  const target = broken.data.examples.find(e => e.status !== 'unsupported');
-  target.text = target.text.replace('build() {', "private broken: number = 'not a number';\n  build() {");
+  const target = broken.data.examples.find(e => e.file.startsWith('entry/') && e.status !== 'unsupported');
+  assert.ok(target);
+  const injectedLine = injectTypeError(target);
   const failed = await compileHere(broken, [target.symbolId]);
   assert.notEqual(failed.exitCode, 0);
   assert.equal(target.status, 'failed', 'the broken example is named by the compiler log');
@@ -629,6 +672,7 @@ if (process.argv.includes('--live-build')) test('real Hvigor build compiles ever
   assert.equal(JSON.parse(broken.data.json).compilation.exitCode, failed.exitCode);
   assert.equal(broken.report.status, 'failed');
   assert.equal(broken.report.coverage.find(item => item.id === 'examples').status, 'failed');
+  if (process.argv.includes('--production-compiler')) checkProfileControls('main_pages', run, broken, target, injectedLine);
   await assert.rejects(fs.access(path.join(project, '.quallens/docs-validation')), { code: 'ENOENT' });
 });
 
@@ -640,9 +684,10 @@ if (process.argv.includes('--live-build') && process.argv.includes('--production
     const original = await fs.readFile(moduleFile, 'utf8');
     const source = await fs.readFile(path.join(profile, 'main_pages.json'));
     assert.ok(original.includes('$profile:main_pages'));
+    const custom = original.replace('$profile:main_pages', '$profile:quallens_p0_routes');
     await fs.writeFile(alternative, source, { flag: 'wx' });
     try {
-      await fs.writeFile(moduleFile, original.replace('$profile:main_pages', '$profile:quallens_p0_routes'));
+      await fs.writeFile(moduleFile, custom);
       const run = await generate();
       const selected = run.data.examples.find(example => example.file.startsWith('entry/') && example.status !== 'unsupported');
       assert.ok(selected);
@@ -650,13 +695,18 @@ if (process.argv.includes('--live-build') && process.argv.includes('--production
       assert.equal(compiled.exitCode, 0, compiled.log);
       assert.deepEqual(compiled.environment.inputs, [{ file: selected.file, target: 'entry@default',
         pageProfile: 'entry/src/main/resources/base/profile/quallens_p0_routes.json', compilerObserved: true }]);
-      selected.text = selected.text.replace('build() {', "private broken: number = 'not a number';\n  build() {");
-      const invalid = await verifyExamples(project, run, { product: 'default', symbolIds: [selected.symbolId] });
+      const broken = await generate(), target = broken.data.examples.find(example => example.symbolId === selected.symbolId);
+      assert.ok(target);
+      const line = injectTypeError(target);
+      const invalid = await verifyExamples(project, broken, { product: 'default', symbolIds: [selected.symbolId] });
       assert.notEqual(invalid.exitCode, 0);
-      assert.equal(invalid.environment.firstErrors[0]?.file, selected.file);
+      checkProfileControls('quallens_p0_routes', run, broken, target, line);
     } finally {
+      assert.equal(await fs.readFile(moduleFile, 'utf8'), custom, '声明已被其它任务修改，停止还原');
       await fs.writeFile(moduleFile, original);
+      assert.deepEqual(await fs.readFile(alternative), source, '自定义页面表已被其它任务修改，停止清理');
       await fs.unlink(alternative);
+      assert.equal(await fs.readFile(moduleFile, 'utf8'), original);
     }
   });
 }

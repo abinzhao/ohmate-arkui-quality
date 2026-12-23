@@ -74,9 +74,9 @@ object ComponentPreviewFiles {
             ReadAction.compute<PreviewSource, RuntimeException> {
                 val document = manager.getDocument(file) ?: error("PREVIEW_DOCUMENT")
                 val text = document.immutableCharSequence.toString()
-                require(Protocol.hash(text) == item.get("contentHash").asString) { "STALE: 源码已变化，请重新生成文档" }
+                require(raw != null && Protocol.hash(raw) == item.get("contentHash").asString) { "STALE: 源码已变化，请重新生成文档" }
                 // Native Preview uses on-disk dependencies; never silently save a user's edits.
-                require(!manager.isDocumentUnsaved(document) && raw != null && QualityInputFiles.savedDocumentMatches(raw, text)) {
+                require(!manager.isDocumentUnsaved(document) && QualityInputFiles.savedDocumentMatches(raw, text)) {
                     "请保存来源源码后重新生成文档，再打开原生预览"
                 }
                 PreviewSource(file, document, document.modificationStamp, text)

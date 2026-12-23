@@ -3,10 +3,21 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createRequire } from 'node:module';
+import { createInterface } from 'node:readline';
+import { PassThrough } from 'node:stream';
+import { pathToFileURL } from 'node:url';
 import * as core from '../../core/src/index.ts';
+import { readAppGallery } from '../../core/src/appgallery/appgallery-reader.ts';
+import { runCli } from '../../cli/src/index.ts';
 import { contentHash, validateRuntimeMessage } from '../../contracts/src/index.ts';
-import { ApplicationTools, ArtifactStore } from '../../agent-runtime/src/index.ts';
+import { ApplicationTools, ArtifactStore, ConfigStore, createTextModel } from '../../agent-runtime/src/index.ts';
 import { quallensQuality } from '../../hvigor-plugin/src/index.ts';
+import { visionReply } from './appgallery-audit.mjs';
 
 const snapshot = (file, text) => ({ file, text, revision: 'fixture', contentHash: contentHash(text) });
 const json = (file, value) => snapshot(file, JSON.stringify(value));
@@ -60,6 +71,42 @@ test('AI skips transport when no eligible candidate is present', async () => {
   assert.deepEqual(r.ai.requested, []);
 });
 
+test('无文本候选时独立核验视觉授权、接收内容和状态', async t => {
+  const received = [];
+  const server = createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    received.push(JSON.parse(body));
+    const reply = visionReply();
+    res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(reply) } }] }));
+  });
+  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const endpoint = `http://127.0.0.1:${server.address().port}/v1`;
+  const transport = createTextModel({ type: 'local', model: 'fixture', endpoint, capabilities: { images: true } }, 'review');
+  const identity = { ...transport.identity, images: true };
+  const shots = [0, 1].map(i => ({ file: `shots/${i}.png`, format: 'png', bytes: 24, width: 1080 + i, height: 1920,
+    base64: fixtureImage(i).toString('base64'), contentHash: createHash('sha256').update(fixtureImage(i)).digest('hex') }));
+  const grant = { provider: identity.provider, endpoint, model: identity.model,
+    files: [{ file: shots[1].file, contentHash: shots[1].contentHash }] };
+  for (const [consent, status, count] of [[grant, 'completed', 1], [undefined, 'skipped', 0],
+    [{ ...grant, model: 'different' }, 'unavailable', 0]]) {
+    received.length = 0;
+    const r = await analyze({ files: [], screenshots: shots, modelPolicy: 'required',
+      modelTransport: { ...transport, identity }, imageConsent: consent });
+    assert.deepEqual(r.ai.requested, []);
+    assert.equal(received.length, count, '无文本候选不发文本请求；仅匹配授权时发送一条图片请求');
+    if (count) {
+      assert.equal(received[0].model, identity.model);
+      assert.deepEqual(received[0].messages.at(-1).content.filter(p => p.type === 'image_url').map(p => p.image_url.url),
+        ['data:image/png;base64,' + shots[1].base64]);
+      assert.ok(!JSON.stringify(received).includes(shots[0].base64));
+    }
+    assert.deepEqual(r.ai.vision, { status, reviewed: count, findings: 0 });
+    assert.ok(shots.every(s => !JSON.stringify(r).includes(s.base64)));
+  }
+});
+
 test('Runtime exposes bounded review tools, rejects model arguments and preserves full report artifacts', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-review-tool-'));
   const payloads = [];
@@ -77,7 +124,7 @@ test('Runtime exposes bounded review tools, rejects model arguments and preserve
     const rules = await app.call('appgallery.rules', { id: 'AG-PR-02' }, new AbortController().signal);
     assert.equal(rules.status, 'completed');
     assert.equal(rules.data.rules[0].id, 'AG-PR-02');
-    for (const args of [{ provider: {} }, { modelPolicy: 'optional' }]) {
+    for (const args of [{ provider: {} }, { modelPolicy: 'optional' }, { imageConsent: {} }]) {
       const denied = await app.call('appgallery.check', args, new AbortController().signal);
       assert.equal(denied.status, 'failed');
     }
@@ -555,18 +602,21 @@ test('review notes draft only covers triggered rules and never asks for credenti
   assert.ok(notes.includes('AG-UR-01'), notes.slice(0, 400));
   assert.ok(!/密码[:：]\s*\S+/.test(notes), 'notes must stay a blank template, not a credential store');
 });
-test('vision review sends screenshots to an image-capable model and keeps findings as candidates', async () => {
+test('explicit visual review keeps findings as candidates and does not persist image bytes', async () => {
   const requests = [];
-  const r = await analyze({ screenshots: [{ file: 'docs/a.png', contentHash: 'a'.repeat(64), bytes: 2048,
+  const identity = { provider: 'fixture', endpoint: 'http://127.0.0.1', model: 'fixture', images: true };
+  const file = { file: 'docs/a.png', contentHash: createHash('sha256').update('AAAA', 'base64').digest('hex') };
+  const r = await analyze({ imageConsent: { ...identity, files: [file] }, screenshots: [{ ...file, bytes: 3,
     format: 'png', width: 1080, height: 1920, base64: 'AAAA' }],
     modelPolicy: 'optional', modelTransport: {
-      identity: { provider: 'fixture', endpoint: 'http://127.0.0.1', model: 'fixture', images: true },
+      identity,
       complete: async messages => {
         requests.push(messages);
-        if (messages.some(message => message.images?.length))
-          return JSON.stringify({ schemaVersion: 'quallens.appgallery-vision/1.0', missing: [], assessments: [{
-            checkId: 'AG-INFO-08:vision-pii', verdict: 'risk', confidence: 0.8,
-            reason: '截图顶部状态栏下方出现 138**** 手机号' }] });
+        if (messages.some(message => message.images?.length)) {
+          const reply = visionReply();
+          Object.assign(reply.assessments[0], { verdict: 'risk', reason: '截图顶部状态栏下方出现 138**** 手机号' });
+          return JSON.stringify(reply);
+        }
         return '{"schemaVersion":"quallens.appgallery-ai/1.0","assessments":[],"missing":[]}';
       } } });
   assert.ok(requests.some(messages => messages.some(message => message.images?.length)), 'image must reach the transport');
@@ -575,4 +625,158 @@ test('vision review sends screenshots to an image-capable model and keeps findin
   assert.ok(finding && finding.compliance.detector === 'ai' && finding.confidence < 1);
   assert.ok(r.review.groups.candidate.some(item => item.checkId === 'AG-INFO-08:vision-pii'));
   assert.ok(!JSON.stringify(r).includes('AAAA'), 'screenshot base64 must not be persisted');
+});
+
+function fixtureImage(index) {
+  const data = Buffer.alloc(24);
+  Buffer.from([137,80,78,71,13,10,26,10]).copy(data);
+  data.write('IHDR', 12); data.writeUInt32BE(1080 + index, 16); data.writeUInt32BE(1920, 20);
+  return data;
+}
+
+test('only selected, unchanged image bytes for this recipient are eligible for encoding', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-review-encoding-'));
+  const model = { provider: 'local', endpoint: 'http://127.0.0.1', model: 'fixture', images: true };
+  try {
+    const selected = { file: 'b.png', contentHash: createHash('sha256').update(fixtureImage(1)).digest('hex') };
+    await fs.writeFile(path.join(root, 'a.png'), fixtureImage(0));
+    await fs.writeFile(path.join(root, selected.file), fixtureImage(1));
+    const input = { projectRoot: root, screenshots: ['a.png', selected.file], modelPolicy: 'required', modelTransport: { identity: model } };
+    const grant = { ...model, files: [selected] };
+    const encoded = async extra => (await readAppGallery({ ...input, ...extra })).screenshots.filter(s => s.base64).map(s => s.file);
+    assert.deepEqual(await encoded({}), [], 'text permission must not even encode images');
+    assert.deepEqual(await encoded({ imageConsent: grant }), ['b.png']);
+    assert.deepEqual(await encoded({ imageConsent: { ...grant, endpoint: model.endpoint + '/other' } }), []);
+    assert.deepEqual(await encoded({ imageConsent: grant, modelTransport: { identity: { ...model, images: false } } }), []);
+    assert.deepEqual(await encoded({ imageConsent: grant, modelPolicy: 'none' }), []);
+    await fs.writeFile(path.join(root, selected.file), fixtureImage(2));
+    assert.deepEqual(await encoded({ imageConsent: grant }), [], 'file changed after confirmation');
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('prefilled image data cannot authorize itself or replace one member of a confirmed batch', async () => {
+  const identity = { provider: 'local', model: 'fixture', endpoint: 'http://127.0.0.1', images: true };
+  const shots = [0, 1].map(i => ({ file: `docs/${i}.png`, format: 'png', bytes: 24, width: 1080 + i, height: 1920,
+    base64: fixtureImage(i).toString('base64'), contentHash: createHash('sha256').update(fixtureImage(i)).digest('hex') }));
+  const consent = { ...identity, files: shots.map(({ file, contentHash }) => ({ file, contentHash })) };
+  for (const imageConsent of [undefined, { ...consent, model: 'another-model' }, consent]) {
+    const received = [];
+    const r = await analyze({ screenshots: [shots[0], { ...shots[1], base64: fixtureImage(2).toString('base64') }],
+      modelPolicy: 'required', imageConsent, modelTransport: { identity, complete: async messages => {
+        received.push(...messages.flatMap(m => m.images ?? []));
+        return '{"schemaVersion":"quallens.appgallery-ai/1.0","assessments":[],"missing":[]}';
+      } } });
+    assert.equal(r.ai.vision?.reviewed, 0);
+    assert.deepEqual(received, []);
+  }
+});
+
+test('CLI AppGallery consent: loopback receiver observes the exact wire payload in each path', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-review-consent-'));
+  const requests = [];
+  const server = createServer(async (req, res) => {
+    let text = '';
+    for await (const chunk of req) text += chunk;
+    const body = JSON.parse(text);
+    const content = body.messages.at(-1).content;
+    requests.push(body);
+    const answer = Array.isArray(content) ? visionReply() :
+      !content.startsWith('{') ? { shouldRemember: false, entries: [] } :
+      { schemaVersion: 'quallens.appgallery-ai/1.0', assessments: JSON.parse(content).checks.map(c => ({
+        ruleId: c.ruleId, checkId: c.checkId, evidenceRefs: c.evidenceRefs, verdict: 'insufficient',
+        confidence: 0, reason: 'fixture' })), missing: [] };
+    res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(answer) } }] }));
+  });
+  const home = process.env.QUALLENS_HOME;
+  process.env.QUALLENS_HOME = root;
+  try {
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const endpoint = `http://127.0.0.1:${server.address().port}/v1`;
+    const store = new ConfigStore(root), config = await store.read();
+    const configured = await store.update(config.revision, { ...config, activeModelId: 'fixture', models: [{ id: 'fixture', name: 'fixture',
+      provider: { type: 'local', model: 'fixture-vision', endpoint, capabilities: { images: true } } }] });
+    for (const f of [...files(), json('build-profile.json5', { app: { products: [{ name: 'default' }] },
+      modules: [{ name: 'entry', srcPath: './entry' }] }), json('quallens.config.json5', { appgallery: { screenshots: ['shots'] } })]) {
+      await fs.mkdir(path.dirname(path.join(root, f.file)), { recursive: true }); await fs.writeFile(path.join(root, f.file), f.text);
+    }
+    const names = ['a', 'b', 'c', 'd'].map(s => 'shots/' + s + '.png');
+    await fs.mkdir(path.join(root, 'shots'));
+    for (const [i, name] of names.entries()) await fs.writeFile(path.join(root, name), fixtureImage(i));
+    const bundle = (source, outfile) => createRequire(path.resolve('package.json'))('esbuild').build({ entryPoints: [source], outfile,
+      bundle: true, platform: 'node', format: 'esm', target: 'node22',
+      banner: { js: 'import { createRequire as __r } from "node:module"; const require = __r(import.meta.url);' } });
+    const worker = path.join(root, 'worker.mjs'), bridge = path.join(root, 'bridge.mjs');
+    await bundle('packages/cli/src/main.ts', worker);
+    await bundle('packages/core-bridge/src/main.ts', bridge);
+    await t.test('IDE Bridge with saved model: no remote extraction when off; no image grant from payload', async () => {
+      const provider = configured.models[0].provider;
+      for (const modelPolicy of ['none', 'required']) {
+        requests.length = 0;
+        const child = spawn(process.execPath, [bridge], { cwd: root, stdio: ['pipe', 'pipe', 'inherit'],
+          env: { ...process.env, QUALLENS_MEMORY_EXTRACTION: 'on' }, timeout: 15000 });
+        const closed = once(child, 'close');
+        try {
+          child.stdin.write(JSON.stringify({ schemaVersion: '2.1', messageType: 'request', taskType: 'appgallery',
+            requestId: 'ide-review', identity: { threadId: 't', turnId: 'ide-review', generation: 1, inputHash: 'a'.repeat(64) },
+            payload: { projectRoot: root, modelPolicy, ...(modelPolicy === 'required' ? { provider } : {}),
+              imageConsent: { provider: provider.type, model: provider.model, endpoint, files: [{ file: names[0],
+                contentHash: createHash('sha256').update(fixtureImage(0)).digest('hex') }] } } }) + '\n');
+          let result;
+          for await (const line of createInterface({ input: child.stdout })) {
+            const frame = JSON.parse(line);
+            if (frame.messageType === 'result' || frame.messageType === 'error') { result = frame; break; }
+          }
+          assert.equal(result?.result?.taskType, 'appgallery', result?.error?.code);
+          if (modelPolicy === 'none') assert.equal(requests.length, 0, 'IDE local-only must not contact the saved model');
+          else assert.ok(requests.length && requests.every(r => r.messages.every(m => typeof m.content === 'string')));
+        } finally { child.stdin.end(); await closed; }
+      }
+    });
+    await store.update(configured.revision, { ...configured, memoryConfig: { ...configured.memoryConfig, autoExtract: false } });
+    const selected = [3, 1];
+    for (const mode of ['off', 'text', 'reject', 'cancel', 'approve', 'pipe']) await t.test(mode, async sub => {
+      const choose = !['off', 'text'].includes(mode);
+      const args = ['appgallery', 'check', '--project', root, '--format', 'json', ...(mode === 'off' ? [] : ['--ai']),
+        ...(choose ? ['--ai-images', selected.map(i => names[i]).join(',')] : [])];
+      const controller = new AbortController(), input = new PassThrough(), output = new PassThrough(), error = new PassThrough();
+      input.isTTY = error.isTTY = mode !== 'pipe';
+      let prompt = '', stdout = '', confirmed = false;
+      output.on('data', bytes => { stdout += bytes; });
+      error.on('data', bytes => {
+        prompt += bytes;
+        const id = /approve ([a-f0-9-]{36})/.exec(prompt)?.[1];
+        if (!id || confirmed) return;
+        confirmed = true;
+        if (mode === 'cancel') controller.abort();
+        else input.write(`${mode} ${id}\n`);
+      });
+      requests.length = 0;
+      const code = await runCli(args, { input, output, error, signal: controller.signal },
+        { resources: root, workerEntry: pathToFileURL(worker) });
+      const result = JSON.parse(stdout);
+      assert.equal(confirmed, choose && mode !== 'pipe', result.code);
+      if (confirmed) {
+        for (const token of [endpoint, 'fixture-vision', '视觉复核', '原图', ...selected.map(i => names[i])]) assert.ok(prompt.includes(token), token);
+        assert.ok(!prompt.includes(names[0]) && !prompt.includes(names[2]));
+      }
+      const contents = requests.map(r => r.messages.at(-1).content);
+      const images = contents.filter(Array.isArray).flatMap(parts => parts.filter(p => p.type === 'image_url').map(p => p.image_url.url));
+      const expected = mode === 'approve' ? selected.map(i => 'data:image/png;base64,' + fixtureImage(i).toString('base64')) : [];
+      assert.deepEqual(images.sort(), expected.sort(), 'receiver must get exactly the approved bytes');
+      const textRequests = contents.filter(c => typeof c === 'string');
+      assert.equal(textRequests.length, ['text', 'reject', 'approve'].includes(mode) ? 1 : 0);
+      sub.diagnostic(`receiver: text=${textRequests.length}, images=${images.length}, exit=${code}`);
+      for (let i = 0; i < names.length; i++) {
+        const encoded = fixtureImage(i).toString('base64');
+        assert.ok(!textRequests.some(c => c.includes(encoded)) && !stdout.includes(encoded));
+      }
+      if (mode === 'cancel') assert.equal(code, 130);
+      else if (mode === 'pipe') assert.equal(result.status, 'requiresApproval');
+      else assert.equal(result.report?.kind, 'appgallery', result.code);
+    });
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    if (home === undefined) delete process.env.QUALLENS_HOME; else process.env.QUALLENS_HOME = home;
+    await fs.rm(root, { recursive: true, force: true });
+  }
 });

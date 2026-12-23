@@ -1365,10 +1365,10 @@ test('DSH M3 normalizers bound preflight, design evidence, skill/fault preflight
   assert.equal(progress.counts.active, 1);
   assert.equal(progress.items[0].id, 'task-1');
   assert.match(renderResult(progress), /task-1 · scan/);
-  const cancelled = normalizeTask({ action: 'cancel', root: '/project', tasks: [], taskId: 'task-1', cancelled: true });
-  assert.equal(cancelled.status, 'cancelled');
-  assert.equal(cancelled.code, 'CANCELLED');
-  assert.equal(cancelled.details.cancelled, true);
+  const receipt = normalizeTask({ action: 'cancel', root: '/project', tasks: [], taskId: 'task-1', cancelRequested: true });
+  assert.equal(receipt.status, 'completed', 'the control request, not the original task, has completed');
+  assert.equal(receipt.code, 'CANCEL_REQUESTED');
+  assert.equal(receipt.details.taskStatus, 'cancelling');
   const missing = normalizeTask({ action: 'cancel', root: '/project', tasks: [], taskId: 'task-9', reason: 'TASK_NOT_FOUND' });
   assert.equal(missing.status, 'failed');
   assert.equal(missing.code, 'TASK_NOT_FOUND');
@@ -1380,4 +1380,89 @@ test('DSH M3 normalizers bound preflight, design evidence, skill/fault preflight
   }
   for (const operation of ['preflight', 'design_evidence', 'skill_preflight', 'fault_preflight', 'task'])
     assert.ok(RESULT_OPERATIONS.includes(operation), `result operation missing ${operation}`);
+});
+
+const shellOutput = data => ({ stdout: { text: JSON.stringify({ schemaVersion: '1.0', status: 'completed', code: 'OK', data }) },
+  stderr: { text: '' } });
+async function taskService(t, scan, writes = []) {
+  // Keep SDK peers at their installed paths so their own package-relative imports still resolve.
+  const requireFromPlugin = createRequire(path.resolve('packages/dsh-plugin/package.json'));
+  const { build } = createRequire(path.resolve('package.json'))('esbuild');
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-dsh-task-'));
+  t.after(() => fs.rm(temp, { recursive: true, force: true }));
+  const outfile = path.join(temp, 'service.mjs');
+  await build({ entryPoints: ['packages/dsh-plugin/src/service.ts'], outfile, bundle: true, platform: 'node',
+    format: 'esm', target: 'node22', plugins: [{ name: 'installed-host-peers', setup(builder) {
+      builder.onResolve({ filter: /^@deepseek-ai\// }, args => ({ path: requireFromPlugin.resolve(args.path), external: true }));
+    } }] });
+  const { default: QuallensService } = await import(pathToFileURL(outfile).href);
+  const root = path.resolve('packages/QualLensDebugKit');
+  const fsView = {
+    lstat: async file => (await fs.stat(file)).isFile() ? { type: 'file' } : undefined,
+    resolve: async (file, options) => ({ displayPath: path.resolve(options?.cwd ?? root, file) }),
+    contains: () => true, stat: async () => undefined,
+    writeText: async (_target, text) => { writes.push(JSON.parse(text).status); },
+  };
+  return new QuallensService({ reflect: { provide() {} }, get: key => key === 'fs' ? fsView : undefined,
+    shellEnv: { collect: () => ({}) }, shell: {
+      resolve: spec => spec, execute: async spec => ({ result: () => {
+        if (spec.command.includes('--version')) return shellOutput({ version: MIN_CLI_VERSION });
+        assert.match(spec.command, /scan/);
+        return scan(spec.signal);
+      } }),
+    } }, { projectRoot: root, cliPath: 'fixture-cli' });
+}
+
+test('P1-17 an executor rejection without cancellation stays an error and releases the task', async t => {
+  const service = await taskService(t, () => { throw Error('FIXTURE_FAILURE'); });
+  const exec = { signal: new AbortController().signal };
+  await assert.rejects(service.scan({ scope: 'project' }, exec), /FIXTURE_FAILURE/);
+  assert.equal((await service.taskControl({ action: 'progress' }, exec)).counts.active, 0);
+});
+
+for (const settlement of ['resolve', 'reject', 'host-abort']) {
+  test(`P1-17 ${settlement}: track cancelling until settlement and discard only the cancelled request`, async t => {
+    const started = Promise.withResolvers(), late = Promise.withResolvers(), writes = [];
+    let scans = 0;
+    const service = await taskService(t, signal => {
+      if (++scans === 1) { started.resolve(signal); return late.promise; }
+      return shellOutput({});
+    }, writes);
+    const owner = new AbortController(), exec = { signal: new AbortController().signal };
+    const pending = service.scan({ scope: 'project' }, { signal: owner.signal }).catch(error => ({ error: String(error) }));
+    const signal = await started.promise;
+    const progress = () => service.taskControl({ action: 'progress' }, exec);
+    const [before] = (await progress()).items;
+    assert.equal(before.source, 'running');
+    const cancel = () => service.taskControl({ action: 'cancel', taskId: before.id }, exec);
+    let receipt;
+    if (settlement === 'host-abort') owner.abort();
+    else receipt = await cancel();
+    const [during] = (await progress()).items;
+    const sibling = await service.scan({ scope: 'project' }, exec);
+    if (settlement === 'resolve') late.resolve(shellOutput({ report: { summary: 'LATE_RESULT' } }));
+    else late.reject(Error('LATE_REJECTION'));
+    const terminal = await pending;
+    assert.deepEqual({ aborted: signal.aborted, active: during.source, same: during.id === before.id,
+      sibling: sibling.status, terminal: terminal.status ?? terminal.error, code: terminal.code,
+      count: (await progress()).counts.active, staleCancel: (await cancel()).code, writes },
+    { aborted: true, active: 'cancelling', same: true, sibling: 'completed', terminal: 'cancelled',
+      code: 'TASK_CANCELLED', count: 0, staleCancel: 'TASK_NOT_FOUND', writes: ['completed'] });
+    assert.doesNotMatch(JSON.stringify(terminal), /LATE_RESULT|LATE_REJECTION/);
+    assert.equal(terminal.details.taskId, before.id);
+    if (receipt) assert.deepEqual([receipt.status, receipt.code, receipt.details.taskStatus],
+      ['completed', 'CANCEL_REQUESTED', 'cancelling']);
+  });
+}
+
+test('P1-17 cancelled projections do not manufacture file coverage or design results', () => {
+  const envelope = { schemaVersion: '1.0', status: 'cancelled', code: 'TASK_CANCELLED', data: { taskId: 'task-9' } };
+  const options = { root: '/project', scope: 'file', maxFindings: 1 };
+  for (const result of [normalizeScan(envelope, options), normalizeGovern(envelope, options), normalizeDeep(envelope, options),
+    normalizePreflight(envelope, options), normalizeDiagnose(envelope, options), normalizeCheck(envelope, options),
+    normalizeDesignReview(envelope, options), normalizeDesignEvidence(envelope, options), normalizeHeavy(envelope, options),
+    normalizeUiDesign(envelope, { ...options, action: 'brief' }), normalizeUiDesign(envelope, { ...options, action: 'generate' })]) {
+    assert.deepEqual([result.status, result.code, result.details.taskId, result.coverage, result.artifacts],
+      ['cancelled', 'TASK_CANCELLED', 'task-9', [], []], result.operation);
+  }
 });

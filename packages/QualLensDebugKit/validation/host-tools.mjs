@@ -179,7 +179,6 @@ console.log(`Host locale ${locale}`);
 const vmArgs = [...options, ...localeArgs, ...launch.additionalJvmArguments.map(s => s.replaceAll('$APP_PACKAGE', path.dirname(studio))),
   ...['config', 'system', 'log', 'plugins'].map(name => `-Didea.${name}.path=${paths[name]}`),
   `-Duser.home=${paths.home}`, `-Didea.home.path=${studio}`, '-Didea.initially.ask.config=never',
-  '-Didea.trust.all.projects=true', '-Djb.consents.confirmation.enabled=false',
   '-Dide.show.tips.on.startup.default.value=false', '-Dide.no.platform.update=true',
   '-cp', launch.bootClassPathJarNames.map(name => path.join(studio, 'lib', name)).join(path.delimiter),
   launch.mainClass, project];

@@ -19,7 +19,7 @@ class AppGalleryFormPanel @JvmOverloads constructor(private val start: (JsonObje
     val policy = JBTextField().apply { name = "quallens.appgallery-policy" }
     val portfolio = JBTextField().apply { name = "quallens.appgallery-portfolio" }
     val screenshots: JTextArea = QualityText("", 11f).apply { isEditable = true; rows = 3; name = "quallens.appgallery-screenshots" }
-    val artifact = JBTextField().apply { name = "quallens.appgallery-artifact"; emptyText.text = WorkbenchKit.text("自动发现 entry/build 下的 HAP；可留空", "Auto-discover HAP under entry/build; optional") }
+    val artifact = JBTextField().apply { name = "quallens.appgallery-artifact"; emptyText.text = WorkbenchKit.text("提审 HAP 的工程内相对路径", "Project-relative path to the submission HAP") }
     val appanalyzer = JBTextField().apply {
         name = "quallens.appgallery-appanalyzer"
         emptyText.text = WorkbenchKit.text("官方 AppAnalyzer JSON 报告（可选）", "Official AppAnalyzer JSON report (optional)")
@@ -27,7 +27,7 @@ class AppGalleryFormPanel @JvmOverloads constructor(private val start: (JsonObje
     val includeDevelopmentModules = JCheckBox(WorkbenchKit.text("包含开发/测试模块", "Include development/test modules")).apply {
         isOpaque = false; name = "quallens.appgallery-include-development"; isSelected = false; font = WorkbenchStyles.font(10.5f)
     }
-    val aiReview = JCheckBox(WorkbenchKit.text("本轮增加 AI 语义复核", "Add AI semantic review")).apply {
+    val aiReview = JCheckBox(WorkbenchKit.text("本轮增加 AI 语义复核（仅文本）", "Add AI text review for this run")).apply {
         isOpaque = false; name = "quallens.appgallery-ai"; isSelected = false; font = WorkbenchStyles.font(11f)
     }
     private var aiUsable = false
@@ -66,7 +66,7 @@ class AppGalleryFormPanel @JvmOverloads constructor(private val start: (JsonObje
     private val message = WorkbenchKit.description("")
     private val startButton = WorkbenchStyles.primary(WorkbenchStyles.button(
         WorkbenchKit.text("开始审核当前工程", "Review current project"), "quallens.appgallery-start") {
-        runCatching { start(input()) }.onFailure {
+        runCatching { start(input()); aiReview.isSelected = false; updateStart() }.onFailure {
             message.text = it.message ?: WorkbenchKit.text("输入无效，材料路径已保留", "Invalid input; paths preserved")
         }
     })
@@ -85,8 +85,8 @@ class AppGalleryFormPanel @JvmOverloads constructor(private val start: (JsonObje
             WorkbenchKit.gap(6), includeDevelopmentModules,
             WorkbenchKit.gap(6),
             WorkbenchKit.description(WorkbenchKit.text(
-                "构建产物留空时自动查找 entry/build/default/outputs/default 下的 HAP。",
-                "When empty, the scanner looks for a HAP under entry/build/default/outputs/default."))).apply { border = JBUI.Borders.empty(10, 12) }
+                "留空时仅采用当前产品、模块和 target 输出清单中的唯一 HAP。存在多个候选或清单不符时，请指定提审文件。",
+                "When empty, use only a unique HAP matching the current product, module and target output list. Select the submission file if ambiguous."))).apply { border = JBUI.Borders.empty(10, 12) }
         column.add(WorkbenchKit.card(project))
         column.add(WorkbenchKit.gap(10)); column.add(startButton); column.add(WorkbenchKit.gap(4)); column.add(message)
         column.add(WorkbenchKit.gap(12))
@@ -136,7 +136,8 @@ class AppGalleryFormPanel @JvmOverloads constructor(private val start: (JsonObje
         field(WorkbenchKit.text("隐私政策", "Privacy policy"), "MD / HTML / TXT · review/privacy.md", policy)
         field(WorkbenchKit.text("同开发者应用清单", "Developer app portfolio"), "JSON / JSON5 · review/portfolio.json", portfolio)
         field(WorkbenchKit.text("截图文件或目录", "Screenshot files or folders"),
-            WorkbenchKit.text("每行一个工程内相对路径，最多 20 项", "One project-relative path per line, up to 20"), screenshots, true)
+            WorkbenchKit.text("仅在本地检查原图；每行一个工程内相对路径，最多 20 项",
+                "Images are checked locally only. One project-relative path per line, up to 20"), screenshots, true)
         materials.add(WorkbenchKit.label(WorkbenchKit.text("从设备抓取截图", "Capture screenshots from a device"), 10.5f, true, WorkbenchStyles.text))
         materials.add(WorkbenchKit.gap(4)); materials.add(captureDevice)
         materials.add(WorkbenchKit.gap(4)); materials.add(captureLabels)
@@ -152,8 +153,8 @@ class AppGalleryFormPanel @JvmOverloads constructor(private val start: (JsonObje
             WorkbenchKit.description(WorkbenchKit.text("检查配置、权限、文本和素材线索，断网可用。", "Check configuration, permissions, text and asset clues offline.")),
             WorkbenchKit.gap(8), aiReview,
             WorkbenchKit.description(WorkbenchKit.text(
-                "启用后，向当前模型发送候选摘要和限长脱敏文本线索；AI 结论单独展示，不替代本地事实。",
-                "When enabled, send candidate summaries and bounded redacted text clues to the active model. AI conclusions are shown separately."))).apply {
+                "启用后向当前模型发送候选摘要、证据引用和限长脱敏文本线索，可包含已启用的规则与记忆上下文。不发送截图原图。",
+                "Sends candidate summaries, evidence references and bounded redacted text to the active model. Enabled rules and memory may be included. No screenshot images are sent."))).apply {
             border = JBUI.Borders.empty(10, 12)
         })))
         column.add(WorkbenchKit.gap(8)); column.add(WorkbenchKit.description(WorkbenchKit.text(
@@ -177,7 +178,9 @@ class AppGalleryFormPanel @JvmOverloads constructor(private val start: (JsonObje
         addProperty("aiReview", aiReview.isSelected && aiUsable)
     }
     fun update(aiConfigured: Boolean, aiEnabled: Boolean) {
-        message.text = if (aiConfigured && aiEnabled) WorkbenchKit.text("AI 可选；由本轮开关控制。", "AI is optional for this run.")
+        message.text = if (aiConfigured && aiEnabled) WorkbenchKit.text(
+            "重试仅在本地检查。需要 AI 复核时，请在表单中重新勾选并开始审核。",
+            "Retries run locally. To use AI again, select text review in the form and start a new review.")
             else WorkbenchKit.text("AI 不可用：请在设置中选择模型，并开启任务 AI 辅助。", "Select a model and enable task AI assistance in Settings.")
         aiUsable = aiConfigured && aiEnabled
         aiReview.isEnabled = aiUsable

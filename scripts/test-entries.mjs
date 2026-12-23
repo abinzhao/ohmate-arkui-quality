@@ -27,6 +27,7 @@ export const entries = [
   'governance.mjs',
   'evidence.mjs',
   'config.mjs',
+  'settings-catalog-concurrency.mjs',
   'memory.mjs',
   'evolution.mjs',
   'boundaries.mjs',

@@ -99,6 +99,9 @@ export class DebugPanelModel {
   @Trace error: string = '';
   @Trace config: ConfigSnapshot = new ConfigSnapshot();
   @Trace stats: BufferStats = new BufferStats();
+  @Trace journalFlushedAt: number = 0;
+  @Trace journalOverwritten: number = 0;
+  @Trace journalError: string = '';
   @Trace logs: RuntimeEvent[] = [];
   @Trace events: RuntimeEvent[] = [];
   @Trace requests: NetworkRecord[] = [];
@@ -376,6 +379,9 @@ export class DebugPanelModel {
     if (!this.opened || this.disposed) { return; }
     this.config = this.runtime.configuration.getCurrentConfig();
     this.stats = this.runtime.events.stats();
+    this.journalFlushedAt = this.runtime.journal.lastFlushedAt;
+    this.journalOverwritten = this.runtime.journal.lastOverwritten;
+    this.journalError = this.runtime.journal.lastError;
     if (!this.paused) { this.refreshLogs(); }
     this.refreshNetwork();
     this.events = this.runtime.events.timeline();
@@ -926,7 +932,6 @@ export class DebugPanelModel {
       this.runtime.faults, raw, crashId);
     if (!await this.confirm('导出证据清单', preview)) { return; }
     if (raw && !await this.confirm('导出原始 Heap', '原始 Heap 可能包含业务数据和凭证，无法保证脱敏。仅在明确授权的本地分析中使用。')) { return; }
-    await this.runtime.journal.flush();
     this.exportPath = await this.runtime.exporter.create(this.runtime.journal, this.runtime.events, this.runtime.network,
       this.runtime.performance, this.runtime.faults, this.runtime.infoSnapshot, raw, raw, crashId);
     this.notify('问题包已生成，可点页头“另存”保存');

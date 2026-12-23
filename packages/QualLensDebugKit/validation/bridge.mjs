@@ -12,6 +12,7 @@ import { gzipSync } from 'node:zlib';
 import { contentHash, stableHash, validateRuntimeMessage, EventCursor, MAX_MESSAGE_BYTES } from '../../contracts/src/index.ts';
 import { faultRuleLibrary } from '../../core/src/fault-rules.ts';
 import { executeTask } from '../../core/src/tasks.ts';
+import { discoverFiles } from '../../core/src/context.ts';
 import { scanPressure } from './scan-pressure.mjs';
 const { build } = createRequire(path.resolve('package.json'))('esbuild');
 
@@ -129,10 +130,9 @@ test('Bridge waits for stdout drain and preserves pipelined message order at EOF
   } finally { await fs.rm(folder, { recursive: true, force: true }); }
 });
 
-if (process.argv.includes('--live-doc-sdk')) test('example compilation is bound to the original docs parser and project configuration', { timeout: 110000 }, async () => {
+if (process.argv.includes('--live-doc-sdk')) test('example compilation is bound to the selected document, parser and project configuration', { timeout: 110000 }, async () => {
   const root = path.resolve('packages/QualLensDebugKit');
-  const file = 'entry/src/main/ets/components/LabExamples.ets';
-  const text = await fs.readFile(path.join(root, file), 'utf8');
+  const { files } = await discoverFiles(root);
   const child = spawn(process.execPath, [path.resolve('build/node/bridge.mjs')], { cwd: root, stdio: ['pipe', 'pipe', 'pipe'],
     env: { ...process.env, QUALLENS_MEMORY_EXTRACTION: 'off', DEVECO_CLI_DISABLE_TELEMETRY: '1', DEVECO_CLI_DISABLE_UPDATE: 'all' } });
   const closed = once(child, 'close');
@@ -154,15 +154,14 @@ if (process.argv.includes('--live-doc-sdk')) test('example compilation is bound 
   }
   try {
     assert.equal((await next()).messageType, 'hello');
-    const docs = await send('docs', 'docs', { projectRoot: root, product: 'default',
-      files: [{ file, text, contentHash: contentHash(text), revision: 'docs-sdk' }] });
+    const docs = await send('docs', 'docs', { projectRoot: root, product: 'default', files });
     assert.equal(docs.messageType, 'result', JSON.stringify(docs.error));
     const symbol = docs.result.data.symbols.find(s => s.name === 'LabMetric');
     const example = docs.result.data.examples.find(e => e.symbolId === symbol.id);
     const { parserVersion, contextHash } = docs.result.environment;
     assert.ok(parserVersion && contextHash && example?.text);
     const payload = { operation: 'docs.compileExample', projectRoot: root, product: 'default', symbolId: symbol.id,
-      exampleHash: contentHash(example.text), parserVersion, contextHash };
+      exampleHash: contentHash(example.text), parserVersion, contextHash, inputHash: docs.result.inputHash, locale: docs.result.data.locale };
     const staleParser = await send('stale-parser', 'runtime', { ...payload, parserVersion: `older-${parserVersion}` });
     assert.equal(staleParser.error?.code, 'STALE');
     const staleContext = await send('stale-context', 'runtime', { ...payload, contextHash: '0'.repeat(64) });
@@ -172,6 +171,7 @@ if (process.argv.includes('--live-doc-sdk')) test('example compilation is bound 
     assert.equal(compiled.payload.compilation.exitCode, 0);
     assert.equal(compiled.payload.compilation.parserVersion, parserVersion);
     assert.equal(compiled.payload.compilation.contextHash, contextHash);
+    assert.equal(compiled.payload.compilation.inputHash, docs.result.inputHash);
     assert.equal(compiled.payload.compilation.sdk.status, 'observed');
     assert.deepEqual(compiled.payload.compilation.examples.map(e => [e.symbolId, e.status]), [[symbol.id, 'passed']]);
   } finally {
@@ -342,7 +342,7 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
     assert.equal(read.messageType, 'result');
     const compile = await send('compile-unexpected-option', { operation: 'docs.compileExample', projectRoot: temp,
       symbolId: 'a'.repeat(24), exampleHash: 'b'.repeat(64), product: 'default',
-      parserVersion: 'fixture-parser', contextHash: 'c'.repeat(64), command: 'fake-compiler' });
+      parserVersion: 'fixture-parser', contextHash: 'c'.repeat(64), inputHash: 'd'.repeat(64), command: 'fake-compiler' });
     assert.equal(compile.error.code, 'EXAMPLE_SYMBOL', 'the IDE cannot provide a compiler command or unchecked inputs');
     const unapproved = await send('component-unapproved', {
       operation: 'native-component.stage', template: 'empty-state', name: 'DeviceEmptyState'

@@ -51,9 +51,46 @@ test('topic 4 cannot pass on accuracy alone without current compile, rule-librar
   assert.equal(inspectTopic4(report, m).status, 'incomplete', 'API20 execution cannot satisfy API26');
   report.evidence.push({ ...device, id: 'device26', deviceApis: [26] });
   m.topic4.debugKitDevice.push('device26');
+  assert.equal(inspectTopic4(report, m).status, 'incomplete', '只有总条数不能证明唯一 ID 和直接机制数');
+  report.evidence[0].files[0].checks.push({ pointer: '/faultLibrary', equals: {
+    runtimeSha256: digest, sourceHash: suiteHash, uniqueIds: 144, categoryTotal: 144, counts: { total: 144, mechanisms: 60,
+      signals: 25, faultClassifications: 2, staticRisks: 35, procedures: 22, team: 0 } } });
+  report.evidence[0].artifactIds = ['cli-runtime'];
+  m.artifacts = [{ id: 'cli-runtime', sha256: digest }];
   assert.equal(inspectTopic4(report, m).status, 'passed');
   device.status = 'historical';
   assert.equal(inspectTopic4(report, m).status, 'incomplete', 'old device records cannot satisfy the current release');
+}));
+
+test('故障库回执逐页核对分类、唯一 ID 和目录身份', () => {
+  const items = Array.from({length: 100}, (_, i) => ({id: 'rule-' + i, faultRule: true, sourceHash: digest,
+    classification: i < 60 ? 'mechanism' : 'procedure'}));
+  const counts = {total: 100, mechanisms: 60, signals: 0, faultClassifications: 0, staticRisks: 0, procedures: 40, team: 0};
+  const collect = (rows, declared = counts, changeHash = false) => status.collectFaultLibrary(offset => ({
+    ruleCatalog: true, sourceHash: changeHash && offset ? suiteHash : digest, offset, total: rows.length, counts: declared,
+    items: rows.slice(offset, offset + 40) }));
+  assert.deepEqual(collect(items), {sourceHash: digest, uniqueIds: 100, categoryTotal: 100, counts});
+  assert.throws(() => collect([...items.slice(0, 99), items[60]]), /FAULT_LIBRARY/);
+  assert.throws(() => collect(items, {...counts, procedures: 39}), /FAULT_LIBRARY/);
+  assert.throws(() => collect(items.map((r, i) => i === 59 ? {...r, classification: 'procedure'} : r),
+    {...counts, mechanisms: 59, procedures: 41}), /FAULT_LIBRARY/);
+  assert.throws(() => collect(items, counts, true), /FAULT_LIBRARY/);
+});
+
+test('替换 CLI 后刷新清单不能把另一产物生成的故障库回执重新绑定', () => withRoot(root => {
+  const m = manifest(), proof = { runtimeSha256: sha256('build A'), sourceHash: suiteHash, uniqueIds: 60,
+    categoryTotal: 60, counts: {total: 60, mechanisms: 60, signals: 0, faultClassifications: 0, staticRisks: 0, procedures: 0, team: 0} };
+  fs.writeFileSync(path.join(root, 'runtime.mjs'), 'build B');
+  fs.writeFileSync(path.join(root, 'evidence.json'), JSON.stringify({faultLibrary: proof}));
+  m.artifacts = [{ id: 'cli-runtime', path: 'runtime.mjs', sha256: sha256('build B') }];
+  m.evidence[0].artifactIds = ['cli-runtime'];
+  m.evidence[0].files = [{ path: 'evidence.json', sha256: sha256(JSON.stringify({faultLibrary: proof})),
+    checks: [{pointer: '/faultLibrary', equals: proof}] }];
+  m.topic4 = {faultLibrary: ['logic']};
+  const row = () => inspectTopic4(inspectMatrix(root, m, {sha256: digest, files: 1}), m).requirements.find(r => r.id === 'faultLibrary');
+  assert.equal(row().status, 'unverified');
+  fs.writeFileSync(path.join(root, 'runtime.mjs'), 'build A'); m.artifacts[0].sha256 = proof.runtimeSha256;
+  assert.equal(row().status, 'verified');
 }));
 
 test('a current device report must match a real HAP file and the build ID observed in the app', () => withRoot(root => {

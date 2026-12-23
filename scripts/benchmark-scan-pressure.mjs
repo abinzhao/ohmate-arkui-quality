@@ -14,14 +14,14 @@ import { largeFixtureSources } from './generate-large-fixture.mjs';
 import { releaseConditions } from './release-performance.mjs';
 import { productIdentity } from './acceptance-status.mjs';
 import { validationHostLease } from './validation-evidence.mjs';
+import { encodeStatementProof, pressureFixtureSha256 as fixtureSha256 } from './scan-pressure-statement-proof.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const sha256 = value => createHash('sha256').update(value).digest('hex');
-const fixtureSha256 = '614399923eb8665ccb5d6d41303a24ea2e54eba4cba910bc2068fe9b565ddf8a';
 const runSchema = 'quallens.scan-pressure-run/1';
 const p = rel => path.join(root, rel);
 
-async function measure(bundle, diagnostics = false) {
+async function measure(bundle, diagnostics = false, compareTo) {
   const { scan, contentHash, stableHash } = await import(pathToFileURL(bundle).href);
   const files = [...largeFixtureSources(5000)].map(({ name, text }) =>
     ({ file: `entry/src/main/ets/perf/${name}`, text, contentHash: contentHash(text), revision: 'performance-fixture' }));
@@ -94,13 +94,14 @@ async function measure(bundle, diagnostics = false) {
   const sdkFilesSha256 = stableHash(run.evidence.filter(entry => typeof entry.source === 'string' && entry.source.startsWith('SDK/'))
     .map(entry => [entry.source, entry.contentHash, entry.result ?? null, [...(entry.missing ?? [])].sort()])
     .sort((a, b) => a[0].localeCompare(b[0])));
-  const resultSha256 = stableHash({ status: run.status, scope: run.scope, missing: run.missing, errors: run.errors,
-    findings: run.findings, dimensions: run.data.qualityDimensions, excluded: run.data.excluded });
+  const result = { status: run.status, scope: run.scope, missing: run.missing, errors: run.errors,
+    findings: run.findings, dimensions: run.data.qualityDimensions, excluded: run.data.excluded };
+  const resultSha256 = stableHash(result);
   const { sdkDeclarationsHash, parserVersion } = run.environment;
   assert.match(sdkDeclarationsHash, /^[a-f0-9]{64}$/);
   assert.ok(parserVersion);
   const validationSha256 = sha256(Buffer.concat(await Promise.all([import.meta.filename,
-    p('scripts/generate-large-fixture.mjs')].map(file => fs.readFile(file)))));
+    p('scripts/generate-large-fixture.mjs'), p('scripts/scan-pressure-statement-proof.mjs')].map(file => fs.readFile(file)))));
   const machineSha256 = sha256(JSON.stringify([process.version, process.platform, process.arch, os.hostname(),
     os.release(), os.cpus()[0]?.model, os.cpus().length, os.totalmem(), process.execArgv]));
   return { schemaVersion: runSchema, mode: diagnostics ? 'diagnostic' : 'production', bundleSha256: sha256(await fs.readFile(bundle)),
@@ -108,6 +109,7 @@ async function measure(bundle, diagnostics = false) {
     warmup: 1, fileCount: files.length, conditions: { fixtureSha256, inputSha256: run.inputHash, sdkSha256: sdkDeclarationsHash,
       validationSha256, machineSha256 }, parserVersion, coverage: coverage(run), reportSha256, requestSha256, sdkFilesSha256,
     resultSha256, idleRssBytes, samples,
+    ...(compareTo && resultSha256 !== compareTo ? {statementPlanProof: encodeStatementProof(result)} : {}),
     ...(diagnostics ? { gc, memorySamples, memoryPhases } : {}) };
 }
 
@@ -167,10 +169,11 @@ export async function benchmarkScanPressure(args) {
       banner: { js: "import { createRequire as quallensRequire } from 'node:module'; const require = quallensRequire(import.meta.url);" }
     });
     const env = { ...process.env, NODE_OPTIONS: '', QUALLENS_MEMORY_EXTRACTION: 'off' };
-    const sampled = spawnSync(process.execPath, [import.meta.filename, '--sample', bundle, ...(diagnostics ? ['--diagnostics'] : [])],
-      { cwd: root, env, encoding: 'utf8', timeout: 180000 });
+    const sampled = spawnSync(process.execPath, [import.meta.filename, '--sample', bundle, ...(diagnostics ? ['--diagnostics'] : []),
+      ...(baseline?.resultSha256 ? ['--compare-result', baseline.resultSha256] : [])],
+      { cwd: root, env, encoding: 'utf8', timeout: 180000, maxBuffer: 8 * 1024 * 1024 });
     if (sampled.error || sampled.status !== 0) throw sampled.error ?? Error(sampled.stderr);
-    const candidate = JSON.parse(sampled.stdout);
+    const { statementPlanProof, ...candidate } = JSON.parse(sampled.stdout);
     candidate.exclusiveFixture = true;
     if (source) {
       assert.equal(productIdentity(sourceRoot).sha256, source.sha256, '压力采样期间产品源码发生变化');
@@ -179,7 +182,8 @@ export async function benchmarkScanPressure(args) {
     if (retainBundle) await fs.copyFile(bundle, retainBundle, constants.COPYFILE_EXCL);
     const shared = JSON.stringify(baseline?.releaseConditions) === JSON.stringify(candidate.releaseConditions) ?
       candidate.releaseConditions : undefined;
-    const report = baseline ? { schemaVersion: 'quallens.scan-pressure-performance/1', releaseConditions: shared, baseline, candidate } : candidate;
+    const report = baseline ? { schemaVersion: 'quallens.scan-pressure-performance/1', releaseConditions: shared, baseline, candidate,
+      ...(statementPlanProof ? {statementPlanProof} : {}) } : candidate;
     await fs.mkdir(path.dirname(output), { recursive: true });
     await fs.writeFile(output, JSON.stringify(report, null, 2) + '\n');
     console.log(`压力扫描 30 轮：${path.relative(root, output)}`);
@@ -193,6 +197,7 @@ export async function benchmarkScanPressure(args) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename && process.argv[2] === '--sample')
-  console.log(JSON.stringify(await measure(process.argv[3], process.argv[4] === '--diagnostics')));
+  console.log(JSON.stringify(await measure(process.argv[3], process.argv[4] === '--diagnostics',
+    process.argv[4] === '--compare-result' ? process.argv[5] : undefined)));
 else if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename)
   process.exitCode = await benchmarkScanPressure(process.argv.slice(2));

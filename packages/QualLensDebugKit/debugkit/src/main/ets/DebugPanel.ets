@@ -1033,7 +1033,8 @@ export struct DebugPanel {
         ' · 截断 ' + this.model.stats.truncated)
       this.field('quallens.input.logs.count', '条数上限（16–5000）', () => this.model.bufferCount,
         (value: string) => { this.model.bufferCount = value; }, 4)
-      this.field('quallens.input.logs.bytes', '字节上限（4KiB–4MiB）', () => this.model.bufferBytes,
+      this.note('内存可保留 4 MiB；每份会话日志含元数据最多 2 MiB，优先保存最近轨迹。')
+      this.field('quallens.input.logs.bytes', '内存字节上限（4KiB–4MiB）', () => this.model.bufferBytes,
         (value: string) => { this.model.bufferBytes = value; }, 7)
       this.action('应用容量', () => this.model.run(async () => {
         this.model.runtime.events.configure(Number(this.model.bufferCount), Number(this.model.bufferBytes));
@@ -1789,12 +1790,17 @@ export struct DebugPanel {
         Column({ space: 1 }) {
           Text(this.model.replay ? '只读回放' : '当前轨迹').fontSize(this.metrics().titleSize)
             .fontWeight(FontWeight.Medium).fontColor(PANEL_PRIMARY_TEXT)
-          Text(this.model.replay ? '导入的问题包，不写入当前会话' : '最后落盘 ' +
-            timeText(this.model.runtime.journal.snapshot().flushedAt))
+          Text(this.model.replay ? '导入的问题包，不写入当前会话' : this.model.journalFlushedAt > 0 ?
+            '最后成功落盘 ' + timeText(this.model.journalFlushedAt) : '尚无成功落盘')
             .fontSize(10).fontColor($r('sys.color.font_secondary')).maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       }.width('100%')
+      if (!this.model.replay && this.model.journalError) { this.note(this.model.journalError) }
+      if (!this.model.replay || this.model.replay.manifest.scope !== 'device-faultlog') {
+        this.note('快照因容量或时间窗覆盖的轨迹：' +
+          (this.model.replay ? this.model.replay.session.stats.overwritten : this.model.journalOverwritten))
+      }
       TextInput({ text: this.model.timelineQuery, placeholder: '搜索事件 / Trace / 页面' })
         .maxLength(512).constraintSize({ minHeight: PanelTheme.toolbarHeight }).fontSize(13)
         .backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(8)

@@ -7,7 +7,7 @@ import { isTestPath } from './test-files.js';
 import { qualityExcludeMatch, qualityExcludeSummary, readQualityExclude, type QualityExcludeMatch, type QualityExcludeLoad } from './quality-exclude.js';
 import { QualityAnalysis, type ScanQualityData } from './quality-analysis.js';
 import { analyzeScanArkUi } from './scan-arkui-rules.js';
-import { analyzeCrossFile } from './cross-file.js';
+import { analyzeCrossFile, crossFileFacts, type CrossFileFacts } from './cross-file.js';
 import { MAX_QUALITY_FINDINGS } from './quality-analysis.js';
 import { checkCancelled, qualityLimits, validateSnapshots, type QualityOptions, type QualityLimits } from './quality-inputs.js';
 import { qualitySdk, qualitySdkRoot, sdkDeclarationFingerprint, sourceNames, type QualitySdk } from './quality-sdk.js';
@@ -30,8 +30,11 @@ export interface ScanInput {
   moduleScope?: ModuleScope; selectedModules?: string[];
   /** Opt-in directory for the file-level incremental cache; absent means a cold scan. */
   cacheDirectory?: string;
+  /** 分批扫描内部使用：只传递本批开头仍在跨文件预算内的源码摘要。 */
+  batchFactCount?: number;
 }
 export const RULE_VERSION = '0.12.0';
+export const SCAN_AST_SEMANTICS = 5;
 const MAX_RETAINED_SOURCE_ASTS = 512;
 const MAX_RETAINED_SOURCE_BYTES = 4 * 1024 * 1024;
 const memoryPhases = channel('quallens.scan.memory');
@@ -104,36 +107,36 @@ export async function scan(input: ScanInput, captureBuildInputs?: (inputs: ScanB
     }
     checkCancelled(input.signal);
   };
-  const collectSources = async () => {
-    const uncached = input.files.filter(snapshot => !reusable.has(snapshot.file));
-    const retain = uncached.length <= MAX_RETAINED_SOURCE_ASTS &&
-      uncached.reduce((bytes, snapshot) => bytes + Buffer.byteLength(snapshot.text), 0) <= MAX_RETAINED_SOURCE_BYTES;
-    const names = new Set<string>();
-    const imports: ImportSummary[] = [];
-    for (const entry of reusable.values()) {
-      for (const name of entry.names) names.add(name);
-      imports.push(...entry.imports);
-    }
+  const canRetain = (files: TextSnapshot[]) => files.length <= MAX_RETAINED_SOURCE_ASTS &&
+    files.reduce((bytes, snapshot) => bytes + Buffer.byteLength(snapshot.text), 0) <= MAX_RETAINED_SOURCE_BYTES;
+  const collectSources = async (files: TextSnapshot[], retain: boolean,
+    summary: { names: Set<string>; imports: ImportSummary[] }) => {
     // 先按全部快照确定声明范围。大工程只保留摘要，等 SDK 就绪后逐文件解析分析。
     // 摘要不需要父节点；诊断不完整的源码仍保留能识别的导入，与单次解析一致。
-    for (const snapshot of uncached) {
+    for (const snapshot of files) {
       await yieldToEvents();
       const file = parser.parse(snapshot.file, snapshot.text, retain);
       if (retain) parsed.set(snapshot.file, file);
       if (!file.parseDiagnostics.length)
-        for (const name of sourceNames(parser, file).used) names.add(name);
-      imports.push(...importSummaries(parser, [file]));
+        for (const name of sourceNames(parser, file).used) summary.names.add(name);
+      summary.imports.push(...importSummaries(parser, [file]));
     }
-    return { names, imports };
+    return summary;
   };
-  let sources = await collectSources();
+  const uncached = input.files.filter(snapshot => !reusable.has(snapshot.file));
+  const fromSource = await collectSources(uncached, canRetain(uncached), { names: new Set(), imports: [] });
+  let sources = reusable.size ? { names: new Set(fromSource.names), imports: [...fromSource.imports] } : fromSource;
+  for (const entry of reusable.values()) {
+    for (const name of entry.names) sources.names.add(name);
+    sources.imports.push(...entry.imports);
+  }
   if (memoryPhases.hasSubscribers) memoryPhases.publish({ stage: 'source-summaries-ready', runId: run.runId, retainedAsts: parsed.size });
   timings.parseMs = performance.now() - phase; phase = performance.now();
   // Subset-independent identity: a batched run must share one cache generation
   // with the single-run scan even though each batch loads different declarations.
   const sdkIdentity = cache ? await sdkDeclarationFingerprint(input.sdkDeclarationsPath, sdkEtsRoot()) : '';
   const identityFor = (sdk: { version: string | null; api: string | null; platformVersion: string | null }) => stableHash({
-    schema: 'quallens.scan-cache/1', rules: RULE_VERSION, astSemantics: 3,
+    schema: 'quallens.scan-cache/1', rules: RULE_VERSION, astSemantics: SCAN_AST_SEMANTICS,
     parser: { version: parser.version, sdkVersion: parser.sdkVersion },
     sdk: { version: sdk.version, api: sdk.api, platformVersion: sdk.platformVersion, fingerprint: sdkIdentity, root: qualitySdkRoot(input.sdkDeclarationsPath) },
     options: { maxDepth: input.maxDepth ?? 5, maxBuildComponents: input.maxBuildComponents ?? 80,
@@ -151,14 +154,13 @@ export async function scan(input: ScanInput, captureBuildInputs?: (inputs: ScanB
   timings.sdkMs = deprecationsStarted - sdkStarted;
   timings.deprecationsMs = performance.now() - deprecationsStarted;
   let cacheIdentity = cache ? identityFor(sdk) : undefined;
-  let cacheInvalidated = false;
-  if (cache && cacheLoad?.status === 'loaded' && cacheLoad.identity !== cacheIdentity) {
-    // Rules, SDK, options, scope or exclusion changed: discard every entry and
-    // re-analyze from source rather than mixing generations in one report.
+  const cacheInvalidated = cacheLoad?.status === 'loaded' && cacheLoad.identity !== cacheIdentity;
+  if (cacheInvalidated && reusable.size) {
+    // 失效的是旧缓存摘要；本次已从源码解析出的摘要仍可复用。
+    const stale = input.files.filter(snapshot => reusable.has(snapshot.file));
     reusable.clear();
-    parsed.clear();
     const reparsedAt = performance.now();
-    sources = await collectSources();
+    sources = await collectSources(stale, canRetain(input.files), fromSource);
     timings.parseMs += performance.now() - reparsedAt;
     sdkStarted = performance.now();
     sdk = await qualitySdk(parser, sources.names, input.sdkDeclarationsPath, input.signal, observed);
@@ -167,7 +169,6 @@ export async function scan(input: ScanInput, captureBuildInputs?: (inputs: ScanB
     deprecations = await loadApiDeprecationsForImports(parser, sources.imports, input.signal, observed);
     timings.deprecationsMs += performance.now() - deprecationsStarted;
     cacheIdentity = identityFor(sdk);
-    cacheInvalidated = true;
   }
   phase = performance.now();
   for (const message of deprecations.missing) quality.missing('api-deprecation', message, message);
@@ -206,11 +207,17 @@ export async function scan(input: ScanInput, captureBuildInputs?: (inputs: ScanB
       environment: run.environment, result: 'read', missing: [] });
   if (run.missing.length) run.status = 'incomplete';
   timings.projectAndIdentityMs = performance.now() - phase; phase = performance.now();
-  const { fresh, reparseMs } = await analyzeSources(input, quality, parser, sdk, deprecations, limits,
+  const { fresh, facts, reparseMs } = await analyzeSources(input, quality, parser, sdk, deprecations, limits,
     parsed, reusable, cache !== undefined, yieldToEvents);
   timings.analysisMs = performance.now() - phase - reparseMs; phase = performance.now();
   timings.parseMs += reparseMs;
-  if ((input.scanScope ?? 'current-file') === 'project' && input.files.length > 1) analyzeCrossFile(quality, input.files);
+  if (facts && input.files.length > 1 && [...facts.values()].some(f => f.calls.length))
+    analyzeCrossFile(quality, input.files, undefined, facts);
+  if (facts && input.batchFactCount) {
+    const prefix = input.files.slice(0, input.batchFactCount);
+    Object.assign(quality.data, { batchCrossFileFacts: prefix.flatMap(({ file }) =>
+      facts.has(file) ? [[file, facts.get(file)!]] : []) });
+  }
   completeSourceReport(input, quality, exclusion);
   if (cache && cacheIdentity) {
     const hits = reusable.size, misses = input.files.length - hits;
@@ -223,7 +230,7 @@ export async function scan(input: ScanInput, captureBuildInputs?: (inputs: ScanB
     if (run.status !== 'cancelled' && run.findings.length < MAX_QUALITY_FINDINGS) {
       // Keep entries for files outside this scan (other batches) and replace or
       // drop the ones this scan observed, so a batch never evicts the rest.
-      const entries = new Map(cacheLoad?.entries ?? []);
+      const entries = new Map(cacheInvalidated ? [] : cacheLoad?.entries);
       for (const snapshot of input.files) {
         const entry = fresh.get(snapshot.file) ?? reusable.get(snapshot.file);
         if (entry) entries.set(snapshot.file, entry); else entries.delete(snapshot.file);
@@ -248,6 +255,7 @@ async function analyzeSources(input: ScanInput, quality: QualityAnalysis, parser
   reusable: Map<string, CachedFileAnalysis>, cacheEnabled: boolean, yieldToEvents: () => Promise<void>) {
   const run = quality.run, inputHash = run.inputHash, startedAt = run.startedAt;
   const fresh = new Map<string, CachedFileAnalysis>();
+  const facts = input.scanScope === 'project' ? new Map<string, CrossFileFacts>() : undefined;
   let reparseMs = 0;
   for (const snapshot of input.files) {
     // Bridge 中单个大文件的解析仍由可终止的 worker 兜底。
@@ -255,6 +263,7 @@ async function analyzeSources(input: ScanInput, quality: QualityAnalysis, parser
     const evidenceId = `source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`;
     const cached = reusable.get(snapshot.file);
     if (cached) {
+      if (cached.crossFile) facts?.set(snapshot.file, cached.crossFile);
       // Reuse is bound to the same content hash and revision, and the whole cache
       // was validated against one analysis identity before this loop.
       // Position is derived data: recompute so a cache written before line/column existed still annotates.
@@ -293,6 +302,10 @@ async function analyzeSources(input: ScanInput, quality: QualityAnalysis, parser
       analyzeQualityAst(quality, parser, file, snapshot, sdk, limits, input.targetApi === undefined ? 20 : input.targetApi);
       analyzeDeprecatedApi(quality, parser, file, snapshot, deprecations, sdk.version, input.targetApi === undefined ? 20 : input.targetApi);
       analyzeScanArkUi(quality, parser, file, snapshot, evidenceId, input, sdk);
+      if (facts) {
+        const summary = crossFileFacts(parser, file, snapshot.file);
+        if (summary) facts.set(snapshot.file, summary);
+      }
     }
     run.evidence.push({ id: evidenceId, source: snapshot.file, sourceVersion: snapshot.revision,
       inputHash, contentHash: snapshot.contentHash, createdAt: startedAt, environment: run.environment,
@@ -301,6 +314,7 @@ async function analyzeSources(input: ScanInput, quality: QualityAnalysis, parser
       contentHash: snapshot.contentHash, revision: snapshot.revision,
       names: [...sourceNames(parser, file).used].sort(),
       imports: importSummaries(parser, [file]),
+      crossFile: facts?.get(snapshot.file),
       // Keep AST-derived edits with the finding; other plans are derived after the loop.
       findings: structuredClone(run.findings.slice(findingStart)),
       checked: quality.data.qualityDimensions.filter((d, index) =>
@@ -317,7 +331,7 @@ async function analyzeSources(input: ScanInput, quality: QualityAnalysis, parser
     });
     if (memoryPhases.hasSubscribers) memoryPhases.publish({ stage: 'source-analysis-end', runId: run.runId, file: snapshot.file });
   }
-  return { fresh, reparseMs };
+  return { fresh, facts, reparseMs };
 }
 
 function completeSourceReport(input: ScanInput, quality: QualityAnalysis, exclusion: QualityExcludeLoad | undefined): void {
@@ -329,12 +343,7 @@ function completeSourceReport(input: ScanInput, quality: QualityAnalysis, exclus
     const snapshot = snapshotsByPath.get(finding.file);
     if (!snapshot) continue;
     const before = snapshot.text.slice(finding.range.start, finding.range.end);
-    if (finding.ruleId === 'ARKUI-STATE-SELF-ASSIGN' && before.trim()) {
-      finding.fixCapability = 'safe-local';
-      finding.fixPlan = { file: finding.file, revision: snapshot.revision, contentHash: snapshot.contentHash,
-        edits: [{ start: finding.range.start, end: finding.range.end, expectedText: before, newText: '' }] };
-      finding.suggestion += ' 预览：删除该无效赋值，不修改其它语句。';
-    } else if (finding.ruleId === 'ARKUI-DUPLICATE-ATTRIBUTE' && before.trim()) {
+    if (finding.ruleId === 'ARKUI-DUPLICATE-ATTRIBUTE' && before.trim()) {
       // 规则生成范围已排除注释，且两处字面量相同；删除后一处是确定性局部编辑。
       finding.fixCapability = 'safe-local';
       finding.fixPlan = { file: finding.file, revision: snapshot.revision, contentHash: snapshot.contentHash,

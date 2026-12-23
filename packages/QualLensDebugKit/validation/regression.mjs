@@ -28,6 +28,11 @@ test('validation Release rejects packaged fault and mock fixtures without bannin
   assert.ok(inspectReleaseEntries(artifact('io.quallens.quality.validation', demo)).length);
   assert.deepEqual(inspectReleaseEntries(artifact('io.quallens.quality.validation', 'ReleaseIndex')), []);
   assert.deepEqual(inspectReleaseEntries(artifact('example.consumer', demo)), []);
+  const elf = Buffer.from('\x7fELF\0saveJSObject\0napi_create_reference\0', 'latin1');
+  const native = { name: 'libs/arm64-v8a/renamed.so', data: elf };
+  assert.ok(inspectReleaseEntries([...artifact('io.quallens.quality.validation', 'ReleaseIndex'), native])
+    .some(reason => reason.includes('Native')));
+  assert.deepEqual(inspectReleaseEntries([...artifact('example.consumer', 'Entry'), native]), []);
 });
 
 test('production packaging does not accept a static audit as device behavior evidence', () => {

@@ -20,6 +20,14 @@ object QualityInputFiles {
     private val dependencyNames = setOf("oh-package-lock.json5")
     private val generatedExamples = Regex("(?:^|/)src/main/ets/quallens_examples(?:/|$)")
     fun configuration(path: String) = path.substringAfterLast('/') in configurationNames
+    private val profile = Regex("(?:^|/)src/main/resources/base/profile/[A-Za-z0-9_-]+\\.json$")
+    /** 仅判断文档资源变化，不将页面表加入扫描配置或未保存快照的读取范围。 */
+    fun docsProfile(path: String) = profile.containsMatchIn(path)
+    fun savedDocsSnapshot(root: Path, relative: String, bytes: Long, editor: String): Pair<String, String> {
+        val (raw, hash) = text(root, relative, bytes)
+        require(raw != null && savedDocumentMatches(raw, editor)) { "STALE: 文档源码已变化" }
+        return raw to hash
+    }
     /** 依赖锁由构建/同步生成；只有依赖分析使用它，不应使文档、配置或 Crash 报告失效。 */
     fun dependencies(path: String) = path.substringAfterLast('/') in dependencyNames
     fun relevant(path: String) = configuration(path) ||

@@ -123,7 +123,9 @@ else {
     const request = task.request, payload = request.payload!, signal = task.controller.signal;
     if (request.taskType === 'runtime') {
       if (payload.operation === 'docs.compileExample') {
-        if (Object.keys(payload).some(key => !['operation', 'projectRoot', 'symbolId', 'exampleHash', 'product', 'parserVersion', 'contextHash'].includes(key)) ||
+        if (Object.keys(payload).some(key => !['operation', 'projectRoot', 'symbolId', 'exampleHash', 'product', 'parserVersion', 'contextHash', 'inputHash', 'locale'].includes(key)) ||
+          typeof payload.inputHash !== 'string' || !/^[a-f0-9]{64}$/.test(payload.inputHash) ||
+          (payload.locale !== undefined && payload.locale !== 'zh-CN' && payload.locale !== 'en') ||
           typeof payload.symbolId !== 'string' || !/^[a-f0-9]{24}$/.test(payload.symbolId) ||
           typeof payload.exampleHash !== 'string' || !/^[a-f0-9]{64}$/.test(payload.exampleHash) ||
           typeof payload.contextHash !== 'string' || !/^[a-f0-9]{64}$/.test(payload.contextHash) ||
@@ -132,11 +134,12 @@ else {
         const root = await runtime.assertProject(payload.projectRoot);
         const snapshots = await discoverFiles(root);
         signal.throwIfAborted();
-        const run = await executeTask('docs', { projectRoot: root, files: snapshots.files, product: payload.product, signal });
-        if (run.environment.contextHash !== payload.contextHash || run.environment.parserVersion !== payload.parserVersion)
-          throw Error('STALE: 工程配置或 ArkTS 解析器已变化，请重新生成组件文档');
+        const run = await executeTask('docs', { projectRoot: root, files: snapshots.files, product: payload.product, locale: payload.locale, signal });
+        if (run.inputHash !== payload.inputHash || run.environment.contextHash !== payload.contextHash ||
+          run.environment.parserVersion !== payload.parserVersion)
+          throw Error('STALE: 文档输入或 ArkTS 解析器已变化，请重新生成组件文档');
         const sample = (run.data as DocsData).examples.find(example => example.symbolId === payload.symbolId);
-        if (!sample?.text || contentHash(sample.text) !== payload.exampleHash)
+        if (!sample?.text || sample.status === 'unsupported' || sample.inputHash !== run.inputHash || contentHash(sample.text) !== payload.exampleHash)
           throw Error('STALE: 示例或源码已变化，请重新生成组件文档');
         // Both hosts use the same verifier; the bundled sibling is resolved
         // from the trusted runtime directory, never from the project.
@@ -147,6 +150,10 @@ else {
           }): Promise<{ exitCode: number; environment: Record<string, unknown> }>;
         };
         const receipt = await verifyExamples(root, run, { product: payload.product, symbolIds: [payload.symbolId], signal });
+        const examples = receipt.environment.examples;
+        if (receipt.environment.inputHash !== payload.inputHash || !Array.isArray(examples) || examples.length !== 1 ||
+          examples[0]?.symbolId !== payload.symbolId || examples[0]?.inputHash !== payload.inputHash)
+          throw Error('STALE: 编译回执不属于选中的文档示例');
         finish(task, { payload: { compilation: receipt.environment } }, receipt.exitCode === 0 ? 'completed' : 'failed');
       } else if (payload.operation === 'evolution.list') {
         if (Object.keys(payload).length !== 1) throw Error('RUNTIME_ARGUMENT');
@@ -173,11 +180,11 @@ else {
         if (Object.keys(payload).some(key => !['operation', 'text', 'expectedHash'].includes(key)) ||
           typeof payload.text !== 'string' || (payload.expectedHash !== undefined && typeof payload.expectedHash !== 'string'))
           throw Error('RUNTIME_ARGUMENT');
-        const current = await readGlobalStyle(homeDirectory(), DEFAULT_GLOBAL_MEMORY);
-        if (payload.expectedHash !== undefined && payload.expectedHash !== contentHash(current.text)) throw Error('MEMORY_STALE');
         if (privateContext(payload.text)) throw Error('CONTEXT_PRIVATE');
-        await writeGlobalStyle(homeDirectory(), payload.text);
-        finish(task, { payload: await readGlobalStyle(homeDirectory(), DEFAULT_GLOBAL_MEMORY) });
+        finish(task, { payload: await writeGlobalStyle(homeDirectory(), payload.text, payload.expectedHash, signal) });
+      } else if (payload.operation === 'settings.save') {
+        const reply = await saveSettings(payload, signal);
+        finish(task, { payload: reply }, reply.saveError ? 'failed' : 'completed');
       } else if (payload.operation === 'memory.project.read') {
         if (Object.keys(payload).length !== 1) throw Error('RUNTIME_ARGUMENT');
         finish(task, { payload: { document: await projectStore(process.cwd()).read() } });
@@ -259,7 +266,10 @@ else {
         const toolId = payload.toolId, input = (payload.arguments ?? {}) as Record<string, unknown>;
         // 抓图是用户在 IDE 内主动触发的一次性本机操作：只对该工具签发免弹窗票据，其余工具保持审批。
         const toolResult = await runtime.runTool(request.identity!, toolId, input,
-          (registry, signal) => toolchain.register(registry, toolId, signal, input),
+          (registry, signal) => {
+            event(task, 'running', 'context', { progress: 0 });
+            return toolchain.register(registry, toolId, signal, input);
+          },
           { signal, autoApprove: descriptor => descriptor.id === 'device.capture',
             onApproval: approval => event(task, 'running', 'approval',
             { agentEvent: { phase: 'approval-request', text: '请核对本次操作范围', approval } }) });
@@ -372,6 +382,12 @@ else {
           { progress: Math.min(0.95, value.turn / 11), agentEvent: value })
       });
       finish(task, { result });
+    } else if (request.taskType === 'appgallery') {
+      // IDE 只授权文本。重试载荷不能携带图片授权，本地模式也不能借记忆提取联系已保存的模型。
+      const { imageConsent: _images, memoryProvider: _memory, provider, ...input } = payload;
+      const useModel = input.modelPolicy === 'optional' || input.modelPolicy === 'required';
+      finish(task, { result: await analysis.execute('appgallery',
+        { ...input, projectRoot: root, ...(useModel ? { provider } : {}) }, signal) });
     } else {
       const config = await new ConfigStore(root).read();
       const active = config.models.find(model => model.id === config.activeModelId) ?? config.models[0];
@@ -421,7 +437,10 @@ else {
     seen.add(request.requestId);
     if (request.taskType === 'agent') agentReserved = true;
     const task: Active = { request, controller: new AbortController(), sequence: 0, terminal: false };
-    active.set(request.requestId, task); event(task, 'running', 'context', { progress: 0 });
+    active.set(request.requestId, task);
+    // A tool request is still queued until it owns its journal. Queued is the cursor's initial state.
+    if (request.taskType !== 'runtime' || request.payload?.operation !== 'toolchain.execute')
+      event(task, 'running', 'context', { progress: 0 });
     const transaction = dispatch(task).catch(failure => finish(task, { error: failureInfo(failure) })).finally(() => {
       transactions.delete(transaction);
       if (request.taskType === 'agent') agentReserved = false;
@@ -498,4 +517,72 @@ else {
 function failureInfo(failure: unknown): { code: string; message: string } {
   const message = redact(String(failure)).slice(0, 2000);
   return { code: /^Error: ([A-Z][A-Z_]+)/.exec(message)?.[1] ?? 'TASK_FAILED', message };
+}
+
+function settingsObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function projectEdit(value: unknown): value is { expectedRevision: number; changes: Record<string, unknown> } {
+  const fields = ['activeModelId', 'models', 'rulesLength', 'globalRules.entries', 'rules.entries',
+    'tools.nodePath', 'tools.cliPath', 'selection.product', 'selection.automatic', 'selection.buildMode',
+    'selection.debugKitRequest', 'memory.enabled', 'memory.text', 'memoryConfig.autoExtract',
+    'memoryConfig.budget', 'memoryConfig.globalMemory', 'memoryConfig.migrationNotice'];
+  return settingsObject(value) && Object.keys(value).length === 2 &&
+    Number.isSafeInteger(value.expectedRevision) && settingsObject(value.changes) &&
+    Object.keys(value.changes).length > 0 && Object.keys(value.changes).every(key => fields.includes(key));
+}
+function globalEdit(value: unknown): value is { text: string; expectedHash: string } {
+  return settingsObject(value) && Object.keys(value).length === 2 && typeof value.text === 'string' &&
+    typeof value.expectedHash === 'string' && /^[a-f0-9]{64}$/.test(value.expectedHash);
+}
+
+/** Separate destinations, separate acknowledgements. Never replay a committed scope to repair the other. */
+async function saveSettings(payload: Record<string, unknown>, signal: AbortSignal) {
+  const { project, global } = payload;
+  if (Object.keys(payload).some(key => !['operation', 'project', 'global'].includes(key)) ||
+    project !== undefined && !projectEdit(project) || global !== undefined && !globalEdit(global))
+    throw Error('RUNTIME_ARGUMENT');
+
+  const root = process.cwd();
+  const receipt: { project: string; global: string; projectRevision?: number; globalHash?: string } = {
+    project: project ? 'notAttempted' : 'unchanged', global: global ? 'notAttempted' : 'unchanged'
+  };
+  let snapshot: Record<string, unknown> | undefined, saveError: ReturnType<typeof failureInfo> | undefined;
+  if (project) {
+    try {
+      const config = await new ConfigStore(root).read();
+      if (config.revision !== project.expectedRevision) throw Error('CONFIG_CONFLICT');
+      const candidate: Record<string, unknown> = { ...config };
+      for (const [field, value] of Object.entries(project.changes)) {
+        const [group, key] = field.split('.');
+        if (key) (candidate[group] as Record<string, unknown>)[key] = value;
+        else candidate[group] = value;
+      }
+      signal.throwIfAborted();
+      snapshot = await configurationRequest(root, { operation: 'config.update', expectedRevision: config.revision, config: candidate });
+      receipt.project = 'saved';
+      receipt.projectRevision = (snapshot.config as typeof config).revision;
+    } catch (error) {
+      saveError = failureInfo(error);
+      receipt.project = saveError.code === 'CONFIG_CONFLICT' ? 'conflict' : 'unconfirmed';
+    }
+  }
+  if (global && !saveError) {
+    try {
+      if (privateContext(global.text)) throw Error('CONTEXT_PRIVATE');
+      const written = await writeGlobalStyle(homeDirectory(), global.text, global.expectedHash, signal);
+      receipt.global = 'saved';
+      receipt.globalHash = written.hash;
+    } catch (error) {
+      saveError = failureInfo(error);
+      receipt.global = saveError.code === 'MEMORY_STALE' ? 'conflict' : 'unconfirmed';
+    }
+    snapshot = undefined; // Refresh the projection after a global commit or conflict.
+  }
+  if (!snapshot) {
+    try { snapshot = await configurationRequest(root, { operation: 'config.read' }); }
+    catch (error) { saveError ??= failureInfo(error); }
+  }
+  return { ...snapshot, receipt, saveError };
 }

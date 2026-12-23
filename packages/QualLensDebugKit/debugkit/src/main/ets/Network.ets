@@ -1,10 +1,10 @@
 import { Configuration } from './Configuration';
 import { EventStore, redact } from './EventStore';
-import { MockRule, MockRuleEngine } from './MockRules';
+import { MockRule, MockRuleCheckpoint, MockRuleEngine } from './MockRules';
 import { bytesText, statusText } from './PanelLogic';
 import {
   HeaderEntry, MockDefinition, MockStorage, NetworkAdapter, NetworkCondition, NetworkFilter, NetworkRecord, NetworkRequest,
-  NetworkResponse, bounded, byteLength, errorText, validId
+  NetworkResponse, byteLength, errorText, validId
 } from './RuntimeTypes';
 
 class AdapterSlot {
@@ -15,8 +15,35 @@ class AdapterSlot {
 }
 class ActiveRequest {
   slot: AdapterSlot;
-  reject: (error: Error) => void;
-  constructor(slot: AdapterSlot, reject: (error: Error) => void) { this.slot = slot; this.reject = reject; }
+  private stopped: Error | undefined;
+  private interrupt: ((error: Error) => void) | undefined;
+  private deadline: number;
+  private delayTimer: number = -1;
+  constructor(slot: AdapterSlot) {
+    this.slot = slot;
+    this.deadline = setTimeout(() => this.stop('TIMEOUT'), 15000);
+  }
+  stop(reason: string): void {
+    if (this.stopped) { return; }
+    this.stopped = new Error(reason);
+    this.interrupt?.(this.stopped);
+  }
+  check(): void { if (this.stopped) { throw this.stopped; } }
+  wait<T>(pending: Promise<T>): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      this.interrupt = reject;
+      pending.then(resolve, reject);
+      if (this.stopped) { reject(this.stopped); }
+    });
+  }
+  delay(ms: number): Promise<void> {
+    return this.wait(new Promise<void>((resolve) => { this.delayTimer = setTimeout(resolve, ms); }));
+  }
+  close(): void {
+    clearTimeout(this.deadline);
+    if (this.delayTimer >= 0) { clearTimeout(this.delayTimer); }
+    this.interrupt = undefined;
+  }
 }
 interface HarPostData { mimeType: string; text: string }
 interface HarContent { size: number; mimeType: string; text: string }
@@ -154,6 +181,8 @@ export class Network {
   private storage: MockStorage | undefined;
   private saveTimer: number = -1;
   private mockWrite: Promise<void> = Promise.resolve();
+  private savedMockRules: MockRuleCheckpoint | undefined;
+  private mockWriteSequence: number = 0;
   private mockRestoreError: string = '';
   readonly rules: MockRuleEngine = new MockRuleEngine();
   dropped: number = 0;
@@ -173,10 +202,10 @@ export class Network {
     return () => {
       if (!slot.active) { return; }
       slot.active = false; this.adapters.delete(adapter.id);
-      try { adapter.cancel(); } catch (error) { this.events.log('warn', 'network', errorText(error as Error)); }
       this.active.forEach((request: ActiveRequest) => {
-        if (request.slot === slot) { request.reject(new Error('NETWORK_CANCELLED')); }
+        if (request.slot === slot) { request.stop('NETWORK_CANCELLED'); }
       });
+      try { adapter.cancel(); } catch (error) { this.events.log('warn', 'network', errorText(error as Error)); }
     };
   }
   registerMock(definition: MockDefinition): () => void {
@@ -207,7 +236,10 @@ export class Network {
     if (!this.storage || this.disposed) { return; }
     try {
       const raw = await this.storage.read('mocks.json');
-      if (raw && !this.disposed) { this.rules.load(raw, true); }
+      if (raw && !this.disposed) {
+        this.rules.load(raw, true);
+        this.savedMockRules = new MockRuleCheckpoint(this.rules);
+      }
     } catch (error) {
       this.mockRestoreError = '规则恢复失败：' + redact(errorText(error as Error));
       this.events.log('warn', 'mock', this.mockRestoreError);
@@ -266,8 +298,20 @@ export class Network {
     if (this.saveTimer >= 0) { clearTimeout(this.saveTimer); this.saveTimer = -1; }
     const storage = this.storage;
     if (!storage || this.disposed) { return false; }
-    const snapshot = this.rules.export();
-    const write = this.mockWrite.then(() => storage.write('mocks.json', snapshot));
+    const snapshot = new MockRuleCheckpoint(this.rules);
+    const sequence = ++this.mockWriteSequence;
+    const write = this.mockWrite.then(async (): Promise<void> => {
+      try {
+        await storage.write('mocks.json', snapshot.raw);
+        if (!this.disposed) { this.savedMockRules = snapshot; }
+      } catch (error) {
+        // 只回滚本次候选快照，保留后续编辑或尚未成功落盘的首份草稿。
+        if (!this.disposed && sequence === this.mockWriteSequence && snapshot.isCurrent(this.rules)) {
+          this.savedMockRules?.restore(this.rules);
+        }
+        throw new Error(errorText(error as Error));
+      }
+    });
     this.mockWrite = write.catch(() => {});
     await write;
     this.mockRestoreError = '';
@@ -321,57 +365,83 @@ export class Network {
     result.id = 'request-' + ++this.sequence; result.parentId = parentId; result.timestamp = this.clock();
     result.configVersion = snapshot.version; result.environment = snapshot.environment;
     result.request = copyRequest(request); result.scenario = mock?.scenario ?? '';
-    const cancel = new Promise<NetworkResponse>((_resolve, reject) => {
-      this.active.set(result.id, new ActiveRequest(slot, reject));
-    });
-    const operation = async (): Promise<NetworkResponse> => {
-      // 条件只作用于显式适配器链路；不修改系统网络或其它应用。
-      if (condition === 'offline') { throw new Error('NETWORK_OFFLINE'); }
-      if (condition === 'slow') { await new Promise<void>((resolve) => setTimeout(resolve, 800)); }
-      if (!slot.active || this.disposed || !this.active.has(result.id)) { throw new Error('NETWORK_CANCELLED'); }
-      const mayMock = enabled && generation === this.generation && this.mockEnabled();
-      if (mayMock && mock) {
-        result.source = 'mock';
-        return this.mockResponse(mock);
-      }
-      // Match and count in one synchronous turn, after the simulated delay.
-      const rule: MockRule | undefined = mayMock && !mock ? this.rules.match(request) : undefined;
-      if (rule) {
-        result.source = 'rule'; result.mockRuleId = rule.id; result.mockName = rule.name;
-        this.rules.hit(rule);
-        return this.ruleResponse(rule);
-      }
-      try { return await slot.adapter.send(copyRequest(request), result.id); } catch (error) {
-        const reason = errorText(error as Error);
-        result.originalError = reason;
-        const mayFallback = fallback && generation === this.generation && this.mockEnabled() &&
-          this.configuration.get('mock.fallback') === true && !/AUTH|BUSINESS|401|403/.test(reason);
-        if (mayFallback && mock && mock.fallbackErrors.includes(reason)) {
-          result.source = 'fallback';
-          return this.mockResponse(mock);
+    const active = new ActiveRequest(slot);
+    this.active.set(result.id, active);
+    const stillEnabled = (): boolean => enabled && generation === this.generation && this.mockEnabled();
+    const mayMock = (): boolean => stillEnabled() &&
+      this.configuration.getCurrentConfig().version === snapshot.version;
+    let reason: string | undefined = undefined;
+    const selectRule = (previous?: MockRule): MockRule | undefined => {
+      const eligible = mayMock();
+      if (reason === undefined) {
+        const next = eligible ? this.rules.match(result.request) : undefined;
+        // 只有同一条规则在有效配置下耗尽次数，才允许按原约定转为真实请求。
+        if (previous && !next && !(eligible && this.rules.isExhausted(previous))) {
+          result.source = 'rule'; result.mockRuleId = previous.id; result.mockName = previous.name;
+          throw new Error('NETWORK_MOCK_INVALIDATED');
         }
-        const fallbackRule = mayFallback ?
-          this.rules.matchFallback(request, reason) : undefined;
-        if (fallbackRule) {
-          result.source = 'fallback'; result.mockRuleId = fallbackRule.id; result.mockName = fallbackRule.name;
-          this.rules.hit(fallbackRule);
-          return this.ruleResponse(fallbackRule);
-        }
-        throw new Error(errorText(error as Error));
+        return next;
       }
+      if (!eligible || !fallback || this.configuration.get('mock.fallback') !== true ||
+        /AUTH|BUSINESS|401|403/.test(reason)) { return undefined; }
+      return this.rules.matchFallback(result.request, reason);
     };
     try {
-      result.response = await bounded(Promise.race([operation(), cancel]), 15000);
-      if (!slot.active || this.disposed) { throw new Error('NETWORK_CANCELLED'); }
+      if (condition === 'offline') { throw new Error('NETWORK_OFFLINE'); }
+      const scenario = enabled ? mock : undefined;
+      let rule = scenario ? undefined : selectRule();
+      if (condition === 'slow') { await active.delay(800); active.check(); }
+      if (scenario) {
+        result.source = 'mock';
+        if (scenario.delayMs && stillEnabled()) {
+          await active.delay(scenario.delayMs); active.check();
+        }
+        // 场景没有次数预算；普通配置换代仍返回原响应，由 stale 告知宿主不要回写。
+        if (!stillEnabled()) { throw new Error('NETWORK_MOCK_INVALIDATED'); }
+        if (scenario.error) { throw new Error(scenario.error); }
+        result.response = copyResponse(scenario.response);
+      } else {
+        if (condition === 'slow') { rule = selectRule(rule); }
+        while (true) {
+          if (rule) {
+            if (rule.response.delayMs) {
+              await active.delay(rule.response.delayMs); active.check();
+              // 等待期间 Web 或其它请求可能已耗尽该规则，重新匹配后再计数。
+              const current = selectRule(rule);
+              if (current !== rule) { rule = current; continue; }
+            }
+            this.rules.hit(rule);
+            result.source = reason !== undefined ? 'fallback' : 'rule'; result.mockRuleId = rule.id; result.mockName = rule.name;
+            if (rule.response.error) { throw new Error(rule.response.error); }
+            result.response = copyResponse({ status: rule.response.status, headers: rule.response.headers,
+              body: rule.response.body });
+            break;
+          }
+          if (reason !== undefined) { throw new Error(reason); }
+          try {
+            const response = await active.wait(slot.adapter.send(copyRequest(result.request), result.id));
+            active.check(); result.response = response;
+            break;
+          } catch (error) {
+            active.check();
+            reason = errorText(error as Error); result.originalError = reason;
+            rule = selectRule();
+          }
+        }
+      }
       if (!Number.isInteger(result.response.status) || result.response.status < 100 ||
         result.response.status > 599 || typeof result.response.body !== 'string' ||
         byteLength(result.response.body) > 2097152) { throw new Error('NETWORK_RESPONSE_LIMIT'); }
       return result;
     } catch (error) {
       result.originalError = errorText(error as Error);
-      try { slot.adapter.cancel(result.id); } catch (_) { /* Preserve the request error. */ }
-      throw new Error(errorText(error as Error));
+      active.stop(result.originalError);
+      if (slot.active) {
+        try { slot.adapter.cancel(result.id); } catch (_) { /* 保留请求的原始错误。 */ }
+      }
+      throw new Error(result.originalError);
     } finally {
+      active.close();
       this.active.delete(result.id);
       result.durationMs = Math.max(0, this.clock() - result.timestamp);
       result.stale = this.configuration.getCurrentConfig().version !== snapshot.version;
@@ -382,16 +452,6 @@ export class Network {
         request.traceId, result.id);
       }
     }
-  }
-  private async mockResponse(mock: MockDefinition): Promise<NetworkResponse> {
-    if (mock.delayMs) { await new Promise<void>((resolve) => setTimeout(resolve, mock.delayMs)); }
-    if (mock.error) { throw new Error(mock.error); }
-    return copyResponse(mock.response);
-  }
-  private async ruleResponse(rule: MockRule): Promise<NetworkResponse> {
-    if (rule.response.delayMs) { await new Promise<void>((resolve) => setTimeout(resolve, rule.response.delayMs)); }
-    if (rule.response.error) { throw new Error(rule.response.error); }
-    return copyResponse({ status: rule.response.status, headers: rule.response.headers, body: rule.response.body });
   }
   private validate(request: NetworkRequest, slot: AdapterSlot): void {
     const match = /^https?:\/\/[a-zA-Z0-9.-]+(?::\d{1,5})?(?=\/|\?|$)/.exec(request.url);
@@ -525,12 +585,13 @@ export class Network {
   dispose(): void {
     this.disposed = true;
     if (this.saveTimer >= 0) { clearTimeout(this.saveTimer); this.saveTimer = -1; }
-    this.active.forEach((request: ActiveRequest) => request.reject(new Error('NETWORK_CANCELLED')));
+    this.active.forEach((request: ActiveRequest) => request.stop('NETWORK_CANCELLED'));
     this.adapters.forEach((slot: AdapterSlot) => {
       slot.active = false;
       try { slot.adapter.cancel(); } catch (_) { /* Cancellation continues for other adapters. */ }
     });
     this.adapters.clear(); this.mocks = []; this.scenarios.clear(); this.history = []; this.bytes = 0;
+    this.savedMockRules = undefined;
     this.rules.clearAll();
   }
 }

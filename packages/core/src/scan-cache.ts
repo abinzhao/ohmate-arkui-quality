@@ -4,6 +4,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { Finding } from '@quallens/contracts';
 import type { QualityDimensionId } from './quality-analysis.js';
+import type { CrossFileFacts } from './cross-file.js';
 
 /** Serializable per-file analysis result. ASTs are never cached. */
 export interface CachedFileAnalysis {
@@ -13,6 +14,7 @@ export interface CachedFileAnalysis {
   names: string[];
   /** Import specifiers and binding names, needed to rebuild the deprecation catalog without parsing. */
   imports: { specifier: string; bindings: string[] }[];
+  crossFile?: CrossFileFacts;
   findings: Finding[];
   checked: QualityDimensionId[];
   /** Per-file dimension gap messages contributed by this file's analysis. */
@@ -143,6 +145,18 @@ function validEntry(file: string, entry: unknown): entry is CachedFileAnalysis {
   if (!Array.isArray(value.dimensions) || value.dimensions.some(item => !item || typeof item.id !== 'string' ||
     !Array.isArray(item.findingIds) || item.findingIds.some(id => typeof id !== 'string'))) return false;
   if (!Number.isFinite(value.maxStateConsumers)) return false;
+  const facts = value.crossFile;
+  if (facts !== undefined && (!facts || !Array.isArray(facts.exports) || !Array.isArray(facts.calls) ||
+    !Array.isArray(facts.bindings) || !facts.exports.every(e => e && e.file === file && typeof e.name === 'string' &&
+      (e.isDefault === undefined || typeof e.isDefault === 'boolean') &&
+      ['component', 'class', 'function', 'type'].includes(e.kind) && Array.isArray(e.requiredParams) &&
+      e.requiredParams.every(p => typeof p === 'string') && Array.isArray(e.stateFields) &&
+      e.stateFields.every(s => s && typeof s.name === 'string' && typeof s.decorator === 'string')) ||
+    facts.identifiers !== undefined && (!Array.isArray(facts.identifiers) || !facts.identifiers.every(s => typeof s === 'string')) ||
+    !facts.bindings.every(b => b && typeof b.local === 'string' && typeof b.imported === 'string' &&
+      typeof b.spec === 'string' && typeof b.typeOnly === 'boolean') ||
+    !facts.calls.every(c => c && typeof c.local === 'string' && Number.isSafeInteger(c.start) && c.start >= 0 &&
+      Number.isSafeInteger(c.end) && c.end > c.start && Array.isArray(c.keys) && c.keys.every(s => typeof s === 'string')))) return false;
   return value.findings.every(finding => finding && typeof finding.ruleId === 'string' && typeof finding.file === 'string' &&
     typeof finding.id === 'string' && Array.isArray(finding.evidence) && !!finding.range &&
     Number.isInteger(finding.range.start) && Number.isInteger(finding.range.end));

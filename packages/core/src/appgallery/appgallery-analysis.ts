@@ -1,6 +1,7 @@
 import { stableHash, type TextSnapshot } from '@quallens/contracts';
 import { GovernanceAnalysis } from '../governance/model.js';
-import { APPGALLERY_RULES, APPGALLERY_MANUAL_CHECKS, APPGALLERY_AUTO_CHECKS, appGalleryRule } from './appgallery-rules.js';
+import { APPGALLERY_RULES, APPGALLERY_MANUAL_CHECKS, APPGALLERY_AUTO_CHECKS, APPGALLERY_POLICY_COVERAGE,
+  appGalleryRule, primaryLocator } from './appgallery-rules.js';
 import { APPGALLERY_DIMENSIONS, type AppGalleryAnalysisInput, type AppGalleryData, type AppGalleryCheck, type AppGalleryDetector } from './appgallery-types.js';
 
 export class AppGalleryAnalysis {
@@ -15,6 +16,7 @@ export class AppGalleryAnalysis {
     this.data = { schemaVersion: 'quallens.appgallery/1.0', status: 'incomplete',
       disclaimer: '本检查不替代华为审核，结果仅供上架前自查；completed 仅表示本地检查执行完成。',
       checks: [], dimensions: [], findings: [], evidence: [], missing: [], scanGaps: [], scanScope: input.scanScope,
+      policyCoverage: APPGALLERY_POLICY_COVERAGE,
       results: { compliant: [], nonCompliant: [], missing: [] }, analysisBasis: 'project-evidence',
       features: { pages: 0, pageFiles: [], rootComponents: [], dependencies: [], importedKits: [], sensitiveApis: [],
         webOnly: null, singlePage: null, featureEvidence: {} },
@@ -57,7 +59,7 @@ export class AppGalleryAnalysis {
     if (!detector) throw Error('APPGALLERY_CHECK_NOT_FOUND');
     const check: AppGalleryCheck = { ruleId, checkId: id, label: rule.title, detector,
       applicability: 'applicable', status: 'missing', risk: false, evidenceRefs: [], missing: [],
-      verdict: 'material-gap', severity: rule.severity, confidence: 0, sourceClause: rule.clause };
+      verdict: 'material-gap', severity: rule.severity, confidence: 0, sourceClause: primaryLocator(rule) };
     this.data.checks.push(check); return check;
   }
   checked(id: string, refs: string[], risk = false, reason = '已核对本次输入中的配置或文本线索；范围以证据为准') {
@@ -84,7 +86,7 @@ export class AppGalleryAnalysis {
     const method = detector ?? check.detector, candidate = method === 'heuristic' || method === 'ai';
     Object.assign(check, { status: 'checked', outcome: 'non-compliant', certainty: candidate ? 'candidate' : 'confirmed',
       verdict: candidate ? 'candidate' : 'fail', severity: rule.severity, confidence: method === 'static' ? 1 : method === 'metadata' ? 0.8 : 0.65,
-      sourceClause: rule.clause, impact: rule.evidenceBoundary, verification: rule.suggestion,
+      sourceClause: primaryLocator(rule), impact: rule.evidenceBoundary, verification: rule.suggestion,
       reason: check.reason && check.outcome === 'non-compliant' ? `${check.reason}；${message}` : message,
       suggestion: rule.suggestion });
     if (this.data.findings.length >= (this.input.limits?.maxFindings ?? 1000)) {
@@ -98,8 +100,8 @@ export class AppGalleryAnalysis {
       suggestion: rule.suggestion, suggestionEn: rule.suggestionEn,
       applicableVersions: '当前工程输入与资料快照；实际目标 SDK 和审核版本另行核验',
       evidence: refs, fixCapability: 'manual', status: 'open',
-      compliance: { ruleId: rule.id, checkId: id, clause: rule.clause, dimension: rule.dimension, detector: method, blocking: rule.blocking,
-        sourceUrl: rule.source.url, sourceSection: rule.source.section, evidenceBoundary: rule.evidenceBoundary } });
+      compliance: { ruleId: rule.id, checkId: id, clause: primaryLocator(rule), dimension: rule.dimension, detector: method, blocking: rule.blocking,
+        sourceUrl: rule.policy.url, sourceSection: primaryLocator(rule), evidenceBoundary: rule.evidenceBoundary } });
   }
   async parse() {
     await this.ast.parse();
@@ -137,6 +139,10 @@ export class AppGalleryAnalysis {
       evidenceRefs: files.map(f => this.ref(f)), missing: files.length ? [] : ['未找到线索不能证明功能缺失；动态页面、依赖与运行行为未验证'] };
   }
   finish() {
+    if (this.input.modelPolicy === 'required' && this.data.status !== 'cancelled' && this.data.ai.status !== 'completed') {
+      const message = `本轮要求的 AI 复核未完整完成（${this.data.ai.status}）；本地结果保留`;
+      this.data.scanGaps!.push(message); this.gap(message);
+    }
     this.data.missing.push(...this.ast.result.missing);
     this.data.scanGaps!.push(...this.ast.result.missing);
     const f = this.data.features, submission = this.input.metadata?.submission as Record<string, any> | undefined;
@@ -181,7 +187,7 @@ export class AppGalleryAnalysis {
         this.data.checks.push({ ruleId: rule.id, checkId: `${rule.id}:manual-${i + 1}`, label, detector: 'manual',
           applicability: 'applicable', status: 'missing', risk: false, evidenceRefs: refs, missing: [reason],
           outcome: 'missing', certainty: 'unverified', reason,
-          verdict: 'manual', severity: rule.severity, confidence: 0, sourceClause: rule.clause,
+          verdict: 'manual', severity: rule.severity, confidence: 0, sourceClause: primaryLocator(rule),
           requiredEvidence: [label], suggestion: `${rule.suggestion}；针对“${label}”补充实际操作、配置或材料核验记录` });
       }
     }
@@ -192,10 +198,10 @@ export class AppGalleryAnalysis {
         dimension: rule.dimension, detector: check.detector, certainty: check.certainty ?? 'unverified',
         reason: check.reason ?? check.missing.join('；'), suggestion: check.suggestion ?? rule.suggestion,
         evidenceRefs: check.evidenceRefs, findingIds: this.data.findings.filter(f => f.compliance?.checkId === check.checkId).map(f => f.id),
-        sourceUrl: rule.source.url, evidenceBoundary: rule.evidenceBoundary,
+        sourceUrl: rule.policy.url, evidenceBoundary: rule.evidenceBoundary,
         verdict: check.verdict, severity: check.severity ?? rule.severity, confidence: check.confidence,
         impact: check.impact ?? rule.evidenceBoundary, verification: check.verification,
-        sourceClause: check.sourceClause ?? rule.clause, requiredEvidence: check.requiredEvidence ?? check.missing });
+        sourceClause: check.sourceClause ?? primaryLocator(rule), requiredEvidence: check.requiredEvidence ?? check.missing });
     }
     const groups = { fix: [] as AppGalleryData['results']['nonCompliant'], candidate: [] as AppGalleryData['results']['nonCompliant'],
       manual: [] as AppGalleryData['results']['nonCompliant'], materialGap: [] as AppGalleryData['results']['nonCompliant'],
@@ -222,7 +228,7 @@ export class AppGalleryAnalysis {
         this.data.checks.some(check => check.ruleId === rule.id && check.verdict === 'candidate') ? 'candidate' :
         this.data.checks.some(check => check.ruleId === rule.id && check.verdict === 'pass') ? 'partial' :
         this.data.checks.some(check => check.ruleId === rule.id) ? 'manual-or-gap' : 'not-triggered',
-      checks: rule.checks
+      checks: rule.checks, policy: rule.policy, forumSource: rule.source
     }));
     for (const check of this.data.checks) for (const gap of check.missing) this.gap(`${check.checkId} · ${gap}`);
     for (const [id, title] of Object.entries(APPGALLERY_DIMENSIONS)) {

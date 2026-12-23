@@ -5,6 +5,8 @@ import path from 'node:path';
 import { contentHash, stableHash } from '@quallens/contracts';
 import { redact } from '@quallens/core';
 import { atomicText, isMissing, managedDirectory, readBounded } from '../storage/files.js';
+import { ResourceLocks } from '../storage/locks.js';
+import { DEFAULT_GLOBAL_MEMORY } from './default-global-memory.js';
 import { clipContext } from './relevance.js';
 import { MEMORY_LIMITS, MEMORY_SCHEMA_VERSION, type MemoryDocument, type MemoryEntry, type MemoryKind,
   type MemoryLayer, type MemoryMeta, type MemoryScope, type MemoryStatus, isMemoryKind } from './types.js';
@@ -188,9 +190,23 @@ export async function readGlobalStyle(home = homeDirectory(), fallback = ''): Pr
   return { text: body, exists: text !== null, path: file, hash: contentHash(body), usedDefault: text === null && Boolean(fallback) };
 }
 
-export async function writeGlobalStyle(home: string, text: string): Promise<void> {
-  if (text.includes('\0') || Buffer.byteLength(text) > 64 * 1024) throw Error('MEMORY_SIZE');
-  await writeText(globalStylePath(home), text.trimEnd() + '\n');
+async function globalStyleLease(home: string, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  await fs.mkdir(home, { recursive: true, mode: 0o700 });
+  return new ResourceLocks(home).acquireTransaction('global-style', signal);
+}
+
+export async function writeGlobalStyle(home: string, text: string, expectedHash?: string, signal?: AbortSignal) {
+  const stored = text.trimEnd() + '\n';
+  if (text.includes('\0') || Math.max(Buffer.byteLength(text), Buffer.byteLength(stored)) > 64 * 1024) throw Error('MEMORY_SIZE');
+  const lease = await globalStyleLease(home, signal);
+  try {
+    const current = await readGlobalStyle(home, DEFAULT_GLOBAL_MEMORY);
+    if (expectedHash !== undefined && expectedHash !== current.hash) throw Error('MEMORY_STALE');
+    signal?.throwIfAborted();
+    await writeText(current.path, stored);
+    return await readGlobalStyle(home, DEFAULT_GLOBAL_MEMORY);
+  } finally { await lease.release(); }
 }
 
 /** A single Markdown+metadata store for project knowledge or extended global memory. */
@@ -274,10 +290,13 @@ export async function readAudit(root: string, limit = 100): Promise<Record<strin
 /** Ensure the canonical personal-style file exists without rewriting user content. */
 export async function ensureGlobalStyle(home: string, defaultText: string): Promise<{ created: boolean; path: string }> {
   const file = globalStylePath(home);
-  try { await fs.lstat(file); return { created: false, path: file }; }
-  catch (error) { if (!isMissing(error)) throw error; }
-  await writeText(file, defaultText.trimEnd() + '\n');
-  return { created: true, path: file };
+  const lease = await globalStyleLease(home);
+  try {
+    try { await fs.lstat(file); return { created: false, path: file }; }
+    catch (error) { if (!isMissing(error)) throw error; }
+    await writeText(file, defaultText.trimEnd() + '\n');
+    return { created: true, path: file };
+  } finally { await lease.release(); }
 }
 
 export async function listMemoryFiles(root: string, home = homeDirectory()): Promise<{ global: string; project: string }> {

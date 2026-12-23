@@ -6,6 +6,18 @@ import com.intellij.openapi.actionSystem.impl.ActionButton;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.ActionPlaces;
 import com.intellij.ide.DataManager;
+import com.intellij.diff.contents.DocumentContent;
+import com.intellij.diff.requests.ContentDiffRequest;
+import com.intellij.diff.tools.util.DiffDataKeys;
+import com.intellij.notification.Notification;
+import com.intellij.notification.Notifications;
+import com.intellij.notification.NotificationType;
+import com.intellij.openapi.editor.Document;
+import com.intellij.openapi.project.Project;
+import com.intellij.openapi.fileEditor.FileDocumentManager;
+import com.intellij.openapi.fileEditor.FileEditorManager;
+import com.intellij.openapi.vfs.LocalFileSystem;
+import com.intellij.openapi.vfs.VirtualFile;
 import com.sun.tools.attach.VirtualMachine;
 import javax.swing.*;
 import java.awt.*;
@@ -1787,7 +1799,8 @@ public class HostToolsCheck {
                 // 留出事件队列排空窗口，避免上一轮延迟的界面回调与本轮页面切换竞争。
                 Thread.sleep(300);
             }
-            workbenchProjectScan(projectPath, true, !args[3].startsWith("soak-"), args[3].equals("soak-workbench-legacy"));
+            workbenchProjectScan(projectPath, true, !args[3].startsWith("soak-"), args[3].equals("soak-workbench-legacy"),
+                args[3].equals("workbench"));
             workbenchDesignRevision();
             workbenchNativeComponent(projectPath, !args[3].equals("soak-workbench-legacy"));
             workbenchDocsSite();
@@ -2240,19 +2253,27 @@ public class HostToolsCheck {
     }
 
     private static void workbenchProjectScan(Path projectPath) throws Exception {
-        workbenchProjectScan(projectPath, false);
-    }
-
-    private static void workbenchProjectScan(Path projectPath, boolean verifyDeferredReport) throws Exception {
-        workbenchProjectScan(projectPath, verifyDeferredReport, verifyDeferredReport);
-    }
-
-    private static void workbenchProjectScan(Path projectPath, boolean verifyFullReport, boolean verifyDeferredReport) throws Exception {
-        workbenchProjectScan(projectPath, verifyFullReport, verifyDeferredReport, false);
+        workbenchProjectScan(projectPath, false, false, false, false);
     }
 
     private static void workbenchProjectScan(Path projectPath, boolean verifyFullReport, boolean verifyDeferredReport,
-                                              boolean legacyBaseline) throws Exception {
+                                              boolean legacyBaseline, boolean verifyUnopened) throws Exception {
+        var project = Arrays.stream(ProjectManager.getInstance().getOpenProjects())
+            .filter(p -> projectPath.toString().equals(p.getBasePath())).findFirst().orElseThrow();
+        var manager = FileEditorManager.getInstance(project);
+        var relative = "entry/src/main/ets/components/ResourceLabExamples.ets";
+        var rule = "ARKUI-IMAGE-DECODE-SIZE";
+        Path path = projectPath.resolve(relative);
+        VirtualFile target = verifyUnopened ? ui(() -> {
+            check(path.toRealPath().equals(path), "expected the ordinary registered fixture path");
+            var file = LocalFileSystem.getInstance().findFileByNioFile(path);
+            check(file != null && file.isValid(), "missing image decode fixture");
+            check(!FileDocumentManager.getInstance().isFileModified(file), "refusing to close a modified fixture");
+            if (manager.isFileOpen(file)) manager.closeFile(file);
+            check(!manager.isFileOpen(file), "fixture must not be open when project scanning starts");
+            return file;
+        }) : null;
+        byte[] original = verifyUnopened ? Files.readAllBytes(path) : null;
         var controller = ui(() -> field(root(), "controller"));
         ui(() -> { controller.getClass().getMethod("openCheckForm").invoke(controller); return null; });
         if (legacyBaseline) awaitFor("legacy check form ready", 10, () ->
@@ -2298,7 +2319,7 @@ public class HostToolsCheck {
             passed.add(verifyDeferredReport ? "report: unopened full report uses the finished scan on first entry and returns to the same result"
                 : "report: existing report card uses this round's scan and returns to the same result");
         }
-        var finding = ui(() -> {
+        var finding = verifyUnopened ? findingOf(openProjectFinding(relative, rule, report.getAsJsonArray("findings").size())) : ui(() -> {
             var list = (JList<?>) named(root(), "quallens.check-findings", true);
             int chosen = 0;
             for (int index = 0; index < list.getModel().getSize(); index++) {
@@ -2318,18 +2339,41 @@ public class HostToolsCheck {
             return item;
         });
         await("project scan finding detail", () -> named(root(), "quallens.check-jump", true) != null);
+        if (verifyUnopened) {
+            var before = new String(original, java.nio.charset.StandardCharsets.UTF_8).replace("\r\n", "\n");
+            String imageCall = "Image($rawfile('lab-bitmap.png'))";
+            String needle = imageCall + ".width(80)";
+            check(before.indexOf(needle) >= 0 && before.indexOf(needle) == before.lastIndexOf(needle),
+                "expected exactly one unscaled image call in the registered fixture");
+            check("safe-local".equals(finding.get("fixCapability").getAsString()), "expected a previewable image fix");
+            check(ui(() -> !manager.isFileOpen(target)), "fixture was opened before the report preview");
+            // 未打开文件的 Document 可以在扫描发布之后被回收；保留报告，重现预览时冷缓存。
+            var documentManager = FileDocumentManager.getInstance();
+            for (int attempt = 0; attempt < 6 && ui(() -> documentManager.getCachedDocument(target) != null); attempt++) {
+                System.gc();
+                Thread.sleep(150);
+            }
+            check(ui(() -> documentManager.getCachedDocument(target) == null), "unopened fixture Document was not released");
+            Files.writeString(outputPath.resolve("quickfix-cold-document.json"),
+                "{\"cachedDocument\":false,\"fileOpened\":false,\"contentHash\":\"" + sha256(original) + "\"}\n");
+            clickAsync("quallens.check-apply-fix");
+            reviewFixDialog(relative, rule, before, before.replace(needle, imageCall + ".autoResize(true).width(80)"),
+                false, () -> !manager.isFileOpen(target) && !FileDocumentManager.getInstance().isFileModified(target));
+            await("report fix preview closed", () -> quickFixDialog() == null);
+            check(Arrays.equals(original, Files.readAllBytes(path)) && ui(() -> !manager.isFileOpen(target) &&
+                !FileDocumentManager.getInstance().isFileModified(target)), "cancel must leave the source unchanged and closed before jumping");
+            passed.add("report: released document cache did not block full fix preview; cancel preserved the unopened source");
+        }
         click("quallens.check-jump");
-        var project = Arrays.stream(ProjectManager.getInstance().getOpenProjects())
-            .filter(p -> projectPath.toString().equals(p.getBasePath())).findFirst().orElseThrow();
         var expectedFile = projectPath.resolve(finding.get("file").getAsString()).toString();
         int expectedOffset = finding.getAsJsonObject("range").get("start").getAsInt();
-        var manager = com.intellij.openapi.fileEditor.FileEditorManager.getInstance(project);
         await("project scan jump to source offset", () -> {
             var editor = manager.getSelectedTextEditor();
             return editor != null && editor.getVirtualFile() != null && expectedFile.equals(editor.getVirtualFile().getPath())
                 && editor.getCaretModel().getOffset() == expectedOffset;
         });
         Files.writeString(outputPath.resolve("project-scan-jump.json"), finding.toString());
+        if (verifyUnopened) passed.add("report: jump opened the previously closed image source at its reported offset");
         passed.add("check: real project scan and navigation to the reported source offset");
         // A2: the definition/references/callers actions must be wired in the real host.
         // The jump above opened the finding detail page; return to the result list first.
@@ -2338,28 +2382,8 @@ public class HostToolsCheck {
         // definition resolves inside the validation project and the jump is verifiable.
         ui(() -> { root().getClass().getMethod("back").invoke(root()); return null; });
         await("project scan result list restored", () -> named(root(), "quallens.check-findings", true) != null);
-        var symbolRow = ui(() -> {
-            var list = (JList<?>) named(root(), "quallens.check-findings", true);
-            check(list != null, "project scan finding list is not visible");
-            var nextPage = (AbstractButton) named(root(), "quallens.check-findings-page-next", true);
-            for (int page = 0; page < report.getAsJsonArray("findings").size(); page++) {
-                for (int index = 0; index < list.getModel().getSize(); index++) {
-                    var candidate = list.getModel().getElementAt(index);
-                    var value = (com.google.gson.JsonObject) candidate.getClass().getMethod("getFinding").invoke(candidate);
-                    var file = value.has("file") ? value.get("file").getAsString() : "";
-                    var rule = value.has("ruleId") ? value.get("ruleId").getAsString() : "";
-                    if ("entry/src/main/ets/components/LabExamples.ets".equals(file) && "ARKUI-STATE-FANOUT".equals(rule)) {
-                        if (list.getSelectedIndex() != index) list.setSelectedIndex(index);
-                        openSelectedFinding(list);
-                        return candidate;
-                    }
-                }
-                if (nextPage == null || !nextPage.isEnabled()) break;
-                nextPage.doClick(0);
-            }
-            return null;
-        });
-        check(symbolRow != null, "no project-declared state symbol is available in the scan result");
+        var symbolRow = openProjectFinding("entry/src/main/ets/components/LabExamples.ets", "ARKUI-STATE-FANOUT",
+            report.getAsJsonArray("findings").size());
         await("symbol finding detail", () -> named(root(), "quallens.check-jump", true) != null);
         for (String id : new String[]{"quallens.symbol-definition", "quallens.symbol-references", "quallens.symbol-callers"}) {
             var button = named(root(), id, true);
@@ -2410,6 +2434,75 @@ public class HostToolsCheck {
             if (candidate instanceof JDialog dialog && dialog.isShowing() &&
                 named(dialog, "quallens.quickfix-review", true) != null) return dialog;
         return null;
+    }
+    private static com.google.gson.JsonObject findingOf(Object row) throws ReflectiveOperationException {
+        return (com.google.gson.JsonObject) row.getClass().getMethod("getFinding").invoke(row);
+    }
+    private static Object openProjectFinding(String file, String rule, int maxPages) throws Exception {
+        return ui(() -> {
+            // 返回结果页可能仍在上一条发现所在的分页。
+            var previous = (AbstractButton) named(root(), "quallens.check-findings-page-previous", true);
+            for (int i = 0; previous != null && previous.isEnabled() && i < maxPages; i++) previous.doClick(0);
+            var list = (JList<?>) named(root(), "quallens.check-findings", true);
+            check(list != null, "project scan finding list is not visible");
+            for (int page = 0; page < maxPages; page++) {
+                for (int index = 0; index < list.getModel().getSize(); index++) {
+                    var row = list.getModel().getElementAt(index);
+                    var finding = findingOf(row);
+                    if (finding.has("file") && file.equals(finding.get("file").getAsString()) &&
+                        rule.equals(finding.get("ruleId").getAsString())) {
+                        list.setSelectedIndex(index);
+                        openSelectedFinding(list);
+                        return row;
+                    }
+                }
+                var next = (AbstractButton) named(root(), "quallens.check-findings-page-next", true);
+                if (next == null || !next.isEnabled()) break;
+                next.doClick(0);
+            }
+            throw new AssertionError("missing project finding: " + file + " " + rule);
+        });
+    }
+    private static void reviewFixDialog(String relative, String rule, String before, String after,
+                                        boolean apply, BooleanSupplier unchanged) throws Exception {
+        await("native preview for " + rule, () -> quickFixDialog() != null);
+        var dialog = ui(HostToolsCheck::quickFixDialog);
+        try {
+            awaitOnEdt("visible full diff for " + rule, 20, () -> {
+                var review = (Container) named(dialog, "quallens.quickfix-review", true);
+                if (review == null) return false;
+                check(allComponents(review).stream().anyMatch(c -> c instanceof JLabel label && label.isShowing() &&
+                    label.getText() != null && label.getText().contains(relative) && label.getText().contains(rule)),
+                    "preview must identify " + relative + " and " + rule);
+                // 从当前弹窗内可见编辑器读取实际差异请求，不用候选补丁代替已展示的内容。
+                var wrapper = com.intellij.openapi.ui.DialogWrapper.findInstance(review);
+                var panel = (com.intellij.diff.DiffRequestPanel) field(wrapper, "diff");
+                var content = panel.getPreferredFocusedComponent();
+                if (content == null || !content.isShowing() || !SwingUtilities.isDescendingFrom(content, review)) return false;
+                var request = DiffDataKeys.DIFF_REQUEST.getData(DataManager.getInstance().getDataContext(content));
+                if (!(request instanceof ContentDiffRequest diff)) return false;
+                var sides = diff.getContents();
+                check(sides.size() == 2 && sides.get(0) instanceof DocumentContent left &&
+                    sides.get(1) instanceof DocumentContent right && before.equals(left.getDocument().getText()) &&
+                    after.equals(right.getDocument().getText()), "wrong full before/after diff for " + rule);
+                return true;
+            });
+            ui(() -> {
+                var defaultButton = dialog.getRootPane().getDefaultButton();
+                check(defaultButton == null || Set.of("Cancel", "取消").contains(defaultButton.getText()),
+                    "implicit confirmation must not apply " + rule);
+                check(unchanged.getAsBoolean(), "opening the preview changed the source or editor state: " + rule);
+                var action = findButton(dialog, apply ? Set.of("Apply Fix", "应用修复") : Set.of("Cancel", "取消"));
+                check(action != null && action.isEnabled(), "missing explicit preview action for " + rule);
+                action.doClick();
+                return null;
+            });
+        } finally {
+            ui(() -> {
+                if (dialog.isShowing()) dialog.dispatchEvent(new java.awt.event.WindowEvent(dialog, java.awt.event.WindowEvent.WINDOW_CLOSING));
+                return null;
+            });
+        }
     }
     private static JOptionPane optionPane(Container root) {
         for (var child : root.getComponents()) {
@@ -2499,7 +2592,10 @@ public class HostToolsCheck {
             .filter(p -> projectPath.toString().equals(p.getBasePath())).findFirst().orElseThrow();
         var fixture = projectPath.resolve("entry/src/main/ets").resolve("Fixture" +
             UUID.randomUUID().toString().replace("-", "") + ".ets");
-        var before = "@ComponentV2\nstruct ReviewFixture {\n  build() {\n    Column() {\n" +
+        String assignment = "this.count = this.count;";
+        var before = "@ComponentV2\nstruct ReviewFixture {\n  @Local count: number = 0;\n" +
+            "  mutate() {\n    this.count++;\n    /* before */ " + assignment + " /* after */\n    this.count--;\n  }\n" +
+            "  build() {\n    Column() {\n" +
             "      Text('sample').width(100).width(100)\n" +
             "      Column() { ".repeat(7) + "Text('manual review')" + " }".repeat(7) + "\n    }\n  }\n}\n";
         var after = before.replace(".width(100).width(100)", ".width(100)");
@@ -2534,57 +2630,16 @@ public class HostToolsCheck {
             Callable<Object> readCandidate = () -> ui(() -> quickFixType
                 .getMethod("candidate", com.intellij.openapi.vfs.VirtualFile.class, int.class)
                 .invoke(quickFix, virtual, before.lastIndexOf(".width")));
-            var candidate = readCandidate.call();
-            check(candidate != null, "the scanned duplicate provides a safe fix");
-            var uiType = loader.loadClass("io.quallens.quickfix.QuickFixUi");
-            var quickFixUi = uiType.getField("INSTANCE").get(null);
-            for (boolean apply : new boolean[]{false, true}) {
-                var show = new FutureTask<>(() -> uiType.getMethod("previewAndApply", com.intellij.openapi.project.Project.class,
-                    candidateType).invoke(quickFixUi, project, candidate));
-                EventQueue.invokeLater(show);
-                await("native quick fix preview", () -> quickFixDialog() != null);
-                ui(() -> {
-                    var dialog = quickFixDialog();
-                    var defaultButton = dialog.getRootPane().getDefaultButton();
-                    check(defaultButton == null || Set.of("Cancel", "取消").contains(defaultButton.getText()),
-                        "implicit confirmation must not apply a fix: " + (defaultButton == null ? "none" : defaultButton.getText()));
-                    check(document.getText().equals(before), "opening the dialog does not edit the source");
-                    if (!apply) dialog.dispatchEvent(new java.awt.event.WindowEvent(dialog, java.awt.event.WindowEvent.WINDOW_CLOSING));
-                    else {
-                        var action = findButton(dialog, Set.of("Apply Fix", "应用修复"));
-                        check(action != null, "preview has an explicit apply action");
-                        action.doClick();
-                    }
-                    return null;
-                });
-                show.get(20, TimeUnit.SECONDS);
-                if (apply) awaitFor("explicit apply changes the document", 20, () -> document.getText().equals(after));
-                else check(ui(document::getText).equals(before), "cancelling leaves the source unchanged");
+            String relative = projectPath.relativize(fixture).toString();
+            record FixCase(String rule, int offset, String expected) {}
+            for (var test : java.util.List.of(new FixCase("ARKUI-DUPLICATE-ATTRIBUTE", before.lastIndexOf(".width"), after),
+                new FixCase("ARKUI-STATE-SELF-ASSIGN", before.indexOf(assignment), before.replace(assignment, "")))) {
+                var candidate = ui(() -> quickFixType.getMethod("candidate", VirtualFile.class, int.class)
+                    .invoke(quickFix, virtual, test.offset()));
+                check(candidate != null && test.rule().equals(candidateType.getMethod("getRuleId").invoke(candidate)) &&
+                    relative.equals(candidateType.getMethod("getRelative").invoke(candidate)), "missing scoped candidate: " + test.rule());
+                verifyFixCycle(project, document, candidate, service, relative, test.rule(), before, test.expected());
             }
-            var record = ui(() -> ((Map<?, ?>) field(quickFix, "records")).values().iterator().next());
-            var recheck = ui(() -> {
-                var tasks = (java.util.List<?>) serviceType.getMethod("getTasks").invoke(service);
-                for (var task : tasks) if (Boolean.TRUE.equals(task.getClass().getMethod("getQuickFixRecheck").invoke(task)))
-                    return task;
-                throw new AssertionError("applying the fix did not schedule a single-file rescan");
-            });
-            awaitFor("quick fix rescan terminal", 60, () -> !Set.of("queued", "running").contains(status(recheck)));
-            var verified = quickFixType.getMethod("verify", record.getClass(), recheck.getClass()).invoke(quickFix, record, recheck);
-            check(Boolean.TRUE.equals(verified.getClass().getMethod("getPassed").invoke(verified)) &&
-                Integer.valueOf(0).equals(verified.getClass().getMethod("getRemaining").invoke(verified)),
-                "same-file automatic rescan must verify the duplicate is gone: " + verified);
-            var undo = new FutureTask<>(() -> quickFixType.getMethod("undo", record.getClass()).invoke(quickFix, record));
-            com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater(undo,
-                com.intellij.openapi.application.ModalityState.nonModal());
-            var undone = undo.get(20, TimeUnit.SECONDS);
-            check(undone.getClass().getMethod("getRecord").invoke(undone) == record, "the scoped undo record is used");
-            check(ui(document::getText).equals(before), "undo restores the exact original document");
-            var undoCheck = undone.getClass().getMethod("getTask").invoke(undone);
-            check(undoCheck != null, "undo schedules its own rescan");
-            var undoVerified = quickFixType.getMethod("verifyUndo", record.getClass(), undoCheck.getClass())
-                .invoke(quickFix, record, undoCheck);
-            check(Boolean.TRUE.equals(undoVerified.getClass().getMethod("getPassed").invoke(undoVerified)),
-                "undo rescan must verify the original rule findings: " + undoVerified);
             passed.add("quick fix: native preview, cancel, explicit apply, automatic single-file proof and exact undo verified");
 
             var previewMethod = quickFixType.getMethod("preview", candidateType);
@@ -2629,6 +2684,79 @@ public class HostToolsCheck {
                 "exact undo must not overwrite editing done after application");
             passed.add("quick fix: manual-only finding, stale preview and undo after editing all preserve source");
         } finally { Files.deleteIfExists(fixture); }
+    }
+
+    private static Set<Object> fixRechecks(Object service) throws Exception {
+        return ui(() -> {
+            Set<Object> found = new HashSet<>();
+            for (var task : (java.util.List<?>) service.getClass().getMethod("getTasks").invoke(service))
+                if (Boolean.TRUE.equals(task.getClass().getMethod("getQuickFixRecheck").invoke(task))) found.add(task);
+            return found;
+        });
+    }
+
+    private static void checkFixRescan(Object service, Set<Object> previous, String relative, String rule,
+                                       String text, int expectedCount) throws Exception {
+        var fresh = fixRechecks(service);
+        fresh.removeAll(previous);
+        check(fresh.size() == 1, "expected one new automatic fix rescan for " + rule + ", got " + fresh.size());
+        var task = fresh.iterator().next();
+        var run = (com.google.gson.JsonObject) task.getClass().getMethod("getResult").invoke(task);
+        check("completed".equals(status(task)) && run != null && "completed".equals(run.get("status").getAsString()) &&
+            run.getAsJsonArray("errors").isEmpty(), "incomplete fix rescan for " + rule);
+        var scope = run.getAsJsonArray("scope");
+        var hash = sha256(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        check(scope.size() == 1 && relative.equals(scope.get(0).getAsString()) &&
+            run.getAsJsonArray("evidence").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)
+                .anyMatch(e -> relative.equals(e.get("source").getAsString()) && "parsed".equals(e.get("result").getAsString()) &&
+                    hash.equals(e.get("contentHash").getAsString())), "rescan did not parse these exact fixture bytes: " + rule);
+        long count = run.getAsJsonArray("findings").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)
+            .filter(f -> relative.equals(f.get("file").getAsString()) && rule.equals(f.get("ruleId").getAsString())).count();
+        check(count == expectedCount, "expected " + expectedCount + " findings for " + rule + ", got " + count);
+    }
+
+    private static void verifyFixCycle(Project project, Document document, Object candidate, Object service,
+                                       String relative, String rule, String before, String after) throws Exception {
+        var type = candidate.getClass().getClassLoader().loadClass("io.quallens.quickfix.QuickFixUi");
+        var preview = type.getMethod("previewAndApply", Project.class, candidate.getClass());
+        var applied = new CompletableFuture<Notification>();
+        var undone = new CompletableFuture<Notification>();
+        var connection = project.getMessageBus().connect();
+        try {
+            connection.subscribe(Notifications.TOPIC, new Notifications() {
+                @Override public void notify(Notification notice) {
+                    if (!"QualLens".equals(notice.getGroupId()) || !notice.getContent().startsWith(rule + " · ")) return;
+                    if ("QualLens 修复验证".equals(notice.getTitle())) applied.complete(notice);
+                    if ("QualLens 撤销验证".equals(notice.getTitle())) undone.complete(notice);
+                }
+            });
+            var initial = fixRechecks(service);
+            for (boolean apply : new boolean[]{false, true}) {
+                var show = new FutureTask<>(() -> preview.invoke(type.getField("INSTANCE").get(null), project, candidate));
+                EventQueue.invokeLater(show);
+                reviewFixDialog(relative, rule, before, after, apply, () -> before.equals(document.getText()));
+                show.get(20, TimeUnit.SECONDS);
+                if (!apply) check(before.equals(ui(document::getText)) && fixRechecks(service).equals(initial),
+                    "cancel changed the document or scheduled a rescan: " + rule);
+            }
+            var proof = applied.get(75, TimeUnit.SECONDS);
+            check(proof.getType() == NotificationType.INFORMATION && after.equals(ui(document::getText)),
+                "explicit apply or verification failed: " + proof.getContent());
+            checkFixRescan(service, initial, relative, rule, after, 0);
+            var beforeUndo = fixRechecks(service);
+            // 使用本次修复验证通知自己的撤销动作，不选择全局撤销栈中的其它编辑。
+            ui(() -> {
+                var action = proof.getActions().stream()
+                    .filter(a -> "撤销本次修复".equals(a.getTemplatePresentation().getText())).findFirst().orElseThrow();
+                Notification.fire(proof, action, DataManager.getInstance().getDataContext(root()));
+                return null;
+            });
+            var restored = undone.get(75, TimeUnit.SECONDS);
+            check(restored.getType() == NotificationType.INFORMATION && before.equals(ui(document::getText)),
+                "scoped undo or verification failed: " + restored.getContent());
+            checkFixRescan(service, beforeUndo, relative, rule, before, 1);
+            passed.add("quick fix " + rule + ": full diff, cancel, explicit apply, notification undo, parsed rescans 0/1 and exact original");
+        } finally { connection.disconnect(); }
     }
 
     private static AbstractButton findButton(Container container, Set<String> labels) {

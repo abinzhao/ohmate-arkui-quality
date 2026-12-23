@@ -9,7 +9,7 @@ import { checkAppGalleryDataFlow } from './appgallery-dataflow.js';
 import { reviewAppGalleryAi } from './appgallery-ai.js';
 import { readAppGallery } from './appgallery-reader.js';
 import { importAppAnalyzerReport, mergeAppAnalyzer } from './appgallery-appanalyzer.js';
-import { APPGALLERY_RULES, APPGALLERY_RULE_VERSION } from './appgallery-rules.js';
+import { APPGALLERY_RULES, APPGALLERY_RULE_VERSION, APPGALLERY_POLICY_COVERAGE } from './appgallery-rules.js';
 import type { AppGalleryAnalysisInput, AppGalleryCheckInput, AppGalleryData } from './appgallery-types.js';
 
 export async function analyzeAppGallery(input: AppGalleryAnalysisInput): Promise<AppGalleryData> {
@@ -65,7 +65,7 @@ export async function appGallery(input: AppGalleryCheckInput): Promise<QualityRu
     data.summary.officialImported = imported.data.summary.total;
     data.summary.officialDeduped = imported.data.summary.deduped;
     data.missing.push(...imported.data.missing);
-    if (imported.data.status !== 'completed') data.status = 'incomplete';
+    if (imported.data.status !== 'completed' && data.status !== 'cancelled') data.status = 'incomplete';
   } else if (importFailure) data.missing.push(importFailure);
   data.inputs = read.reader.identities.map(f => ({ path: f.file, contentHash: f.contentHash, bytes: f.bytes, origin: f.origin, kind: f.kind }));
   // IDE 复用已有导航守卫，必须保留原始 revision/kind/origin，不能只用审核目录的路径摘要。
@@ -78,8 +78,10 @@ export async function appGallery(input: AppGalleryCheckInput): Promise<QualityRu
     // 再读取相同边界，新增/删除文件与目录成员均进入输入身份，而非只核对已有文件。
     const check = await readAppGallery({ ...input, modelPolicy: 'none' });
     if (stableHash(read.reader.identities.map(f => [f.file, f.contentHash]).sort()) !==
-        stableHash(check.reader.identities.map(f => [f.file, f.contentHash]).sort()) || read.permissionHash !== check.permissionHash)
-      data.missing.push('分析期间工程或 SDK 输入发生变化，结果已过期');
+        stableHash(check.reader.identities.map(f => [f.file, f.contentHash]).sort()) || read.permissionHash !== check.permissionHash) {
+      const stale = '分析期间工程、HAP 或 SDK 输入发生变化，结果已过期，请重新检查';
+      data.missing.push(stale); data.scanGaps.push(stale);
+    }
   }
   data.missing = [...new Set(data.missing)];
   data.scanGaps = [...new Set(data.scanGaps)];
@@ -88,7 +90,9 @@ export async function appGallery(input: AppGalleryCheckInput): Promise<QualityRu
   if (data.status !== 'cancelled') data.status = data.scanGaps.length ? 'incomplete' : 'completed';
   const inputHash = stableHash({ inputs: data.inputs, context: read.context.inputHash, product: read.product,
     sourceVersion: APPGALLERY_RULES.map(r => r.source.textHash), rulesVersion: APPGALLERY_RULE_VERSION,
+    policyIndex: APPGALLERY_POLICY_COVERAGE.indexVersion,
     parser: data.parserVersion, permissionHash: read.permissionHash, limits: input.limits, policy, referenceDate,
+    ...(policy !== 'none' && input.imageConsent ? { imageConsent: input.imageConsent } : {}),
     model: policy === 'none' ? null : input.modelTransport?.identity ?? null });
   return { schemaVersion: SCHEMA_VERSION, runId: randomUUID(), taskType: 'appgallery', producer: `core@${CORE_VERSION}`,
     projectId: contentHash(read.root), inputHash, scope: data.inputs.map(i => i.path),

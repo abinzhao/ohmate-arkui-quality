@@ -27,6 +27,7 @@ class QualityTask(val label: String, val automatic: Boolean, val type: String = 
     @Volatile var childPid: Long? = null
     @Volatile var inputEpoch = -1L
     @Volatile var inputSources = -1L
+    @Volatile var docsEpoch = -1L
     @Volatile var inputDependencies = -1L
     @Volatile var usesDependencyInputs = false
     @Volatile var refreshingInputs = false

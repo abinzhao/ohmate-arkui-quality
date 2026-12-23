@@ -1,10 +1,11 @@
 import path from 'node:path';
 import type { TextSnapshot } from '@quallens/contracts';
+import { discoverParser, type ArkParser, type AstNode } from './parser.js';
 import type { QualityAnalysis } from './quality-analysis.js';
 
 /**
  * 工程级轻量跨文件符号/类型/状态消费者索引。
- * 只读取调用者提供的源码快照，不做额外文件系统访问，不执行用户代码。
+ * 源码仅取自调用者提供的快照，不沿导入路径读盘，不执行用户代码。
  */
 export interface CrossFileExport {
   name: string; file: string; kind: 'component' | 'class' | 'function' | 'type';
@@ -23,195 +24,214 @@ export interface CrossFileIndex {
     suggestion: string; suggestionEn: string; confidence: number; evidence: { file: string; symbol: string } }[];
 }
 
-const IDENT = '[A-Za-z_$][\\w$]*';
-const DECORATOR = `@${IDENT}(?:\\([^)\\n]*\\))?`;
-const COMPONENT_DECORATORS = new Set(['Component', 'ComponentV2', 'Entry', 'Observed', 'ObservedV2', 'ReusableV2']);
+type ExportFact = CrossFileExport & { isDefault?: boolean; exportNames?: string[] };
+
+/** 分批和缓存只保留文件摘要，不保存 AST、实参值或源码。 */
+export interface CrossFileFacts {
+  exports: ExportFact[];
+  bindings: { spec: string; local: string; imported: string; typeOnly: boolean }[];
+  calls: { local: string; start: number; end: number; keys: string[] }[];
+  identifiers?: string[];
+}
 const STATE_DECORATORS = new Set(['State', 'Local', 'Param', 'Prop', 'Link', 'ObjectLink', 'Provide', 'Consume', 'Trace', 'Track']);
 
-function moduleKeys(file: string): string[] {
-  const normalized = file.replace(/\\/g, '/').replace(/^\.\//, '');
-  const keys = [normalized];
-  const withoutExt = normalized.replace(/\.(?:ets|ts)$/, '');
-  if (withoutExt !== normalized) keys.push(withoutExt, `${withoutExt}/Index`);
-  else keys.push(`${normalized}/Index`);
-  return [...new Set(keys)];
-}
-
-function braceBody(text: string, open: number): { start: number; end: number } | undefined {
-  if (text[open] !== '{') return undefined;
-  let depth = 0, quote = '';
-  for (let i = open; i < text.length; i++) {
-    const ch = text[i];
-    if (quote) {
-      if (ch === '\\') i++;
-      else if (ch === quote) quote = '';
+export function crossFileFacts(parser: ArkParser, source: AstNode, file: string, stateReads = false): CrossFileFacts | undefined {
+  const k = parser.SyntaxKind;
+  const facts: CrossFileFacts = { exports: [], bindings: [], calls: [] };
+  const decorators = (node: AstNode): string[] => (node.modifiers ?? node.decorators ?? [])
+    .filter((m: AstNode) => m.kind === k.Decorator)
+    .map((m: AstNode) => m.expression.kind === k.CallExpression ? m.expression.expression : m.expression)
+    .filter((expr: AstNode) => expr.kind === k.Identifier).map((expr: AstNode) => expr.text);
+  // 导出列表可先于声明；只收集本模块的值绑定，不把转导出或纯类型当作组件。
+  const listed = new Map<string, Set<string>>();
+  for (const stmt of source.statements) {
+    if (stmt.kind !== k.ExportDeclaration || stmt.moduleSpecifier || stmt.isTypeOnly || stmt.exportClause?.kind !== k.NamedExports) continue;
+    for (const item of stmt.exportClause.elements) {
+      const local = item.propertyName ?? item.name;
+      if (item.isTypeOnly || local.kind !== k.Identifier) continue;
+      if (!listed.has(local.text)) listed.set(local.text, new Set());
+      listed.get(local.text)!.add(item.name.text);
+    }
+  }
+  for (const stmt of source.statements) {
+    if (stmt.kind === k.ImportDeclaration) {
+      const clause = stmt.importClause, spec = stmt.moduleSpecifier?.text;
+      if (!clause || typeof spec !== 'string' || !/^\.\.?(?:\/|$)/.test(spec)) continue;
+      const bind = (local: string, imported: string, typeOnly = false) =>
+        facts.bindings.push({ spec, local, imported, typeOnly: Boolean(clause.isTypeOnly || typeOnly) });
+      if (clause.name) bind(clause.name.text, 'default');
+      if (clause.namedBindings?.name) bind(clause.namedBindings.name.text, '*');
+      for (const item of clause.namedBindings?.elements ?? [])
+        bind(item.name.text, (item.propertyName ?? item.name).text, item.isTypeOnly);
       continue;
     }
-    if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
-    if (ch === '/' && text[i + 1] === '/') { const line = text.indexOf('\n', i + 2); i = line < 0 ? text.length : line; continue; }
-    if (ch === '/' && text[i + 1] === '*') { const end = text.indexOf('*/', i + 2); i = end < 0 ? text.length : end + 1; continue; }
-    if (ch === '{') depth++;
-    else if (ch === '}' && --depth === 0) return { start: open, end: i };
+    if (stmt.name?.kind !== k.Identifier) continue;
+    const publicNames = listed.get(stmt.name.text);
+    const direct = stmt.modifiers?.some((m: AstNode) => m.kind === k.ExportKeyword);
+    if ((!direct && !publicNames) ||
+      ![k.StructDeclaration, k.ClassDeclaration, k.FunctionDeclaration, k.InterfaceDeclaration, k.TypeAliasDeclaration].includes(stmt.kind)) continue;
+    const component = stmt.kind === k.StructDeclaration && decorators(stmt).some(d => ['ComponentV2', 'Component', 'Entry'].includes(d));
+    if (!stateReads && !component) continue;
+    const stateFields: CrossFileExport['stateFields'] = [], requiredParams: string[] = [];
+    for (const member of stmt.members ?? []) {
+      if (member.kind !== k.PropertyDeclaration || member.name?.kind !== k.Identifier) continue;
+      const ds = decorators(member), name = member.name.text;
+      if (ds.includes('Require') && (ds.includes('Param') || ds.includes('Prop'))) requiredParams.push(name);
+      const decorator = stateReads && ds.find(d => STATE_DECORATORS.has(d));
+      if (decorator) stateFields.push({ name, decorator });
+    }
+    if (!stateReads && !requiredParams.length) continue;
+    const isDefault = direct && stmt.modifiers.some((m: AstNode) => m.kind === k.DefaultKeyword);
+    if (direct) publicNames?.add(isDefault ? 'default' : stmt.name.text);
+    facts.exports.push({ file, name: stmt.name.text, kind: component ? 'component' : stmt.kind === k.ClassDeclaration ? 'class' :
+      stmt.kind === k.FunctionDeclaration ? 'function' : 'type', stateFields, requiredParams,
+      ...(isDefault ? { isDefault: true } : {}), ...(publicNames ? { exportNames: [...publicNames] } : {}) });
   }
-  return undefined;
-}
+  if (!facts.bindings.length) return facts.exports.length ? facts : undefined;
 
-function decoratorsBefore(text: string, offset: number): { text: string; decorators: string[] } {
-  // 只回看同一声明前的注释/装饰器区域，避免把上一个成员的装饰器误算到当前成员。
-  const limit = Math.max(0, offset - 600);
-  const raw = text.slice(limit, offset);
-  const last = Math.max(raw.lastIndexOf(';'), raw.lastIndexOf('}'), raw.lastIndexOf('{'));
-  const tail = raw.slice(last + 1);
-  const decorators: string[] = [];
-  for (const match of tail.matchAll(new RegExp(DECORATOR, 'g'))) decorators.push(match[0].slice(1).split('(')[0]);
-  return { text: tail, decorators };
-}
-
-function exportsOf(snapshot: TextSnapshot): CrossFileExport[] {
-  const result: CrossFileExport[] = [];
-  const text = snapshot.text;
-  const declaration = new RegExp(`(?:export\\s+(?:default\\s+)?)?(?:abstract\\s+)?(struct|class|function|type|interface)\\s+(${IDENT})`, 'g');
-  for (const match of text.matchAll(declaration)) {
-    const kindText = match[1], name = match[2];
-    const before = decoratorsBefore(text, match.index!);
-    // `@ComponentV2 export struct X` 与 `export struct X` 都是导出；只有显式 export 的声明才进入跨文件解析。
-    if (!/\bexport\b/.test(match[0])) continue;
-    const isComponent = before.decorators.some(item => item === 'Component' || item === 'ComponentV2' || item === 'Entry');
-    const stateFields: CrossFileExport['stateFields'] = [];
-    const requiredParams: string[] = [];
-    if (kindText === 'struct' || kindText === 'class') {
-      const open = text.indexOf('{', match.index! + match[0].length);
-      const body = open < 0 ? undefined : braceBody(text, open);
-      if (body) {
-        const inner = text.slice(body.start + 1, body.end);
-        for (const member of inner.matchAll(new RegExp(`((?:${DECORATOR}\\s*)+)(?:(?:readonly|private|protected|public|static)\\s+)*(${IDENT})\\s*(\\??\\s*[:=(])`, 'g'))) {
-          const decorators = [...member[1].matchAll(new RegExp(DECORATOR, 'g'))].map(item => item[0].slice(1).split('(')[0]);
-          if (decorators.includes('Require') && decorators.some(item => item === 'Param' || item === 'Prop'))
-            requiredParams.push(member[2]);
-          for (const decorator of decorators) if (STATE_DECORATORS.has(decorator))
-            stateFields.push({ name: member[2], decorator });
-        }
+  const imports = new Map(facts.bindings.filter(b => !b.typeOnly).map(b => [b.local, b]));
+  const identifiers = stateReads ? new Set<string>() : undefined;
+  const shadows = new Map<AstNode, Set<string>>();
+  const candidates: { node: AstNode; name: AstNode; local: string; root: string }[] = [];
+  function scope(node: AstNode, block: boolean): AstNode {
+    for (let p = node.parent; p; p = p.parent) {
+      if (p === source || p.parameters || p.kind === k.ModuleBlock ||
+        block && [k.Block, k.CaseBlock, k.CatchClause, k.ForStatement, k.ForOfStatement, k.ForInStatement].includes(p.kind)) return p;
+    }
+  }
+  function mask(name: AstNode, container: AstNode) {
+    if (name?.kind === k.Identifier && imports.has(name.text)) {
+      if (!shadows.has(container)) shadows.set(container, new Set());
+      shadows.get(container)!.add(name.text);
+    } else for (const element of name?.elements ?? []) mask(element.name, container);
+  }
+  function walk(n: AstNode) {
+    if (identifiers && n.kind === k.Identifier) identifiers.add(n.text);
+    if (n.kind === k.Parameter) mask(n.name, n.parent);
+    else if (n.kind === k.VariableDeclaration)
+      mask(n.name, scope(n, n.parent.kind !== k.VariableDeclarationList || n.parent.getFirstToken(source)?.kind !== k.VarKeyword));
+    else if ([k.FunctionDeclaration, k.ClassDeclaration, k.StructDeclaration, k.EnumDeclaration, k.ModuleDeclaration].includes(n.kind))
+      mask(n.name, scope(n, true));
+    else if (n.kind === k.FunctionExpression || n.kind === k.ClassExpression) mask(n.name, n);
+    if (n.kind === k.CallExpression || n.kind === k.EtsComponentExpression) {
+      const e = n.expression;
+      if (e?.kind === k.Identifier && imports.has(e.text) && imports.get(e.text)!.imported !== '*')
+        candidates.push({ node: n, name: e, local: e.text, root: e.text });
+      else if (e?.kind === k.PropertyAccessExpression && e.expression?.kind === k.Identifier &&
+        imports.get(e.expression.text)?.imported === '*')
+        candidates.push({ node: n, name: e, local: e.expression.text + '.' + e.name.text, root: e.expression.text });
+    }
+    parser.forEachChild(n, walk);
+  }
+  if (imports.size || identifiers) walk(source);
+  function staticKeys(object: AstNode, keys: string[]): boolean {
+    if (object.kind !== k.ObjectLiteralExpression) return false;
+    for (const prop of object.properties) {
+      if (prop.kind === k.SpreadAssignment) {
+        if (!staticKeys(prop.expression, keys)) return false;
+      } else {
+        const name = prop.name;
+        if (name?.kind === k.ComputedPropertyName) {
+          if (![k.StringLiteral, k.NumericLiteral].includes(name.expression.kind)) return false;
+          keys.push(name.expression.text);
+        } else if (name && [k.Identifier, k.StringLiteral, k.NumericLiteral].includes(name.kind)) keys.push(name.text);
+        else return false;
       }
     }
-    result.push({ name, file: snapshot.file.replace(/\\/g, '/'), kind: isComponent ? 'component' :
-      kindText === 'class' ? 'class' : kindText === 'function' ? 'function' : 'type',
-      requiredParams: [...new Set(requiredParams)], stateFields: [...new Map(stateFields.map(item => [item.name, item])).values()] });
+    return true;
+  }
+  // 后声明的局部变量也可能遮蔽先出现的调用，因此遍历完声明再核对绑定。
+  for (const { node, name, local, root } of candidates) {
+    let owner = node.parent;
+    while (owner && !shadows.get(owner)?.has(root)) owner = owner.parent;
+    if (owner) continue;
+    const keys: string[] = [], args = node.arguments;
+    if (!args || args.length > 1 || args.length && !staticKeys(args[0], keys)) continue;
+    facts.calls.push({ local, start: name.getStart(source), end: name.end, keys });
+  }
+  if (identifiers) facts.identifiers = [...identifiers];
+  if (!stateReads && !facts.calls.length) {
+    if (!facts.exports.length) return;
+    facts.bindings = [];
+  }
+  return facts;
+}
+
+type FactsByFile = ReadonlyMap<string, CrossFileFacts>;
+export function parseCrossFileFacts(files: TextSnapshot[], stateReads = false): FactsByFile {
+  const parser = discoverParser(), result = new Map<string, CrossFileFacts>();
+  for (const snapshot of files) {
+    const file = snapshot.file.replace(/\\/g, '/'), source = parser.parse(file, snapshot.text);
+    if (source.parseDiagnostics.length) continue;
+    const facts = crossFileFacts(parser, source, file, stateReads);
+    if (facts) result.set(file, facts);
   }
   return result;
 }
 
-function importsOf(snapshot: TextSnapshot, exports: Map<string, CrossFileExport>, byFile: Map<string, string[]>): Map<string, CrossFileExport> {
-  const result = new Map<string, CrossFileExport>();
-  const baseDir = path.posix.dirname(snapshot.file.replace(/\\/g, '/'));
-  for (const match of snapshot.text.matchAll(/import\s+(?:type\s+)?\{([^}]+)\}\s+from\s+['"](\.[^'"]+)['"]/g)) {
-    const spec = match[2];
-    const base = path.posix.normalize(path.posix.join(baseDir, spec)).replace(/^\.\//, '');
-    const candidates = byFile.get(base) ?? [];
-    if (!candidates.length) continue;
-    for (const binding of match[1].split(',')) {
-      const [imported, local = imported] = binding.trim().split(/\s+as\s+/).map(item => item.trim());
-      if (!imported || !local || imported === 'type') continue;
-      const exported = exports.get(`${candidates[0]}:${imported}`);
-      if (exported) result.set(local, exported);
-    }
-  }
-  return result;
+function namesOf(target: ExportFact): string[] {
+  if (target.exportNames === undefined) return [target.isDefault ? 'default' : target.name];
+  return Array.isArray(target.exportNames) && target.exportNames.every(n => typeof n === 'string') ? target.exportNames : [];
 }
 
-function callArguments(text: string, openParen: number): { keys: string[]; unknown: boolean; end: number } | undefined {
-  let i = openParen + 1;
-  while (/\s/.test(text[i] ?? '')) i++;
-  if (text[i] === ')') return { keys: [], unknown: false, end: i + 1 };
-  if (text[i] !== '{') return { keys: [], unknown: true, end: i + 1 };
-  const body = braceBody(text, i);
-  if (!body) return undefined;
-  const inner = text.slice(i + 1, body.end);
-  if (/\.\.\./.test(inner)) return { keys: [], unknown: true, end: body.end + 1 };
-  const keys: string[] = [];
-  let depth = 0, quote = '';
-  for (let p = 0; p < inner.length; p++) {
-    const ch = inner[p];
-    if (quote) {
-      if (ch === '\\') p++;
-      else if (ch === quote) quote = '';
-      continue;
-    }
-    if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
-    if ('([{'.includes(ch)) depth++;
-    else if (')]}'.includes(ch)) depth--;
-    else if (depth === 0) {
-      const key = new RegExp(`^\\s*(${IDENT})\\s*[:?]`).exec(inner.slice(p));
-      if (key) { keys.push(key[1]); p += key[0].length - 1; }
-      else if (inner[p] === ',') continue;
-      else {
-        // 非标识符键（计算属性、展开、方法简写）使“缺失”判断不成立，保守跳过。
-        if (!/^\s*[,}\n]/.test(inner.slice(p))) return { keys: [], unknown: true, end: body.end + 1 };
-      }
-    }
-  }
-  return { keys: [...new Set(keys)], unknown: false, end: body.end + 1 };
-}
-
-/**
- * 构建跨文件索引并在 project 扫描中为消费者文件补充确定性契约发现。
- * 不改变单文件/压力扫描的默认结果（无跨文件 import 时不产生发现）。
- */
-export function buildCrossFileIndex(files: TextSnapshot[]): CrossFileIndex {
-  const normalized = files.map(snapshot => ({ ...snapshot, file: snapshot.file.replace(/\\/g, '/') }));
+/** 仅解析能在输入快照中唯一定位到源文件的显式相对导入。 */
+export function buildCrossFileIndex(files: TextSnapshot[], facts: FactsByFile = parseCrossFileFacts(files, true)): CrossFileIndex {
+  const paths = files.map(s => s.file.replace(/\\/g, '/'));
+  const modules = new Map<string, string | null>();
   const exports = new Map<string, CrossFileExport>();
-  const byFile = new Map<string, string[]>();
-  const fileExports = new Map<string, CrossFileExport[]>();
-  for (const snapshot of normalized) {
-    const list = exportsOf(snapshot);
-    fileExports.set(snapshot.file, list);
-    for (const item of list) exports.set(`${item.file}:${item.name}`, item);
-    for (const key of moduleKeys(snapshot.file)) {
-      if (!byFile.has(key)) byFile.set(key, []);
-      byFile.get(key)!.push(snapshot.file);
+  for (const file of paths) {
+    const stem = file.replace(/\.(?:ets|ts)$/, '');
+    const keys = new Set([file, stem]);
+    if (/\/(?:Index|index)$/.test(stem)) keys.add(path.posix.dirname(stem));
+    for (const key of keys) modules.set(key, modules.has(key) ? null : file);
+    for (const target of facts.get(file)?.exports ?? []) {
+      if (target.isDefault) exports.set(file + ':' + target.name, target);
+      for (const name of namesOf(target)) exports.set(file + ':' + name, target);
     }
   }
-  const imports = new Map<string, Map<string, CrossFileExport>>();
-  const stateConsumers: CrossFileStateConsumer[] = [];
+  const imports = new Map<string, Map<string, CrossFileExport>>(), stateConsumers: CrossFileStateConsumer[] = [];
   const findings: CrossFileIndex['findings'] = [];
-  for (const snapshot of normalized) {
-    const imported = importsOf(snapshot, exports, byFile);
-    imports.set(snapshot.file, imported);
-    for (const [local, target] of imported) {
-      if (target.kind === 'component' && target.requiredParams.length) {
-        const pattern = new RegExp(`\\b${local}\\s*\\(`, 'g');
-        for (const call of snapshot.text.matchAll(pattern)) {
-          // 跳过 import 行、声明与类型位置；只检查组件调用实参对象。
-          const linePrefix = snapshot.text.slice(snapshot.text.lastIndexOf('\n', call.index!) + 1, call.index!);
-          if (/^\s*(?:import|export|type|class|interface)\b/.test(linePrefix) || /\bnew\s*$/.test(linePrefix)) continue;
-          const args = callArguments(snapshot.text, call.index! + call[0].length - 1);
-          if (!args || args.unknown) continue;
-          const missing = target.requiredParams.filter(param => !args.keys.includes(param));
-          if (!missing.length) continue;
-          const start = call.index!, end = start + local.length;
-          findings.push({ file: snapshot.file, ruleId: 'ARKUI-CROSS-FILE-REQUIRED-PARAM', start, end,
-            message: `${local}({...}) 缺少跨文件组件 ${target.name} 声明的必填参数：${missing.join('、')}`,
-            messageEn: `${local}({...}) is missing required parameters declared by ${target.name}: ${missing.join(', ')}`,
-            suggestion: `在调用处补齐 ${missing.join('、')}，或与 ${target.file} 的 @Require @Param 契约对齐；当前仅报告可静态确定的缺失字段。`,
-            suggestionEn: `Pass ${missing.join(', ')} at the call site or align the @Require @Param contract in ${target.file}; only statically certain omissions are reported.`,
-            confidence: 0.9, evidence: { file: target.file, symbol: target.name } });
+  for (const file of paths) {
+    const localTargets = new Map<string, CrossFileExport>();
+    imports.set(file, localTargets);
+    const summary = facts.get(file);
+    if (!summary?.bindings.length) continue;
+    for (const { spec, local, imported, typeOnly } of summary.bindings) {
+      const targetFile = modules.get(path.posix.join(path.posix.dirname(file), spec));
+      if (!targetFile) continue;
+      for (const target of facts.get(targetFile)?.exports ?? []) {
+        const names = namesOf(target);
+        if (imported !== '*' && !names.includes(imported)) continue;
+        if (!typeOnly) {
+          if (imported === '*') for (const name of names) localTargets.set(local + '.' + name, target);
+          else localTargets.set(local, target);
+        }
+        if (summary.identifiers && target.stateFields.length) {
+          const fields = target.stateFields.map(field => field.name).filter(field => summary.identifiers!.includes(field));
+          if (fields.length) stateConsumers.push({ typeName: target.name, declaredIn: targetFile, consumer: file, fields });
         }
       }
-      if (target.stateFields.length) {
-        const fields = target.stateFields.filter(field =>
-          new RegExp(`\\.${field.name}\\b`).test(snapshot.text) ||
-          new RegExp(`\\b${field.name}\\b`).test(snapshot.text)).map(field => field.name);
-        if (fields.length) stateConsumers.push({ typeName: target.name, declaredIn: target.file,
-          consumer: snapshot.file, fields });
-      }
+    }
+    for (const { local, keys, start, end } of summary.calls) {
+      const target = localTargets.get(local);
+      if (target?.kind !== 'component') continue;
+      const missing = target.requiredParams.filter(param => !keys.includes(param));
+      if (!missing.length) continue;
+      findings.push({ file, ruleId: 'ARKUI-CROSS-FILE-REQUIRED-PARAM', start, end,
+        message: `${local}({...}) 缺少跨文件组件 ${target.name} 声明的必填参数：${missing.join('、')}`,
+        messageEn: `${local}({...}) is missing required parameters declared by ${target.name}: ${missing.join(', ')}`,
+        suggestion: `在调用处补齐 ${missing.join('、')}，或与 ${target.file} 的 @Require @Param 契约对齐；当前仅报告可静态确定的缺失字段。`,
+        suggestionEn: `Pass ${missing.join(', ')} at the call site or align the @Require @Param contract in ${target.file}; only statically certain omissions are reported.`,
+        confidence: 0.9, evidence: { file: target.file, symbol: target.name } });
     }
   }
-  return { files: normalized.map(snapshot => snapshot.file), exports, imports, stateConsumers, findings };
+  return { files: paths, exports, imports, stateConsumers, findings };
 }
 
 /** 仅向已有 QualityRun 追加可静态确定的跨文件契约发现；未知/动态参数保守不报。 */
 export function analyzeCrossFile(quality: QualityAnalysis, files: TextSnapshot[],
-  include?: (finding: CrossFileIndex['findings'][number]) => boolean): CrossFileIndex {
-  const index = buildCrossFileIndex(files);
+  include?: (finding: CrossFileIndex['findings'][number]) => boolean, facts?: FactsByFile): CrossFileIndex {
+  const index = buildCrossFileIndex(files, facts);
   const snapshots = new Map(files.map(snapshot => [snapshot.file.replace(/\\/g, '/'), snapshot]));
   for (const finding of index.findings) {
     if (include && !include(finding)) continue;

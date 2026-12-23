@@ -223,7 +223,7 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
             append(WorkbenchKit.text("整改建议", "Suggested action")).append("\n").append(string(item, "suggestion")).append("\n\n")
             append(WorkbenchKit.text("验证方式", "Verification")).append("\n").append(string(item, "verification").ifBlank { WorkbenchKit.text("重新审核并核对证据", "Review again and verify evidence") }).append("\n\n")
             append(WorkbenchKit.text("工程证据", "Project evidence")).append("\n").append(item.getAsJsonArray("evidenceRefs")?.joinToString("\n") { it.asString }.orEmpty()).append("\n\n")
-            append(WorkbenchKit.text("官方依据", "Official basis")).append("\n").append(string(item, "sourceClause")).append(" ").append(string(item, "sourceUrl"))
+            append(WorkbenchKit.text("规则来源与核验状态", "Source and verification status")).append("\n").append(string(item, "sourceClause")).append(" ").append(string(item, "sourceUrl"))
         }
         jump.isEnabled = selectedFinding() != null
         itemTitle.isVisible = item != null; itemDetail.isVisible = item != null; jump.isVisible = selectedFinding() != null
@@ -321,7 +321,10 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
             append(WorkbenchKit.text("扫描范围", "Scan scope")).append("\n")
             append(scope?.get("product")?.asString ?: WorkbenchKit.text("产品未确定", "Product unresolved")).append(" · ")
             append(scope?.getAsJsonArray("modules")?.joinToString("、") { it.asString } ?: WorkbenchKit.text("模块未记录", "Modules not recorded")).append("\n")
-            append(scope?.get("artifact")?.asString?.let { "${WorkbenchKit.text("构建产物", "Artifact")} $it" } ?: WorkbenchKit.text("未发现构建产物", "No build artifact found")).append("\n\n")
+            append(scope?.get("artifact")?.asString?.let { "${WorkbenchKit.text("构建产物", "Artifact")} $it" }
+                ?: scope?.get("artifactIssue")?.asString ?: WorkbenchKit.text("未确定构建产物", "Build artifact unresolved"))
+            scope?.get("artifactHash")?.asString?.let { append("\nSHA-256: ").append(it) }
+            append("\n\n")
             data.getAsJsonObject("officialAnalyzer")?.let { official ->
                 val imported = official.getAsJsonObject("summary")
                 append(WorkbenchKit.text("官方体检", "Official AppAnalyzer")).append("\n")
@@ -339,10 +342,20 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
     }
     private fun rulesView(data: JsonObject?): String {
         val capabilities = data?.getAsJsonArray("capabilities") ?: return WorkbenchKit.text("当前报告没有规则能力记录。", "No rule capability record in this report.")
-        return capabilities.joinToString("\n\n") { element ->
+        val policy = data.getAsJsonObject("policyCoverage")
+        val boundary = policy?.getAsJsonArray("outsideCoverage")?.joinToString("、") { it.asString }.orEmpty()
+        val guideDate = string(policy, "guideUpdatedAt")
+        val coverage = if (guideDate.isBlank()) WorkbenchKit.text("主政策版本未核验", "Primary policy version unverified")
+            else "${WorkbenchKit.text("已对照主政策条款", "Rules mapped to primary policy")} ${string(policy, "verifiedRuleCount")}/${string(policy, "totalRules")} · $guideDate"
+        val intro = if (boundary.isBlank()) "" else coverage + WorkbenchKit.text("；未全章覆盖：", "; incomplete coverage: ") +
+            boundary + "\n" + string(policy, "beforeSubmission") + "\n\n"
+        return intro + capabilities.joinToString("\n\n") { element ->
             val item = element.asJsonObject
+            val itemPolicy = item.getAsJsonObject("policy")
+            val scope = string(itemPolicy, "scope")
+            val reference = if (scope.isBlank()) "" else "\n§${string(itemPolicy, "clause")} · $scope"
             "${item.get("ruleId")?.asString} · ${item.get("title")?.asString}\n${WorkbenchKit.text("状态", "Status")}: ${capabilityStatus(item.get("status")?.asString)}\n" +
-                "${WorkbenchKit.text("子检查", "Checks")}: ${item.getAsJsonArray("checks")?.joinToString("、") { it.asString }.orEmpty()}"
+                "${WorkbenchKit.text("子检查", "Checks")}: ${item.getAsJsonArray("checks")?.joinToString("、") { it.asString }.orEmpty()}" + reference
         }
     }
     private fun buildItems(data: JsonObject?, reportRows: List<FindingRow>): List<JsonObject> {

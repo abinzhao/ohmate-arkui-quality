@@ -1,5 +1,4 @@
 import type { QualityRun } from '@quallens/contracts';
-import { APPGALLERY_RULES } from './appgallery-rules.js';
 import type { AppGalleryData, AppGalleryResultItem } from './appgallery-types.js';
 
 const line = (text: string) => text.replace(/[\r\n]/g, ' ').replace(/[\\`*_[\]<>]/g, '\\$&');
@@ -24,7 +23,7 @@ function scope(data: AppGalleryData) {
   const value = data.scanScope;
   if (!value) return '未记录扫描范围。';
   return `产品：${value.product ?? '未确定'}；模块：${value.modules.join('、') || '无'}；读取 ${value.files} 个文件 / ${value.bytes} 字节；` +
-    `构建产物：${value.artifact ?? '未提供'}；排除模块：${value.excludedModules.map(item => `${item.path}（${item.reason}）`).join('、') || '无'}。`;
+    `构建产物：${value.artifact ?? value.artifactIssue ?? '未提供'}${value.artifactHash ? ' · SHA-256 ' + value.artifactHash : ''}；排除模块：${value.excludedModules.map(item => `${item.path}（${item.reason}）`).join('、') || '无'}。`;
 }
 
 export function appGalleryMarkdown(run: QualityRun): string {
@@ -44,10 +43,14 @@ export function appGalleryMarkdown(run: QualityRun): string {
       (items.length ? items.map(item => itemText(item)).join('\n\n') : '当前没有此类已触发项。')).join('\n\n') +
     `\n\n## 覆盖与限制\n\n${run.missing.map(item => `- ${line(item)}`).join('\n') || '- 无已记录输入缺口'}\n\n` +
     (!data.results ? `\n\n## 历史检查记录\n\n${data.checks.map(check => `### ${check.checkId} ${line(check.label)}\n\n判定：${check.status}\n\n问题说明：${line(check.missing.join('；') || check.reason || '需用当前项目重新检查')}\n\n整改建议：${line(check.suggestion ?? '重新检查当前项目')}`).join('\n\n')}` : '') +
-    `\n\nAI 复核：${data.ai.status}\n\n## 官方来源\n\n` +
-    [...new Map(APPGALLERY_RULES.filter(rule => data.checks.some(check => check.ruleId === rule.id))
-      .map(rule => [rule.source.url, rule.source])).values()]
-      .map(source => `- ${source.url} · ${source.acquiredAt} · ${source.textHash}`).join('\n') + '\n';
+    `\n\nAI 复核：${data.ai.status}${data.ai.vision ? `；视觉：${data.ai.vision.status}（完整复核 ${data.ai.vision.reviewed} 张）` : ''}\n\n## 政策覆盖\n\n` +
+    (data.policyCoverage ? (data.policyCoverage.guideUpdatedAt
+      ? `主政策对应条款已对照 ${data.policyCoverage.verifiedRuleCount}/${data.policyCoverage.totalRules} 条本地规则；指南页面更新 ${data.policyCoverage.guideUpdatedAt}。仅核验对应条款范围。\n\n`
+      : `主政策原文及版本未核验；本地定位索引 ${data.policyCoverage.indexVersion}。\n\n`) +
+      `政策未覆盖（全章）：${data.policyCoverage.outsideCoverage.join('、')}。\n\n${data.policyCoverage.beforeSubmission}\n\n` +
+      `${data.policyCoverage.overview}\n\n${data.policyCoverage.guide}\n\n论坛解释辅证（离线快照）：\n` +
+      [...new Map(data.capabilities?.flatMap(c => c.forumSource ? [[c.forumSource.slug, c.forumSource] as const] : [])).values()]
+        .map(s => `- ${s.url} · ${s.acquiredAt} · ${s.textHash}`).join('\n') : '历史报告未记录主政策映射；不得从当前目录回填。') + '\n';
 }
 
 export function appGalleryChecklist(run: QualityRun): string {

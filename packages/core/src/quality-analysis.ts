@@ -44,7 +44,8 @@ const titles: [QualityDimensionId, string, string][] = [
 ];
 export class QualityAnalysis {
   readonly data: ScanQualityData;
-  private readonly lines = new Map<string, LineIndex>();
+  private lineSnapshot?: TextSnapshot;
+  private lineIndex?: LineIndex;
   private readonly dimensions: Map<QualityDimensionId, QualityDimension>;
   private readonly checkedByDimension = new Map<QualityDimensionId, Set<string>>();
   constructor(readonly run: QualityRun, scope: 'current-file' | 'project') {
@@ -58,11 +59,13 @@ export class QualityAnalysis {
     this.missing('ohpm-size', '未执行 ohpm 解析/打包或读取最终 HAP；本地 HAR 字节不是最终包体积',
       'ohpm resolution, packaging and final HAP size were not measured; local HAR bytes are not final package bytes');
   }
-  /** Line/column cache: one index per file, so N findings cost one scan. */
+  /** 诊断按文件添加；只保留当前快照的行索引，跨文件回访时重新建立。 */
   private position(snapshot: TextSnapshot, offset: number): { line: number; column: number } {
-    let index = this.lines.get(snapshot.file);
-    if (!index) { index = new LineIndex(snapshot.text); this.lines.set(snapshot.file, index); }
-    return index.at(offset);
+    if (this.lineSnapshot !== snapshot || !this.lineIndex) {
+      this.lineSnapshot = snapshot;
+      this.lineIndex = new LineIndex(snapshot.text);
+    }
+    return this.lineIndex.at(offset);
   }
   dimension(id: QualityDimensionId): QualityDimension { return this.dimensions.get(id)!; }
   checked(id: QualityDimensionId, file: string) {

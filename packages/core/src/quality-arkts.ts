@@ -8,7 +8,7 @@ const unsupportedUtility = new Set(['Pick', 'Omit', 'Exclude', 'Extract', 'NonNu
 
 /** AST-only ArkTS contract checks. Type inference, overload resolution and cross-file semantics stay out. */
 export function analyzeArktsContract(analysis: QualityAnalysis, parser: ArkParser, source: AstNode,
-  snapshot: TextSnapshot, targetApi: number | null) {
+  snapshot: TextSnapshot, targetApi: number | null, preorder: readonly AstNode[]) {
   const k = parser.SyntaxKind, text = (node: AstNode): string => node?.getText(source) ?? '';
   const decorators = (node: AstNode): string[] => (node?.modifiers ?? node?.decorators ?? [])
     .filter((m: AstNode) => m.kind === k.Decorator).map((m: AstNode) => text(m.expression).split('(')[0]);
@@ -95,7 +95,6 @@ export function analyzeArktsContract(analysis: QualityAnalysis, parser: ArkParse
           '静态或独立函数中使用了 this', 'this used in a static or standalone function',
           '改用类名访问静态成员，或把需要的值作为参数传入。', 'Use the class name for static members or pass the value as a parameter.'));
     }
-    parser.forEachChild(node, visit);
   }
-  visit(source);
+  for (const node of preorder) visit(node);
 }

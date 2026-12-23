@@ -100,6 +100,7 @@ packages/QualLensDebugKit/validation/acceptance/dataset/report.md
 !/scripts/generate-large-fixture.mjs
 !/scripts/benchmark-large.mjs
 !/scripts/benchmark-scan-pressure.mjs
+!/scripts/scan-pressure-statement-proof.mjs
 !/scripts/soak-large.mjs
 !/scripts/performance-gate.mjs
 !/scripts/release-performance.mjs

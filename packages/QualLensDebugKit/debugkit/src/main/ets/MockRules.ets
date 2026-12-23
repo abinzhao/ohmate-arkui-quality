@@ -39,6 +39,15 @@ class MockRuleFile {
   rules: MockRule[] = [];
 }
 
+const MOCK_FILE_BYTES: number = 256 * 1024;
+function serializePanelRules(rules: MockRule[]): string {
+  const file = new MockRuleFile();
+  file.rules = rules.filter((rule: MockRule) => rule.source === 'panel');
+  const raw = JSON.stringify(file);
+  if (byteLength(raw) > MOCK_FILE_BYTES) { throw new Error('MOCK_RULE_FILE_LIMIT'); }
+  return raw;
+}
+
 function copyHeaders(values: HeaderEntry[]): HeaderEntry[] {
   return values.slice(0, 64).map((entry: HeaderEntry): HeaderEntry => {
     return { key: entry.key.slice(0, 128), value: entry.value.slice(0, 8192) };
@@ -148,19 +157,22 @@ export class MockRuleEngine {
     validateRule(rule);
     const copy = copyMockRule(rule);
     copy.updatedAt = Date.now();
-    const index = this.rules.findIndex((item: MockRule) => item.id === copy.id);
+    const next = this.rules.slice();
+    const index = next.findIndex((item: MockRule) => item.id === copy.id);
     if (index >= 0) {
-      const previous = this.rules[index];
+      const previous = next[index];
       if (previous.source === 'host' && copy.source !== 'host') { throw new Error('MOCK_HOST_RULE_READONLY'); }
       copy.createdAt = previous.createdAt;
       copy.hits = previous.hits;
       copy.lastHitAt = previous.lastHitAt;
-      this.rules[index] = copy;
+      next[index] = copy;
     } else {
       if (this.rules.length >= 128) { throw new Error('MOCK_RULE_LIMIT'); }
       if (!copy.createdAt) { copy.createdAt = copy.updatedAt; }
-      this.rules.push(copy);
+      next.push(copy);
     }
+    if (copy.source === 'panel') { serializePanelRules(next); }
+    this.rules = next;
   }
   remove(id: string): void {
     const rule = this.rules.find((item: MockRule) => item.id === id);
@@ -172,7 +184,11 @@ export class MockRuleEngine {
     const rule = this.rules.find((item: MockRule) => item.id === id);
     if (!rule) { throw new Error('MOCK_RULE_MISSING'); }
     if (rule.source === 'host') { throw new Error('MOCK_HOST_RULE_READONLY'); }
-    rule.enabled = enabled; rule.updatedAt = Date.now();
+    const next = copyMockRule(rule);
+    next.enabled = enabled; next.updatedAt = Date.now();
+    const rules = this.rules.map((item: MockRule) => item === rule ? next : item);
+    serializePanelRules(rules);
+    this.rules = rules;
   }
   match(request: NetworkRequest): MockRule | undefined {
     const sorted = this.rules.slice().sort((a: MockRule, b: MockRule) =>
@@ -184,6 +200,9 @@ export class MockRuleEngine {
       b.priority - a.priority || b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
     return sorted.find((rule: MockRule) => rule.fallbackErrors.includes(reason) && matchesMockRule(rule, request));
   }
+  isExhausted(rule: MockRule): boolean {
+    return rule.maxHits !== undefined && rule.hits >= rule.maxHits && this.rules.includes(rule);
+  }
   hit(rule: MockRule): void {
     const target = this.rules.find((item: MockRule) => item.id === rule.id);
     if (target) { target.hits++; target.lastHitAt = Date.now(); }
@@ -192,7 +211,7 @@ export class MockRuleEngine {
   clearAll(): void { this.rules = []; }
   load(raw: string, replace: boolean = true): number {
     if (!raw) { return 0; }
-    if (byteLength(raw) > 262144) { throw new Error('MOCK_RULE_FILE_LIMIT'); }
+    if (byteLength(raw) > MOCK_FILE_BYTES) { throw new Error('MOCK_RULE_FILE_LIMIT'); }
     let file: MockRuleFile;
     try { file = JSON.parse(raw) as MockRuleFile; } catch (_) { throw new Error('MOCK_RULE_FILE_FORMAT'); }
     if (!file || file.schemaVersion !== 1 || !Array.isArray(file.rules)) { throw new Error('MOCK_RULE_FILE_FORMAT'); }
@@ -207,18 +226,44 @@ export class MockRuleEngine {
         loaded.push(copy);
       } catch (_) { /* 单条非法规则跳过，不整份失败。 */ }
     }
-    if (replace) { this.rules = this.rules.filter((rule: MockRule) => rule.source !== 'panel'); }
+    const next = replace ? this.rules.filter((rule: MockRule) => rule.source !== 'panel') : this.rules.slice();
     for (const rule of loaded) {
-      const existing = this.rules.findIndex((item: MockRule) => item.id === rule.id);
+      const existing = next.findIndex((item: MockRule) => item.id === rule.id);
       if (existing >= 0) {
-        if (this.rules[existing].source !== 'host') { this.rules[existing] = rule; }
-      } else if (this.rules.length < 128) { this.rules.push(rule); }
+        if (next[existing].source !== 'host') { next[existing] = rule; }
+      } else if (next.length < 128) { next.push(rule); }
     }
+    serializePanelRules(next);
+    this.rules = next;
     return loaded.length;
   }
   export(): string {
-    const file = new MockRuleFile();
-    file.rules = this.panelRules();
-    return JSON.stringify(file);
+    return serializePanelRules(this.rules);
+  }
+}
+
+/** 规则编辑时会替换对象，命中只更新原对象；持久化检查点据此识别后续编辑。 */
+export class MockRuleCheckpoint {
+  readonly raw: string;
+  private rows: MockRule[];
+  constructor(engine: MockRuleEngine) {
+    this.raw = engine.export();
+    this.rows = engine.panelRules();
+  }
+  isCurrent(engine: MockRuleEngine): boolean {
+    const current = engine.panelRules();
+    return current.length === this.rows.length && current.every((row: MockRule, i: number) => row === this.rows[i]);
+  }
+  restore(engine: MockRuleEngine): void {
+    const spent = this.rows.concat(engine.panelRules());
+    engine.load(this.raw, true);
+    for (const row of engine.panelRules()) {
+      for (const used of spent) {
+        if (row.id === used.id && row.createdAt === used.createdAt && used.hits >= row.hits) {
+          row.hits = used.hits; row.lastHitAt = Math.max(row.lastHitAt, used.lastHitAt);
+        }
+      }
+    }
+    this.rows = engine.panelRules();
   }
 }

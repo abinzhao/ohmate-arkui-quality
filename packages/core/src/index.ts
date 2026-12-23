@@ -1,4 +1,4 @@
-export { scan, RULE_VERSION, type ScanInput } from './scan.js';
+export { scan, RULE_VERSION, SCAN_AST_SEMANTICS, type ScanInput } from './scan.js';
 export { buildCrossFileIndex, analyzeCrossFile, type CrossFileIndex, type CrossFileExport, type CrossFileStateConsumer } from './cross-file.js';
 export { ScanCache, SCAN_CACHE_MAX_BYTES, SCAN_CACHE_MAX_ENTRIES, type CachedFileAnalysis, type ScanCacheLoad } from './scan-cache.js';
 export { planScanBatches, mergeScanRuns, scanBatched, CrossFileBatchCoverage, type ScanBatchLimits, type ScanBatchMeta } from './scan-batch.js';
@@ -25,7 +25,7 @@ export { appGalleryMarkdown, appGalleryChecklist } from './appgallery/appgallery
 export { appGalleryNotes } from './appgallery/appgallery-notes.js';
 export { appGalleryConfiguration } from './appgallery/appgallery-config.js';
 export { APPGALLERY_RULES, APPGALLERY_RULE_VERSION, appGalleryRule, queryAppGalleryRules } from './appgallery/appgallery-rules.js';
-export { appGalleryPath, appGalleryImageHeader } from './appgallery/appgallery-reader.js';
+export { appGalleryPath, appGalleryImageHeader, previewAppGalleryImages } from './appgallery/appgallery-reader.js';
 export type { AppGalleryCheckInput, AppGalleryAnalysisInput, AppGalleryData, AppGalleryModelTransport,
   AppAnalyzerImport, AppAnalyzerImportedCheck } from './appgallery/appgallery-types.js';
 export { designReview, DESIGN_GEOMETRY_EXCEPTIONS, DESIGN_RULES, DESIGN_RULE_VERSION, DESIGN_STYLE_BASELINE, DESIGN_VERIFICATION_MATRIX } from './design/design.js';

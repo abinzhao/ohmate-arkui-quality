@@ -6,6 +6,7 @@ import type { ResourceLocks, ResourceLease } from '../storage/locks.js';
 import type { ArtifactStore } from '../storage/artifacts.js';
 import type { ThreadJournal } from '../storage/journal.js';
 import type { AnalysisExecutor } from '../session/analysis.js';
+import type { AppGalleryCheckInput } from '@quallens/core';
 import { developmentHashes, markDevelopmentExposure } from '../evolution/exposure.js';
 import type { SpillContext } from '../context/spill.js';
 import { ToolGuard } from './pipeline.js';
@@ -17,10 +18,11 @@ export interface ToolOutput {
   artifacts?: ArtifactReference[];
 }
 /** 仅宿主提供；不属于公共工具参数或模型工具 schema。 */
-export interface AppGalleryExecutionContext {
+export interface AppGalleryExecutionContext extends Pick<AppGalleryCheckInput, 'imageConsent'> {
   modelPolicy: 'none' | 'optional' | 'required'; provider?: ProviderConfig; configRevision?: number;
 }
 export type ToolHandler = (args: Record<string, unknown>, signal: AbortSignal) => Promise<ToolOutput> | ToolOutput;
+export interface ToolExecution { result: ToolResult; citationIds: string[] }
 export type ToolBinding = Pick<ActionIdentity, 'projectRoot' | 'targets' | 'executableHash' | 'configRevision'> & {
   verify?: () => Promise<void>;
 };
@@ -69,7 +71,7 @@ export class ToolRegistry {
     return signal ? cancellable(pending, signal) : pending;
   }
   async execute(callId: string, toolId: string, args: Record<string, unknown>, signal: AbortSignal):
-    Promise<{ result: ToolResult; citationIds: string[] }> {
+    Promise<ToolExecution> {
     const result: ToolResult = { callId, toolId, status: 'failed', exitCode: null, truncated: false,
       data: null, evidence: [], artifacts: [], missing: [] };
     let lease: ResourceLease | undefined;
@@ -128,6 +130,8 @@ export class ToolRegistry {
       const pending = Promise.resolve().then(async () => {
         bounded.throwIfAborted();
         const output = await tool.handler(accepted, bounded);
+        // Discard a stale read; a settled side effect still needs its actual result for reconciliation.
+        if (tool.descriptor.effect === 'read') bounded.throwIfAborted();
         tool.validate.output(output.data);
         const data = redactSecretsValue(output.data);
         if (this.options.developmentRoot) await markDevelopmentExposure(this.options.developmentRoot, developmentHashes(output.data));
@@ -137,12 +141,14 @@ export class ToolRegistry {
         const finished = { ...result, data, artifacts, evidence: output.evidence ?? [],
           exitCode: output.exitCode ?? null, truncated: output.truncated ?? text.length > 12000,
           status: output.status ?? 'completed', missing: output.missing ?? [] } satisfies ToolResult;
+        if (tool.descriptor.effect === 'read') bounded.throwIfAborted();
         await this.options.journal?.append('result', { callId, toolId, status: finished.status, artifacts,
           contentHash: stableHash(data), missing: finished.missing, settled: true });
         return { result: finished, citationIds: output.citationIds ?? [] };
       }).catch(async error => {
         cleanupUncertain = String(error).includes('PROCESS_CLEANUP');
-        await this.options.journal?.append('result', { callId, toolId, status: 'failed', settled: !cleanupUncertain,
+        const cancelledRead = signal.aborted && tool.descriptor.effect === 'read' && !cleanupUncertain;
+        await this.options.journal?.append('result', { callId, toolId, status: cancelledRead ? 'cancelled' : 'failed', settled: !cleanupUncertain,
           error: limited(String(error), 2000) });
         throw error;
       });
@@ -156,7 +162,7 @@ export class ToolRegistry {
       this.executions.add(execution);
       void execution.finally(() => this.executions.delete(execution)).catch(() => {});
       const started = performance.now();
-      let output: { result: ToolResult; citationIds: string[] };
+      let output: ToolExecution;
       try { output = await cancellable(execution, bounded); }
       finally { this.usage.toolWaitMs += performance.now() - started; }
       signal.throwIfAborted();

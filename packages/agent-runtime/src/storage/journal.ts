@@ -110,11 +110,11 @@ export class ThreadJournal {
   private terminal = false;
   private constructor(readonly path: string, private readonly identity: InputIdentity, private readonly lease: ResourceLease,
     private sequence: number, private previousHash: string, private bytes: number) {}
-  static async open(root: string, identity: InputIdentity): Promise<ThreadJournal> {
+  static async open(root: string, identity: InputIdentity, signal?: AbortSignal): Promise<ThreadJournal> {
     new AgentControl(identity);
-    const locks = new ResourceLocks(root), lease = await locks.acquire([`thread:${identity.threadId}`]);
+    const locks = new ResourceLocks(root), lease = await locks.acquire([`thread:${identity.threadId}`], signal);
     try {
-      const catalogLease = await locks.acquire(['thread-catalog']);
+      const catalogLease = await locks.acquireTransaction('thread-catalog', signal);
       let folder: string;
       try {
         const parent = await managedDirectory(root, ['.quallens', 'agent', 'threads'], true);
@@ -130,6 +130,7 @@ export class ThreadJournal {
         folder = await managedDirectory(root, ['.quallens', 'agent', 'threads', storageId(identity.threadId)], true);
       } finally { await catalogLease.release(); }
       const file = path.join(folder, 'events.jsonl'), previous = await records(file);
+      signal?.throwIfAborted();
       if (previous.partialTail) throw Error('JOURNAL_PARTIAL: 仅可只读恢复；继续请创建新线程');
       if (previous.records.some(item => item.identity.turnId === identity.turnId)) throw Error('TURN_ALREADY_RECORDED');
       return new ThreadJournal(file, structuredClone(identity), lease, previous.records.length,

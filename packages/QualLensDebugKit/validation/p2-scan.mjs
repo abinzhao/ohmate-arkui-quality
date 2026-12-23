@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+import { discoverParser } from '../../core/src/parser.ts';
 import { contentHash } from '../../contracts/src/index.ts';
-import { archiveScan, buildCrossFileIndex, executeTask, discoverFiles, planScanBatches, mergeScanRuns, qualityGate, scanBatched, ScanCache } from '../../core/src/index.ts';
+import { archiveScan, buildCrossFileIndex, CrossFileBatchCoverage, executeTask, discoverFiles, planScanBatches, mergeScanRuns, qualityGate, scanBatched, ScanCache } from '../../core/src/index.ts';
 import { projectScanCacheDirectory, runProjectScan } from '../../agent-runtime/src/tools/project-scan.ts';
 import { mergeOfficialFindings } from '../../core/src/quality-merge.ts';
 
@@ -130,13 +132,15 @@ test('跨批必填参数发现与未分批一致，拒读一个批次后仍扫�
     await fs.writeFile(path.join(pages, 'Child.ets'),
       "@ComponentV2\nexport struct Child {\n  @Require @Param label: string = '';\n  build() { Text(this.label) }\n}");
     await fs.writeFile(path.join(pages, 'Parent.ets'),
-      "import { Child } from './Child';\n@ComponentV2\nstruct Parent {\n  build() { Child({}) }\n}");
+      "import { Child } from './Child';\n@ComponentV2\nstruct Parent {\n  build() {\n    Child({})\n    Child({ other: 'value' })\n  }\n}");
     const signal = new AbortController().signal;
     const cross = run => run.findings.filter(item => item.ruleId === 'ARKUI-CROSS-FILE-REQUIRED-PARAM')
       .map(item => [item.id, item.file, item.line, item.column]);
     const all = (await runProjectScan(root, {}, signal)).run;
-    const split = (await runProjectScan(root, { batch: 1 }, signal)).run;
-    assert.equal(cross(all).length, 1);
+    const workerBoundary = async (task, input) => structuredClone(await executeTask(task, structuredClone(input)));
+    const split = (await runProjectScan(root, { batch: 1 }, signal, workerBoundary)).run;
+    assert.ok(!Object.hasOwn(split.data, 'batchCrossFileFacts'));
+    assert.deepEqual(cross(all).map(item => item.slice(2)), [[5, 5], [6, 5]]);
     assert.deepEqual(cross(split), cross(all));
     const supplied = await scanBatched({ ...scanOptions(root, undefined), files: await snapshots(root) }, { maxFiles: 1 });
     assert.deepEqual(cross(supplied), cross(all));
@@ -148,6 +152,206 @@ test('跨批必填参数发现与未分批一致，拒读一个批次后仍扫�
     assert.ok(partial.missing.some(item => item.includes(skipped)));
     assert.deepEqual(cross(partial), cross(all));
   } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('跨文件 AST 仅报告绑定到组件的确定缺项，单批、跨批、冷热结果一致', async t => {
+  const root = await project();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const snapshot = (file, text) => ({ file, text, revision: 'bindings', contentHash: contentHash(text) });
+  const parent = [
+    "import { Child as Card } from './Child';",
+    "import type { Child as TypeCard } from './Child';",
+    "// import { Child as Fake } from './Child';",
+    'function shadow(Card: Function) { Card({}); }',
+    'function local() { const Card = factory(); Card({}); }',
+    'function other(obj: Obj) { obj.Card({}); TypeCard({}); Fake({}); }',
+    '// Card({})', "const description = 'Card({})';",
+    '@ComponentV2 struct Parent {', '  build() {', '    Column() {',
+    '      Card({ other: make({ title: 1 }, [2, 3]) })',
+    '      Card({ title: this.value })',
+    "      Card({ 'title': value, count })",
+    '      Card({ ...fromElsewhere })',
+    '      Card({ [key]: value })',
+    '      Card(args)',
+    "      Card({ title: '... not a spread', count: 2 })",
+    '      Card({})', '    }', '  }', '}'
+  ].join('\n');
+  const files = [
+    snapshot('schema/Child.ets', [
+      '@ComponentV2 export struct Child {',
+      "  @Require @Param title: string = '';",
+      '  @Param @Require count: number = 0;',
+      '  // @Require @Param invented: number;',
+      '  build() { Text(this.title) }', '}'
+    ].join('\n')),
+    snapshot('schema/Parent.ets', parent)
+  ];
+  const cache = path.join(root, '.quallens/scan-cache');
+  const input = { ...scanOptions(root), files };
+  const expected = [[12, 7, 'title、count'], [13, 7, 'count'], [19, 7, 'title、count']];
+  const check = run => {
+    assert.deepEqual(run.errors, []);
+    const found = run.findings.filter(item => item.ruleId === 'ARKUI-CROSS-FILE-REQUIRED-PARAM');
+    assert.deepEqual(found.map(f => [f.line, f.column, f.message.split('：').pop()]), expected);
+    assert.ok(found.every(f => f.file === files[1].file && parent.slice(f.range.start, f.range.end) === 'Card'));
+    return [...run.findings].sort((a, b) => a.id.localeCompare(b.id));
+  };
+  const single = check(await scanBatched(input));
+  for (const [maxFiles, hits] of [[1, 0], [2, 2], [1, 2]]) {
+    const run = await scanBatched({ ...input, cacheDirectory: cache }, { maxFiles });
+    assert.deepEqual(check(run), single);
+    assert.equal(run.data.incremental.hits, hits);
+  }
+  const changed = snapshot(files[0].file, files[0].text.replace('@Param @Require count', '@Param count'));
+  const partial = await scanBatched({ ...input, files: [changed, files[1]], cacheDirectory: cache }, { maxFiles: 1 });
+  assert.equal(partial.data.incremental.hits, 1);
+  assert.deepEqual(partial.findings.filter(f => f.ruleId === 'ARKUI-CROSS-FILE-REQUIRED-PARAM')
+    .map(f => [f.line, f.message.split('：').pop()]), [[12, 'title'], [19, 'title']]);
+});
+
+test('本地组件导出列表按值绑定：同名、别名、默认别名可解析，纯类型和其他绑定不串用契约', async t => {
+  const root = await project();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const snap = (file, text) => ({ file, text, contentHash: contentHash(text), revision: 'local-exports' });
+  const provider = snap('Widgets.ets', [
+    'export { Hidden as Public, Hidden as default };',
+    '@ComponentV2 struct Child { @Require @Param label: string; build() { Text(this.label) } }',
+    '@ComponentV2 struct Hidden { @Require @Param count: number; build() { Text(this.count) } }',
+    '@ComponentV2 struct Decoy { @Require @Param wrong: number; build() { Text(this.wrong) } }',
+    'function helper(args: Object) {}',
+    'export { Child, helper as Decoy, type Child as SpecOnly };',
+    'export type { Hidden as TypeOnly };',
+    "export { Child as Remote } from './Other';"
+  ].join('\n'));
+  const other = snap('Other.ts', 'export function Child(args: Object) {}');
+  const consumer = snap('Caller.ets', [
+    "import DefaultCard, { Child, Public as Card, SpecOnly, TypeOnly, Decoy, Remote } from './Widgets';",
+    "import * as W from './Widgets';",
+    'function call() {',
+    '  Child({});', '  Card({});', '  DefaultCard({});', '  W.Public({});',
+    '  SpecOnly({}); TypeOnly({}); Decoy({}); Remote({});',
+    '  W.Hidden({}); Card({ count: 1 });', '}',
+    'function shadow(Card: Function) { Card({}); }'
+  ].join('\n'));
+  const files = [consumer, other, provider], input = { ...scanOptions(root), files };
+  const rows = run => {
+    assert.deepEqual(run.errors, []);
+    return run.findings.filter(f => f.ruleId === 'ARKUI-CROSS-FILE-REQUIRED-PARAM')
+      .map(f => [f.line, f.column, consumer.text.slice(f.range.start, f.range.end), f.message.split('：').pop()]);
+  };
+  const expected = [[4, 3, 'Child', 'label'], [5, 3, 'Card', 'count'],
+    [6, 3, 'DefaultCard', 'count'], [7, 3, 'W.Public', 'count']];
+  const single = await scanBatched(input);
+  assert.deepEqual(rows(single), expected);
+  const index = buildCrossFileIndex(files);
+  assert.deepEqual(index.findings.map(f => f.evidence.symbol), ['Child', 'Hidden', 'Hidden', 'Hidden']);
+  const cached = { ...input, cacheDirectory: path.join(root, 'cache') };
+  for (const [maxFiles, hits] of [[1, 0], [3, 3], [1, 3]]) {
+    const run = await scanBatched(cached, { maxFiles });
+    assert.equal(run.data.incremental.hits, hits);
+    assert.deepEqual(rows(run), expected);
+    assert.deepEqual(ids(run), ids(single));
+  }
+  const rebound = snap(provider.file, provider.text.replace('Hidden as Public', 'helper as Public'));
+  const partial = await scanBatched({ ...cached, files: [consumer, other, rebound] }, { maxFiles: 1 });
+  assert.equal(partial.data.incremental.hits, 2);
+  assert.deepEqual(rows(partial), [expected[0], expected[2]]);
+});
+
+test('跨批补扫复用 ETS AST；同一快照冷扫只解析一次，热扫不解析', async t => {
+  const root = await project();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const files = ['@ComponentV2 export struct Child { @Require @Param x: number; build() { Text(this.x) } }',
+    "import { Child } from './Child'; function use() { Child({}); }"].map((text, i) => ({
+    file: 'parse-count/' + ['Child.ets', 'Parent.ets'][i], text, contentHash: contentHash(text), revision: '1'
+  }));
+  discoverParser();
+  const entries = Object.values(createRequire(import.meta.url).cache).filter(entry =>
+    entry?.exports?.ScriptKind?.ETS === 8 && typeof entry.exports.createSourceFile === 'function');
+  assert.ok(entries.length, 'loaded SDK parser');
+  const counts = [0, 0];
+  for (const entry of entries) {
+    const sdk = entry.exports;
+    entry.exports = Object.create(sdk, { createSourceFile: { value(name, ...args) {
+      const index = files.findIndex(file => file.file === name);
+      if (index >= 0) counts[index]++;
+      return sdk.createSourceFile(name, ...args);
+    } } });
+    t.after(() => { entry.exports = sdk; });
+  }
+  const input = { ...scanOptions(root, path.join(root, 'cache')), files };
+  const run = () => scanBatched(input, { maxFiles: 1 });
+  for (const hits of [0, 2]) {
+    const result = await run();
+    assert.equal(result.findings.filter(f => f.ruleId === 'ARKUI-CROSS-FILE-REQUIRED-PARAM').length, 1);
+    assert.equal(result.data.incremental.hits, hits);
+    assert.deepEqual(counts, [1, 1]);
+  }
+  const text = files[1].text + '\n';
+  const updated = { ...files[1], text, contentHash: contentHash(text) };
+  const invalid = await scanBatched({ ...input, configurationHash: 'changed', files: [files[0], updated] });
+  assert.equal(invalid.data.incremental.status, 'invalidated');
+  assert.deepEqual(counts, [2, 2], 'a changed file already parsed to discover SDK inputs is not parsed again');
+  const generation = { ...input, configurationHash: 'another' };
+  await scanBatched({ ...generation, files: [files[0]] });
+  const later = await scanBatched({ ...generation, files: [updated] });
+  assert.equal(later.data.incremental.hits, 0, 'an untouched file cannot inherit the new cache identity');
+  assert.deepEqual(counts, [3, 3]);
+});
+
+test('后续批次出现同名路径时不能沿用首批的未定绑定；显式路径仍可报告', async t => {
+  const root = await project();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const snap = (file, text) => ({ file, text, contentHash: contentHash(text), revision: 'unique-binding' });
+  const files = [
+    snap('Child.ets', '@ComponentV2 export default struct Child { @Require @Param label: string; build() { Text(this.label) } }'),
+    snap('Parent.ets', [
+      "import Maybe from './Child';", "import * as explicit from './Child.ets';",
+      'function render() {', '  Maybe({});', '  explicit.default({});', '}'
+    ].join('\n')),
+    snap('Child.ts', 'export default function Child() {}')
+  ];
+  for (const maxFiles of [3, 2, 1]) {
+    const run = await scanBatched({ ...scanOptions(root), files }, { maxFiles });
+    assert.deepEqual(run.errors, []);
+    assert.deepEqual(run.findings.filter(f => f.ruleId === 'ARKUI-CROSS-FILE-REQUIRED-PARAM')
+      .map(f => [f.file, f.line]), [['Parent.ets', 5]], 'maxFiles=' + maxFiles);
+  }
+});
+
+test('5001 份快照分 21 批：预算内跨批命中，超限保留缺口并继续扫描', async t => {
+  const root = await project();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const snap = (file, text) => ({ file, text, contentHash: contentHash(text), revision: 'cross-budget' });
+  const child = snap('Child.ets', '@ComponentV2 export struct Child { @Require @Param x: number; build() { Text(this.x) } }');
+  const parent = snap('Parent.ets', "import { Child } from './Child'; function use() { Child({ other: 1 }); }");
+  const files = Array.from({ length: 5001 }, (_, i) => snap('plain/F' + i + '.ts', ''));
+  files[0] = child;
+  files[4999] = parent;
+  files[5000] = { ...parent, file: 'Beyond.ets' };
+  const run = await scanBatched({ ...scanOptions(root), files }, { maxFiles: 250 });
+  assert.equal(run.data.batches.length, 21);
+  assert.equal(run.environment.batchFiles, 5001);
+  assert.equal(run.status, 'incomplete');
+  assert.ok(run.missing.some(gap => gap.includes('跨文件补扫达到 5000 文件或 32 MiB')));
+  assert.deepEqual(run.findings.filter(f => f.ruleId === 'ARKUI-CROSS-FILE-REQUIRED-PARAM').map(f => f.file), ['Parent.ets']);
+  assert.ok(run.evidence.some(e => e.source === 'Beyond.ets' && e.result === 'parsed'));
+});
+
+test('跨批源码预算按 UTF-8 字节计算，恰好 32 MiB 接受，多一字节开始截断', async () => {
+  const coverage = new CrossFileBatchCoverage(), text = '界'.repeat(349525) + 'x';
+  const hash = contentHash(text);
+  const batch = Array.from({ length: 32 }, (_, i) => ({ file: 'F' + i + '.ts', text, contentHash: hash, revision: '1' }));
+  assert.equal(Buffer.byteLength(text), 1024 * 1024);
+  const root = path.resolve('packages/QualLensDebugKit');
+  const extra = { file: 'next.ts', text: 'x', contentHash: contentHash('x'), revision: '1' };
+  const base = await scanBatched({ projectRoot: root, files: [extra] });
+  const limited = async (files, bytes) => (await coverage.merge([base], { batchCount: 1, files, bytes }, root))
+    .missing.some(gap => gap.includes('跨文件补扫达到'));
+  coverage.add(batch);
+  assert.equal(await limited(32, 32 * 1024 * 1024), false);
+  coverage.add([extra]);
+  assert.equal(await limited(33, 32 * 1024 * 1024 + 1), true);
 });
 
 test('heuristic scan rules carry lower confidence than deterministic ones', async () => {

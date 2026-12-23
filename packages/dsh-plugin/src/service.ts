@@ -91,7 +91,7 @@ export default class QuallensService extends Service {
   private lastProjectRoot?: string;
   /** Active read-only CLI calls for progress/cancel scoped to the current project. */
   private activeTasks = new Map<string, { taskId: string; operation: string; projectRoot: string;
-    startedAt: number; controller: AbortController }>();
+    startedAt: number; controller: AbortController; signal: AbortSignal }>();
   private taskCounter = 0;
 
   constructor(ctx: Context, config: Config = {}) {
@@ -360,7 +360,7 @@ export default class QuallensService extends Service {
       .filter(task => path.resolve(task.projectRoot) === projectRoot)
       .map(task => ({ taskId: task.taskId, operation: task.operation, projectRoot: task.projectRoot,
         startedAt: new Date(task.startedAt).toISOString(), elapsedMs: Math.max(0, Date.now() - task.startedAt),
-        status: 'running' }));
+        status: task.signal.aborted ? 'cancelling' : 'running' }));
     if (args.action === 'progress') return normalizeTask({ action: 'progress', root, tasks: visible() });
     const taskId = args.taskId?.trim();
     if (!taskId) throw new ToolArgsError(['taskId is required when action=cancel']);
@@ -369,7 +369,7 @@ export default class QuallensService extends Service {
       return normalizeTask({ action: 'cancel', root, tasks: visible(), taskId, reason: 'TASK_NOT_FOUND' });
     }
     task.controller.abort(Error('CANCELLED_BY_USER'));
-    return normalizeTask({ action: 'cancel', root, tasks: visible(), taskId, cancelled: true });
+    return normalizeTask({ action: 'cancel', root, tasks: visible(), taskId, cancelRequested: true });
   }
 
   /** H7 design review over the current product; artifacts stay in the managed QualLens store. */
@@ -1006,6 +1006,7 @@ export default class QuallensService extends Service {
 
   private async withArtifactAndLines(result: DshResult, exec: ToolRunContext, root: string,
     files: { file?: string; mirror?: string } = {}): Promise<DshResult> {
+    if (result.status === 'cancelled' && result.code === 'TASK_CANCELLED') return result;
     const fileSystem = this.ctx.get('fs') as FileSystem | undefined;
     if (!fileSystem) {
       return { ...result, gaps: [...result.gaps, '完整结果未落盘：当前 DSH 组合未提供 ctx.fs'].slice(0, 10) };
@@ -1068,12 +1069,15 @@ export default class QuallensService extends Service {
     const tracked = this.trackableTask(args);
     const controller = tracked ? new AbortController() : undefined;
     const taskId = tracked ? `task-${++this.taskCounter}` : undefined;
+    const signal = controller ? AbortSignal.any([exec.signal, controller.signal]) : exec.signal;
     if (taskId && controller) {
       this.activeTasks.set(taskId, { taskId, operation: args[0] === 'design' ? `design ${args[1]}` : args[0]!,
-        projectRoot: path.resolve(cwd), startedAt: Date.now(), controller });
+        projectRoot: path.resolve(cwd), startedAt: Date.now(), controller, signal });
     }
-    const signal = controller ? AbortSignal.any([exec.signal, controller.signal]) : exec.signal;
+    const cancellation = (): CliEnvelope => ({ schemaVersion: '1.0', status: 'cancelled', code: 'TASK_CANCELLED',
+      data: { taskId } });
     try {
+      if (taskId && signal.aborted) return cancellation();
       const spec = this.ctx.shell.resolve({
         command,
         workdir: cwd,
@@ -1087,7 +1091,7 @@ export default class QuallensService extends Service {
       });
       const execution = await this.ctx.shell.execute(spec);
       const result = await execution.result();
-      if (controller?.signal.aborted) return failureEnvelope('TASK_CANCELLED', '当前工程的只读任务已取消');
+      if (taskId && (signal.aborted || (result.aborted && !result.timedOut))) return cancellation();
       if (result.aborted) throw exec.signal.reason ?? new Error('QualLens call aborted');
       if (result.timedOut) return failureEnvelope('QUALLENS_TIMEOUT', `QualLens 超过 ${timeoutMs}ms`);
       if (result.sandbox?.denied) return failureEnvelope('QUALLENS_SANDBOX', 'QualLens 被 DSH 文件沙箱拒绝');
@@ -1106,6 +1110,9 @@ export default class QuallensService extends Service {
         return failureEnvelope('QUALLENS_OUTPUT',
           `${String(error)}${result.stderr.text.trim() ? `；stderr: ${result.stderr.text.trim().slice(0, 1000)}` : ''}`);
       }
+    } catch (error) {
+      if (taskId && signal.aborted) return cancellation();
+      throw error;
     } finally {
       if (taskId) this.activeTasks.delete(taskId);
     }

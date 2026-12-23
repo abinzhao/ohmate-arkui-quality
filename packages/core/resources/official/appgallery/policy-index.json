@@ -1,0 +1,28 @@
+{
+  "indexVersion": "2026-12-23.2",
+  "guide": "https://developer.huawei.com/consumer/cn/doc/doccenter-submission/50104?docScope=all",
+  "guideUpdatedAt": "2026-09-21 17:31",
+  "overviewUpdatedAt": "2026-10-09 14:13",
+  "checkedAt": "2026-12-23",
+  "overview": "https://developer.huawei.com/consumer/cn/doc/doccenter-submission/50000?docScope=all",
+  "privacyFaq": [
+    "https://developer.huawei.com/consumer/cn/doc/doccenter-submission/50128?docScope=all",
+    "https://developer.huawei.com/consumer/cn/doc/doccenter-submission/faq-01?docScope=all"
+  ],
+  "reviewReference": "已对照应用审核指南第一章可读原文；只核验所列条款和范围，不为本地检测阈值或提审结论背书。更新时间为页面标注，不等同法规生效日。",
+  "guideLocators": {
+    "AG-INFO-01": { "clause": "1.14", "scope": "应用信息与实际功能相符，主张可证实" },
+    "AG-INFO-02": { "clause": "1.9", "scope": "方向、至少三张不同内容及画面质量；具体机型尺寸和大小另验" },
+    "AG-INFO-03": { "clause": "1.2", "scope": "名称需有辨识度，避免通用词和关键词堆砌" },
+    "AG-INFO-07": { "clause": "1.6", "scope": "不得使用系统图标；品牌及相似性仍需人工比较" },
+    "AG-INFO-08": { "clause": "1.19", "scope": "应用信息不展示真实个人信息" },
+    "AG-UR-01": { "clause": "1.21", "scope": "登录所需审核账号可用；依赖设备或特殊环境时提供演示" },
+    "AG-UR-06": { "clause": "1.20", "scope": "提交信息与安装后的名称、图标、版本、开发者及内容一致" },
+    "AG-UR-08": { "clause": "1.20", "scope": "提交与安装后的名称、图标一致" },
+    "AG-UR-09": { "clause": "1.14", "scope": "不得宣传未提供的功能；申诉和退款要求另验" },
+    "AG-FL-04": { "clause": "1.3", "scope": "应用名称不得与其它应用相同；进一步的相似性和权利核查另验" },
+    "AG-FL-07": { "clause": "1.20", "scope": "提交信息与安装后的图标一致；不据此认定最近任务图标要求" }
+  },
+  "outsideCoverage": ["完整资质要求", "年龄分级", "特殊类型应用", "知识产权", "实时材料要求"],
+  "beforeSubmission": "提审前复核最新主政策，并从同渠道、同主体的 AGC 记录回读应用、版本、元数据与材料；本地未执行线上核验。"
+}

@@ -196,8 +196,27 @@ export function analyzeScanArkUi(quality: QualityAnalysis, parser: ArkParser, fi
       const struct = enclosingStruct(n);
       const property = struct?.members?.find((m: AstNode) => m.kind === k.PropertyDeclaration && text(m.name) === text(n.left.name));
       if (property && decorators(property).some(d => reactive.has(d))) {
-        if (text(n.left) === text(n.right))
-          finding('ARKUI-STATE-SELF-ASSIGN', 'state', n, '响应式状态被赋回自身，可能产生无效更新', '核对更新意图，避免无效通知；不自动进行状态管理迁移。');
+        if (text(n.left) === text(n.right)) {
+          const f = finding('ARKUI-STATE-SELF-ASSIGN', 'state', n, '响应式状态被赋回自身，可能产生无效更新', '核对更新意图，避免无效通知；不自动进行状态管理迁移。');
+          let expr = n;
+          while (expr.parent?.kind === k.ParenthesizedExpression) expr = expr.parent;
+          const stmt = expr.parent;
+          if (f && stmt?.kind === k.ExpressionStatement && stmt.expression === expr && stmt.parent?.kind === k.Block) {
+            const siblings = stmt.parent.statements, i = siblings.indexOf(stmt);
+            const prev = siblings[i - 1], next = siblings[i + 1];
+            // 删除分号不能把两条相邻语句拼成调用、索引或运算，也不能启用新的指令序言。
+            const joins = prev && next && snapshot.text[prev.end - 1] !== ';' &&
+              '([`/+-<.'.includes(snapshot.text[next.getStart(file)]);
+            const directive = next?.kind === k.ExpressionStatement && next.expression.kind === k.StringLiteral;
+            const start = stmt.getStart(file), end = stmt.end, expectedText = snapshot.text.slice(start, end);
+            if (i >= 0 && !joins && !directive && !/\/[/*]/.test(expectedText)) {
+              f.fixCapability = 'safe-local';
+              f.fixPlan = { file: snapshot.file, revision: snapshot.revision, contentHash: snapshot.contentHash,
+                edits: [{ start, end, expectedText, newText: '' }] };
+              f.suggestion += ' 预览：删除该无效赋值，不修改其它语句。';
+            }
+          }
+        }
         const elements = n.right?.kind === k.ArrayLiteralExpression ? n.right.elements :
           n.right?.kind === k.ObjectLiteralExpression ? n.right.properties : [];
         if (elements?.length === 1 && [k.SpreadElement, k.SpreadAssignment].includes(elements[0].kind) &&

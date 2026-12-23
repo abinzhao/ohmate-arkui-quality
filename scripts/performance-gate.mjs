@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { evaluateHostSoak } from './host-soak-budget.mjs';
 import { releasePerformance } from './release-performance.mjs';
+import { compareStatementProof } from './scan-pressure-statement-proof.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
@@ -76,7 +77,7 @@ function knowledgeBudget(report) {
     ([metric, absolute, unit], i) => ({ metric, absolute, unit, observed: after[i], before: before[i] })) };
 }
 
-function scanPressureBudget(report) {
+async function scanPressureBudget(report) {
   const keys = [...conditionHashes, 'inputSha256'];
   const modernFields = ['requestSha256', 'sdkFilesSha256', 'resultSha256'];
   const { baseline, candidate } = report ?? {};
@@ -103,7 +104,9 @@ function scanPressureBudget(report) {
   };
   const before = summarize(baseline), after = summarize(candidate);
   const sameResult = modern ? baseline.resultSha256 === candidate.resultSha256 : baseline.reportSha256 === candidate.reportSha256;
-  return { comparable: sameResult && [baseline, candidate].every(expectedCoverage),
+  const hasProof = Object.hasOwn(report, 'statementPlanProof');
+  const statementCount = hasProof && modern ? await compareStatementProof(report.statementPlanProof, baseline, candidate) : undefined;
+  return { comparable: (hasProof ? Boolean(statementCount) : sameResult) && [baseline, candidate].every(expectedCoverage), statementCount,
     metrics: [['scan-cold-p50', 1000, 'ms'], ['scan-cold-p95', 1500, 'ms'], ['scan-peak-rss', 320, 'MB']].map(
       ([metric, absolute, unit], i) => ({ metric, absolute, unit, observed: after[i], before: before[i] })) };
 }
@@ -145,7 +148,7 @@ for (const file of files) {
     continue;
   }
   if (knowledge || scanPressure) {
-    const result = knowledge ? knowledgeBudget(report) : scanPressureBudget(report);
+    const result = knowledge ? knowledgeBudget(report) : await scanPressureBudget(report);
     if (!result) {
       console.error(`PERFORMANCE_GATE_INCOMPLETE: ${label}（${knowledge ? '知识包、加载器或样本身份不完整' : '生产扫描样本或同条件身份不完整'}）`);
       incomplete += 1;
@@ -154,7 +157,10 @@ for (const file of files) {
     if (!result.comparable) {
       console.error(`PERFORMANCE_GATE_FAILED: ${label}（${knowledge ? '知识查询或回读结果不一致' : '扫描覆盖或报告结果不一致'}）`);
       failed += 1;
-    } else if (scanPressure) console.log('PERFORMANCE_GATE_COVERAGE: coverage=incomplete（压力夹具达到发现上限；完整覆盖另验）');
+    } else if (scanPressure) {
+      if (result.statementCount) console.log(`PERFORMANCE_GATE_PLAN: 已验证整句分号变更 ${result.statementCount} 条，其余报告字段一致`);
+      console.log('PERFORMANCE_GATE_COVERAGE: coverage=incomplete（压力夹具达到发现上限；完整覆盖另验）');
+    }
     for (const { metric, absolute, unit, observed, before } of result.metrics) {
       const detail = `${metric}: ${observed.toFixed(2)} ${unit}; absolute=${absolute}; baseline=${before.toFixed(2)} × 110%`;
       if (observed > absolute || observed > before * 1.1) { console.error(`PERFORMANCE_GATE_FAILED: ${detail}`); failed += 1; }

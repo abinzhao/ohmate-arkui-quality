@@ -32,7 +32,8 @@ class QualLensPreferences {
                        var memoryBudget: String = "standard", var memoryMigrationNotice: Boolean = false,
                        var rulesLength: String = "full",
                        var buildMode: String = "debug", var debugKitRequest: String = "auto",
-                       var revision: Long = 0, var shared: JsonObject? = null, var contextStatus: JsonObject? = null) {
+                       var revision: Long = 0, var shared: JsonObject? = null, var contextStatus: JsonObject? = null,
+                       val loadedProjectMemory: String? = null) {
         fun detached() = copy(models = models.map { it.copy() }.toMutableList(),
             globalRules = globalRules.map { it.copy() }.toMutableList(),
             rules = rules.map { it.copy() }.toMutableList(),

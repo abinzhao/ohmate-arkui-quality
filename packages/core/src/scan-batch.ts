@@ -3,7 +3,7 @@ import { stableHash, type QualityRun, type TextSnapshot } from '@quallens/contra
 import { scan, type ScanInput, type ScanQualityData } from './scan.js';
 import { projectTaskReport } from './task-spec.js';
 import { QualityAnalysis, type QualityDimension, type QualityDimensionId } from './quality-analysis.js';
-import { analyzeCrossFile } from './cross-file.js';
+import { analyzeCrossFile, parseCrossFileFacts, type CrossFileFacts } from './cross-file.js';
 import { qualityExcludeMatch, qualityExcludeSummary, readQualityExclude, type QualityExcludeMatch } from './quality-exclude.js';
 import { isTestPath } from './test-files.js';
 
@@ -158,8 +158,9 @@ export class CrossFileBatchCoverage {
   private files: TextSnapshot[] = [];
   private bytes = 0;
   private limited = false;
-  add(batch: readonly TextSnapshot[]): void {
-    if (this.limited) return;
+  add(batch: readonly TextSnapshot[]): number {
+    if (this.limited) return 0;
+    const before = this.files.length;
     for (const file of batch) {
       const bytes = Buffer.byteLength(file.text);
       if (this.files.length >= 5000 || this.bytes + bytes > 32 * 1024 * 1024) {
@@ -169,10 +170,20 @@ export class CrossFileBatchCoverage {
       this.files.push(file);
       this.bytes += bytes;
     }
+    return this.files.length - before;
   }
   async merge(runs: QualityRun[], meta: ScanBatchMeta, root: string, signal?: AbortSignal): Promise<QualityRun> {
     const gaps = [...(meta.gaps ?? [])];
     if (this.limited) gaps.push('跨文件补扫达到 5000 文件或 32 MiB 上限，未覆盖全部源码');
+    const facts = new Map<string, CrossFileFacts>();
+    const summarized = new Set<string>();
+    for (const run of runs) {
+      const data = run.data as { batchCrossFileFacts?: [string, CrossFileFacts][] } | undefined;
+      if (!data?.batchCrossFileFacts) continue;
+      for (const [file, summary] of data.batchCrossFileFacts) facts.set(file, summary);
+      for (const file of run.scope) summarized.add(file);
+      delete data.batchCrossFileFacts;
+    }
     const merged = mergeScanRuns(runs, { ...meta, gaps });
     if (runs.length < 2 || this.files.length < 2 || !merged.data ||
       merged.status === 'cancelled' || merged.status === 'failed') return merged;
@@ -188,10 +199,24 @@ export class CrossFileBatchCoverage {
     const byFile = new Map(this.files.map(file => [file.file, -1]));
     runs.forEach((run, index) => run.scope.forEach(file => { if (byFile.has(file)) byFile.set(file, index); }));
     const parsed = new Set(merged.evidence.filter(item => item.result === 'parsed').map(item => item.source));
-    analyzeCrossFile(quality, this.files.filter(file => parsed.has(file.file)),
-      finding => byFile.get(finding.file) !== byFile.get(finding.evidence.file));
+    // 单独调用 add/merge 时，传入的批次结果可能不带工作线程生成的摘要。
+    const absent = this.files.filter(file => parsed.has(file.file) && !summarized.has(file.file));
+    if (absent.length) for (const [file, summary] of parseCrossFileFacts(absent)) facts.set(file, summary);
+    // 合并后，原本唯一的相对导入可能出现多个候选。只对源码全部落在预算内的批次重核原有发现。
+    const complete = new Set(runs.flatMap((run, i) => run.evidence.some(e => e.result === 'parsed' && !byFile.has(e.source)) ? [] : [i]));
+    const stale = new Map(merged.findings.filter(f => f.ruleId === 'ARKUI-CROSS-FILE-REQUIRED-PARAM' &&
+      complete.has(byFile.get(f.file)!)).map(f => [f.file + ':' + f.range.start, f.id]));
+    analyzeCrossFile(quality, this.files, finding => {
+      stale.delete(finding.file + ':' + finding.start);
+      return byFile.get(finding.file) !== byFile.get(finding.evidence.file);
+    }, facts);
     const data = merged.data as ScanQualityData;
     const contracts = data.qualityDimensions?.find(dimension => dimension.id === 'component-spec');
+    if (stale.size) {
+      const ids = new Set(stale.values());
+      merged.findings = merged.findings.filter(f => !ids.has(f.id));
+      if (contracts) contracts.findingIds = contracts.findingIds.filter(id => !ids.has(id));
+    }
     let testRemoved = 0;
     const excluded: QualityExcludeMatch[] = [];
     for (const finding of extra.findings) {
@@ -229,8 +254,8 @@ export async function scanBatched(input: ScanInput, limits: ScanBatchLimits = {}
   const crossFile = input.scanScope === 'project' && input.sourceMode !== 'arkui-body' ? new CrossFileBatchCoverage() : undefined;
   for (const files of batches) {
     input.signal?.throwIfAborted();
-    crossFile?.add(files);
-    runs.push(await scan({ ...input, files }));
+    const batchFactCount = crossFile?.add(files);
+    runs.push(await scan({ ...input, files, batchFactCount }));
   }
   const meta = { batchCount: batches.length, files: input.files.length, bytes };
   return crossFile ? crossFile.merge(runs, meta, input.projectRoot, input.signal) : mergeScanRuns(runs, meta);

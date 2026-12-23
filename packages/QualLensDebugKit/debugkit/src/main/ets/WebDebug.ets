@@ -338,6 +338,7 @@ export class WebDebug {
     if (!this.rules || !this.active || this.disposed || !this.mockEnabled()) { return undefined; }
     const slot = this.slots.get(id);
     if (!slot || !slot.descriptor.enabled) { return undefined; }
+    const generation = slot.generation;
     let page = '';
     try { page = pageUrl(slot.registration.controller.getUrl()); } catch (_) { return undefined; }
     if (!page || !slot.registration.authorizedPages.includes(page)) { return undefined; }
@@ -347,7 +348,10 @@ export class WebDebug {
       adapterId: 'web', interfaceId: id, url: request.url, method: request.method,
       headers: [], body: '', traceId: ''
     });
-    if (!rule) { return undefined; }
+    // 宿主的 getUrl() 回调可能在返回前撤销页面授权或关闭 Mock。
+    if (!rule || slot.generation !== generation || !this.active || this.disposed || !this.mockEnabled()) {
+      return undefined;
+    }
     this.rules.hit(rule);
     return { status: rule.response.status, headers: rule.response.headers, body: rule.response.body,
       delayMs: rule.response.delayMs, error: rule.response.error };
