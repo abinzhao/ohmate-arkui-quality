@@ -11,7 +11,7 @@ export * from './verify.js';
 export * from './fault-stack.js';
 
 export const SCHEMA_VERSION = '1.1';
-export const CORE_VERSION = '0.8.2';
+export const CORE_VERSION = '0.8.2-rc.3';
 export type RunStatus = 'queued' | 'running' | 'completed' | 'incomplete' | 'failed' | 'cancelled';
 export type TaskType = 'scan' | 'context' | 'docs' | 'crash' | 'integration' | 'build' | 'agent' | 'deep' | 'governance' | 'appgallery' | 'design-review' | 'assets' | 'preflight';
 export interface TextSnapshot { file: string; text: string; revision: string; contentHash: string }
