@@ -462,12 +462,18 @@ public class HostUiCheck {
             return action != null && action.isShowing() && action.isEnabled();
         });
         click("quallens.show-reader");
+        var firstEvent = facts.getAsJsonArray("timeline").get(0).getAsJsonObject();
         await("rendered issue and timeline in report", () -> {
             var reader = named(root, "quallens.reader");
             if (!(reader instanceof JEditorPane pane) || !pane.isShowing()) return false;
-            String text = pane.getText();
+            // HTML 序列化会把中文标题转换为实体。检查用户实际读到的文档文本。
+            var document = pane.getDocument();
+            String text;
+            try { text = document.getText(0, document.getLength()); }
+            catch (javax.swing.text.BadLocationException failure) { throw new AssertionError(failure); }
             return text.contains(issue.get("bundle").getAsString()) &&
-                (text.contains("Pre-crash timeline") || text.contains("崩溃前时间线"));
+                (text.contains("Pre-crash timeline") || text.contains("崩溃前时间线")) &&
+                text.contains(firstEvent.get("at").getAsString());
         });
         snapshot("desktop-issue-report");
         check(Arrays.equals(original, Files.readAllBytes(archive)), "source archive was changed");

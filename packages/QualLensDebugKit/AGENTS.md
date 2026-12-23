@@ -93,6 +93,7 @@
 - `node validation/run.mjs toolchain.mjs` 覆盖固定命令、进程取消/洪泛、能力探测、授权与失败恢复；`--live-toolchain` 在本工程真实执行发现、同步和构建，使用独立临时线程并清理自身记录。`qualityChecks.enabled=false` 是 Demo 的默认配置：开启后构建会执行真实质量门禁，本次实测生成 96 条风险并依设计阻断构建；需要验证门禁时临时开启，完成后恢复默认，构建成功不代表静态质量项全部通过；生产ReleaseGuard不因此关闭。
 - `toolchain.mjs --live-device`仅选择唯一已连接模拟器，验证应用限定日志及follow取消；不启停用户实例。`--live-docs`验证本地已安装文档包的搜索/读取，并清理本次创建的索引缓存。实例启停的真实环境验证独立于命令/审批回归。
 - `toolchain.mjs --live-emulator "<名称>"`只接受明确指定且原本停止的现有实例，验证启动、终态与停止，并核对其他实例状态未变；失败尝试恢复该实例，不创建/下载镜像。官方目录可返回running且serial为空，启停后的终态观察最多60秒且受总执行预算约束，不重复执行动作。
+- 问题包往返使用同一份实际另存的 ZIP：触发 Demo 故障并确认上一会话卡片、选择「导出关联会话」、通过系统选择器保存到 Download，然后在设备「浏览 → 我的手机 → Download」导入。在 API20 验证模拟器上，系统选择器的应用 URI 与 HDC 传输路径不等价；按本机挂载核对共享 Download（该镜像为 `/storage/media/100/local/files/Docs/Download`），只读取本次文件，再用候选 CLI 与 `pnpm run test:host --live-host --issue=<ZIP绝对路径>` 回读，核对原件和附件哈希。非关联包只证明普通导入，不用于故障线程和上一会话轨迹验收；读出缺证不等于 UI 验收失败。
 - `knowledge-search.mjs --corpus`运行固定开发查询、来源校验和冷/热/RSS测量；不能删去未命中查询制造通过。Freeze事实与错误分类回归在`repair.mjs`，不代表真实根因准确率。
 - `cli.mjs`使用真实Node入口验证命令JSON/退出码、stdin边界、模型补充/取消及macOS伪终端精确批准。`--live-cli`单独核验发行知识输入、本机工具链与本工程单文件/模块源码扫描，构建仅检查待批准计划及选择不落盘；按返回callId清理本次线程，不删除其他任务记录。
 - 外部Agent验证按本次返回callId清理自产线程，不删除运行前已存在的线程。原生验收源码位于`validation/ide/HostUiCheck.java`及`HostPresentationCheck.java`，仅附加到指定隔离DevEco进程，操作本工程；审批测试恢复候选开关，接入测试逐文件核对Undo/Redo后恢复的原文。
