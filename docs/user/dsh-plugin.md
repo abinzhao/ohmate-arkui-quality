@@ -33,7 +33,7 @@ pnpm build:dsh
 需要按关键词浏览时，在 **插件 → 发现 → 索引源** 添加市场索引：
 
 ```text
-https://atomgit.com/qq_44924880/ohmate-arkui-quality/raw/master/docs/dsh-market-index.json
+https://api.atomgit.com/api/v5/repos/qq_44924880/ohmate-arkui-quality/raw/docs/dsh-market-index.json?ref=master
 ```
 
 该索引随正式版更新。试用候选请从预发行版下载对应 TGZ。

@@ -84,7 +84,7 @@ In DSH Desktop, **Plugins → Add plugin** accepts the package name `@quallens/d
 dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.3.tgz
 ```
 
-To browse by keyword, add `https://atomgit.com/qq_44924880/ohmate-arkui-quality/raw/master/docs/dsh-market-index.json` under **Plugins → Discover → Index sources**. See the [DSH plugin guide](docs/user/dsh-plugin.md).
+To browse by keyword, add `https://api.atomgit.com/api/v5/repos/qq_44924880/ohmate-arkui-quality/raw/docs/dsh-market-index.json?ref=master` under **Plugins → Discover → Index sources**. See the [DSH plugin guide](docs/user/dsh-plugin.md).
 
 ## Quick start
 

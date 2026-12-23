@@ -82,7 +82,7 @@ quallens --version
 dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.3.tgz
 ```
 
-按关键词浏览时，在 **插件 → 发现 → 索引源** 添加 `https://atomgit.com/qq_44924880/ohmate-arkui-quality/raw/master/docs/dsh-market-index.json`。详见 [DSH 插件说明](docs/user/dsh-plugin.md)。
+按关键词浏览时，在 **插件 → 发现 → 索引源** 添加 `https://api.atomgit.com/api/v5/repos/qq_44924880/ohmate-arkui-quality/raw/docs/dsh-market-index.json?ref=master`。详见 [DSH 插件说明](docs/user/dsh-plugin.md)。
 
 ## 快速开始
 
