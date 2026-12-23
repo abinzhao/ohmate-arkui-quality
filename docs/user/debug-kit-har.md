@@ -1,6 +1,6 @@
 # QualLens Debug Kit HAR 接入指南
 
-适用于 QualLens Debug Kit 0.8.2，最低兼容 API20，推荐使用 API26 工具链。
+适用于 QualLens Debug Kit 0.8.3，最低兼容 API20，推荐使用 API26 工具链。
 
 ## 目录
 
@@ -29,7 +29,7 @@
 
 ## 1. 产物说明
 
-`quallens-debug-kit-0.8.2.har` 是 HarmonyOS byteCodeHar，包含：
+`quallens-debug-kit-0.8.3.har` 是 HarmonyOS byteCodeHar，包含：
 
 - 应用内调试面板与悬浮入口；
 - 网络请求记录、Mock 规则和 HAR 导出；
@@ -50,12 +50,12 @@ Debug Kit 是应用内调试工具，不替代 DevEco Profiler、FaultLog 或系
 
 ## 3. 添加依赖
 
-使用同版本本地 HAR，或从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 获取已公开附件。校验 SHA-256 后放到工程内，例如 `entry/libs/quallens-debug-kit-0.8.2.har`，然后在消费模块的 `oh-package.json5` 中声明：
+使用同版本本地 HAR，或从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 获取已公开附件。校验 SHA-256 后放到工程内，例如 `entry/libs/quallens-debug-kit-0.8.3.har`，然后在消费模块的 `oh-package.json5` 中声明：
 
 ```json5
 {
   "dependencies": {
-    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.8.2.har"
+    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.8.3.har"
   }
 }
 ```
@@ -248,7 +248,8 @@ Web({ src: 'https://example.com/activity/', controller: webController })
 - 系统投递 `APP_FREEZE` 时，当前轨迹会优先保留回调返回的故障时间、包名、进程、PID、会话及构建标识，即使后续诊断正文被截断。缺字段时留空；事件的接收时间不等同于故障时间，当前会话或构建也不会自动补入。
 - 在「轨迹与问题 → 系统 Crash → 查看堆栈」中选择「查看崩溃前轨迹」。仅查看匹配会话中崩溃前最多 120 秒的留存事件，显示实际覆盖、缓冲区窗口和最后落盘时间。默认缓冲区仍为 60 秒；上一会话只显示已落盘的片段，网络事件仅展示当时的摘要。
 - 「时间相关」不表示因果关系。会话不匹配或已被置换时显示「无可关联会话」。堆栈可局部选择和复制，不会自动复制整份报告。
-- 点击「导出关联会话」后，再点页头「另存」将问题包保存到本机。在同一构建对应的源码工程打开 DevEco QualLens「分析故障」，选择问题包导入。先看系统原始记录、构建与会话，随后核对候选和缺失证据。不能匹配构建时补充对应源码或 SourceMap；没有匹配 Trace 时保留原始请求和日志两条线索。
+- 点击「导出关联会话」，核对证据清单并确认，再点页头「另存」。在系统选择器中选择目标文件夹，例如 Download，记下文件名并等待「已保存到选定位置」。若要在设备上回读，从「轨迹 → 导入问题包」进入；最近列表为空时，在「浏览」下进入刚才选择的文件夹（如「我的手机 → Download」），选同一个 ZIP。
+- 将保存的 ZIP 复制到电脑。在同一构建对应的源码工程打开 DevEco QualLens「分析故障」，选择该包导入。先看系统原始记录、构建与会话，再核对候选和缺失证据。不能匹配构建时补充对应源码或 SourceMap；没有匹配 Trace 时保留原始请求和日志两条线索。
 - 另存前先校验沙箱中的问题包，只写入系统选择器返回的空目标。取消或写入失败会保留原件，可选新文件名重试。外部文件提供方可能留下未写完的目标，面板会明确提示；该目标不能作为可用问题包。
 - Native 关联问题包若只有 HiAppEvent 回调，桌面分析会显示回调提供的故障线程 PC 帧，并提示补交完整系统 faultlog。回调可能缺少 ArkTS 混合帧；不会用其他线程补齐，也不据此确认业务根因。有完整系统日志时以该日志为准。
 - 问题包只包含 schema1 字段；ZIP 最大 16 MiB，单附件 8 MiB，解压后 32 MiB，最多 32 项。

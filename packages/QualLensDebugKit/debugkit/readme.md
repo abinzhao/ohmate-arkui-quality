@@ -2,7 +2,7 @@
 
 面向 HarmonyOS 应用调试的 byteCodeHar，提供应用内调试面板、环境与开关、Mock、网络与日志观察、问题包导出与崩溃前轨迹。
 
-本接入指南适用于 QualLens Debug Kit 0.8.2，最低兼容 HarmonyOS 6.0.0（API20），推荐使用 API26 工具链。Debug Kit 只用于调试构建，生产构建应排除依赖或禁止初始化。
+本接入指南适用于 QualLens Debug Kit 0.8.3，最低兼容 HarmonyOS 6.0.0（API20），推荐使用 API26 工具链。Debug Kit 只用于调试构建，生产构建应排除依赖或禁止初始化。
 
 ## 目录
 
@@ -31,7 +31,7 @@
 
 ## 1. 产物说明
 
-`quallens-debug-kit-0.8.2.har` 是 HarmonyOS byteCodeHar，包含：
+`quallens-debug-kit-0.8.3.har` 是 HarmonyOS byteCodeHar，包含：
 
 - 应用内调试面板与悬浮入口；
 - 网络请求记录、Mock 规则和 HAR 导出；
@@ -58,12 +58,12 @@ Debug Kit 是应用内调试工具，不替代 DevEco Profiler、FaultLog 或系
 ohpm install @quallens/debug-kit
 ```
 
-离线接入时，使用同版本本地 HAR，或从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 获取已公开附件。校验 SHA-256 后放到工程内，例如 `entry/libs/quallens-debug-kit-0.8.2.har`，然后在消费模块的 `oh-package.json5` 中声明：
+离线接入时，使用同版本本地 HAR，或从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 获取已公开附件。校验 SHA-256 后放到工程内，例如 `entry/libs/quallens-debug-kit-0.8.3.har`，然后在消费模块的 `oh-package.json5` 中声明：
 
 ```json5
 {
   "dependencies": {
-    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.8.2.har"
+    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.8.3.har"
   }
 }
 ```

@@ -1,6 +1,6 @@
 # QualLens CLI 使用指南
 
-适用于 QualLens 0.8.2。
+适用于 QualLens 0.8.3。
 
 ## 目录
 
@@ -32,10 +32,10 @@ npm install --global --ignore-scripts @quallens/cli
 quallens --version
 ```
 
-也可以在发行后从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载 `quallens-cli-0.8.2.tgz`，在下载目录执行：
+也可以在发行后从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载 `quallens-cli-0.8.3.tgz`，在下载目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.8.2.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.8.3.tgz
 quallens --version
 quallens --help
 ```
@@ -47,7 +47,7 @@ quallens --help
 ```sh
 ql_prefix=$(mktemp -d)
 npm install --offline --ignore-scripts --no-audit --no-fund \
-  --global --prefix "$ql_prefix" ./quallens-cli-0.8.2.tgz
+  --global --prefix "$ql_prefix" ./quallens-cli-0.8.3.tgz
 "$ql_prefix/bin/quallens" --version
 ```
 
@@ -265,6 +265,51 @@ quallens analyze --project . --input faultlog.txt \
 仅核对原件的应用构建标识时，可单独传 `--freeze-proof diagnostics/build-proof.json`。此时 `faultSha256` 和 `sampleSha256` 都填写原件 SHA-256；报告标注采集方构建凭据，不会增加采样数。原件已有采样或仍缺采样的状态保持原样。
 
 Native 日志缺故障线程时，使用 `quallens analyze --project . --input faultlog.txt --native-log diagnostics/full-native.log --format json`。两个日志须能核对进程、应用构建、故障时间、PID、故障 TID 与故障原因；补充文件相对 `--project`，须为工程内普通文本文件。回执记录附件哈希、候选前后及故障线程源码参考；不会用其他线程替代，也不会把源码参考判为根因。
+
+#### 同样本对照
+
+```sh
+quallens crash compare --project . --input diagnostics/fault.log
+quallens crash compare --project . --manifest diagnostics/cases.json --model my-model \
+  --output diagnostics/comparison.md --report-format markdown
+quallens crash compare --project . --manifest diagnostics/cases.json --save --compact --format json
+quallens crash compare show <报告ID> --project . --format json
+```
+
+默认只跑本地规则，不读取模型配置。传入 `--model` 后，终端会展示已配置的模型、服务来源、样本数、待发数据类别和计划哈希；输入界面提示的当次请求 ID 批准。可使用数字回环兼容服务，或显式配置的 DeepSeek、OpenAI 兼容及 Anthropic 服务。模型仅收到限定的故障分类、关键帧结构、规则候选和证据编号；日志、源码、附件原件和人工标注保留在本地。两组共享同一份解析证据，模型不能改写源码位置，发送不跟随重定向或切换服务。旧 `analyze` 的分析方式不变。
+
+独立 CLI 没有交互终端时，先用 `--plan` 生成只读预览。核对 `data.model.origin`、数据类别及逐例哈希和字节数后，用原参数和完整的 `data.planHash` 再执行一次。输入、模型配置或分析依据变化时，旧哈希会被拒绝；规则结论仍在返回数据中。计划哈希用于比对本次范围，不能作为 DevEco 或 DSH 的审批凭据，也不应存作长期的自动批准。
+
+```sh
+quallens crash compare --input diagnostics/fault.log --model my-model --plan --format json
+quallens crash compare --input diagnostics/fault.log --model my-model \
+  --confirm-plan <刚核对的64位计划哈希> --format json
+```
+
+新报告为 `quallens.crash-comparison/2`，支持 JSON 和 Markdown。规则组或已批准的对照可显式留档；拒绝、计划失效或取消时保留返回的规则结果。DevEco 与 DSH 由各自的宿主单次审批，DSH 不接受管道批准；`show` 兼容读取同工程已保存的两版报告摘要。
+
+清单版本为 `quallens.crash-compare-manifest/1`，例如：
+
+```json
+{
+  "schemaVersion": "quallens.crash-compare-manifest/1",
+  "cases": [
+    {
+      "caseId": "sample-1",
+      "input": "diagnostics/fault.log",
+      "truth": {
+        "expectedPattern": "JS-UNDEFINED-READ",
+        "repairLocation": { "file": "entry/src/main/ets/pages/Index.ets", "line": 19 },
+        "verification": "使用相同输入复跑并检查错误是否消失"
+      }
+    }
+  ]
+}
+```
+
+将脱敏文本或已校验的问题包放在工程普通目录，清单内所有路径都相对工程根。每批最多 100 例、总输入 128 MiB，串行执行且最长 15 分钟；每例模型复核最长 45 秒。可选 `attachments` 支持 `sourceMap`、`symbolIdentity`、`nameCache`、`hstackOutput`、`freezeSample`、`freezeProof`、`nativeLog`、`deviceRetest`、`staticRescan`，传工程相对路径。需要保持纯规则的补证仍标为跳过模型。
+
+无人工标注时只比较结果和耗时。命中率只评价首选故障机制；超时、无效响应等保留规则结果，但不计为模型命中。报告显示两组耗时和模型额外耗时的 P50/P95，增强组耗时含共享规则阶段。退出码 `0` 表示完成、`2` 表示部分结果、`1` 表示输入或写入失败、`130` 表示取消。JSON 导出是默认格式，也可显式选 Markdown；不会覆盖已有文件。`--save` 将报告保存到当前工程的本地受管目录，`show` 只按 ID 返回摘要。
 
 ### 5.4 统一诊断
 

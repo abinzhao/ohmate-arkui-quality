@@ -13,8 +13,8 @@ QualLens 提供一个可选的 DeepSeek Harness（DSH）组合包，把确定性
 ## 产物
 
 - npm 包名：`@quallens/dsh-plugin`
-- 发行附件：`quallens-dsh-plugin-0.8.2.tgz`（可用版本见 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases)）
-- 源码构建：`dist/dsh/quallens-dsh-plugin-0.8.2.tgz`；默认发行目录 `dist/quallens-0.8.2/` 也包含同名文件
+- 发行附件：`quallens-dsh-plugin-0.8.3.tgz`（可用版本见 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases)）
+- 源码构建：`dist/dsh/quallens-dsh-plugin-0.8.3.tgz`；默认发行目录 `dist/quallens-0.8.3/` 也包含同名文件
 - 市场索引：`docs/dsh-market-index.json`，每个发行目录也附带 `dsh-market-index.json`
 - `pnpm build:dist` 会与 IDE、CLI、Debug Kit 一起构建。
 
@@ -24,7 +24,7 @@ QualLens 提供一个可选的 DeepSeek Harness（DSH）组合包，把确定性
 pnpm build:dsh
 ```
 
-该命令先构建 `build/node` 的 CLI 运行资源，再生成 `dist/dsh/quallens-dsh-plugin-0.8.2.tgz`。插件包内置 `quallens.mjs`、知识索引和重型分析资源，不要求全局安装 `quallens`。
+该命令先构建 `build/node` 的 CLI 运行资源，再生成 `dist/dsh/quallens-dsh-plugin-0.8.3.tgz`。插件包内置 `quallens.mjs`、知识索引和重型分析资源，不要求全局安装 `quallens`。
 
 ## 安装
 
@@ -41,10 +41,10 @@ https://atomgit.com/qq_44924880/ohmate-arkui-quality/raw/master/docs/dsh-market-
 离线安装时，使用同版本本地 TGZ，或从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 获取已公开附件，在 DSH Desktop 的 **插件** 页面选择“从文件安装”。使用 DSH CLI 时，先打开一次桌面应用初始化 `desktop` 配置，再完全退出应用，然后在 TGZ 所在目录执行：
 
 ```sh
-dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.2.tgz
+dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.3.tgz
 ```
 
-源码构建产物位于 `dist/quallens-0.8.2/`，命令中替换为对应路径即可。
+源码构建产物位于 `dist/quallens-0.8.3/`，命令中替换为对应路径即可。
 
 安装后重启或重载插件。可用 `dsh --profile desktop --dump-config` 检查 `@quallens/dsh-plugin/service`、`/tools`、`/skill` 三行；`quallens-client` 行（裸包名 `@quallens/dsh-plugin`）负责把 `./client` 提供给 Web 渲染器，缺这一行时工具卡片和右侧栏面板都不会出现。
 
@@ -55,6 +55,7 @@ dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.2.tgz
 | `quallens_status` | 读取 QualLens CLI 版本和当前 HarmonyOS 工程上下文（产品、模块、SDK） |
 | `quallens_scan` | 扫描当前产品或一个工程内文件，返回有界 findings、coverage、gaps 和结果文件 |
 | `quallens_diagnose` | 统一诊断（compact），可追加变更影响、崩溃日志、Freeze 补证和 Heap/Trace/Freeze/FD |
+| `quallens_crash_compare` | 本地崩溃规则、经单次批准的大模型复核，或按报告 ID 读取当前工程摘要 |
 | `quallens_govern` | 十四类治理：impact/tests/privacy/size/dependencies/accessibility/lifecycle/power/release-config/multidevice/app-config/migration/architecture/web-security |
 | `quallens_deep` | 深度分析：sourcemap/freeze/fd/heap/trace |
 | `quallens_query` | 检索/读取内置 HarmonyOS 文档与故障规则，返回来源哈希 |
@@ -69,9 +70,15 @@ dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.2.tgz
 | `quallens_design_evidence` | 合并并核对工程内设计设备证据与合同复检；只读，不调用设备、不把布局证据写成读屏/焦点结论 |
 | `quallens_skill_preflight` | Skill/Agent 上架材料静态预检：清单、AgentCard、intents、AIGC 标识与安全材料缺口；不执行 Skill、不判定审核结论 |
 | `quallens_fault_preflight` | 按关键词或分类预检内置故障规则目录；只列依据与缺口，不自动诊断或选唯一根因 |
-| `quallens_task` | 查看当前工程内 DSH 启动的只读分析任务进度，或按精确 taskId 取消该只读任务；不终止任意进程、不绕过审批、不回滚副作用 |
+| `quallens_task` | 查看当前工程内 DSH 启动的分析任务进度，或按 taskId 取消；不终止任意进程、不绕过审批、不回滚已发生的写入 |
 
-分析 Freeze 时，可用 `faultLog` 指定工程内原始文本日志（最多 2 MiB），再用 `freezeSample`、`freezeProof` 指定采样及构建凭据。三个路径都相对工程根；`faultLog` 和粘贴文本 `crashText` 二选一。QualLens 在本地执行诊断，摘要保留采样变化、来源行号和采集方构建凭据；栈可比较时仍需核对业务根因。`quallens_task` 的进度与取消只覆盖当前工程内由 DSH 启动的只读分析调用（扫描、诊断、preflight、治理、深度/重型分析、设计预览/简报/生成），不覆盖设备操作、修复、构建、安装等写操作；取消仅中止该次只读 CLI 调用，旧审批不会复用。
+分析 Freeze 时，可用 `faultLog` 指定工程内原始文本日志（最多 2 MiB），再用 `freezeSample`、`freezeProof` 指定采样及构建凭据。三个路径都相对工程根；`faultLog` 和粘贴文本 `crashText` 二选一。QualLens 在本地执行诊断，摘要保留采样变化、来源行号和采集方构建凭据；栈可比较时仍需核对业务根因。`quallens_task` 只覆盖当前工程由 DSH 启动的分析与故障对照任务。取消中止指定的调用，旧审批不会复用。
+
+### 故障规则与大模型复核
+
+- `action=run`：传工程相对路径 `input` 或 `manifest`（二选一）。省略 `model` 时只跑规则，不联网。传已配置的 `model` ID 时，原生审批会显示目标服务、模型、样本数和发送类别。选择「允许一次」后才发送结构化摘要；原始日志、源码、附件不发送。输入、模型配置或宿主沙箱策略变化时不会沿用旧批准。
+- 模型复核在会话原有沙箱中运行，不放宽权限；宿主无法提供完整受限沙箱时可改用纯规则或在 DevEco 中复核。每批最多 5 例、总预算 5 分钟；通过 `quallens_task` 查看进度或取消。拒绝发送时仍可查看规则摘要。
+- `action=show`：传已保存的 `reportId`，同一工程内只读摘要，不调用模型。会话仅接收状态、计数、耗时和可用的报告 ID；只读沙箱不落盘。旧 CLI 仅沿用原本的回环兼容路径。
 
 ## 抓图后生成素材
 
@@ -179,7 +186,15 @@ pnpm test:dsh
 pnpm check
 ```
 
-`test:dsh` 覆盖结果裁剪、诊断/治理/深度投影、查询规范化、状态映射、设计审阅/上架预检/素材/设备投影、PTY 审批输出解析、shell 引号和工程根识别；CLI 的 `project` / `diagnose --compact` 由 `pnpm test cli.mjs` 覆盖。DSH Desktop 的实际安装、真实设备授权和模型调用仍需在目标 profile 上人工验收。
+`test:dsh` 覆盖结果裁剪、诊断/治理/深度投影、查询规范化、状态映射、审阅/上架预检/素材/设备投影、PTY 审批输出解析、shell 引号和工程根识别；CLI 的 `project` / `diagnose --compact` 由 `pnpm test cli.mjs` 覆盖。DSH Desktop 的实际安装、真实设备授权和模型调用仍需在目标 profile 上人工验收。
+
+macOS 桌面启动验证（需要已安装 DSH Desktop 和图形会话）：
+
+```sh
+pnpm run test dsh-desktop-smoke.mjs --live-host
+```
+
+命令使用独立的临时配置启动安装版 DSH，检查 Chromium 渲染进程带有 `seatbelt-client` 并连续存活至少 5 秒，结束后关闭验证实例。请在普通终端直接运行；如果再用 `sandbox-exec` 包装 Electron，Chromium 的 Seatbelt 初始化可能报 `Operation not permitted`。本机拒绝代理只用于验证空配置的启动，不代表系统已断网。该命令不验证插件审批卡片。
 
 
 > `quallens test run` 会构建/安装并执行用例，必须由用户在真实终端以 `--apply` 批准；DSH 不提供自动执行工具，也不把 DSH 审批当作 QualLens TTY 审批。
