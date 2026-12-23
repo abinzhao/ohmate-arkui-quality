@@ -159,6 +159,10 @@ QualLens 的四项核心能力固定，适用于所有迭代、发行和验收�
 
 ## 构建与验证
 
+- **默认增量验收。** 先以最近已验证的提交或发行标签为基线，用 Git 差异列出本轮改动、直接调用方、共享契约和目标宿主，再逐项选择能证明改动行为的最小验证。共享协议、模型授权、版本或打包变化只把确实受影响的消费者和产物纳入范围；纯文档不跑功能回归。验证记录列出基线、改动对应的用例、结果和未覆盖边界。
+- 不为验收当前改动而默认重跑 `pnpm test:all`、全页面展示矩阵、所有设备或全部性能项目。未受影响的能力标记“本轮未变更”，可引用带版本和来源的历史基线，不得写成当前候选实测。只有维护者明确要求全量，或共享基础发生无法可靠缩小的改动时，才说明扩大范围的原因并执行必要验证。
+- 增量功能回归与正式发行资格分开。当前版本、四件套与渠道身份必核；单独定义的正式 CI、宿主或设备、性能和独立复核门禁按发行规则核对已有证据。缺证注明缺口，不通过扩大无关功能回归、沿用旧候选身份或改写门禁补证。
+
 - 源码开发需要 Node22.18+（`.nvmrc` / `.node-version`）；CLI 运行时入口仍接受 Node 22+。pnpm8.15.9、Gradle Wrapper9.1.0、Kotlin2.2.0；宿主目录来自 `DEVECO_HOME` 或本机发现。全部 pnpm 脚本先执行 `pnpm preflight`（`scripts/node-version.mjs`），低于 22.18 输出 `NODE_VERSION` 并退出1；CLI `main.ts`/`launcher.ts` 在进入业务分支前检查 Node 22+，不落入通用启动失败。
 - `pnpm check` 执行产品类型检查、依赖边界及 Git 跟踪范围检查；`pnpm build:dist` 依次执行 `build:dsh`、`build:ide` 和打包，生成 IDE ZIP、CLI TGZ、Debug Kit HAR 与 DSH 插件 TGZ。`build:node` 先生成确定性 HAR，确保 IDE 内嵌最新 HAR；`pnpm release:receipt` 从当前 dist 生成四件套发行回执。发行命令与凭据约定见 [用户文档](docs/user/README.md#发布到-atomgit)，平台结果写入 `dist/quallens-<version>/publish-receipt.json`。
 - **双阶段发布**：按 [QualLens 双阶段发布规则](docs/internals/release-policy.md) 执行。收到发布候选或正式版本的指令，先确认维护者指定的本轮版本号；再同步全项目版本源和所有文档的当前版本引用、准备证据后发行。候选仅在 AtomGit、Gitee、GitHub 发 `vX.Y.Z-rc.N` 预发行及产物；正式版在三平台发 `vX.Y.Z` 正式发行及产物，并在同一批次发布 npm、OHPM、IDE 插件市场。

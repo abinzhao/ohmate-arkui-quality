@@ -14,13 +14,12 @@ QualLens（质镜）面向 HarmonyOS ArkUI 开发质量场景。提交前请先�
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
 pnpm check
-pnpm test
-pnpm test:all
+pnpm run test <受影响的入口.mjs>
 ```
 
 - `pnpm check`：类型检查、依赖边界、仓库链接和敏感信息扫描。
-- `pnpm test`：默认基础回归。
-- `pnpm test:all`：完整 Node/ETS 验证集合，不需要启动 IDE 或设备；部分入口需要实际 SDK。无 SDK 时执行 `pnpm run test:all --portable`，按输出记录跳过项。
+- 以 Git 差异为依据选择对应专项及直接消费者；界面改动只走查受影响页面、状态和宿主。未改动的能力不纳入本轮回归，也不记为本轮实测通过。
+- `pnpm test` 是基础集合，`pnpm test:all` 是完整 Node/ETS 集合；都不是每次改动的默认验收。明确需要完整校验且无 SDK 时用 `pnpm run test:all --portable`，按输出记录跳过项。正式 CI 和发行门禁见[发布规则](docs/internals/release-policy.md)。
 - `pnpm test:host`、`pnpm test:host-stream`、`pnpm test:device` 和 `pnpm test:live` 需要额外环境，不属于默认 CI 范围。
 
 设备、宿主和真实模型验证必须绑定当前源码或发行包身份；不能把历史截图、旧包证据或构造数据写成当前通过。
@@ -39,17 +38,17 @@ pnpm clean --dry-run --keep-dist
 
 ## 发布
 
-发行产物先构建并校验，再上传 Release，最后分发到各平台：
+从已核验的源码构建四件套并生成发行回执。提交冻结源码、发行说明和验收记录后，再核对发布资格：
 
 ```sh
 pnpm build:dist
 pnpm release:receipt
-pnpm release:check
-pnpm publish:dist                 # 只输出计划
-pnpm publish:dist --apply         # 分发到 npm、ohpm、IDE 插件市场和 DSH 索引
+pnpm release:readiness
+pnpm release:all --prepare
+pnpm release:all --apply         # 只执行匹配准备回执的 AtomGit 与公开包分发
 ```
 
-`pnpm release:atomgit --apply` 会完成标签、构建、`release:check` 和 Release 上传，并默认继续执行 `pnpm publish:dist --apply`；只想发布 Release 时加 `--no-publish`。`publish:dist` 默认发布 `npm`（`@quallens/cli`、`@quallens/dsh-plugin`）、`ohpm`（Debug Kit HAR）、`ide`（DevEco/IntelliJ 插件市场）和 `dsh-index`（DSH 市场索引），可用 `--targets` 收窄。已发布的版本会跳过，结果写入 `dist/quallens-<version>/publish-receipt.json`。
+`release:atomgit --apply` 和 `publish:dist --apply` 均只接收已准备的冻结产物，不在执行阶段重建。前者默认继续公开包分发，单独重试使用后者；分发目标为 `npm`（`@quallens/cli`、`@quallens/dsh-plugin`）、`ohpm`（Debug Kit HAR）、`ide`（DevEco/IntelliJ 插件市场）和 `dsh-index`（DSH 市场索引）。GitHub/Gitee Release 及附件需按[发布规则](docs/internals/release-policy.md)用同一提交和同一批字节单独核对。
 
 平台前置：npm 账号需拥有 `@quallens` 作用域并已登录；ohpm 需配置中心仓发布凭据；IDE 插件市场需 `QUALLENS_IDE_MARKET_TOKEN`，且首个版本必须先在市场手动创建，再把数字 ID 设为 `QUALLENS_IDE_PLUGIN_ID`。发布脚本不会把令牌写入仓库或发行产物。
 
