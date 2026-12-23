@@ -1,0 +1,110 @@
+{
+  "schemaVersion": "quallens.release-performance/1",
+  "hostBuild": "261.23567.138.36.2600821",
+  "machineSha256": "bb4a71a40ae0169ac94d63933e32cd07fc56c4c7ddddd4ad681b0bff438852ac",
+  "sdkSha256": "250b53f383be634ada496cfb4a1cbebd1e7ad6f14f44fd136ca55d2d9a35acab",
+  "baseline": {
+    "version": "0.8.1",
+    "sourceSha256": "c79589f223d601f91496676bfb5e7d8de16354bcc6669a87ae71894cc0208070",
+    "artifacts": {
+      "plugin": {
+        "path": "../../build/release-evidence-0.8.2-8949748/performance/quallens-deveco-plugin-0.8.1.zip",
+        "sha256": "26774fb0d11af25b0eebb92a9e9cb5f9867ecfb43f17ce5b438abee9b7a13d99"
+      },
+      "core": {
+        "path": "../../build/release-evidence-0.8.2-8949748/performance/baseline-scan.mjs",
+        "sha256": "7352158c84baed9d9316431d643ac36c7d2cd4ecc6a051ae50473b4a354cfc04"
+      },
+      "knowledge": {
+        "path": "../../build/release-evidence-0.8.2-8949748/performance/baseline-knowledge.json.gz",
+        "sha256": "4dbf903cb42d378d89c4581eaa1c47f5ee07abfb880763fb7d278ce6a7f6045c"
+      },
+      "hvigor": {
+        "path": "../../build/release-evidence-0.8.2-8949748/performance/baseline-hvigor-plugin.cjs",
+        "sha256": "b1fe273a0b7581b4d08d4d997be1377511af44983c54730294b1cc59e63c57a6"
+      },
+      "nodeBenchmark": {
+        "path": "../../build/release-evidence-0.8.2-8949748/performance/baseline-node.mjs",
+        "sha256": "f0421c586edb5670817c791c740325dc7def88349d6f2ddca7e681be80629613"
+      }
+    }
+  },
+  "candidate": {
+    "version": "0.8.2",
+    "sourceSha256": "44ec29940a91635e2ea0db04982260334a6c867e2edd3970a265f152da9ef1b5",
+    "artifacts": {
+      "plugin": {
+        "path": "../../dist/quallens-0.8.2/quallens-deveco-plugin-0.8.2.zip",
+        "sha256": "11630b7ab1554de9dc36c39fc1c90ab3a3d43fafed8ab0eda339f56fb977fb0c"
+      },
+      "core": {
+        "path": "../../build/release-evidence-0.8.2-8949748/performance/candidate-scan.mjs",
+        "sha256": "f32303b13ff3c358a66170becfc155a920283f202cf45f967dd1d883e96dbf62"
+      },
+      "knowledge": {
+        "path": "../../build/release-evidence-0.8.2-8949748/performance/candidate-knowledge.json.gz",
+        "sha256": "4dbf903cb42d378d89c4581eaa1c47f5ee07abfb880763fb7d278ce6a7f6045c"
+      },
+      "hvigor": {
+        "path": "../../build/release-evidence-0.8.2-8949748/performance/candidate-hvigor-plugin.cjs",
+        "sha256": "eaf295d0bb383d6bbcc0a3a7f880258c0d21bbae7416bd6a2fca96df626d8138"
+      },
+      "nodeBenchmark": {
+        "path": "../../build/release-evidence-0.8.2-8949748/performance/candidate-node.mjs",
+        "sha256": "4f8c3662c25124d707fb4aa73c82312619fc7b3148d0e5596a170ce4c871aad7"
+      }
+    }
+  },
+  "reports": {
+    "scan-pressure": {
+      "path": "../../build/release-evidence-0.8.2-8949748/performance/receipt-scan-pressure.json",
+      "sha256": "d6e2e7e46c6f6f39d0b93c63a22008f1d38877ede332189d49e8f1a0e67dec14"
+    },
+    "knowledge": {
+      "path": "../../build/release-evidence-0.8.2-8949748/performance/receipt-knowledge.json",
+      "sha256": "f5a9d255cc26bb15af39ca8f4f371131eae269174ba781086731ccdaee41e502"
+    },
+    "singleCold": {
+      "path": "../../build/release-evidence-0.8.2-8949748/performance/receipt-singleCold.json",
+      "sha256": "7221ff728f9d9fa12b545de097d9486f7d0e876abd98a2206e70d3fea2949493"
+    },
+    "singleWarm": {
+      "path": "../../build/release-evidence-0.8.2-8949748/performance/receipt-singleWarm.json",
+      "sha256": "2652740681655cd92b5979579eec2c1ac47889015af7b596cc8a06ea0e1de2cc"
+    },
+    "incremental": {
+      "path": "../../build/release-evidence-0.8.2-8949748/performance/receipt-incremental.json",
+      "sha256": "1fe829164f132f4629c4a8ccfc2f082c87556d01e7d262eb7d2c03741e64cd33"
+    },
+    "fullCoverage": {
+      "path": "../../build/release-evidence-0.8.2-8949748/performance/receipt-fullCoverage.json",
+      "sha256": "b362b63189f83e9d4c60b184beb859b31735d4e6c6b95b05502913804eae6578"
+    },
+    "snapshot": {
+      "path": "../../build/release-evidence-0.8.2-8949748/performance/receipt-snapshot.json",
+      "sha256": "e32e04b13d4052e05573da53ef302626556e97a2f54dc750a21657e4c1f470fb"
+    },
+    "sourceLimits": {
+      "path": "../../build/release-evidence-0.8.2-8949748/performance/receipt-sourceLimits.json",
+      "sha256": "e26535e9e8da2fb4c1a1259d180fab74bb713161ed1303d7f0b1d18d6599c9b8"
+    },
+    "agent": {
+      "path": "../../build/release-evidence-0.8.2-8949748/performance/receipt-agent.json",
+      "sha256": "7da4a307b990b13c82a6afa47ae4bb563a5970347a565974d43d80722ff30963"
+    },
+    "hvigor": {
+      "path": "../../build/release-evidence-0.8.2-8949748/performance/receipt-hvigor.json",
+      "sha256": "5f866dc46fe4466ecb4a914b8900528cfb03334cfbfac51343a13db184f432e2"
+    },
+    "startup": {
+      "path": "../../build/release-evidence-0.8.2-8949748/performance/receipt-startup.json",
+      "sha256": "d44a0f74ef6d0240aab5e14d09cfbd6e562eb948281565fd48db929a4da81786"
+    },
+    "hostReport": {
+      "path": "../../build/release-evidence-0.8.2-8949748/performance/receipt-hostReport.json",
+      "sha256": "d06da7252121eb1381ee8bfa6234bfc327c2b3ed84f95ad98fa1f7a2c1ba0122"
+    }
+  },
+  "openItems": [],
+  "note": "0.8.1 对照 0.8.2。0.8.1 标签用旧版算法复算，与其发行回执一致；同机对照两侧按本版算法登记更完整的源码身份。缺测和预算未通过均以正式复算输出为准。"
+}

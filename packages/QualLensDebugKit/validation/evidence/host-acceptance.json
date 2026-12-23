@@ -1,32 +1,18 @@
 {
   "schemaVersion": "quallens.host-evidence/2",
-  "generatedAt": "2026-11-07T02:53:47.632Z",
-  "reboundAt": "2026-12-02T05:54:17.982Z",
-  "rebindFrom": {
-    "pluginZip": "6aaae941ad24e1b13a1ec4da3126d262c9b4e15559b66cf58c51bb3ccd216b0b",
-    "debugKitHar": "3f1523e56c1b244aedc24c1e1ad7bb2a2fd549cc8e1e011035a3b4a8bd22a051",
-    "cliTgz": "2e84bb583df5adae34021e53b6e32ec5b6b77aed0c92bcb0bad7920d8ee725fe"
-  },
-  "rebindNote": "2026-12-02 修复宿主文档重生成、预览替换与知识库窗口适配；隔离 DevEco 完整工具流、405 组演示矩阵、Quick Fix、问题包导入和流式审批通过后重绑当前四件套。",
-  "lastRun": {
-    "at": "2026-12-18T12:43:11.777Z",
-    "hostStream": "passed",
-    "protocol": "passed",
-    "hostToolsFunctional": "passed",
-    "presentation": "passed:en+zh"
-  },
+  "generatedAt": "2026-12-23T10:18:25.145Z",
   "package": {
     "pluginZip": {
-      "path": "adapters/deveco/build/distributions/quallens-deveco-plugin-0.8.0.zip",
-      "sha256": "f290fb153e5f6b16c58c8fec2962e756bcbcc68856b505e91ee5321b2f3f440f"
+      "path": "dist/quallens-0.8.2/quallens-deveco-plugin-0.8.2.zip",
+      "sha256": "11630b7ab1554de9dc36c39fc1c90ab3a3d43fafed8ab0eda339f56fb977fb0c"
     },
     "debugKitHar": {
       "path": "build/node/quallens-debug-kit.har",
-      "sha256": "6b241bfe00bb5530ce042546b7e6d77cfd2d53f57c0f01e64cc0b87bc540d4d6"
+      "sha256": "db6e2d3a9e68f9f9c27a5f9b60c75e8a6167c57d00d95a6bb599967ba844998b"
     },
     "cliTgz": {
-      "path": "dist/quallens-0.8.0/quallens-cli-0.8.0.tgz",
-      "sha256": "c9e288eb235545d74e021e12d33477139ef602fb8ae356c97f9d81101efb94f4"
+      "path": "dist/quallens-0.8.2/quallens-cli-0.8.2.tgz",
+      "sha256": "a62343f7be7e5017f5fb2e0360483c18e734f8031d6e93d97b3b51144058fbe8"
     }
   },
   "host": {
@@ -37,7 +23,6 @@
   "items": [
     {
       "id": "stream-refresh",
-      "order": 1,
       "status": "verified",
       "evidence": [
         "host-ui/host-stream.json",
@@ -45,11 +30,10 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-12-18T12:33:33.055Z"
+      "verifiedAt": "2026-12-23T10:18:47.702Z"
     },
     {
       "id": "approval-during-stream",
-      "order": 2,
       "status": "verified",
       "evidence": [
         "host-ui/host-stream.json",
@@ -57,11 +41,10 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-12-18T12:33:33.055Z"
+      "verifiedAt": "2026-12-23T10:18:47.702Z"
     },
     {
       "id": "cancel-stops-delta",
-      "order": 3,
       "status": "verified",
       "evidence": [
         "host-ui/host-stream.json",
@@ -69,11 +52,10 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-12-18T12:33:33.055Z"
+      "verifiedAt": "2026-12-23T10:18:47.702Z"
     },
     {
       "id": "result-replaces-delta",
-      "order": 4,
       "status": "verified",
       "evidence": [
         "host-ui/host-stream.json",
@@ -81,47 +63,44 @@
       ],
       "reason": "isolated DevEco host + synthetic Agent task through real Workbench UI",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-12-18T12:33:33.055Z"
+      "verifiedAt": "2026-12-23T10:18:47.702Z"
     },
     {
       "id": "protocol-2.1-rejects-old",
-      "order": 5,
       "status": "verified",
       "evidence": [
         "host-ui/protocol-2.0.json"
       ],
       "reason": "real build/node/bridge.mjs subprocess rejected schemaVersion 2.0",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-12-18T12:33:43.252Z"
+      "verifiedAt": "2026-12-23T10:18:25.366Z"
     },
     {
       "id": "presentation-matrix",
-      "order": 6,
       "status": "verified",
       "evidence": [
-        "host-ui/presentation-current.txt",
-        "host-ui/presentation-en.txt",
         "host-ui/presentation-zh.txt",
-        "host-ui/presentation-en.json",
-        "host-ui/presentation-zh.json"
+        "host-ui/presentation-zh.json",
+        "host-ui/presentation-en.txt",
+        "host-ui/presentation-en.json"
       ],
-      "reason": "发布准备阶段 EN/ZH 演示矩阵已通过；发布执行阶段 EN 复核通过，ZH 按准备证据继承身份（仅嵌入 HAR 更新日志差异）",
+      "reason": "current package presentation matrix EN/ZH passed",
       "verification": "current-package-rerun",
-      "verifiedAt": "2026-12-18T12:43:56.206Z"
+      "verifiedAt": "2026-12-23T10:42:59.641Z"
     }
   ],
+  "lastRun": {
+    "at": "2026-12-23T10:42:59.641Z",
+    "protocol": "passed",
+    "hostStream": "passed",
+    "hostToolsFunctional": "passed",
+    "presentation": "passed:en+zh"
+  },
   "hostTools": {
     "status": "passed",
     "command": "pnpm test:host --live-host --appgallery --ui-refinement",
-    "generatedAt": "2026-12-18T12:41:56.824Z",
+    "generatedAt": "2026-12-23T10:41:37.426Z",
     "scope": "isolated DevEco host: navigation, settings/tools/dependencies/analyzers, knowledge first body, docs catalog preview/copy, appgallery review/exports, conversation no-model preflight/ACK/history and plain-chat context",
     "limitations": "native Previewer rendering, physical IME, screen reader and pixel-level regression are separate checks"
-  },
-  "liveModel": {
-    "status": "passed",
-    "command": "pnpm test:host --live-host --appgallery --ui-refinement --live-model",
-    "generatedAt": "2026-11-11T09:29:43.193Z",
-    "scope": "isolated DevEco host with active DeepSeek Flash: displayed remote conversation completed and AppGallery AI covered every requested candidate",
-    "limitations": "Does not store the prompt, response or credential; model output validity remains probabilistic and is schema-checked"
   }
 }

@@ -116,18 +116,18 @@ const capabilityGaps = {
   scan: ['独立准确率由独立复核门禁给出；设备层为 API20/API26 模拟器兼容底线'],
   fault: ['真实业务故障日志 Top1 由非作者盲标记录与模拟器系统 faultlog 样本覆盖；不替代外部业务样本'],
   deep: ['深度分析仅静态/离线导入验证；设备层为模拟器兼容底线'],
-  docs: [],
-  'design-review': ['读屏、焦点与物理输入不在自动化范围；布局、对比度与宿主走查已覆盖'],
+  docs: ['实编仅证明示例可编译；DevEco 原生 Previewer 渲染需独立走查，结论见对应发行验收记录'],
+  'design-review': ['布局、对比度和宿主走查以当前证据状态为准；读屏、焦点与物理输入需要另验'],
   'ui-design': [],
   assets: ['海报生成与导出已覆盖；不自动上传或判定商店审核通过'],
   appgallery: ['实际商店提审与平台审核不在本地范围'],
-  'debug-kit': ['API20/API26 模拟器已验证；不声明真机物理输入'],
+  'debug-kit': ['API20/API26 运行须绑定当前 HAP；模拟器证据不代表真机物理输入'],
   governance: ['静态治理不证明全部动态行为'],
   'test-run': ['设备测试执行仅命令合同与夹具回归；不代表全业务测试覆盖'],
   'ide-cli-hvigor': ['DevEco 262+、Windows 实机与外部 Agent 不在本机范围'],
   dsh: ['宿主层以 Headless CLI 与渲染投影验证为主；桌面人工审批/PTY 交互见验收记录边界'],
   knowledge: ['真实用户查询质量不替代独立准确率'],
-  'ai-runtime': ['真实模型探测与夹具对照已覆盖；不替代独立准确率']
+  'ai-runtime': ['真实模型探测以当前发行包回执为准；探针和夹具均不替代独立准确率']
 };
 for (const capability of manifest.capabilities) {
   capability.evidence.logic = ['p3-node-regression'];

@@ -16,3 +16,12 @@
 4. 用同一记录运行 `node scripts/acceptance-status.mjs --record <record> --require-complete`，双 80/双 90 与 P0 出口通过后才可改写独立评测结论。
 
 验收矩阵有效但课题证据未齐时，`pnpm acceptance:gate` 退出 2；矩阵或源码身份不一致时退出 1。`pnpm release:check` 只检查本地发行一致性。
+
+## 0.8.2 复核交接
+
+目标为提交 `8949748414d79f59cac55fce8da6181956211c6a` 对应的[四件套](../acceptance/DISTRIBUTION.json)。本轮扫描观察用于验证逻辑链路；同一批已观察的输入不得作为新的盲样。
+
+1. 组织确认非实现作者的复核人和利益冲突声明，并在样本包之外交付其可信 Ed25519 公钥。
+2. 复核人准备 ArkUI 源码、真实故障及 Harmony 能力三组互不交叉的样本。登记来源、文件或日志哈希、实际工程版本和依赖锁；核对与知识库及开发曝光记录无重叠。覆盖所选 API 和场景的正例，保留无发现、证据不足的样本。
+3. 在计分前逐例锁定真实位置、根因或能力主张、分母和分层协议。使用该套件执行 `pnpm review:prepare <suite.json> <新私有目录>`；之后用目标四件套运行，保留逐例原件、漏报、错误、拒答和不完整结果。
+4. 由复核人签署实际完成的 v2 记录。验收方运行 `pnpm review:audit <reviewer-record.json>`，再用可信公钥配置执行 `pnpm run acceptance:gate --record <reviewer-record.json>`，以复算报告确认双 80／双 90。
