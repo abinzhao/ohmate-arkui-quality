@@ -13,8 +13,8 @@ QualLens 提供一个可选的 DeepSeek Harness（DSH）组合包，把确定性
 ## 产物
 
 - npm 包名：`@quallens/dsh-plugin`
-- 发行附件：`quallens-dsh-plugin-0.8.4.tgz`（可用版本见 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases)）
-- 源码构建：`dist/dsh/quallens-dsh-plugin-0.8.4.tgz`；默认发行目录 `dist/quallens-0.8.4/` 也包含同名文件
+- 候选附件：`quallens-dsh-plugin-0.8.5-rc.1.tgz`（可用版本见 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases)）
+- 源码构建：`dist/dsh/quallens-dsh-plugin-0.8.5-rc.1.tgz`；默认发行目录 `dist/quallens-0.8.5-rc.1/` 也包含同名文件
 - 市场索引：`docs/dsh-market-index.json`，每个发行目录也附带 `dsh-market-index.json`
 - `pnpm build:dist` 会与 IDE、CLI、Debug Kit 一起构建。
 
@@ -24,7 +24,7 @@ QualLens 提供一个可选的 DeepSeek Harness（DSH）组合包，把确定性
 pnpm build:dsh
 ```
 
-该命令先构建 `build/node` 的 CLI 运行资源，再生成 `dist/dsh/quallens-dsh-plugin-0.8.4.tgz`。插件包内置 `quallens.mjs`、知识索引和重型分析资源，不要求全局安装 `quallens`。
+该命令先构建 `build/node` 的 CLI 运行资源，再生成 `dist/dsh/quallens-dsh-plugin-0.8.5-rc.1.tgz`。插件包内置 `quallens.mjs`、知识索引和重型分析资源，不要求全局安装 `quallens`。
 
 ## 安装
 
@@ -38,13 +38,15 @@ https://api.atomgit.com/api/v5/repos/qq_44924880/ohmate-arkui-quality/raw/docs/d
 
 该索引随正式版更新。试用候选请从预发行版下载对应 TGZ。
 
+当前源码构建声明 DSH 宿主最低版本为 `0.2.2-rc.1`，不设上限。已发布版本以对应安装包和市场索引中的声明为准；外置 QualLens CLI 仍按独立的协议版本范围检查。
+
 离线安装时，使用同版本本地 TGZ，或从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 获取已公开附件，在 DSH Desktop 的 **插件** 页面选择“从文件安装”。使用 DSH CLI 时，先打开一次桌面应用初始化 `desktop` 配置，再完全退出应用，然后在 TGZ 所在目录执行：
 
 ```sh
-dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.4.tgz
+dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.5-rc.1.tgz
 ```
 
-源码构建产物位于 `dist/quallens-0.8.4/`，命令中替换为对应路径即可。
+四件套构建产物位于 `dist/quallens-0.8.5-rc.1/`，命令中替换为对应路径即可。
 
 安装后重启或重载插件。可用 `dsh --profile desktop --dump-config` 检查 `@quallens/dsh-plugin/service`、`/tools`、`/skill` 三行；`quallens-client` 行（裸包名 `@quallens/dsh-plugin`）负责把 `./client` 提供给 Web 渲染器，缺这一行时工具卡片和右侧栏面板都不会出现。
 
@@ -77,7 +79,7 @@ dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.4.tgz
 ### 故障规则与大模型复核
 
 - `action=run`：传工程相对路径 `input` 或 `manifest`（二选一）。省略 `model` 时只跑规则，不联网。传已配置的 `model` ID 时，原生审批会显示目标服务、模型、样本数和发送类别。选择「允许一次」后才发送结构化摘要；原始日志、源码、附件不发送。输入、模型配置或宿主沙箱策略变化时不会沿用旧批准。
-- 模型复核在会话原有沙箱中运行，不放宽权限；宿主无法提供完整受限沙箱时可改用纯规则或在 DevEco 中复核。每批最多 5 例、总预算 5 分钟；通过 `quallens_task` 查看进度或取消。拒绝发送时仍可查看规则摘要。
+- 模型复核使用 QualLens 与 DevEco 共用的本机模型设置。它在会话原有沙箱中运行；设置或 Key 不可读时保留纯规则结果，可改在 DevEco 复核。每批最多 5 例、总预算 5 分钟；通过 `quallens_task` 查看进度或取消。拒绝发送时仍可查看规则摘要。
 - `action=show`：传已保存的 `reportId`，同一工程内只读摘要，不调用模型。会话仅接收状态、计数、耗时和可用的报告 ID；只读沙箱不落盘。旧 CLI 仅沿用原本的回环兼容路径。
 
 ## 抓图后生成素材
@@ -115,11 +117,13 @@ dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.4.tgz
 
 面板自身不执行 QualLens：每个按钮只把一条指令交给当前会话的模型，由模型调用对应的 `quallens_*` 工具。因此模型宿主、审批和 TTY 门禁都不变，面板不会绕过任何 `requiresApproval` 结果。会话控制器不可用时，指令改为复制到剪贴板，并在标题栏说明原因；指令只带该动作真正读取的参数，例如 `action="list"` 不会附带日志调优项。
 
-产物路径与“查看报告”走 `tab.actions.openResource`，在右侧栏打开文件预览页签；宿主未提供时退回 `openFile`，再退回复制路径。
+产物路径与「打开文件」走 `tab.actions.openResource`，在右侧栏打开文件页签；宿主未提供时退回 `openFile`，再退回复制路径。
 
 面板的数据有两个来源，且都投影同一份文件：工具卡片结算时把有界结果写入模块内的会话存储，卡片滚出视野或面板稍后打开仍可读到；面板首次打开时还会请求宿主 `GET /api/quallens/results`，由宿主重新投影 `<工程>/.quallens/dsh/results/*.json`（与卡片同一个 `cardMeta`），因此重启或新开会话也能看到上一次的报告。没有结果时各区块显示空态并给出可执行按钮。
 
-报告按类型分级预览：设计/发布报告是 HTML，海报是 PNG 或 SVG，文件预览都不能按原样渲染。宿主把工作区的 `.quallens/` 通过本机回环地址提供出来（`GET /api/quallens/report`），因此这两类产物在浏览器页签打开，素材页签还会把前 3 张海报画成缩略图；Markdown、JSON、日志和目录仍然走文件预览。该路由只接受 GET、只服务回环或已登记主机、只读 `.quallens/` 内的文件，并允许报告页从应用来源发起的跨站子资源加载。
+设计报告的 HTML 和海报的 PNG / SVG 支持原样预览。DSH Desktop 通过当前应用已认证的 `GET /api/quallens/report` 读取工作区内的报告，直接在 QualLens 面板中展示。HTML 在没有同源权限的沙箱中运行，只允许内置交互脚本；图片按图片资源显示。预览失败时可重试或打开原文件，返回后保留原页签。Web 宿主保留原有浏览器页签入口。Markdown、JSON、日志和目录继续走文件预览。
+
+报告路由只接受 GET，只服务回环或已登记主机，检查登记的工作区与 `.quallens/` 文件范围。桌面预览复用现有宿主认证和文件边界。
 
 概览页签会把「喂给它的那个工具」的最新结果与它替换掉的上一次结果对比——会话存储保留了上一张卡片——给出数量变化与新增/消失的发现。结果里带发现时，同一张卡片还提供 **修复预览**（模型只给最小 diff 就停）与 **应用并复检**（模型应用 safe-local 改动后重跑官方检查）。两者都只拼一条指令，写入仍由 DSH 审批把关。
 

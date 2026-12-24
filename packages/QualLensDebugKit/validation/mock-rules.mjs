@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
 import { networkFixture, input, origin, response, drain } from './network-fixture.mjs';
 
 const { build } = createRequire(path.resolve('package.json'))('esbuild');
@@ -14,6 +16,40 @@ const bundle = await build({
 const sandbox = { module: { exports: {} }, console, setTimeout, clearTimeout };
 vm.runInNewContext(bundle.outputFiles[0].text, sandbox);
 const { MockRule, MockRuleEngine, wildcardMatch } = sandbox.module.exports;
+
+test('Debug Kit 请求用同一入口区分 Mock 与真实回环，回执保留实际修订', async t => {
+  let requests = 0;
+  const server = createServer((_request, reply) => {
+    requests++;
+    reply.writeHead(200, { 'Content-Type': 'application/json' });
+    reply.end('{"source":"loopback"}');
+  });
+  server.listen(0, '127.0.0.1');
+  t.after(() => new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const fixture = networkFixture({ http: { HttpDataType: { STRING: 'string' }, createHttp: () => ({
+    async request(url, options) {
+      assert.equal(options.maxRedirects, 0);
+      assert.equal(options.usingCache, false);
+      const result = await fetch(url, { redirect: 'error' });
+      return { responseCode: result.status, header: {}, result: await result.text() };
+    },
+    destroy() {}
+  }) } });
+  fixture.net.registerAdapter(fixture.demoAdapter([origin]));
+  await fixture.net.setCollecting(true);
+  fixture.net.registerMock({ interfaceId: 'items', scenario: 'fixture', fallbackErrors: [],
+    response: { status: 200, headers: [], body: '{"source":"mock"}' } });
+  fixture.net.selectScenario('items', 'fixture');
+  const req = { ...input, adapterId: 'demo.http', url: origin + '/items' };
+  const mock = await fixture.net.request({ ...req, traceId: 'b4-mock' });
+  assert.deepEqual([mock.source, mock.configVersion, requests], ['mock', 1, 0]);
+  fixture.change('mock.enabled', false);
+  const real = await fixture.net.request({ ...req, traceId: 'b4-network' });
+  assert.deepEqual([real.source, real.configVersion, requests], ['network', 2, 1]);
+  assert.equal(real.response.body, '{"source":"loopback"}');
+});
 
 function request(overrides = {}) {
   return { adapterId: 'demo', interfaceId: 'demo.items', url: 'https://example.com/api/items?x=1',

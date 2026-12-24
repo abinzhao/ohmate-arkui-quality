@@ -2,12 +2,12 @@ import type { CrashModelTransport } from '@quallens/core';
 import type { ProviderConfig } from '@quallens/contracts';
 import { providerCapabilities, deepseekEffort, reasoningEnabled } from './capabilities.js';
 import { redactModelContent, verifyApprovedModelMessages } from './content.js';
-import { providerCredential } from './credentials.js';
+import { modelHttpError, providerCredential } from './credentials.js';
 import { estimateInputTokens, outputBudget, type OutputProfile } from './budget.js';
 
 class ModelError extends Error {}
 /** 仅显式选择的提供方可访问固定远端；凭据不进入配置、协议或身份。 */
-export function deepseekTextModel(config: Omit<ProviderConfig, 'type'>, profile: OutputProfile = 'chat'): CrashModelTransport {
+export function deepseekTextModel(config: Omit<ProviderConfig, 'type'>, profile: OutputProfile = 'chat', revision?: number): CrashModelTransport {
   if (!/^https:\/\/api\.deepseek\.com(?::443)?(?:\/v1)?\/?$/.test(config.endpoint))
     throw new ModelError('MODEL_ENDPOINT: DeepSeek 仅允许 https://api.deepseek.com 或 /v1');
   if (typeof config.model !== 'string' || !config.model.trim() || config.model.length > 200 || /[\s\0]/.test(config.model))
@@ -22,7 +22,7 @@ export function deepseekTextModel(config: Omit<ProviderConfig, 'type'>, profile:
       const signal = AbortSignal.any([outerSignal, AbortSignal.timeout(45000)]);
       try {
         signal.throwIfAborted();
-        const key = await providerCredential(provider, signal);
+        const key = await providerCredential(provider, signal, revision);
         verifyApprovedModelMessages(messages, key, expectedMessagesHash);
         const safeMessages = messages.map(({ role, content, images }) => ({ role,
           content: images?.length ? [
@@ -44,7 +44,7 @@ export function deepseekTextModel(config: Omit<ProviderConfig, 'type'>, profile:
         }, body, redirect: 'error', signal });
         if (!response.ok || !response.body) {
           await response.body?.cancel();
-          throw new ModelError(`MODEL_HTTP: ${response.status}`);
+          throw new ModelError(modelHttpError(response.status));
         }
         const reader = response.body.getReader(), parts: Uint8Array[] = [];
         let bytes = 0;

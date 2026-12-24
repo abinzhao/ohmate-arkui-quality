@@ -82,6 +82,15 @@ function toolPayload(data: unknown): Record<string, unknown> | undefined {
   const payload = typeof envelope.toolId === 'string' ? envelope.data : envelope;
   return payload && typeof payload === 'object' && !Array.isArray(payload) ? payload as Record<string, unknown> : undefined;
 }
+function buildAdvice(lines: string[], diagnostic: unknown) {
+  if (!diagnostic || typeof diagnostic !== 'object') return;
+  const advice = (diagnostic as Record<string, unknown>).guidance as Record<string, unknown> | undefined;
+  if (!advice || typeof advice.explanation !== 'string') return;
+  lines.push(`离线解释：${terminalText(advice.explanation)}`);
+  if (typeof advice.verification === 'string') lines.push(`复验：${terminalText(advice.verification)}`);
+  if (typeof advice.appliesTo === 'string') lines.push(`匹配范围：${terminalText(advice.appliesTo)}`);
+  if (typeof advice.source === 'string') lines.push(`依据：${terminalText(advice.source)}`);
+}
 function scanResult(lines: string[], data: unknown): boolean {
   const payload = toolPayload(data);
   const items = payload?.findings;
@@ -230,7 +239,7 @@ function crashComparison(lines: string[], value: unknown): boolean {
   const { samples, accuracy, changes, modelStatuses, timing } = report.summary;
   const elapsed = (time: number | null) => time === null ? '—' : time.toFixed(2);
   const reviewStates = { 'not-requested': '未请求', 'not-configured': '所选模型未配置', 'config-unavailable': '配置不可读',
-    'credential-unavailable': '模型加密库未解锁或缺少 Key',
+    'credential-unavailable': '模型未配置 API Key 或当前进程无法读取',
     'no-eligible-input': '无可发送样本', 'approval-required': '待批准', rejected: '已拒绝', stale: '计划已变化',
     cancelled: '已取消', 'budget-exhausted': '已达到时限', approved: '已批准' };
   const reviewStatus = report.schemaVersion === CRASH_REVIEW_REPORT_SCHEMA
@@ -307,6 +316,65 @@ export function renderText(command: string, result: CliResult, version: string):
     return lines.join('\n') + '\n';
   }
   const title = titleOf(command);
+  const build = (command === 'build' || command === 'sync') && result.status !== 'requiresApproval' ?
+    toolPayload(redactSecretsValue(result.data)) : undefined;
+  if (build && Array.isArray(build.steps)) {
+    const states: Record<string, string> = { completed: '完成', failed: '失败', incomplete: '不完整', cancelled: '已取消' };
+    lines.push(`${title} · ${states[result.status] ?? result.status}`);
+    const diagnostic = build.firstDiagnostic as { step?: string; code?: string; severity?: string; message?: string;
+      location?: { file: string; line: number; column: number }; reportedLocation?: string } | undefined;
+    const step = build.steps.at(-1);
+    if (step?.status === 'timedOut') lines.push('构建步骤超时');
+    if (typeof build.exitCode === 'number') lines.push(`进程退出码：${build.exitCode}`);
+    if (diagnostic?.message) {
+      const label = [diagnostic.step, diagnostic.severity === 'warning' ? '警告' : '首错', diagnostic.code].filter(Boolean).join(' · ');
+      lines.push(`${terminalText(label)}：${terminalText(diagnostic.message)}`);
+      const loc = diagnostic.location;
+      if (loc) lines.push(`源码：${terminalText(loc.file)}:${loc.line}:${loc.column}`);
+      else if (diagnostic.reportedLocation) lines.push(`报告位置（未核验）：${terminalText(diagnostic.reportedLocation)}`);
+      buildAdvice(lines, diagnostic);
+    } else if (result.status !== 'completed') {
+      lines.push('未提取到可定位诊断，请查看构建输出。');
+    }
+    if (build.diagnosticCoverage === 'partial') lines.push('诊断输出不完整；已保留首错和可用的头尾。');
+    const artifacts = (build.artifactReceipt as { artifacts?: { state: string; path: string; bytes: number }[] } | undefined)?.artifacts;
+    if (artifacts?.length) {
+      lines.push(`工件：本次 ${artifacts.filter(row => row.state === 'current').length} 项，其余为历史或未绑定`);
+      for (const row of artifacts.slice(0, 12))
+        lines.push(`  - ${row.state === 'current' ? '本次' : '历史或未绑定'} · ${terminalText(row.path)} · ${row.bytes} 字节`);
+    }
+    for (const gap of result.missing.slice(0, 8)) lines.push(`  - ${terminalText(gap)}`);
+    lines.push('各步骤和构建输出：--format json');
+    return lines.join('\n') + '\n';
+  }
+  const view = command === 'report summary' ? toolPayload(redactSecretsValue(result.data)) : undefined;
+  if (view?.schemaVersion === 'quallens.scan-rule-view/1' && Array.isArray(view.matches)) {
+    lines.push(`规则 ${terminalText(String(view.ruleId))} · 仅查看已有报告 · 原状态 ${terminalText(String(view.originalStatus))}`);
+    lines.push(`匹配 ${view.matches.length}/${view.totalFindings} · 原范围 ${view.scopeFiles ?? '未知'} 个文件`);
+    if (typeof view.rulesVersion === 'string') lines.push(`规则版本：${terminalText(view.rulesVersion)}`);
+    const detail = view.detail as Record<string, unknown> | null;
+    for (const [key, title] of [['phase', '求值阶段'], ['example', '命中示例'], ['nearMiss', '不命中示例'], ['boundary', '判定边界']])
+      if (typeof detail?.[key] === 'string') lines.push(`${title}：${terminalText(detail[key])}`);
+    if (!view.matches.length) lines.push('该报告中没有匹配记录；这不代表规则通过或已覆盖全部工程。');
+    for (const finding of (view.matches as Finding[]).slice(0, 20)) {
+      lines.push(`[${finding.severity}] ${terminalText(location(finding))} · ${terminalText(finding.message ?? '')}`);
+      if (finding.applicableVersions) lines.push(`适用：${terminalText(finding.applicableVersions)}`);
+      if (finding.ruleSource) lines.push(`来源：${terminalText([finding.ruleSource.skill, finding.ruleSource.path, finding.ruleSource.section].join(' · '))}`);
+      if (finding.suggestion) lines.push(`建议：${terminalText(finding.suggestion)}`);
+    }
+    for (const gap of result.missing.slice(0, 8)) lines.push(`  - ${terminalText(gap)}`);
+    if (view.matches.length > 20) lines.push('其余匹配见 --format json');
+    return lines.join('\n') + '\n';
+  }
+  const importedBuild = command === 'analyze' ? toolPayload(result.data)?.build as Record<string, unknown> | undefined : undefined;
+  if (importedBuild?.firstDiagnostic) {
+    const diagnostic = importedBuild.firstDiagnostic as Record<string, unknown>;
+    lines.push('构建日志已读取 · 历史日志不证明本机进程状态');
+    lines.push(`诊断：${terminalText(String(diagnostic.message ?? ''))}`);
+    buildAdvice(lines, diagnostic);
+    lines.push('完整日志诊断和知识查询结果：--format json');
+    return lines.join('\n') + '\n';
+  }
   // 门禁失败不是执行失败：先给出阻断项，避免只剩一句 QUALITY_GATE。
   if (command === 'ci' && result.code === 'QUALITY_GATE') {
     const payload = result.data as Record<string, unknown>;

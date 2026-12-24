@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import os from 'node:os';
 import * as core from '../../core/src/index.ts';
 import { contentHash, stableHash } from '../../contracts/src/index.ts';
+import * as contracts from '../../contracts/src/index.ts';
 import { parseArguments } from '../../cli/src/arguments.ts';
 import { ToolchainService } from '../../agent-runtime/src/tools/toolchain.ts';
 import { deflateRawSync } from 'node:zlib';
@@ -18,6 +20,90 @@ const analyze = async (operation, files = [], extra = {}) => {
 };
 const rules = result => result.findings.map(f => f.ruleId);
 const main = 'entry/src/main/ets/';
+test('安装占用核对锁身份、保留引用，并按物理文件去重', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-dependency-metadata-'));
+  const manifest = JSON.stringify({ name: 'example', version: '1.0.0' });
+  const lock = version => ({ lockfileVersion: 3, specifiers: { ['example@' + version]: 'entry' },
+    packages: { entry: { name: 'example', version, registryType: 'ohpm', integrity: 'fixture' } } });
+  try {
+    const store = path.join(root, 'oh_modules/.ohpm/example/oh_modules/example');
+    await fs.mkdir(store, { recursive: true });
+    await fs.writeFile(path.join(store, 'oh-package.json5'), manifest);
+    await fs.writeFile(path.join(store, 'file.ets'), 'abc');
+    await fs.link(path.join(store, 'file.ets'), path.join(store, 'hard-copy.ets'));
+    await fs.symlink('.ohpm/example/oh_modules/example', path.join(root, 'oh_modules/example'), 'junction');
+    for (const name of ['a', 'b', 'wrong', 'broken', 'unlocked', 'missing']) await fs.mkdir(path.join(root, name, 'oh_modules'), { recursive: true });
+    for (const name of ['a', 'b', 'wrong']) await fs.symlink(store, path.join(root, name, 'oh_modules/example'), 'junction');
+    await fs.symlink(root + '-outside', path.join(root, 'broken/oh_modules/example'), 'junction');
+    const files = ['a', 'b', 'wrong', 'broken', 'unlocked', 'not-installed', 'missing'].flatMap(name => {
+      const version = name === 'wrong' ? '2.0.0' : '1.0.0';
+      return [json(name + '/oh-package.json5', { dependencies: { example: version } }),
+        ...(name === 'unlocked' ? [] : [json(name + '/oh-package-lock.json5', lock(version))])];
+    });
+    const run = await analyze('dependencies', files, { projectRoot: root });
+    const inventory = run.details.installation;
+    assert.equal(inventory.uniqueMeasuredBytes, Buffer.byteLength(manifest) + 3);
+    assert.deepEqual(inventory.references.map(row => row.state),
+      ['measured', 'measured', 'identity-mismatch', 'outside-project', 'identity-unknown', 'not-installed', 'missing-directory']);
+    assert.equal(inventory.references[0].installId, inventory.references[1].installId);
+    assert.equal(inventory.references[2].bytes, null);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('工件比较要求当前回执中的模块、目标、模式、哈希，gzip HAR 仅计归档字节', async () => {
+  const projectRoot = path.resolve('packages/QualLensDebugKit');
+  const filename = 'entry/build/default/outputs/default/current.hap';
+  const baselineName = 'entry/build/default/outputs/default/prior.hap';
+  const archive = zip([['module.json', '{}'], ['resources/value.json', 'new']]);
+  const baselineArchive = zip([['module.json', '{}']]);
+  const receipt = (file, bytes, mode = 'debug', state = 'current') => ({
+    schema: 'quallens.build-artifacts/1', projectId: contentHash(projectRoot), product: 'default', mode,
+    planIdentity: 'a'.repeat(64), toolchainIdentity: 'b'.repeat(64),
+    artifacts: [{ path: file, directory: 'entry', module: 'entry', kind: 'hap', target: 'default',
+      hash: contentHash(bytes), bytes: bytes.length, state }]
+  });
+  const input = { projectRoot, archive, baselineArchive, archivePath: filename, baselineArchivePath: baselineName,
+    artifactProduct: 'default', report: receipt(filename, archive) };
+  const matched = await analyze('size', [], { ...input, baseline: receipt(baselineName, baselineArchive) });
+  assert.equal(matched.details.comparison.comparable, true);
+  assert.equal(matched.details.comparison.expandedDeltaBytes, 3);
+  for (const baseline of [receipt(baselineName, baselineArchive, 'release'),
+    receipt(baselineName, baselineArchive, 'debug', 'historical'), receipt(baselineName, archive)]) {
+    const invalid = await analyze('size', [], { ...input, baseline });
+    assert.deepEqual(invalid.details.comparison, { comparable: false });
+  }
+  const compressed = Buffer.from([0x1f, 0x8b, 0x08, 0]);
+  const har = await analyze('size', [], { archive: compressed, archivePath: 'sample.har' });
+  assert.deepEqual([har.details.archive.archiveBytes, har.details.archive.expandedBytes], [4, null]);
+  assert.ok(har.missing.some(message => message.includes('未解析包内')));
+});
+
+test('只在指定产品和 target 下登记实际工件，未变动与失败构建输出不能标记本次生产', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-output-metadata-'));
+  try {
+    const entries = [
+      { module: 'entry', directory: 'entry', target: 'handset', kind: 'hap' },
+      { module: 'common', directory: 'features/common', target: 'default', kind: 'har' }
+    ];
+    const put = async (relative, text) => {
+      const file = path.join(root, relative);
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(file, text);
+    };
+    const hap = 'entry/build/prod/outputs/handset/a.hap', har = 'features/common/build/prod/outputs/default/b.har';
+    await put(hap, 'old'); await put(har, 'old'); await put('entry/build/prod/outputs/unselected/x.hap', 'other');
+    const before = await contracts.collectBuildArtifacts(root, 'prod', entries);
+    await put(hap, 'new'); await put('entry/build/prod/outputs/handset/next.hap', 'new2');
+    const after = await contracts.collectBuildArtifacts(root, 'prod', entries);
+    const run = contracts.bindBuildArtifacts({ projectId: contentHash(await fs.realpath(root)), planIdentity: 'a'.repeat(64),
+      product: 'prod', mode: 'debug', toolchainIdentity: 'b'.repeat(64) }, before, after, true);
+    assert.deepEqual(run.artifacts.map(row => [row.path, row.state]), [[hap, 'current'],
+      ['entry/build/prod/outputs/handset/next.hap', 'current'], [har, 'historical']]);
+    assert.equal(run.artifacts[0].hash, contentHash('new'));
+    assert.ok(contracts.bindBuildArtifacts(run, before, after, false).artifacts.every(row => row.state === 'historical'));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('依赖治理保留工程外路径缺口、根模块自引用和可核验条目', async () => {
   const result = await analyze('dependencies', [
     json('oh-package.json5', { dependencies: { self: 'file:.' } }),
@@ -711,9 +797,49 @@ test('all governance operations produce bounded navigable results on the actual 
     assert.ok(Buffer.byteLength(JSON.stringify(result)) < 1024 * 1024, `${operation}: result exceeds runtime output budget`);
     if (operation === 'privacy') assert.ok(result.environment.permissionHash);
     if (operation === 'size') assert.ok(result.data.details.archive.archiveBytes > 1000);
+    if (operation === 'dependencies') {
+      const inventory = result.data.details.installation;
+      const measured = inventory.references.filter(row => row.state === 'measured');
+      const actual = new Map();
+      async function sizeOf(directory) {
+        for (const item of await fs.readdir(directory, { withFileTypes: true })) {
+          const file = path.join(directory, item.name);
+          const stat = await fs.lstat(file, { bigint: true });
+          if (stat.isDirectory()) await sizeOf(file);
+          else if (stat.isFile()) actual.set(stat.ino > 0n ? stat.dev + ':' + stat.ino : file, Number(stat.size));
+        }
+      }
+      assert.ok(measured.some(row => row.name === '@ohos/hypium'));
+      for (const directory of new Set(measured.map(row => row.directory))) await sizeOf(path.join(root, directory));
+      assert.equal(inventory.uniqueMeasuredBytes, [...actual.values()].reduce((sum, size) => sum + size, 0));
+      console.log(JSON.stringify({ installedReferences: measured.map(row => [row.name, row.scope, row.lockedVersion, row.bytes]),
+        uniqueMeasuredBytes: inventory.uniqueMeasuredBytes, measuredFiles: inventory.measuredFiles }));
+    }
     summaries.push({ operation, findings: result.findings.length, inputs: result.scope.length, missing: result.missing.length, status: result.status });
   }
   console.log(JSON.stringify({ actualProjectGovernance: summaries }));
+});
+const artifactAt = process.argv.indexOf('--artifact-receipt');
+if (artifactAt >= 0) test('用宿主回执复读实际的两份 HAP，核对同模式可比与 HAR 历史身份', async () => {
+  const projectRoot = await fs.realpath('packages/QualLensDebugKit');
+  const report = JSON.parse(await fs.readFile(process.argv[artifactAt + 1], 'utf8'));
+  const inputs = new Set((await contracts.collectBuildArtifacts(projectRoot, 'default', [
+    { directory: 'entry', module: 'entry', target: 'default', kind: 'hap' },
+    { directory: 'debugkit', module: 'debugkit', target: 'default', kind: 'har' }
+  ])).files.map(row => row.path));
+  const haps = report.artifacts.filter(row => row.kind === 'hap' && row.state === 'current' && inputs.has(row.path));
+  assert.equal(haps.length, 2);
+  const [current, prior] = haps;
+  const archive = await fs.readFile(path.join(projectRoot, current.path));
+  const baselineArchive = await fs.readFile(path.join(projectRoot, prior.path));
+  const result = await analyze('size', [], { projectRoot, artifactProduct: 'default', archive, baselineArchive,
+    report, baseline: report, archivePath: current.path, baselineArchivePath: prior.path });
+  assert.equal(result.details.comparison.comparable, true);
+  assert.equal(result.details.comparison.archiveDeltaBytes, archive.length - baselineArchive.length);
+  assert.equal(result.details.artifactBinding.hash, current.hash);
+  assert.ok(report.artifacts.some(row => row.kind === 'har' && row.state === 'historical' && inputs.has(row.path)));
+  console.log(JSON.stringify({ actualArchivePair: { product: report.product, mode: report.mode,
+    current: current.path, baseline: prior.path, ...result.details.comparison } }));
 });
 test('native report file entry verifies original bytes on the actual project', { skip: !process.argv.includes('--live-project'), timeout: 60000 }, async () => {
   const root = path.resolve('packages/QualLensDebugKit'), temp = await fs.mkdtemp(path.join(root, 'entry/build/govern-report-'));

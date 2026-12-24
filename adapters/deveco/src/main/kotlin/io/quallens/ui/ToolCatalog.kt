@@ -69,8 +69,8 @@ internal object ToolCatalog {
                 t("检查报告（可选）", "Report (optional)"), optional = true, file = true))
             if (id in setOf("size", "power")) add(baseline())
             if (id == "size") {
-                add(ToolField("archive", t("HAP / HSP（可选）", "HAP / HSP (optional)"), optional = true, file = true))
-                add(ToolField("baselineArchive", t("对照 HAP / HSP（可选）", "Baseline HAP / HSP (optional)"), optional = true, file = true))
+                add(ToolField("archive", t("HAP / HAR / HSP（可选）", "HAP / HAR / HSP (optional)"), optional = true, file = true))
+                add(ToolField("baselineArchive", t("对照 HAP / HAR / HSP（可选）", "Baseline HAP / HAR / HSP (optional)"), optional = true, file = true))
             }
             if (id == "accessibility") add(ToolField("requiredLocales",
                 t("目标语言（如 zh_CN,en_US，可选）", "Target locales (e.g. zh_CN,en_US, optional)"), optional = true, array = true))
@@ -114,6 +114,13 @@ internal object ToolCatalog {
             ToolGroup.SUPPORT,
             listOf(input(), ToolField("buildId", t("日志 Build ID", "Build ID from log")))),
         ToolForm("device.list", t("已连接设备", "Connected devices"), t("只读取设备目录；复制目标 ID 后可采集日志。", "Read the device catalog. Use its device ID to capture logs."), ToolGroup.SUPPORT),
+        ToolForm("crash.collect", t("采集故障证据", "Capture fault evidence"),
+            t("先在「已连接设备」确认目标。填写应用包名和观察窗，审批后只读取故障日志。历史或空日志不能证明修复。",
+                "Check Connected devices first. Enter the app bundle and observation window. Approval only reads fault logs; old or empty logs do not verify a fix."),
+            ToolGroup.SUPPORT, listOf(ToolField("device", t("设备 ID", "Device ID")),
+                ToolField("bundleName", t("应用包名（含同包子进程）", "App bundle (includes app subprocesses)")),
+                ToolField("fromSeconds", t("观察窗起点（向前秒数）", "Window start (seconds ago)"), "600", true),
+                ToolField("toSeconds", t("观察窗终点（向前秒数）", "Window end (seconds ago)"), "0", true))),
         ToolForm("emulator.list", t("已有模拟器", "Existing emulators"), t("只列出现有实例，不下载镜像。", "List existing instances; no image download."), ToolGroup.SUPPORT),
         ToolForm("emulator.start", t("启动模拟器", "Start emulator"), t("仅指定已停止的现有实例；下一步审批。", "An existing stopped instance only; approval follows."),
             ToolGroup.SUPPORT, listOf(ToolField("name", t("实例名称", "Instance name")))),

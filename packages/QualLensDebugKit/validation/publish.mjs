@@ -22,7 +22,10 @@ test('DSH market index advertises the current npm package and DSH engine range',
   assert.equal(plugin.name, DSH_PLUGIN_NAME);
   assert.equal(plugin.versions[0].version, meta.version);
   assert.equal(plugin.versions[0].source.type, 'npm');
-  assert.equal(plugin.versions[0].engines.dsh, dsh.engines.dsh);
+  assert.equal(plugin.versions[0].engines.dsh, '>=0.2.2-rc.1');
+  const sdkPeers = Object.entries(dsh.peerDependencies).filter(([name]) => name.startsWith('@deepseek-ai/dsh-'));
+  assert.ok(sdkPeers.length > 0);
+  for (const [name, range] of sdkPeers) assert.equal(range, '>=0.2.2-rc.1', name);
   assert.ok(plugin.metadata.keywords.includes('dsh-plugin'));
   assert.deepEqual(plugin.metadata.labels, ['harmonyos']);
   assert.equal(index.metadata.categories.quality.title.en, 'Code quality');

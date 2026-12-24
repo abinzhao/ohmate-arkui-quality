@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { ConfigStore, createAgentModel, modelSnapshot } from '@quallens/agent-runtime';
+import { ConfigStore, ModelSettingsStore, withModelCredential, createAgentModel, modelSnapshot } from '@quallens/agent-runtime';
 import type { ModelImage } from '@quallens/contracts';
 import { EventCursor, RUNTIME_PROTOCOL_VERSION, type AgentPhase, type QualityRun, type RunStatus, type RuntimeMessage } from '@quallens/contracts';
 import type { CliHost } from './host.js';
@@ -61,14 +61,15 @@ export async function agentCommand(command: Command, host: CliHost, io: CliIO, t
   output: AgentOutput): Promise<QualityRun> {
   const prompt = required(command, 'prompt'), config = await new ConfigStore(host.root).read();
   const images = await readImages(command.options.image);
-  const model = config.models.find(item => item.id === (command.options.model ?? config.activeModelId));
-  if (!model) throw Error('MODEL_REQUIRED: 请先在IDE配置模型，或审阅后使用config update');
+  const settings = await new ModelSettingsStore().read();
+  const model = settings.models.find(item => item.id === (command.options.model ?? settings.defaultModelId));
+  if (!model) throw Error('MODEL_REQUIRED: 请先在 IDE 配置模型，或使用 model settings');
   const reasoning = command.options.reasoning;
-  const snapshot = modelSnapshot({ ...model.provider, ...(reasoning ? { reasoning } : {}) }, config.revision), knowledge = host.agentKnowledge();
+  const snapshot = modelSnapshot({ ...model.provider, ...(reasoning ? { reasoning } : {}) }, settings.revision), knowledge = host.agentKnowledge();
   const driver = createAgentModel(snapshot.config);
   io.signal.throwIfAborted();
   output.event('running', 'context', { preparing: true });
-  const run = host.app.runtime.run(output.identity, { projectRoot: host.root, prompt,
+  const run = withModelCredential(snapshot.config, settings.revision, io.signal, () => host.app.runtime.run(output.identity, { projectRoot: host.root, prompt,
     ...(typeof command.options.conversation === 'string' ? { conversationId: command.options.conversation } : {}),
     product: config.selection.product || undefined, ...(images.length ? { images } : {}) }, {
     model: driver, modelSnapshot: snapshot, knowledge, signal: io.signal, awaitMemoryExtraction: true,
@@ -84,7 +85,7 @@ export async function agentCommand(command: Command, host: CliHost, io: CliIO, t
     } : undefined },
     onPhase: phase => output.event('running', phase, {}),
     onEvent: event => output.event('running', event.runtimePhase, { agentEvent: event, text: event.text })
-  });
+  }));
   terminal.onSteer = text => { host.app.runtime.steer(output.identity, text); };
   if (command.options.events || terminal.interactive) terminal.start();
   try { return await run; } finally { terminal.onSteer = undefined; }

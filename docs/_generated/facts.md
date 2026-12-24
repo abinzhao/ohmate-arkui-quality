@@ -7,10 +7,10 @@ README、用户文档与发行说明中的可量化描述以本表为准，不�
 
 | 事实 | 值 | 来源 |
 |---|---|---|
-| 产品版本 | 0.8.4 | `package.json` |
+| 产品版本 | 0.8.5-rc.1 | `package.json` |
 | 静态检查维度 | 13 | `packages/core/src/quality-analysis.ts` |
 | 静态规则 | 35 | `packages/core/src/fault-static-rules.ts` |
-| 故障规则库版本 | 1.5.0 | `packages/core/src/fault-rules.ts` |
+| 故障规则库版本 | 1.6.0 | `packages/core/src/fault-rules.ts` |
 | 质量治理命令 | 16 | `packages/cli/src/arguments.ts` |
 | AppGallery 规则条目 | 49 | `packages/core/src/appgallery/appgallery-rules.ts` |
 | AppGallery 规则版本 | 2026-11-10.2 | `packages/core/src/appgallery/appgallery-rules.ts` |

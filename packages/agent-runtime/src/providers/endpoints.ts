@@ -1,6 +1,6 @@
 import { validateLocalEndpoint } from '@quallens/core';
 import { outputBudget, type OutputProfile } from './budget.js';
-import type { ProviderConfig } from '@quallens/contracts';
+import { stableHash, type ProviderConfig } from '@quallens/contracts';
 import { providerCapabilities, reasoningEnabled } from './capabilities.js';
 
 export const DEEPSEEK_ENDPOINT = /^https:\/\/api\.deepseek\.com(?::443)?(?:\/v1)?\/?$/;
@@ -34,6 +34,12 @@ export function providerUrl(config: { type: string; endpoint: string }): URL {
   const url = remoteBase(config.endpoint);
   url.pathname = url.pathname.replace(/\/$/, '') + (config.type === 'anthropic' ? '/messages' : '/chat/completions');
   return url;
+}
+/** 密钥按协议和完整 API 入口隔离，同地址的不同模型可以共用。 */
+export function providerKeyGroup(config: ProviderConfig): string {
+  const url = providerUrl(config);
+  if (config.type === 'deepseek') url.pathname = '/chat/completions';
+  return stableHash({ type: config.type, api: url.href });
 }
 /** 官方 OpenAI 使用新参数名；兼容协议保持常见 max_tokens。 */
 export function outputTokens(config: ProviderConfig,

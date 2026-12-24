@@ -1,3 +1,5 @@
+import { modelHttpError } from './credentials.js';
+
 export interface StreamTimeouts { firstEventMs: number; idleMs: number }
 export const DEFAULT_TIMEOUTS: StreamTimeouts = { firstEventMs: 15000, idleMs: 15000 };
 export class StreamError extends Error {}
@@ -22,7 +24,7 @@ export async function* jsonEvents(url: URL, init: RequestInit, outer: AbortSigna
     try { response = await Promise.race([opening, openingTimeout]); } finally { clearTimeout(timer); timer = undefined; }
     if (!response.ok || !response.body) {
       await response.body?.cancel();
-      throw new StreamError(`MODEL_HTTP: ${response.status}`);
+      throw new StreamError(modelHttpError(response.status));
     }
     const reader = response.body.getReader(), decoder = new TextDecoder();
     let buffer = '', bytes = 0, first = true, completed = false;

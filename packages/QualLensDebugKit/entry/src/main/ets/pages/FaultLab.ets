@@ -1,7 +1,7 @@
 import { DemoState } from '../DemoState';
 import { DemoSession } from '../DemoSession';
 import { LAB_CRASH_IDS, LAB_WORK_IDS } from '../utils/FaultCases';
-import { LabMetric, EagerLabRows, StableLabRows, SerializedLabSummary, FanoutLabSummary, NestedLabLayout } from '../components/LabExamples';
+import { LabMetric, EagerLabRows, StableLabRows, RecordingLayoutLab, SerializedLabSummary, FanoutLabSummary, NestedLabLayout } from '../components/LabExamples';
 import { ImageDecodeLab, LayoutAnimationLab } from '../components/ResourceLabExamples';
 import { LifecycleLabControl, LifecycleStaticExamples } from '../components/LifecycleLabExamples';
 
@@ -72,10 +72,11 @@ export struct FaultLab {
       if (this.example === 'list') {
         this.caption(this.text('风险：80项全量创建，JSON作为key。', 'Risk: eager 80-item list with JSON keys.'))
         EagerLabRows()
-        this.caption(this.text('正常对照：小列表与稳定业务ID。', 'Control: small list with stable IDs.'))
+        this.caption(this.text('正常对照：同样 80 项，按可见区域渲染，使用稳定 ID。', 'Control: same 80 items, virtualized with stable IDs.'))
         StableLabRows()
       } else if (this.example === 'state') {
         this.caption(this.text('渲染时序列化、状态扇出、过深布局；使用IDE定位相应源码。', 'Serialization, state fanout and nested layout samples.'))
+        RecordingLayoutLab({ english: this.state.english })
         SerializedLabSummary()
         FanoutLabSummary()
         NestedLabLayout()

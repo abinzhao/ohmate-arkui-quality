@@ -4,7 +4,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { constants, createHash, createCipheriv, createPublicKey, publicEncrypt, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { ApprovalPolicy, createAgentModel, executeToolDag, runAgent, modelSnapshot, ResourceLocks, probeModel,
   ToolRegistry } from '../../agent-runtime/src/index.ts';
@@ -12,10 +12,8 @@ import { streamingModel, wireMessage } from '../../agent-runtime/src/providers/s
 import { providerCapabilities } from '../../agent-runtime/src/providers/capabilities.ts';
 import { toolNames } from '../../agent-runtime/src/providers/tool-names.ts';
 import { providerCredential } from '../../agent-runtime/src/providers/credentials.ts';
-import { providerVaultId } from '../../agent-runtime/src/providers/credentials.ts';
-import { ModelSecretChannel, ModelVault, modelVault } from '../../agent-runtime/src/providers/vault.ts';
 import { ConversationContext } from '../../agent-runtime/src/context/conversation.ts';
-import { isolatedModelVault } from './model-vault-fixture.mjs';
+import { isolatedModelSettings, modelEntries } from './model-settings-fixture.mjs';
 
 const project = path.resolve('packages/QualLensDebugKit');
 const packageVersion = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8')).version;
@@ -115,14 +113,19 @@ test('provider capability table and reasoning replay stay explicit', () => {
   assert.equal(wireMessage(assistant, 'deepseek').tool_calls[0].id, 'c');
 });
 
-test('remote model calls do not consult legacy environment credentials', async () => {
+test('remote model calls do not consult legacy environment credentials', async t => {
   const signal = new AbortController().signal;
+  const provider = { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: 'deepseek-flash' };
+  // 隔离当前模型设置，确保拒绝只由缺少有效凭据触发。
+  const { home, store } = await isolatedModelSettings(t, provider, 'fixture-only-model-auth');
+  const settings = await store.read();
+  await store.update(path.join(home, 'project'), settings.revision, modelEntries(settings), settings.defaultModelId,
+    { modelId: 'fixture', action: 'clear' });
   const name = 'QUALLENS_LEGACY_TEST_KEY';
   const before = process.env[name];
   process.env[name] = 'synthetic-legacy-key';
   try {
-    await assert.rejects(providerCredential({ type: 'deepseek', endpoint: 'https://api.deepseek.com', model: 'deepseek-flash',
-      credential: { source: 'env', name } }, signal), /MODEL_CREDENTIAL/);
+    await assert.rejects(providerCredential({ ...provider, credential: { source: 'env', name } }, signal), /MODEL_CREDENTIAL/);
   } finally {
     if (before === undefined) delete process.env[name]; else process.env[name] = before;
   }
@@ -138,52 +141,28 @@ test('DeepSeek Flash exposes its documented window without assuming limits for u
     model: 'deepseek-flash' }).contextTokens, null);
 });
 
-test('vault binds credentials to protocol and endpoint, reopens encrypted, rotates and clears', async t => {
+test('saved keys bind to protocol and endpoint, survive reopening, rotate and clear', async t => {
   const provider = { type: 'openai', endpoint: 'https://api.openai.com/v1', model: 'fixture' };
-  const credential = 'fixture-key-that-must-not-be-stored-in-plaintext';
-  const { home, passphrase } = await isolatedModelVault(t, provider, credential);
-  const id = providerVaultId(provider), signal = new AbortController().signal;
-  const stored = path.join(home, '.quallens/model-vault/keys.json');
+  const credential = 'fixture-only-model-auth';
+  const { home, store } = await isolatedModelSettings(t, provider, credential);
+  const signal = new AbortController().signal;
+  const stored = path.join(home, '.quallens/models/config.json'), root = path.join(home, 'project');
   assert.equal(fs.statSync(stored).mode & 0o077, 0);
-  const encrypted = fs.readFileSync(stored, 'utf8');
-  assert.ok(!encrypted.includes(credential));
-  assert.ok(!encrypted.includes(passphrase));
+  assert.equal(fs.statSync(path.dirname(stored)).mode & 0o077, 0);
+  assert.ok(fs.readFileSync(stored, 'utf8').includes(credential));
   assert.equal(await providerCredential({ ...provider, model: 'another' }, signal), credential);
+  assert.equal(await providerCredential({ ...provider, endpoint: 'https://api.openai.com:443/v1/' }, signal), credential);
+  await assert.rejects(providerCredential({ ...provider, type: 'anthropic' }, signal), /MODEL_CREDENTIAL/);
   await assert.rejects(providerCredential({ ...provider, endpoint: 'https://proxy.example/v1' }, signal), /MODEL_CREDENTIAL/);
   await assert.rejects(providerCredential({ ...provider, endpoint: 'https://api.openai.com/v2' }, signal), /MODEL_CREDENTIAL/);
-  const session = modelVault.session();
-  const other = new ModelVault(() => home);
-  other.attach(session);
-  modelVault.lock();
-  await assert.rejects(other.credential(id), /MODEL_VAULT_LOCKED/);
-  await assert.rejects(modelVault.unlock(Buffer.from('incorrect-example-passphrase')), /MODEL_VAULT_UNLOCK/);
-  await modelVault.unlock(Buffer.from(passphrase));
-  assert.equal(await providerCredential(provider, signal), credential);
-  await modelVault.update(id, Buffer.from('replacement-fixture-only'));
+  const current = await store.read();
+  await store.update(root, current.revision, modelEntries(current), current.defaultModelId,
+    { modelId: 'fixture', action: 'replace', apiKey: 'replacement-fixture-only' });
+  await assert.rejects(providerCredential(provider, signal, current.revision), /MODEL_SETTINGS_CHANGED/);
   assert.equal(await providerCredential(provider, signal), 'replacement-fixture-only');
-  await modelVault.update(id);
+  await store.update(root, current.revision + 1, modelEntries(current), current.defaultModelId,
+    { modelId: 'fixture', action: 'clear' });
   await assert.rejects(providerCredential(provider, signal), /MODEL_CREDENTIAL/);
-});
-
-test('sealed credentials bind action and destination and cannot be replayed', () => {
-  const channel = new ModelSecretChannel(), id = '1'.repeat(64), different = '2'.repeat(64);
-  const secret = 'synthetic-api-value';
-  const pack = ({ publicKey, aad, token }) => {
-    const key = randomBytes(32), nonce = randomBytes(12);
-    const aes = createCipheriv('aes-256-gcm', key, nonce).setAAD(Buffer.from(aad));
-    const data = Buffer.concat([aes.update(secret), aes.final()]).toString('base64');
-    const wrapped = publicEncrypt({ key: createPublicKey({ key: Buffer.from(publicKey, 'base64'), type: 'spki', format: 'der' }),
-      padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, key).toString('base64');
-    return { token, key: wrapped, nonce: nonce.toString('base64'), data, tag: aes.getAuthTag().toString('base64') };
-  };
-  const envelope = pack(channel.issue('probe', id));
-  assert.ok(!JSON.stringify(envelope).includes(secret));
-  assert.throws(() => channel.open('save', id, envelope), /MODEL_VAULT_SCOPE/);
-  assert.throws(() => channel.open('probe', id, envelope), /MODEL_VAULT_SCOPE/);
-  assert.throws(() => channel.open('save', different, pack(channel.issue('save', id))), /MODEL_VAULT_SCOPE/);
-  const accepted = pack(channel.issue('save', id));
-  assert.equal(channel.open('save', id, accepted).toString(), secret);
-  assert.throws(() => channel.open('save', id, accepted), /MODEL_VAULT_SCOPE/);
 });
 
 test('compaction saves a bounded derived summary and retains stable turn traceability', async t => {
@@ -814,7 +793,7 @@ test('live DeepSeek replays reasoning across a tool turn', { skip: !liveDeepseek
   try {
     const stat = fs.fstatSync(fd);
     if (!stat.isFile() || stat.size > 4096 || (stat.mode & 0o077)) throw Error('MODEL_CREDENTIAL_FILE_PERMISSIONS');
-    await isolatedModelVault(t, provider, fs.readFileSync(fd, 'utf8').trim());
+    await isolatedModelSettings(t, provider, fs.readFileSync(fd, 'utf8').trim());
   } finally { fs.closeSync(fd); }
   await liveRun('deepseek', async () => {
     const model = streamingModel(provider);

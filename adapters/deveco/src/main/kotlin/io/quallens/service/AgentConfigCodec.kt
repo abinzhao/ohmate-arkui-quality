@@ -18,20 +18,7 @@ object AgentConfigCodec {
             nodePath = config.getAsJsonObject("tools").get("nodePath").asString,
             cliPath = config.getAsJsonObject("tools").get("cliPath")?.asString ?: "",
             automatic = selection.get("automatic").asBoolean, product = selection.get("product").asString,
-            models = config.getAsJsonArray("models").map { element ->
-                val model = element.asJsonObject; val provider = model.getAsJsonObject("provider")
-                val capabilities = provider.getAsJsonObject("capabilities")
-                QualLensPreferences.ModelOptions(model.get("id").asString, model.get("name").asString,
-                    provider.get("endpoint").asString, provider.get("model").asString,
-                    provider.get("type")?.takeUnless { it.isJsonNull }?.asString ?: "",
-                    provider.get("reasoning")?.takeUnless { it.isJsonNull }?.asString ?: "",
-                    capabilities?.get("tools")?.takeUnless { it.isJsonNull }?.asBoolean,
-                    capabilities?.get("reasoning")?.takeUnless { it.isJsonNull }?.asBoolean,
-                    capabilities?.get("contextTokens")?.takeUnless { it.isJsonNull }?.asInt,
-                    provider.get("maxOutputTokens")?.takeUnless { it.isJsonNull }?.asInt,
-                    provider.getAsJsonObject("credential")?.get("source")?.asString ?: "",
-                    provider.getAsJsonObject("credential")?.get("name")?.asString ?: "")
-            }.toMutableList(),
+            models = config.getAsJsonArray("models").map { decodeModel(it.asJsonObject) }.toMutableList(),
             activeModelId = config.get("activeModelId").asString,
             memory = config.getAsJsonObject("memory").get("text").asString,
             memoryEnabled = config.getAsJsonObject("memory").get("enabled").asBoolean,
@@ -46,6 +33,34 @@ object AgentConfigCodec {
             revision = config.get("revision").asLong, shared = config.deepCopy()
         ).also { QualLensPreferences.validate(it) }
     }
+    fun decodeModel(model: JsonObject): QualLensPreferences.ModelOptions {
+        val provider = model.getAsJsonObject("provider")
+        val capabilities = provider.getAsJsonObject("capabilities")
+        return QualLensPreferences.ModelOptions(model.get("id").asString, model.get("name").asString,
+            provider.get("endpoint").asString, provider.get("model").asString,
+            provider.get("type")?.asString.orEmpty(), provider.get("reasoning")?.asString.orEmpty(),
+            capabilities?.get("tools")?.asBoolean, capabilities?.get("reasoning")?.asBoolean,
+            capabilities?.get("contextTokens")?.takeUnless { it.isJsonNull }?.asInt, provider.get("maxOutputTokens")?.asInt,
+            provider.getAsJsonObject("credential")?.get("source")?.asString.orEmpty(),
+            provider.getAsJsonObject("credential")?.get("name")?.asString.orEmpty(), model.get("hasKey")?.asBoolean == true,
+            capabilities?.get("images")?.asBoolean, capabilities?.get("contextTokens")?.isJsonNull == true)
+    }
+    fun withModelSettings(base: QualLensPreferences.Options, models: JsonObject): QualLensPreferences.Options =
+        base.copy(models = models.getAsJsonArray("models").map { decodeModel(it.asJsonObject) }.toMutableList(),
+            activeModelId = models.get("defaultModelId").asString, endpoint = "", model = "",
+            modelRevision = models.get("revision").asLong, modelSettingsError = models.get("error")?.asString.orEmpty())
+
+    fun modelSettingsSave(options: QualLensPreferences.Options): JsonObject = JsonObject().apply {
+        addProperty("operation", "model.settings.save")
+        addProperty("expectedRevision", options.modelRevision)
+        addProperty("defaultModelId", options.activeModelId)
+        add("models", JsonArray().apply { options.models.forEach { model ->
+            add(JsonObject().apply {
+                addProperty("id", model.id); addProperty("name", model.name)
+                add("provider", provider(model))
+            })
+        } })
+    }
     private fun ruleEntries(group: JsonObject): MutableList<QualLensPreferences.RuleOptions> =
         group.getAsJsonArray("entries").map { element ->
             val entry = element.asJsonObject
@@ -53,7 +68,7 @@ object AgentConfigCodec {
                 entry.get("text").asString, entry.get("enabled").asBoolean, entry.get("builtin")?.asBoolean ?: false)
         }.toMutableList()
     fun decodeSettings(result: JsonObject): QualLensPreferences.Options {
-        val base = decode(result.getAsJsonObject("config"))
+        val base = withModelSettings(decode(result.getAsJsonObject("config")), result.getAsJsonObject("modelSettings"))
         val global = result.getAsJsonObject("globalMemory")
         val project = result.getAsJsonObject("projectMemory")
         fun field(group: JsonObject?, key: String) = group?.get(key)?.takeUnless { it.isJsonNull }?.asString.orEmpty()
@@ -67,13 +82,6 @@ object AgentConfigCodec {
         QualLensPreferences.validate(options)
         val config = checkNotNull(options.shared?.deepCopy()) { "CONFIG_NOT_READY: 共享配置尚未加载" }
         require(config.get("revision").asLong == options.revision) { "CONFIG_REVISION" }
-        config.addProperty("activeModelId", options.activeModelId)
-        config.add("models", JsonArray().apply { options.models.forEach { model ->
-            add(JsonObject().apply {
-                addProperty("id", model.id); addProperty("name", model.name)
-                add("provider", provider(model))
-            })
-        } })
         config.getAsJsonObject("tools").addProperty("nodePath", options.nodePath)
         config.getAsJsonObject("tools").addProperty("cliPath", options.cliPath)
         config.addProperty("rulesLength", options.rulesLength)
@@ -125,15 +133,13 @@ object AgentConfigCodec {
         addProperty("endpoint", model.endpoint); addProperty("model", model.model)
         if (model.reasoning.isNotBlank()) addProperty("reasoning", model.reasoning)
         model.maxOutputTokens?.let { addProperty("maxOutputTokens", it) }
-        if (model.credentialSource.isNotEmpty()) add("credential", JsonObject().apply {
-            addProperty("source", model.credentialSource)
-            if (model.credentialSource != "vault") addProperty("name", model.credentialName)
-        })
-        if (model.tools != null || model.reasoningCapability != null || model.contextTokens != null)
+        if (model.tools != null || model.reasoningCapability != null || model.contextTokens != null || model.images != null || model.contextUnknown)
             add("capabilities", JsonObject().apply {
                 model.tools?.let { addProperty("tools", it) }
                 model.reasoningCapability?.let { addProperty("reasoning", it) }
                 model.contextTokens?.let { addProperty("contextTokens", it) }
+                if (model.contextTokens == null && model.contextUnknown) add("contextTokens", com.google.gson.JsonNull.INSTANCE)
+                model.images?.let { addProperty("images", it) }
             })
     }
     /** 条目数组由表单重建；已有元数据随共享配置保留，保存后由 Runtime 按正文变化重算。 */

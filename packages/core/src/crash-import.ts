@@ -110,12 +110,14 @@ export interface CrashImport {
 function decode(data: Buffer, name: string): CrashImport {
   const text = new TextDecoder('utf-8', { fatal: true }).decode(data);
   if (name.endsWith('.json')) {
-    const value = JSON.parse(text);
+    const formatError = 'CRASH_CASE: 需要带原文和有效 SHA-256 的 QualLens Crash Case JSON；也可提供原始 faultlog 文本或 QualLens 问题包 ZIP。';
+    let value;
+    try { value = JSON.parse(text); } catch { throw Error(formatError); }
     if (!value || value.schemaVersion !== '1.0' || value.kind !== 'quallens-crash-case' ||
       Object.keys(value).some(k => !['schemaVersion', 'kind', 'log', 'sessionId', 'timeline'].includes(k)) ||
       !value.log || Object.keys(value.log).some(k => !['text', 'contentHash'].includes(k)) ||
       typeof value.log.text !== 'string' || Buffer.byteLength(value.log.text) > MAX_LOG_BYTES ||
-      value.log.contentHash !== contentHash(value.log.text)) throw Error('CRASH_CASE: schema/版本/哈希校验失败');
+      value.log.contentHash !== contentHash(value.log.text)) throw Error(formatError);
     if (value.sessionId !== undefined && (typeof value.sessionId !== 'string' || !/^[\w-]{1,128}$/.test(value.sessionId)))
       throw Error('CRASH_CASE: sessionId');
     if (value.timeline !== undefined && (!Array.isArray(value.timeline) || value.timeline.length > 200 ||

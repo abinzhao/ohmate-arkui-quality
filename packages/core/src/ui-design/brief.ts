@@ -87,6 +87,10 @@ function explicitPageList(text: string): string[] {
     .filter(value => value.length >= 2 && !/^(例如|请|单页|整套|单页或整套|e\.g\.|single page|full flow)/i.test(value));
 }
 
+export function explicitSinglePageRequest(text: string): boolean {
+  return /(?:只(?:做|设计|生成|要)|仅(?:做|设计|生成|限)|(?:做|设计|生成))\s*(?:单页|一页|1\s*页)|仅此一页|\b(?:single page only|only (?:one|a single) page|design (?:one|a single) page)\b/i.test(text);
+}
+
 /**
  * Deterministic brief check. Free-form app descriptions are accepted when they
  * contain enough product, audience, task and content signal; the agent plans
@@ -106,7 +110,7 @@ export function assessUiDesignBrief(brief: string, options: UiDesignOptions): Ui
   const productPattern = /产品|场景|应用|平台|系统|门店|设备|订单|课程|商城|工具|管理|服务|工作台|看板|为.{0,12}(设计|打造)|product|app|application|platform|system|store|device|order|course|shop|tool|service|dashboard|for .{0,24}(design|build)/i;
   const targetPattern = /用户|面向|场景|目标|店长|员工|客户|开发者|学生|管理员|人群|为.{0,12}(设计|打造)|user|manager|admin|developer|student|customer|staff|audience|for .{0,24}(design|build)/i;
   const pageTypePattern = /首页|列表|详情|表单|仪表盘|设置|引导|工作台|个人中心|概览|登录|注册|home|list|detail|form|dashboard|settings|onboarding|profile|login|register/i;
-  const taskPattern = /管理|查看|创建|编辑|筛选|搜索|下单|预约|记录|处理|监控|配置|设置|提交|浏览|选择|完成|追踪|分析|购买|manage|view|create|edit|filter|search|order|book|record|handle|monitor|configure|submit|browse|select|complete|track|analy/i;
+  const taskPattern = /登录|注册|管理|查看|创建|编辑|筛选|搜索|下单|预约|记录|处理|监控|配置|设置|提交|浏览|选择|完成|追踪|分析|购买|log.?in|sign.?in|register|manage|view|create|edit|filter|search|order|book|record|handle|monitor|configure|submit|browse|select|complete|track|analy/i;
   const contentPattern = /列表|卡片|详情|表单|图表|状态|数据|告警|订单|设备|消息|任务|内容|入口|按钮|导航|页|指标|时间线|商品|客户|员工|课程|list|card|detail|form|chart|status|data|alert|order|device|message|task|content|entry|button|navigation|page|metric|timeline|product|customer|employee|course/i;
   const hasProduct = templateMode ? !!product || productPattern.test(body) : text.length >= 12 && productPattern.test(text);
   if (!hasProduct) missing.push('product');
@@ -119,7 +123,7 @@ export function assessUiDesignBrief(brief: string, options: UiDesignOptions): Ui
   if (templateMode && !pageDescription && !hasPageHints(detail)) missing.push('pages');
   const scope = options.scope ?? 'auto';
   const inferredScope: 'single' | 'suite' = scope === 'suite' ? 'suite' :
-    scope === 'single' ? 'single' : hasPageHints(detail) ? 'suite' : 'single';
+    scope === 'single' || explicitSinglePageRequest(detail) ? 'single' : hasPageHints(detail) ? 'suite' : 'single';
   if (inferredScope === 'suite' && templateMode && !pageDescription) {
     const pages = explicitPageList(text);
     if (pages.length < 2 && !hasPageHints(detail)) missing.push('pages');

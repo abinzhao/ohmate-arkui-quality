@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { isMainThread, workerData } from 'node:worker_threads';
-import { modelVault, runAnalysisWorker } from '@quallens/agent-runtime';
+import { runAnalysisWorker } from '@quallens/agent-runtime';
 import { runCli } from './index.js';
 
 // 版本检查必须早于 CLI 主体，并保留明确错误，不落入通用启动失败。
@@ -21,7 +21,6 @@ else {
     process.exitCode = controller.signal.aborted ? 130 : 1;
     if (!controller.signal.aborted) process.stderr.write('CLI_OUTPUT_OR_STARTUP_FAILED\n');
   } finally {
-    modelVault.lock();
     process.off('SIGINT', cancel); process.off('SIGTERM', cancel);
     process.stdout.off('error', cancel); process.stderr.off('error', cancel);
   }

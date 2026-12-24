@@ -2,6 +2,7 @@ import path from 'node:path';
 import { GovernanceAnalysis, record } from './model.js';
 import { relativePath } from '../quality-inputs.js';
 import { analyzeSdkApis } from './sdk-api.js';
+import { measureInstallations, type InstalledReference } from './install-size.js';
 
 function projectRelative(owner: string, value: string, allowRoot = false): string {
   if (!value || path.win32.isAbsolute(value) || value.includes('\\')) throw Error('PATH');
@@ -11,6 +12,7 @@ function projectRelative(owner: string, value: string, allowRoot = false): strin
 
 export async function analyzeDependencies(a: GovernanceAnalysis) {
   const declarations: { file: string; name: string; version: string; scope: string }[] = [];
+  const installed: InstalledReference[] = [];
   const components: { name: string; version: string; source: string; integrity: string; owner: string }[] = [];
   const graph = new Map<string, Set<string>>();
   const manifests = a.files.filter(f => f.file.endsWith('oh-package.json5'));
@@ -61,6 +63,8 @@ export async function analyzeDependencies(a: GovernanceAnalysis) {
           if (typeof value === 'string') version = value; else a.missing(`${snapshot.file}：${name} 参数版本未解析`);
         }
         declarations.push({ file: snapshot.file, name, version, scope });
+        const installation: InstalledReference = { file: snapshot.file, name, scope, specifier: version };
+        installed.push(installation);
         if (version.startsWith('file:')) {
           try {
             const target = projectRelative(owner, version.slice(5), true);
@@ -75,6 +79,10 @@ export async function analyzeDependencies(a: GovernanceAnalysis) {
           const localVersions = lock?.versions.get(name);
           const locked = direct?.name === name && typeof direct.version === 'string' ? direct.version :
             selected === undefined && localVersions?.size === 1 ? [...localVersions][0] : undefined;
+          if (locked && !version.startsWith('@param:')) {
+            installation.lockedVersion = locked;
+            installation.lockOwner = locks.has(owner) ? owner : '.';
+          }
           if (!locked) a.missing(`${snapshot.file}：${name} 没有已读锁定版本（或声明未能唯一匹配）`);
           if (/^\d+\.\d+\.\d+(?:[-+].*)?$/.test(version) && locked && locked !== version)
             a.add(snapshot, 'DEPENDENCY-DRIFT', `${name} 声明版本与锁记录不一致`, '在对应模块核对声明和锁定版本，再执行官方依赖同步。');
@@ -97,8 +105,19 @@ export async function analyzeDependencies(a: GovernanceAnalysis) {
     if (cycle) a.add(manifests.find(f => path.posix.dirname(f.file) === owner)!, 'DEPENDENCY-CYCLE',
       `${owner} 参与本地依赖循环`, '通过公开契约调整依赖方向，复验所有受影响模块。');
   }
-  a.result.details = { declarations, sbom: { schema: 'quallens.sbom/1', components }, edges: [...graph].map(([from, to]) => ({ from, to: [...to] })) };
+  const installation = await measureInstallations(a.input.projectRoot, installed, a.input.signal);
+  a.result.details = { declarations, sbom: { schema: 'quallens.sbom/1', components }, edges: [...graph].map(([from, to]) => ({ from, to: [...to] })), installation };
   a.section('锁定依赖', ['名称', '版本', '来源', '完整性', '所属锁文件'], components.map(c => [c.name, c.version, c.source, c.integrity ? '已记录' : '缺失', c.owner]));
+  const stateLabels = { measured: '已测', 'identity-unknown': '锁或工程身份未知', 'not-installed': '未发现安装根',
+    'missing-directory': '找不到安装目录', 'outside-project': '工程外链接', 'identity-mismatch': '安装与锁不符',
+    denied: '无权读取', 'unsupported-entry': '类型或链接不受支持', budget: '超出测量预算', changed: '读期间变化或无法核验',
+    'local-source': '本地来源未计入安装占用' } as const;
+  a.section('依赖安装占用', ['声明来源', '依赖与范围', '锁定版本', '状态', '逻辑字节'],
+    installation.references.map(ref => [ref.file, ref.name + ' · ' + ref.scope, ref.lockedVersion ?? null, stateLabels[ref.state], ref.bytes]));
+  const unknown = installation.references.filter(ref => !['measured', 'local-source'].includes(ref.state)).length + installation.omittedReferences;
+  if (unknown) a.missing(`${unknown} 项依赖引用的安装占用未核实`);
+  if (installation.dedupLimited) a.missing('部分文件缺少可用的物理身份，无法完全核实硬链接去重');
+  a.result.notes.push(`安装目录去重后的已测逻辑字节：${installation.uniqueMeasuredBytes ?? '未知'}；不代表磁盘分配或设备安装占用。`);
   await analyzeSdkApis(a);
   a.missing('未取得漏洞数据库；不能宣称依赖无漏洞');
 }

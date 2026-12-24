@@ -16,8 +16,11 @@ import com.sun.net.httpserver.HttpServer;
 public class BridgeConfigCheck {
     static void check(boolean value, String message) { if (!value) throw new AssertionError(message); }
     static JsonObject request(CoreBridgeClient bridge, JsonObject payload) throws Exception {
+        return runtime(bridge, payload).getAsJsonObject("config");
+    }
+    static JsonObject runtime(CoreBridgeClient bridge, JsonObject payload) throws Exception {
         return bridge.request("runtime", payload, event -> kotlin.Unit.INSTANCE, progress -> kotlin.Unit.INSTANCE)
-            .getResult().get(10, TimeUnit.SECONDS).getAsJsonObject("config");
+            .getResult().get(10, TimeUnit.SECONDS);
     }
     private static void verifySharedContract(Path file) throws Exception {
         var fixture = com.google.gson.JsonParser.parseString(Files.readString(file)).getAsJsonObject();
@@ -132,26 +135,30 @@ public class BridgeConfigCheck {
                 bridge.connect().get(10, TimeUnit.SECONDS);
                 ownedProcess = ProcessHandle.of(bridge.getPid()).orElseThrow();
                 var read = new JsonObject(); read.addProperty("operation", "config.read");
-                var config = request(bridge, read);
-                var options = AgentConfigCodec.INSTANCE.decode(config);
+                var result = runtime(bridge, read);
+                var options = AgentConfigCodec.INSTANCE.decodeSettings(result);
                 check(options.getRevision() == 1 && options.getMemory().equals(old.getMemory()), "real XmlSerializer migration");
-                check(options.getActiveModelId().isEmpty() && options.getModels().size() == 1, "TRAE removal");
+                check(options.getActiveModelId().isEmpty() && options.getModels().isEmpty(), "legacy models do not enter the global catalogue");
+                var modelPreview = new JsonObject(); modelPreview.addProperty("operation", "model.settings.importPreview");
+                check(runtime(bridge, modelPreview).getAsJsonArray("available").size() == 1, "explicit preview retains the old non-TRAE model");
                 for (String protocol : java.util.List.of("openai", "anthropic")) {
                     var remote = new QualLensPreferences.ModelOptions(protocol, protocol,
                         "https://models.example.org/v1", "fixture");
                     remote.setType(protocol); remote.setMaxOutputTokens(8192);
-                    remote.setCredentialSource("env"); remote.setCredentialName("QUALLENS_FIXTURE_MODEL_KEY");
                     options.getModels().add(remote);
                 }
+                var modelSave = AgentConfigCodec.INSTANCE.modelSettingsSave(options);
+                var modelSettings = runtime(bridge, modelSave).getAsJsonObject("modelSettings");
+                var roundTrip = AgentConfigCodec.INSTANCE.withModelSettings(options, modelSettings);
+                check(roundTrip.getModels().size() == 2 && roundTrip.getModels().stream()
+                    .allMatch(model -> model.getMaxOutputTokens() == 8192 && model.getCredentialSource().isEmpty() &&
+                        !model.getHasKey()), "native protocol and output fields round trip with credential status only");
                 options.setMemory("new");
                 var update = new JsonObject(); update.addProperty("operation", "config.update");
                 update.addProperty("expectedRevision", options.getRevision()); update.add("config", AgentConfigCodec.INSTANCE.encode(options));
                 var saved = request(bridge, update);
                 check(saved.get("revision").getAsInt() == 2, "save acknowledged");
-                var roundTrip = AgentConfigCodec.INSTANCE.decode(saved);
-                check(roundTrip.getModels().stream().filter(model -> java.util.Set.of("openai", "anthropic").contains(model.getType()))
-                    .allMatch(model -> model.getMaxOutputTokens() == 8192 && model.getCredentialSource().equals("env") &&
-                        model.getCredentialName().equals("QUALLENS_FIXTURE_MODEL_KEY")), "native protocol/reference/output fields round trip");
+                check(saved.getAsJsonArray("models").isEmpty(), "project save omits model metadata");
                 try { request(bridge, update); throw new AssertionError("stale save accepted"); }
                 catch (java.util.concurrent.ExecutionException expected) {
                     check(expected.getCause().getMessage().contains("CONFIG_CONFLICT"), "stable failure code");
@@ -291,6 +298,13 @@ public class BridgeConfigCheck {
                     var input = new JsonObject(); input.addProperty("projectRoot", root.toString()); input.addProperty("prompt", "question");
                     var provider = new JsonObject(); provider.addProperty("type", "local"); provider.addProperty("model", "fixture");
                     provider.addProperty("endpoint", "http://127.0.0.1:" + model.getAddress().getPort() + "/v1"); input.add("provider", provider);
+                    var local = new QualLensPreferences.ModelOptions("loopback", "Loopback", provider.get("endpoint").getAsString(), "fixture");
+                    local.setType("local");
+                    roundTrip.getModels().add(local);
+                    roundTrip.setActiveModelId(local.getId());
+                    var localSettings = runtime(bridge, AgentConfigCodec.INSTANCE.modelSettingsSave(roundTrip)).getAsJsonObject("modelSettings");
+                    input.addProperty("activeModelId", local.getId());
+                    input.addProperty("configRevision", localSettings.get("revision").getAsLong());
                     var accepted = new java.util.concurrent.atomic.AtomicBoolean();
                     var agent = bridge.request("agent", input, updateEvent -> {
                         interaction.accept(updateEvent);

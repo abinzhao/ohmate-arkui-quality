@@ -13,7 +13,8 @@ class QualLensPreferences {
         var type: String = "", var reasoning: String = "",
         var tools: Boolean? = null, var reasoningCapability: Boolean? = null,
         var contextTokens: Int? = null, var maxOutputTokens: Int? = null,
-        var credentialSource: String = "", var credentialName: String = "") {
+        var credentialSource: String = "", var credentialName: String = "", var hasKey: Boolean = false,
+        var images: Boolean? = null, var contextUnknown: Boolean = false) {
         override fun toString() = name.ifEmpty { model }
     }
     data class RuleOptions(var id: String = "", var title: String = "", var text: String = "",
@@ -33,7 +34,7 @@ class QualLensPreferences {
                        var rulesLength: String = "full",
                        var buildMode: String = "debug", var debugKitRequest: String = "auto",
                        var revision: Long = 0, var shared: JsonObject? = null, var contextStatus: JsonObject? = null,
-                       val loadedProjectMemory: String? = null) {
+                       val loadedProjectMemory: String? = null, var modelRevision: Long = 0, var modelSettingsError: String = "") {
         fun detached() = copy(models = models.map { it.copy() }.toMutableList(),
             globalRules = globalRules.map { it.copy() }.toMutableList(),
             rules = rules.map { it.copy() }.toMutableList(),

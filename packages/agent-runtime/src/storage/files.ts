@@ -43,13 +43,15 @@ export async function readBounded(file: string, maxBytes: number): Promise<Buffe
     return buffer.subarray(0, offset);
   } finally { await handle.close(); }
 }
-export async function atomicText(file: string, text: string): Promise<void> {
+export async function atomicText(file: string, text: string, syncDirectory = true): Promise<void> {
   const temp = path.join(path.dirname(file), `write-${randomUUID()}.tmp`);
   try {
     const handle = await fs.open(temp, 'wx', 0o600);
     try { await handle.writeFile(text); await handle.sync(); } finally { await handle.close(); }
     await fs.rename(temp, file);
-    const folder = await fs.open(path.dirname(file), 'r');
-    try { await folder.sync(); } finally { await folder.close(); }
+    if (syncDirectory) {
+      const folder = await fs.open(path.dirname(file), 'r');
+      try { await folder.sync(); } finally { await folder.close(); }
+    }
   } finally { await fs.rm(temp, { force: true }); }
 }

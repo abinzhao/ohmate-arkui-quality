@@ -66,7 +66,7 @@ class HtmlPreviewController(private val project: Project, private val onError: (
                 require(relative.startsWith(".quallens/artifacts/")) { "只能预览 QualLens 受管产物" }
                 val target = root.resolve(relative).normalize()
                 require(target.startsWith(root.resolve(".quallens").resolve("artifacts"))) { "预览路径越界" }
-                require(!Files.isSymbolicLink(target) && Files.isRegularFile(target)) { "预览产物不存在" }
+                require(!Files.isSymbolicLink(target) && Files.isRegularFile(target) && target.toRealPath() == target) { "预览产物不存在" }
                 require(Files.size(target) == size && size in 1..(8L * 1024 * 1024)) { "预览产物大小不匹配" }
                 val bytes = Files.readAllBytes(target)
                 val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
@@ -74,7 +74,7 @@ class HtmlPreviewController(private val project: Project, private val onError: (
                 String(bytes, Charsets.UTF_8)
             }
             ApplicationManager.getApplication().invokeLater {
-                result.onSuccess { open(title, listOf("index.html" to it), true) }
+                result.onSuccess { open(title, listOf("index.html" to it)) }
                     .onFailure { onError(it.message ?: "预览产物读取失败") }
             }
         }

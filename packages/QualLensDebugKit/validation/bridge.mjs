@@ -13,6 +13,7 @@ import { contentHash, stableHash, validateRuntimeMessage, EventCursor, MAX_MESSA
 import { faultRuleLibrary } from '../../core/src/fault-rules.ts';
 import { executeTask } from '../../core/src/tasks.ts';
 import { discoverFiles } from '../../core/src/context.ts';
+import { ModelSettingsStore } from '../../agent-runtime/src/storage/model-settings.ts';
 import { scanPressure } from './scan-pressure.mjs';
 const { build } = createRequire(path.resolve('package.json'))('esbuild');
 
@@ -287,6 +288,8 @@ if (longScanSoak || process.argv.includes('--live-scan-soak')) test('persistent 
 
 test('real stdio Bridge2 shares config revisions and rejects forged operations', async () => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-bridge-'));
+  const userHome = `${temp}-home`;
+  await fs.mkdir(userHome);
   let child;
   try {
     const entry = path.join(temp, 'bridge.mjs');
@@ -298,7 +301,7 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
       { paths: ['arkts-grammar-standards/SKILL.md'], hash: contentHash(skillText), kind: 'skill-guidance', text: skillText }
     ] })));
     child = spawn(process.execPath, [entry], { cwd: temp, stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env, QUALLENS_MEMORY_EXTRACTION: 'off' } });
+      env: { ...process.env, QUALLENS_HOME: userHome, QUALLENS_MEMORY_EXTRACTION: 'off' } });
     const pending = new Map(), buffered = [];
     let buffer = '', approvalDecision;
     child.stdout.on('data', chunk => {
@@ -453,8 +456,12 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
     });
     await new Promise(resolve => changingModel.listen(0, '127.0.0.1', resolve));
     try {
+      const provider = { type: 'local', model: 'fixture', endpoint: `http://127.0.0.1:${changingModel.address().port}/v1` };
+      const item = { id: 'crash-fixture', name: 'Crash fixture', provider };
+      const modelSettings = (await send('crash-model-save', { operation: 'model.settings.save', expectedRevision: 0,
+        models: [item], defaultModelId: item.id })).payload.modelSettings;
       const changedSource = await send('crash-source-changed', { projectRoot: temp, text: crashText, sourceContext,
-        provider: { type: 'local', model: 'fixture', endpoint: `http://127.0.0.1:${changingModel.address().port}/v1` } }, 'crash');
+        provider, modelPolicy: 'required', activeModelId: item.id, configRevision: modelSettings.revision }, 'crash');
       assert.equal(changedSource.error.code, 'CRASH_SOURCE_CHANGED');
       assert.equal(changedSource.result, undefined, 'no exportable completed report from stale source');
     } finally { await new Promise(resolve => changingModel.close(resolve)); }
@@ -478,10 +485,10 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
     });
     await new Promise(resolve => review.listen(0, '127.0.0.1', resolve));
     try {
-      const current = (await send('comparison-config-read', { operation: 'config.read' })).payload.config;
-      const stored = (await send('comparison-config-write', { operation: 'config.update', expectedRevision: current.revision,
-        config: { ...current, models: [{ id: 'comparison-local', name: 'comparison fixture', provider: { type: 'local',
-          endpoint: `http://127.0.0.1:${review.address().port}/v1`, model: 'fixture' } }] } })).payload.config;
+      const current = (await send('comparison-config-read', { operation: 'config.read' })).payload.modelSettings;
+      const stored = (await send('comparison-config-write', { operation: 'model.settings.save', expectedRevision: current.revision,
+        defaultModelId: '', models: [{ id: 'comparison-local', name: 'comparison fixture', provider: { type: 'local',
+          endpoint: `http://127.0.0.1:${review.address().port}/v1`, model: 'fixture' } }] })).payload.modelSettings;
       const value = 'Reason:Signal:SIGABRT(SI_TKILL)\nFault thread info:\nTid:7, Name:worker\n#00 pc 0001 libc.so\nRAW_BRIDGE_SENTINEL';
       const hash = contentHash(value), input = `.quallens/imports/${hash}/fault.log`;
       const folder = path.dirname(path.join(temp, input));
@@ -569,12 +576,15 @@ test('real stdio Bridge2 shares config revisions and rejects forged operations',
       const exited = new Promise(resolve => child.once('exit', resolve));
       child.stdin.end(); child.kill('SIGTERM'); await exited;
     }
+    await fs.rm(userHome, { recursive: true, force: true });
     await fs.rm(temp, { recursive: true, force: true });
   }
 });
 
 test('real Bridge attaches a device retest without diagnosis or memory model traffic', { timeout: 12000 }, async () => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-bridge-retest-'));
+  const userHome = `${temp}-home`;
+  await fs.mkdir(userHome);
   let requests = 0, child, closed;
   const server = createServer((request, response) => {
     requests++;
@@ -604,7 +614,11 @@ test('real Bridge attaches a device retest without diagnosis or memory model tra
       candidateBuildId: 'sha256:' + 'a'.repeat(64), originalInputSha256: 'b'.repeat(64), replayInputSha256: 'b'.repeat(64),
       window: { start: '2026-11-30T10:00:00Z', end: '2026-11-30T10:00:20Z' }, newFaults: 0, checks
     }));
-    child = spawn(process.execPath, [entry], { cwd: temp, stdio: ['pipe', 'pipe', 'pipe'], env: { HOME: temp, PATH: '' } });
+    const provider = { type: 'local', endpoint: `http://127.0.0.1:${server.address().port}/v1`, model: 'fixture' };
+    const model = { id: 'fixture', name: 'Fixture', provider };
+    const settings = await new ModelSettingsStore(userHome).update(temp, 0, [model], model.id);
+    child = spawn(process.execPath, [entry], { cwd: temp, stdio: ['pipe', 'pipe', 'pipe'],
+      env: { HOME: temp, PATH: '', QUALLENS_HOME: userHome } });
     closed = once(child, 'close');
     child.stderr.resume();
     const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
@@ -622,8 +636,7 @@ test('real Bridge attaches a device retest without diagnosis or memory model tra
       }
     }
     assert.equal((await next()).messageType, 'hello');
-    const payload = { projectRoot: temp, text,
-      provider: { type: 'local', endpoint: `http://127.0.0.1:${server.address().port}/v1`, model: 'fixture' } };
+    const payload = { projectRoot: temp, text, provider, activeModelId: model.id, configRevision: settings.revision, modelPolicy: 'required' };
     const normal = await send('normal-crash', payload);
     assert.equal(normal.messageType, 'result');
     assert.ok(requests > 0, 'the local model control must observe real traffic');
@@ -646,12 +659,15 @@ test('real Bridge attaches a device retest without diagnosis or memory model tra
       await closed;
     }
     server.closeAllConnections(); await new Promise(resolve => server.close(resolve));
+    await fs.rm(userHome, { recursive: true, force: true });
     await fs.rm(temp, { recursive: true, force: true });
   }
 });
 
 test('real Bridge steers an active Agent and emits an ordered stream for IDE and CLI consumers', async () => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-steer-'));
+  const userHome = `${temp}-home`;
+  await fs.mkdir(userHome);
   const received = [];
   let firstResponse, notifyModel, child;
   const modelRequested = new Promise(resolve => { notifyModel = resolve; });
@@ -674,9 +690,12 @@ test('real Bridge steers an active Agent and emits an ordered stream for IDE and
     await fs.writeFile(path.join(temp, 'knowledge.json.gz'), gzipSync(JSON.stringify({ schemaVersion: '1.0', sources: [] })));
     // This is a steering protocol test; personal SDK/managed-tool probes can consume its entire deadline.
     // Live tool discovery is covered by the toolchain and displayed-host checks.
+    const provider = { type: 'local', endpoint: `http://127.0.0.1:${server.address().port}/v1`, model: 'fixture' };
+    const model = { id: 'fixture', name: 'Fixture', provider };
+    const settings = await new ModelSettingsStore(userHome).update(temp, 0, [model], model.id);
     child = spawn(process.execPath, [entry], { cwd: temp, stdio: ['pipe', 'pipe', 'pipe'],
       env: { HOME: temp, PATH: '', LANG: 'en_US.UTF-8', DEVECO_CLI_STUDIO_PATH: '', DEVECO_CLI_CLT_PATH: '',
-        QUALLENS_MEMORY_EXTRACTION: 'off' } });
+        QUALLENS_HOME: userHome, QUALLENS_MEMORY_EXTRACTION: 'off' } });
     child.stderr.resume();
     const events = [], waiters = [];
     let buffer = '';
@@ -700,8 +719,7 @@ test('real Bridge steers an active Agent and emits an ordered stream for IDE and
     const identity = { threadId: 'thread', turnId: 'turn', generation: 4, inputHash: contentHash('bridge-agent') };
     const send = value => child.stdin.write(JSON.stringify({ schemaVersion: '2.1', requestId: 'agent', identity, ...value }) + '\n');
     send({ messageType: 'request', taskType: 'agent', payload: { projectRoot: temp,
-      prompt: '分析需求', provider: { type: 'local', endpoint: `http://127.0.0.1:${server.address().port}/v1`, model: 'fixture' },
-      configRevision: 4 } });
+      prompt: '分析需求', provider, activeModelId: model.id, configRevision: settings.revision } });
     const terminal = until(e => e.requestId === 'agent' && ['result', 'error'].includes(e.messageType));
     await Promise.race([modelRequested, terminal.then(e => { throw Error(JSON.stringify(e)); })]);
     send({ messageType: 'steer', identity: { ...identity, generation: 99 }, payload: { text: 'forged-input' } });
@@ -734,6 +752,7 @@ test('real Bridge steers an active Agent and emits an ordered stream for IDE and
       child.kill('SIGTERM'); await exit;
     }
     server.closeAllConnections(); await new Promise(resolve => server.close(resolve));
+    await fs.rm(userHome, { recursive: true, force: true });
     await fs.rm(temp, { recursive: true, force: true });
   }
 });

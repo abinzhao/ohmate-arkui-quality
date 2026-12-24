@@ -1,4 +1,5 @@
 import type { FreezeFacts } from './freeze.js';
+import type { SanitizerEvidence } from './crash-sanitizer.js';
 export interface CrashFrame { raw: string; file?: string; line?: number; column?: number }
 export interface CrashFacts {
   family: 'js' | 'native' | 'freeze' | 'unknown'; errorName?: string; message?: string; code?: string;
@@ -6,6 +7,7 @@ export interface CrashFacts {
   signal?: string; signalCode?: string; at?: string; sessionId?: string; frames: CrashFrame[];
   fatalMessage?: string; detector?: string; detectorMessage?: string;
   faultAddress?: string; nativeHint?: string;
+  sanitizer?: SanitizerEvidence;
   /** JS Crash 日志中最早 20 条 Native 模块加载失败；不是崩溃调用栈。 */
   nativeModuleErrors?: { module?: string; code?: string; message: string }[];
   timeline: { at: string; event: string }[];
@@ -20,6 +22,7 @@ export interface FaultPattern {
     nativeModuleError?: string };
   required: string[]; exclusions: string[]; cause: string; fix: string; verify: string;
   source: { name: string; version: string; contentHash: string; section: string };
+  arkSignature?: { message: string; source: FaultPattern['source'] };
   positive: CrashFacts; negative: CrashFacts;
 }
 const JS_SOURCE = { name: 'Huawei Reliability Technology Lab · hmos-jscrash-analysis/fault-mode-library.md',
@@ -28,6 +31,79 @@ const NATIVE_SOURCE = { name: 'Huawei Reliability Technology Lab · hmos-cppcras
   version: '2026-10-29 source snapshot', contentHash: '3937a43a701fc82fa4c8b7305531089c13d8801ad6e9dce54cd9d9dbdcbca569' };
 const GWP_SOURCE = { name: 'Huawei Reliability Technology Lab · hmos-cppcrash-analysis/gwp_asan.md',
   version: '2026-10-29 source snapshot', contentHash: '8d582aa9ffafbcaf3bba453285958b0bede247a9c35b3b708a6d766f2aa0ee38' };
+export const SANITIZER_SOURCES = {
+  ASan: { name: 'https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-asan-detection',
+    version: '公开检测器格式 · 2026-11-09 快照', contentHash: '03256a42408bf05083e8538965c1798433f8727fc12af860c3aa07110ca316c1' },
+  UBSan: { name: 'https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-ubsan-detection',
+    version: '公开检测器格式 · 2026-11-02 快照', contentHash: 'd683a9c463f9c1ee3405853af00fa1bbbf1555cc11707bdf109af40571e43829' }
+} as const;
+export const ASAN_REUSED_IDS = new Set([
+  'NATIVE-HEAP-UAF', 'NATIVE-HEAP-OVERFLOW', 'NATIVE-HEAP-UNDERFLOW', 'NATIVE-DOUBLE-FREE', 'NATIVE-INVALID-FREE'
+]);
+const ARK_REV = '6f4fd07a2a38f685f427792ce55f2a408d90ab75';
+const arkScope = 'OpenHarmony-v6.0-Release 固定源码；商业 HarmonyOS 版本需对照实际日志';
+const arkSource = (file: string, contentHash: string, section: string): FaultPattern['source'] => ({
+  name: 'https://github.com/openharmony/arkcompiler_ets_runtime/blob/' + ARK_REV + '/ecmascript/' + file,
+  version: arkScope, contentHash, section
+});
+const objectSource = (section: string) => arkSource('js_object.cpp',
+  '7db7839720cc4513b8b66670577acc53f8accf634ad48dec8086b2677b718a25', section);
+const proxySource = (section: string) => arkSource('js_proxy.cpp',
+  '21913d798e0a6e2b4bd4e7357c07f97f5093bf4b4a605064fec3f0373765f2c6', section);
+const stubSource = (section: string) => arkSource('compiler/stub_builder.cpp',
+  '65322311ed27ee4d9ba46df4259aa090b740738cdf90c54a522de62001c9470c', section);
+const arkAliases: Record<string, NonNullable<FaultPattern['arkSignature']>> = {
+  'JS-NOT-CALLABLE': { message: 'CallObj is NonCallable', source: stubSource('L6396–6400') },
+  'JS-DETACHED': { message: 'Is Detached Buffer',
+    source: arkSource('builtins/builtins_arraybuffer.cpp', 'f1448ba054b8c3f79aa0ed07acb56cf98d5a3af6058254a924c0c675677a63f7', 'L286 / L317') }
+};
+const arkPatterns: FaultPattern[] = ([
+  ['JS-ARK-SENDABLE-PROPERTY', 'Cannot set sendable property with mismatched type', 'Sendable 字段写入类型不匹配',
+    '核对字段声明与写入值，并追踪跨线程数据来源', objectSource('L1055 / L1095 / L1515')],
+  ['JS-ARK-SENDABLE-INHERITANCE', '(?:Class not derived from a sendable object|The subclass of sendable class must be a sendable class)',
+    'Sendable 继承约束不满足', '核对基类、子类的 Sendable 声明与构造来源',
+    arkSource('stubs/runtime_stubs-inl.h', '530cbc743912f005ed6bde37bf43c4dffcbe4c267961e8e704a9f93e6d7fd69e', 'L986 / L1085')],
+  ['JS-ARK-SENDABLE-ATTRIBUTES', "Cannot update sendable object's attributes", 'Sendable 属性描述符更新受限',
+    '从属性定义或重定义调用核对描述符和字段契约', objectSource('L1511')],
+  ['JS-ARK-CONTAINER-PROPERTY', 'Cannot set property on Container', '容器不允许动态写入属性',
+    '核对实际容器类型并使用对应公开方法写入元素', stubSource('L5244–5245 / L5611–5612')],
+  ['JS-ARK-PROXY-REVOKED', 'JSProxy::(?:GetProperty|SetProperty): handler is Null', '代理读写时处理器已失效',
+    '核对代理撤销时序及异步引用，区分目标对象与代理的生命周期', proxySource('L568 / L637')],
+  ['JS-ARK-PROXY-SET-REJECTED', "JSProxy::SetProperty: 'set' return false", '代理 set 拒绝写入',
+    '核对 set 处理器的返回分支、写保护约束和调用方预期', proxySource('L664')]
+] as const).map(([id, message, name, fix, source]) => {
+  const sample = message.replace(/\(\?:([^|]+)\|[^)]+\)/g, '$1');
+  const positive: CrashFacts = { family: 'js', errorName: 'TypeError', message: sample,
+    frames: [{ raw: 'at observe (entry/src/main/ets/Probe.ets:8:3)' }], timeline: [] };
+  return { id, mechanism: id, name, family: 'js', classification: 'mechanism', version: arkScope,
+    trigger: { errorName: 'TypeError', message: '^' + message + '$' }, required: ['errorName', 'message', 'frames'],
+    exclusions: ['消息必须为该 Ark 词形，且与 TypeError 和异常调用栈同时出现', '相似 V8 文案、静态编译错误或缺帧不能套用'],
+    cause: name, fix, verify: '核对故障构建对应的运行时与调用点，用同版本重跑正常和异常边界并核对日志。',
+    source, positive, negative: { ...positive, errorName: 'Error' } };
+});
+const sanitizerPatterns: FaultPattern[] = ([
+  ['NATIVE-ASAN-STACK-BOUNDARY', 'ASan', 'stack-buffer-overflow', '栈对象缓冲区越界'],
+  ['NATIVE-ASAN-GLOBAL-BOUNDARY', 'ASan', 'global-buffer-overflow', '全局对象缓冲区越界'],
+  ['NATIVE-ASAN-AFTER-RETURN', 'ASan', 'stack-use-after-return', '函数返回后访问栈对象'],
+  ['NATIVE-ASAN-AFTER-SCOPE', 'ASan', 'stack-use-after-scope', '作用域结束后访问栈对象'],
+  ['NATIVE-ASAN-ALLOC-MISMATCH', 'ASan', 'alloc-dealloc-mismatch', '分配与释放接口不匹配'],
+  ['NATIVE-UBSAN-ALIGNMENT', 'UBSan', 'misaligned-address', '未满足类型的内存对齐要求'],
+  ['NATIVE-UBSAN-SIGNED-OVERFLOW', 'UBSan', 'signed-integer-overflow', '有符号运算结果超出类型范围'],
+  ['NATIVE-UBSAN-SHIFT', 'UBSan', 'invalid-shift', '移位操作数超出定义范围']
+] as const).map(([id, detector, kind, name]) => ({
+  id, family: 'native', classification: 'mechanism', mechanism: id, name, version: SANITIZER_SOURCES[detector].version,
+  trigger: { detector, detectorMessage: `^${kind}$` }, required: ['detector', 'detectorMessage', 'frames'],
+  exclusions: ['缺少原始头、匹配的摘要或访问栈', '单纯信号或通用错误文本', '检测器报告不能单独证明进程终止或业务根因'],
+  cause: name, fix: '从违规访问或诊断位置核对类型、对象边界与生命周期；结合相同构建的业务调用链确认修改点。',
+  verify: '用同一构建模式和检测器复验受影响的正常使用路径，并单独核对进程终态。',
+  source: { ...SANITIZER_SOURCES[detector], section: `格式与判据 · ${kind}` },
+  positive: { family: 'native', detector, detectorMessage: kind, frames: [{ raw: '#0 0x200 in fixture fixture.cpp:8:3' }], timeline: [],
+    sanitizer: { detector, kind, patternId: id, association: 'standalone', termination: 'not-established',
+      headerLine: 1, summaryLine: 3, message: kind, frames: {
+        access: [{ raw: '#0 0x200 in fixture fixture.cpp:8:3' }], allocation: [], release: [], previousRelease: []
+      } } },
+  negative: { family: 'native', signal: 'SIGABRT', detectorMessage: kind, frames: [{ raw: '#00 pc 1 libfixture.so' }], timeline: [] }
+}));
 const FDSAN_SOURCE = {
   name: 'https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/bpta-stability-fd-invalid-close-fault-mode',
   version: 'official source snapshot', contentHash: 'e83ad7fad6d629e787a8379ce1ebdd390a3eab974d43e3c104945bab38c3698c'
@@ -125,6 +201,7 @@ export const PATTERNS: FaultPattern[] = [
     id, mechanism: id, family: 'js' as const, classification: 'mechanism' as const,
     name, version: 'HarmonyOS 6.0.0+; 具体 API 版本需结合调用核对',
     trigger: { errorName, message }, required: ['errorName', 'message', 'frames'], exclusions: ['错误类型不一致', '完整消息未匹配', '缺少崩溃帧'],
+    ...(Object.hasOwn(arkAliases, id) ? { arkSignature: arkAliases[id] } : {}),
     ...(id === 'JS-PROTOTYPE' ? { acceptedErrorNames: ['TypeError', 'ReferenceError'] } : {}),
     cause: name, fix, verify: '复现相同输入和调用路径，加入有效/无效边界复测，确认无同类 faultlog；不吞掉异常制造通过',
     source: { ...(id === 'JS-PROTOTYPE' ? JS_CASE_SOURCE : JS_SOURCE), section: `${errorName} / ${name}` },
@@ -311,6 +388,8 @@ export const PATTERNS: FaultPattern[] = [
     negative: { family: 'freeze', message: 'THREAD_BLOCK_6S', frames: [{ raw: '#00 pc 0001 libace_compatible.z.so' }], timeline: [] }
   }
 ];
+PATTERNS.push(...arkPatterns, ...sanitizerPatterns);
+
 function specificity(pattern: FaultPattern): number {
   const { detector, detectorMessage, fatalMessage, nativeHint, frame } = pattern.trigger;
   return (detector && (detectorMessage || fatalMessage) ? 8 : 0) +
@@ -324,8 +403,20 @@ function businessErrorEvidence(facts: CrashFacts): boolean {
   return embedded ? embedded[1] === facts.code : true;
 }
 
-export function matchPatterns(facts: CrashFacts) {
-  return PATTERNS.filter(pattern => pattern.family === facts.family && facts.frames.length > 0 &&
+export function matchPatterns(facts: CrashFacts): { pattern: FaultPattern; confidence: number;
+  evidenceCompleteness: { matched: number; required: number }; evidenceIds: string[] }[] {
+  const sanitizer = facts.sanitizer;
+  const detected = sanitizer?.patternId ? PATTERNS.find(pattern => pattern.id === sanitizer.patternId) : undefined;
+  const exact = detected && sanitizer && sanitizer.frames.access.length > 0 ? [{
+    pattern: ASAN_REUSED_IDS.has(detected.id) ? { ...detected,
+      source: { ...SANITIZER_SOURCES.ASan, section: sanitizer.kind },
+      version: SANITIZER_SOURCES.ASan.version,
+      trigger: { detector: 'ASan', detectorMessage: sanitizer.kind },
+      required: ['检测器头', '匹配摘要', '违规操作栈'] } : detected, confidence: 0.8,
+    evidenceCompleteness: { matched: 3, required: 3 },
+    evidenceIds: ['fact:sanitizer:header', 'fact:sanitizer:summary', 'fact:sanitizer:access:0']
+  }] : [];
+  const matches = PATTERNS.filter(pattern => !sanitizerPatterns.includes(pattern) && pattern.family === facts.family && facts.frames.length > 0 &&
     Object.entries(pattern.trigger).every(([key, value]) => {
       if (key === 'frame') return facts.frames.some(frame => new RegExp(value, 'i').test(frame.raw));
       if (key === 'nativeModuleError') return String(!!facts.nativeModuleErrors?.length) === value;
@@ -348,4 +439,11 @@ export function matchPatterns(facts: CrashFacts) {
         evidenceIds: [...pattern.required.filter(key => key !== 'frames').map(key => `fact:${key}`),
           `fact:frame:${pattern.trigger.frame ? facts.frames.findIndex(frame => new RegExp(pattern.trigger.frame!, 'i').test(frame.raw)) : 0}`] };
     }).sort((a, b) => specificity(b.pattern) - specificity(a.pattern));
+  const arkAlias = facts.family === 'js' && facts.errorName === 'TypeError' && facts.frames.length
+    ? PATTERNS.find(pattern => pattern.arkSignature?.message === facts.message && pattern.arkSignature) : undefined;
+  const alias = arkAlias?.arkSignature ? [{ pattern: { ...arkAlias, source: arkAlias.arkSignature.source,
+    version: arkScope, trigger: { errorName: 'TypeError', message: arkAlias.arkSignature.message } },
+    confidence: 0.85, evidenceCompleteness: { matched: 3, required: 3 },
+    evidenceIds: ['fact:errorName', 'fact:message', 'fact:frame:0'] }] : [];
+  return [...exact, ...alias, ...matches.filter(item => item.pattern.id !== detected?.id && item.pattern.id !== arkAlias?.id)];
 }

@@ -1,6 +1,6 @@
 # QualLens CLI 使用指南
 
-适用于 QualLens 0.8.4。
+适用于 QualLens 0.8.5-rc.1。
 
 ## 目录
 
@@ -25,17 +25,17 @@
 
 ## 2. 安装与升级
 
-已发布到 npm 时可直接安装：
+通过 npm 包名安装的是正式渠道版本：
 
 ```sh
 npm install --global --ignore-scripts @quallens/cli
 quallens --version
 ```
 
-也可以在发行后从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载 `quallens-cli-0.8.4.tgz`，在下载目录执行：
+试用候选时，从本地构建目录取包，或在公开后从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载 `quallens-cli-0.8.5-rc.1.tgz`，在包所在目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.8.4.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.8.5-rc.1.tgz
 quallens --version
 quallens --help
 ```
@@ -47,7 +47,7 @@ quallens --help
 ```sh
 ql_prefix=$(mktemp -d)
 npm install --offline --ignore-scripts --no-audit --no-fund \
-  --global --prefix "$ql_prefix" ./quallens-cli-0.8.4.tgz
+  --global --prefix "$ql_prefix" ./quallens-cli-0.8.5-rc.1.tgz
 "$ql_prefix/bin/quallens" --version
 ```
 
@@ -201,6 +201,8 @@ QUALLENS_EXAMPLE_SYMBOLS='替换为实际符号ID' ./hvigorw quallensVerifySelec
 
 编译前后都会核对文档读取过的源码、工程配置和 ArkTS 解析器。回执将目标 API 与本次 Hvigor 实际记录的编译 SDK 版本、编译 API 分开列出；没有可靠的构建元数据时标为「实际 SDK 未核验」。收到 `STALE` 时应重新生成文档再运行；旧回执只代表当时的输入。
 
+文档的「公共 API 欠账」分开统计有说明的公开契约和已编译的可生成示例。JSON 的 `debt.rows` 保留声明位置、可核验的具名重导出、示例文件和状态；编译诊断指向具体示例时同时给出错误位置。旧回执或当前示例身份变化不会继续计入已验证覆盖。
+
 需要比较历史时，重复执行相同范围和配置的 `quallens scan --archive`，用 `quallens report list` 取得本次 ID，再执行 `quallens report compare <runId>`。只有两份完整且身份一致的扫描可以比较；「本次未检出」仍需用同范围复扫或对应运行场景确认修复。
 
 ### 5.2 修复预览与应用
@@ -234,6 +236,8 @@ quallens analyze --kind build --input "/path/to/build.log"
 Crash 结果包含日志事实、可能机制、八字段复现报告和证据缺口。`--no-model` 只使用确定性规则。
 
 Debug Kit 问题包可直接以 `.zip` 文件导入。CLI 与 DevEco 使用相同的归档、附件哈希和故障归属校验；分析在本地完成，不解压文件到磁盘、不运行包内动作、不调用模型。原件保持不变，证据不足仍返回退出码 `2`。
+
+崩溃分析的 `.json` 文件应为含日志原文及有效 SHA-256 的 QualLens Crash Case。外部 JSON 不按崩溃原件接收；请提供原始 faultlog 文本或受支持的 QualLens 问题包。
 
 JS 堆栈需要还原时，可在同一次分析中提供工程内的 SourceMap 和同构建凭据：
 
@@ -381,6 +385,10 @@ quallens govern web-security --project "/path/to/project"
 
 十四类治理均为只读分析。`release-config` 读取模块 `build-profile.json5`、`obfuscation-rules.txt` 与 `consumer-rules.txt`，只报告混淆开关、keep 线索和缺口，不修改构建配置；`multidevice` 检查断点、避让区、方向与 `deviceTypes`；`app-config` 检查 `app.json5`/`module.json5` 结构、入口和资源引用；`migration` 输出 V1→V2 清单；`architecture` 检查分层、跨层导入与导入环；`web-security` 检查 ArkWeb 明文、混合内容、JSBridge 与调试开关。报告只给出静态证据和缺口，不替代真实测试、设备交互或功耗测量。
 
+`govern dependencies` 以同模块或适用的统一锁为依据核对实际安装包，按文件逻辑字节统计。多个模块引用同一物理文件只计一次；缺锁、没有安装目录、链接出工程或读取超限时保留未知，统计不等于磁盘分配空间。
+
+`govern size --product default` 先列出已选产品各模块及 target 的现有工件。用 `--archive <工程内工件路径>` 分析选中的文件；`--report <工程内构建JSON>` 可附上从 `build --format json` 保存的任务回执。历史工件单列，归档哈希不符时不得用旧回执。使用 `--baseline` 及 `--baseline-archive` 对比时，需要匹配产品、模块、target、模式和工具链。ZIP 归档可以核对包内内容；gzip HAR 当前只提供归档字节和哈希。签名、运行和设备安装占用须另行核对。
+
 ### 5.7.1 测试执行
 
 ```sh
@@ -405,6 +413,10 @@ quallens build --project "/path/to/project" --product default --mode debug
 
 `init` 默认只展示计划；`--apply` 需要真实终端批准。可用 `--plan-hash` 防止计划漂移。同步和构建只影响本次请求的产品与构建模式。
 
+构建与同步的文本结果先给出可用的错误码、首个可处理的诊断和源码位置。用 `--format json` 查看各步骤、诊断覆盖、进程退出码和输出头尾；诊断被截断不等于构建失败。位置未核验、超时、取消或没有匹配诊断时，结果会如实标注。
+
+首错符合已验证格式时，附离线解释、匹配范围和复验建议；只有错误码时不会直接下结论。历史构建日志可用 `quallens analyze --kind build --input build.log` 只读分析，日志中的源码位置不会自动绑定到当前文件。
+
 ### 5.9 设备与日志
 
 ```sh
@@ -424,11 +436,14 @@ quallens logs --device "<设备ID>" --bundle "com.example.app"
 
 ```sh
 quallens report summary --input "run.json"
+quallens report summary --input "scan.json" --rule-id ARKUI-LIST-UNSTABLE-KEY
 quallens agent --project "/path/to/project" --prompt "分析当前检查结果"
 quallens agent --project "/path/to/project" --prompt "分析当前检查结果" --events
 ```
 
 Agent 需要模型配置。没有模型时仍可使用 `scan`、`diagnose`、`docs`、`rules` 和 `deep`。
+
+规则 ID 必须完整匹配。这个视图保留原扫描状态、范围和缺口，不重新执行扫描，也不能归档成扫描或用于质量门禁。旧报告没有附加说明时仍可查看发现、版本及来源。故障知识仍用 `rules catalog` 和 `rules read`。
 
 ### 5.11 线程记录
 
@@ -453,7 +468,7 @@ quallens appgallery check --ai
 
 审核包含 49 条来源可定位的规则，按应用价值、同质化、用户权益、应用信息、隐私、发布流程和素材七个维度展示。扫描从当前产品入口沿模块依赖链进行，默认排除开发、测试和 fixture 模块；自动发现 `entry/build/default/outputs/default` 下的 HAP。默认只做本地分析；`completed` 仅表示扫描执行完成，人工项和材料缺口单独展示，不代表通过华为审核。
 
-`--ai` 只使用已选择的活动模型，不自动选择列表中的第一个模型。未选择模型时仍生成本地结果，返回 `MODEL_REQUIRED` 和退出码 2。凭据不会写入配置或报告。
+`--ai` 只使用已选择的默认模型，未选择时仍生成本地结果，返回 `MODEL_REQUIRED` 和退出码 2。Key 不会写入工程配置或报告。
 
 `--capture` 会先在已连接设备/模拟器上启动应用并抓图，再把工程内截图路径作为 `screenshots` 参与预检；不能与 `--screenshots` 同时使用。抓图需要真实 TTY 批准。系统隐私/权限弹窗不在应用 `ui layout` 的可访问树里，工具点不到；如果首屏停在隐私弹窗或启动检查失败，命令会阻止预检并提示先在设备上手动同意，再用 `--no-launch` 重试。
 
@@ -619,7 +634,7 @@ QualLens 不提供任意 Shell 执行，不自动写业务源码（安全修复�
 
 ## 7. 配置
 
-共享配置位于工程 `.quallens/agent/config.json`。常用环境变量：
+工程规则、记忆与工具配置位于工程 `.quallens/agent/config.json`；模型设置与 IDE 共用，保存在当前用户的本机目录。常用环境变量：
 
 | 环境变量 | 用途 |
 |---|---|
@@ -632,6 +647,7 @@ QualLens 不提供任意 Shell 执行，不自动写业务源码（安全修复�
 
 ```json
 {
+  "defaultModelId": "local",
   "models": [{
     "id": "local",
     "name": "本地模型",
@@ -645,17 +661,19 @@ QualLens 不提供任意 Shell 执行，不自动写业务源码（安全修复�
 }
 ```
 
-远端支持 DeepSeek 官方 HTTPS、OpenAI Chat 与 Anthropic Messages，后二者支持自定义 HTTPS 基础地址。本地使用数字回环。需要认证的本地模型声明 `credential.source=vault`；远端按 API 地址使用加密库。旧环境变量和钥匙串引用须迁移。
+远端支持 DeepSeek 官方 HTTPS、OpenAI Chat 与 Anthropic Messages，后二者支持自定义 HTTPS 基础地址。本地使用数字回环，无认证服务可留空。Key 按协议和规范化 API 地址存储，旧 Key 需重新录入一次。
 
 ```sh
-quallens model vault set --model deepseek-flash --apply
-quallens probe --unlock-models
-quallens model list --model deepseek-flash --unlock-models
-quallens agent --prompt '检查当前工程' --reasoning high --conversation <会话UUID> --unlock-models
+quallens model settings status
+quallens model settings save --input models.json --revision 0 --apply
+quallens model settings set --model deepseek-flash --apply
+quallens probe
+quallens model list --model deepseek-flash
+quallens agent --prompt '检查当前工程' --reasoning high --conversation <会话UUID>
 quallens context compact <会话UUID>
 ```
 
-口令仅在真实终端中无回显输入，每个进程单独解锁。没有显式选择模型时，崩溃分析只运行规则。DSH 遇到加密库锁定或缺 Key 时保留规则结果，不发送样本。
+保存前以 `status` 返回的修订号为准；`models.json` 只含模型参数。Key 在真实终端中无回显输入；`clear --apply` 清除所选模型对应地址的共用 Key。要导入旧工程的模型参数，先运行 `model settings import` 预览，再附上该修订号和 `--apply`。全局默认项为空时，`probe` 需显式选择模型。故障复核继续按次批准；DSH 缺 Key 或无法读取本机设置时保留规则结果。
 
 ### 7.1 全局记忆、项目记忆与候选
 

@@ -189,7 +189,7 @@ export struct ComponentTreeView {
         Text('读取').fontSize(11).fontColor(Color.White).padding({ left: 10, right: 10, top: 5, bottom: 5 })
           .borderRadius(6).backgroundColor($r('sys.color.background_emphasize'))
           .onClick(() => this.model.run(async () => this.model.inspect()))
-      }.width('100%')
+      }.width('100%').width('100%')
       Row({ space: 6 }) {
         TextInput({ text: this.model.componentQuery, placeholder: '搜索类型/组件 ID' })
           .maxLength(128).layoutWeight(1).constraintSize({ minHeight: 44 }).fontSize(12)

@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { contentHash, type ModelImage, type TextSnapshot } from '@quallens/contracts';
-import { readUiDesignRevision, validateUiDesignOptions, type UiDesignOptions, type UiDesignPageSpec } from '@quallens/core';
+import { explicitSinglePageRequest, readUiDesignRevision, validateUiDesignOptions, type UiDesignOptions, type UiDesignPageSpec } from '@quallens/core';
 import type { AgentMessage } from '../providers/decision.js';
 import { sourcePath } from '../tools/source.js';
 import { AGENT_BUDGET, boundedString } from '../context/bounds.js';
@@ -74,6 +74,8 @@ export async function prepareInput(input: AgentInput): Promise<PreparedInput> {
   if (accepted.design !== undefined) {
     if (!accepted.design || typeof accepted.design !== 'object' || Array.isArray(accepted.design)) throw Error('DESIGN_MODE');
     accepted.design.options = validateUiDesignOptions(accepted.design.options);
+    if (accepted.design.options.scope === 'auto' && !accepted.design.targetPageId && explicitSinglePageRequest(accepted.prompt))
+      accepted.design.options.scope = 'single';
     if (accepted.design.pageType !== undefined) boundedString(accepted.design.pageType, 'pageType', 40);
     if (accepted.design.parentDesignId !== undefined &&
       (typeof accepted.design.parentDesignId !== 'string' ||

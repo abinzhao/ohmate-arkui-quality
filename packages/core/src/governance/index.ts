@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import JSON5 from 'json5';
 import { randomUUID } from 'node:crypto';
-import { CORE_VERSION, SCHEMA_VERSION, stableHash, contentHash, type QualityRun } from '@quallens/contracts';
+import { buildArtifactTargets, collectBuildArtifacts, CORE_VERSION, SCHEMA_VERSION, stableHash, contentHash, type QualityRun } from '@quallens/contracts';
 import { GovernanceAnalysis, governanceTitles, record, string, type GovernanceAnalysisInput, type GovernanceOperation } from './model.js';
 import { analyzeImpact, analyzeTests } from './impact-tests.js';
 import { analyzeDependencies } from './dependencies.js';
@@ -53,12 +53,13 @@ export async function analyzeGovernance(input: GovernanceAnalysisInput) {
 export interface GovernInput {
   projectRoot: string; operation: GovernanceOperation; changedFiles?: string[]; requiredLocales?: string[];
   report?: string; baseline?: string; archive?: string; baselineArchive?: string; product?: string; signal?: AbortSignal;
+  archiveHash?: string; artifactReceipt?: unknown;
 }
 export async function govern(input: GovernInput): Promise<QualityRun> {
   const startedAt = new Date().toISOString(), root = await fs.realpath(input.projectRoot), limits = qualityLimits({ requiredLocales: input.requiredLocales ?? [] });
   const { reader, modules } = await readQualityProject(root, limits, [], input.signal);
   for (const module of modules) {
-    await reader.walk(`${module}/src`, 'sources');
+    if (input.operation !== 'size') await reader.walk(`${module}/src`, 'sources');
     if (input.operation === 'lifecycle' || input.operation === 'napi') await reader.walk(`${module}/src`, 'native');
     if (input.operation === 'app-config') await reader.walk(`${module}/src/main/resources`, 'resources', true);
     if (input.operation === 'release-config') {
@@ -83,8 +84,15 @@ export async function govern(input: GovernInput): Promise<QualityRun> {
     .filter(file => /\.(json5|ts)$/.test(file.file)).map(file => [file.file, file.text])));
   const product = input.product ? context.products.find(p => p.name === input.product) : context.products.length === 1 ? context.products[0] : undefined;
   const files = new AnalysisInputs(root, input.signal);
-  const report = input.report ? JSON.parse(await files.text(input.report)) : undefined;
-  const baseline = input.baseline ? JSON.parse(await files.text(input.baseline)) : undefined;
+  const unwrap = (value: unknown) => {
+    if (input.operation !== 'size' || !value || typeof value !== 'object') return value;
+    const envelope = value as { artifactReceipt?: unknown; data?: { artifactReceipt?: unknown; data?: { artifactReceipt?: unknown } } };
+    return envelope.artifactReceipt ?? envelope.data?.artifactReceipt ?? envelope.data?.data?.artifactReceipt ?? value;
+  };
+  if (input.artifactReceipt !== undefined && (input.operation !== 'size' || input.report !== undefined))
+    throw Error('GOVERNANCE_ARTIFACT_RECEIPT_INPUT');
+  const report = (input.report ? unwrap(JSON.parse(await files.text(input.report))) : input.artifactReceipt) as Record<string, unknown> | undefined;
+  const baseline = input.baseline ? unwrap(JSON.parse(await files.text(input.baseline))) as Record<string, unknown> : undefined;
   for (const value of [report, baseline]) {
     const key = input.operation === 'power' ? 'trace' : ['tests', 'size', 'lifecycle'].includes(input.operation) ? 'native' : undefined;
     if (!key || !value?.[key]) continue;
@@ -95,7 +103,12 @@ export async function govern(input: GovernInput): Promise<QualityRun> {
     value[key] = { ...source, text };
   }
   const archive = input.archive ? await files.read(input.archive, 128 * 1024 * 1024) : undefined;
+  if (input.archiveHash !== undefined && (!archive || !/^[a-f0-9]{64}$/.test(input.archiveHash) ||
+    files.identities.find(item => item.path === input.archive)?.contentHash !== input.archiveHash))
+    throw Error('GOVERNANCE_ARTIFACT_CHANGED');
   const baselineArchive = input.baselineArchive ? await files.read(input.baselineArchive, 128 * 1024 * 1024) : undefined;
+  const artifactIndex = input.operation === 'size' && product && !archive ?
+    await collectBuildArtifacts(root, product.name, buildArtifactTargets(context.modules, product.name), input.signal) : undefined;
   let permissionDefinitions: unknown, permissionHash: string | undefined;
   if (input.operation === 'privacy' || input.operation === 'app-config') {
     const studio = firstStudioRoot();
@@ -107,7 +120,8 @@ export async function govern(input: GovernInput): Promise<QualityRun> {
       const text = await fs.readFile(source, 'utf8'); permissionDefinitions = JSON.parse(text); permissionHash = contentHash(text);
     } catch { /* The analyzer reports the missing SDK, never falls back to an invented permission registry. */ }
   }
-  const result = await analyzeGovernance({ ...input, files: reader.files, report, baseline, archive, baselineArchive,
+  const result = await analyzeGovernance({ ...input, projectRoot: root, files: reader.files, report, baseline, archive, baselineArchive,
+    archivePath: input.archive, baselineArchivePath: input.baselineArchive, artifactIndex, artifactProduct: product?.name,
     permissionDefinitions, targetApi: product?.targetApi, compatibleApi: product?.compatibleApi });
   result.missing.push(...reader.missing, ...context.missing, ...context.errors);
   const verification = new QualityReader(root, limits, [], input.signal);
@@ -124,6 +138,7 @@ export async function govern(input: GovernInput): Promise<QualityRun> {
     .sort((a, b) => a.path.localeCompare(b.path));
   const inputHash = stableHash({ operation: input.operation, inputs, changed: input.changedFiles, locales: input.requiredLocales,
     product: product?.name, targetApi: product?.targetApi, compatibleApi: product?.compatibleApi, sdk: result.details.sdk,
+    installation: result.details.installation, artifacts: result.details.artifacts, artifactBinding: result.details.artifactBinding,
     permissionHash, parserVersion: result.parserVersion, analyzer: 'governance/2' });
   const cell = (value: unknown) => redact(String(value ?? '—')).replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ').replace(/[<>]/g, c => c === '<' ? '&lt;' : '&gt;');
   const markdown = `# ${governanceTitles[input.operation]}\n\n${result.summary}\n\n` +

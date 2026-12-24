@@ -27,7 +27,7 @@ class DocsPanel(
     }
     private val kindFilter = DocsCombo(arrayOf("all", "component", "function"), ::kindLabel,
         WorkbenchKit.text("全部类型", "All types"), "quallens.docs-kind-filter", 84)
-    private val statusFilter = DocsCombo(arrayOf("all", "passed", "unverified", "failed", "unsupported"),
+    private val statusFilter = DocsCombo(arrayOf("all", "missing-doc", "passed", "unverified", "failed", "unsupported", "not-generated", "stale"),
         ::statusFilterLabel, WorkbenchKit.text("全部状态", "All statuses"), "quallens.docs-status-filter", 96)
     private val moduleFilter = DocsCombo(arrayOf(""), { value: String ->
         value.ifBlank { WorkbenchKit.text("全部模块", "All modules") }
@@ -148,6 +148,7 @@ class DocsPanel(
         add(detailPreview); add(detailCopy); add(compileExample)
     }
     private val detailHeader = WorkbenchKit.vertical(
+        WorkbenchKit.link(WorkbenchKit.text("返回目录", "Back to catalog"), "quallens.docs-back-to-catalog") { closeDetail() },
         detailCrumb, WorkbenchKit.gap(4),
         DocsResponsiveHeader(WorkbenchKit.vertical(detailTitleRow, WorkbenchKit.gap(3), detailDescription), detailActions))
     private val cards = object : VisibleCardPanel() {
@@ -162,6 +163,8 @@ class DocsPanel(
     private var run: JsonObject? = null
     private var data: JsonObject? = null
     private var symbols: List<JsonObject> = emptyList()
+    private var debt: Map<String, JsonObject> = emptyMap()
+    var onOpenSource: (JsonObject, JsonObject) -> Unit = { _, _ -> }
     private var examples: Map<String, JsonObject> = emptyMap()
     private var selected: JsonObject? = null
     private var detailOpen = false
@@ -238,6 +241,8 @@ class DocsPanel(
         symbols = data?.getAsJsonArray("symbols")?.mapNotNull { it as? JsonObject }.orEmpty()
         examples = data?.getAsJsonArray("examples")?.mapNotNull { it as? JsonObject }
             ?.associateBy { it.get("symbolId")?.asString.orEmpty() }.orEmpty()
+        debt = data?.getAsJsonObject("debt")?.getAsJsonArray("rows")?.mapNotNull { it as? JsonObject }
+            ?.associateBy { QualityPresentation.value(it, "id") }.orEmpty()
         modules = data?.getAsJsonObject("dependencies")?.getAsJsonArray("modules")?.mapNotNull {
             val item = it.asJsonObject
             val path = item.get("path")?.asString ?: return@mapNotNull null
@@ -380,7 +385,7 @@ class DocsPanel(
         val report = run ?: return
         val reportData = report.getAsJsonObject("data") ?: return
         val example = exampleOf(symbol)
-        val status = example?.get("status")?.asString ?: "unsupported"
+        val status = displayedStatus(symbol)
         val name = symbol.get("name")?.asString.orEmpty()
         detailReader.accessibleContext.accessibleName = WorkbenchKit.text("契约详情：", "Contract details: ") + name
         detailReader.text = QualityPresentation.html(documentContractBody(symbol, reportData))
@@ -389,7 +394,10 @@ class DocsPanel(
         compileNotice.update("", "", WorkbenchStyles.muted)
         jumpToCompileError = null
         compileErrorLink.isVisible = false
-        compileExample.isEnabled = text != null && status != "unsupported"
+        compileExample.isEnabled = text != null && status !in setOf("unsupported", "stale")
+        if (status == "stale") compilationState(report, QualityPresentation.value(symbol, "id"),
+            WorkbenchKit.text("编译回执已过期", "Compilation result is stale"),
+            WorkbenchKit.text("请重新生成文档，再编译该示例。", "Generate the docs again, then compile the example."), WorkbenchStyles.warning)
         updateDetailPreview()
         detailCopy.isEnabled = text != null
         updateDocumentActions()
@@ -403,6 +411,12 @@ class DocsPanel(
             "查组件和方法的参数、事件、示例与静态站点。编译状态逐项标注，预览、复制和导出可直接操作。",
             "Look up component and method contracts, events, examples and the static site. Compilation status is shown per example; preview, copy and export directly.")
         catalogTags.removeAll()
+        data?.getAsJsonObject("debt")?.getAsJsonObject("summary")?.let { counts ->
+            val docs = QualityPresentation.value(counts, "documented") + "/" + QualityPresentation.value(counts, "publicSymbols")
+            val examples = QualityPresentation.value(counts, "compiledExamples") + "/" + QualityPresentation.value(counts, "runnableExamples")
+            catalogTags.add(WorkbenchKit.tag(WorkbenchKit.text("有效说明 $docs", "Documented $docs"), WorkbenchStyles.info))
+            catalogTags.add(WorkbenchKit.tag(WorkbenchKit.text("已编译 $examples", "Compiled $examples"), WorkbenchStyles.info))
+        }
         catalogTitle.foreground = WorkbenchStyles.text
         catalogDescription.foreground = WorkbenchStyles.muted
         generated.isVisible = generated.text.isNotBlank()
@@ -412,7 +426,7 @@ class DocsPanel(
     private fun renderDetailHeader() {
         val symbol = selected ?: return
         val name = symbol.get("name")?.asString.orEmpty()
-        val status = exampleOf(symbol)?.get("status")?.asString ?: "unsupported"
+        val status = displayedStatus(symbol)
         val component = symbol.get("kind")?.asString == "component"
         detailCrumb.fullText = WorkbenchKit.text("组件/方法文档 / 详情", "Component/method docs / Detail")
         detailTitle.fullText = name
@@ -428,7 +442,7 @@ class DocsPanel(
 
     private fun updateDetailPreview() {
         val sample = selected?.let(::exampleOf)
-        val status = sample?.get("status")?.asString ?: "unsupported"
+        val status = selected?.let(::displayedStatus) ?: "unsupported"
         val available = sample?.get("text")?.asString?.isNotBlank() == true && status in setOf("passed", "unverified")
         val label = if (previewBusy) WorkbenchKit.text("取消预览", "Cancel preview")
         else WorkbenchKit.text("在 DevEco 中预览", "Preview in DevEco")
@@ -488,7 +502,8 @@ class DocsPanel(
         val shown = symbols.mapNotNull { symbol ->
             if ((kind != "all" && symbol.get("kind")?.asString != kind) ||
                 (module.isNotEmpty() && moduleOf(symbol) != module) ||
-                (sampleStatus != "all" && (exampleOf(symbol)?.get("status")?.asString ?: "unsupported") != sampleStatus))
+                (sampleStatus == "missing-doc" && debtOf(symbol)?.get("documented")?.asBoolean != false) ||
+                (sampleStatus !in setOf("all", "missing-doc") && displayedStatus(symbol) != sampleStatus))
                 return@mapNotNull null
             val match = if (query.isEmpty()) null else searchMatch(symbol, query) ?: return@mapNotNull null
             symbol to match
@@ -518,6 +533,9 @@ class DocsPanel(
         fields.add(WorkbenchKit.text("名称", "Name") to name)
         listOf(symbol.get("exportName")?.asString, symbol.getAsJsonArray("memberPath")?.joinToString(".") { it.asString })
             .filter { it != name }.forEach { fields.add(WorkbenchKit.text("别名", "Alias") to it) }
+        debtOf(symbol)?.getAsJsonArray("entries")?.forEach { entry ->
+            (entry as? JsonObject)?.let { fields.add(WorkbenchKit.text("公开入口", "Public entry") to QualityPresentation.value(it, "name")) }
+        }
         symbol.getAsJsonArray("parameters")?.forEach {
             val item = it.asJsonObject
             val role = when (item.get("role")?.asString) {
@@ -546,20 +564,29 @@ class DocsPanel(
     }
 
     private fun statusFilterLabel(value: String) =
-        if (value == "all") WorkbenchKit.text("全部状态", "All statuses") else statusLabel(value)
+        when (value) {
+            "all" -> WorkbenchKit.text("全部状态", "All statuses")
+            "missing-doc" -> WorkbenchKit.text("缺说明", "Missing description")
+            else -> statusLabel(value)
+        }
 
     private fun statusTone(status: String) = when (status) {
         "passed" -> WorkbenchStyles.success
         "failed" -> WorkbenchStyles.danger
-        "unverified" -> WorkbenchStyles.warning
+        "unverified", "stale" -> WorkbenchStyles.warning
         else -> WorkbenchStyles.tertiary
     }
 
     private fun exampleOf(symbol: JsonObject): JsonObject? = examples[symbol.get("id")?.asString.orEmpty()]
+    private fun debtOf(symbol: JsonObject): JsonObject? = debt[QualityPresentation.value(symbol, "id")]
+    private fun displayedStatus(symbol: JsonObject) = debtOf(symbol)?.get("exampleStatus")?.asString
+        ?: exampleOf(symbol)?.get("status")?.asString ?: "unsupported"
     private fun statusLabel(status: String?) = when (status) {
         "passed" -> WorkbenchKit.text("编译通过", "Compiled")
         "unverified" -> WorkbenchKit.text("未编译", "Not compiled")
         "failed" -> WorkbenchKit.text("编译失败", "Compilation failed")
+        "stale" -> WorkbenchKit.text("回执已过期", "Stale receipt")
+        "not-generated" -> WorkbenchKit.text("未生成", "Not generated")
         else -> WorkbenchKit.text("暂不支持", "Unsupported")
     }
 
@@ -583,7 +610,7 @@ class DocsPanel(
         init {
             isOpaque = false; border = JBUI.Borders.empty(8, 6)
             val example = exampleOf(symbol)
-            val status = example?.get("status")?.asString ?: "unsupported"
+            val status = displayedStatus(symbol)
             val id = symbol.get("id")?.asString.orEmpty()
             val sample = example?.get("text")?.asString?.takeIf(String::isNotBlank)
             val component = symbol.get("kind")?.asString == "component"
@@ -617,6 +644,8 @@ class DocsPanel(
             ), BorderLayout.CENTER)
             add(JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(4), 0)).apply {
                 isOpaque = false; name = "quallens.docs-row-actions-$id"
+                add(WorkbenchKit.iconButton("code", WorkbenchKit.text("打开声明源码", "Open source declaration"),
+                    "quallens.docs-source-$id", { run?.let { onOpenSource(it, symbol) } }, 15))
                 add(WorkbenchKit.iconButton("eye", WorkbenchKit.text("在 DevEco 中预览示例", "Preview the example in DevEco"),
                     "quallens.docs-preview-$id", {
                     run?.let { previewComponent(it, id) }
@@ -943,11 +972,16 @@ internal fun documentContractBody(symbol: JsonObject, data: JsonObject): String 
     val sample = data.getAsJsonArray("examples")?.firstOrNull {
         it.asJsonObject.get("symbolId").asString == symbol.get("id").asString
     }?.asJsonObject
-    val sampleState = sample?.get("status")?.asString ?: "unsupported"
+    val debt = data.getAsJsonObject("debt")?.getAsJsonArray("rows")?.firstOrNull {
+        QualityPresentation.value(it as? JsonObject, "id") == QualityPresentation.value(symbol, "id")
+    } as? JsonObject
+    val sampleState = debt?.get("exampleStatus")?.asString ?: sample?.get("status")?.asString ?: "unsupported"
     val sampleStatus = when (sampleState) {
         "passed" -> WorkbenchText.text("编译通过", "Compilation passed")
         "failed" -> WorkbenchText.text("编译失败", "Compilation failed")
         "unverified" -> WorkbenchText.text("尚未编译", "Not compiled")
+        "stale" -> WorkbenchText.text("回执已过期", "Stale receipt")
+        "not-generated" -> WorkbenchText.text("未生成", "Not generated")
         else -> WorkbenchText.text("暂无安全调用示例", "No safe invocation example")
     }
     val sampleText = sample?.get("text")?.asString?.takeIf { it.isNotBlank() }
@@ -967,6 +1001,11 @@ internal fun documentContractBody(symbol: JsonObject, data: JsonObject): String 
     val facts = "<table width='100%' cellspacing='0' cellpadding='7' bgcolor='$surface' style='background-color:$surface'>" +
         row(WorkbenchText.text("类型", "Type"), QualityPresentation.tag(QualityPresentation.type(value("kind")), WorkbenchStyles.accent)) +
         row(WorkbenchText.text("来源", "Source"), "<code>${value("file").split('/').joinToString("/<br>") { escape(it) }}</code>") +
+        (debt?.getAsJsonArray("entries")?.mapNotNull { it as? JsonObject }?.drop(1)?.takeIf { it.isNotEmpty() }?.let { entries ->
+            row(WorkbenchText.text("公开入口", "Public entries"), entries.joinToString("<br>") {
+                escape(QualityPresentation.value(it, "file") + " · " + QualityPresentation.value(it, "name"))
+            })
+        } ?: "") +
         (if (component) row(WorkbenchText.text("事件", "Events"), escape(
             events.joinToString("；") { QualityPresentation.value(it, "name") }.ifBlank { WorkbenchText.text("无", "None") }))
         else row(WorkbenchText.text("返回值", "Returns"), "<code>${escape(value("returnType"))}</code>")) +

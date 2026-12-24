@@ -1324,15 +1324,18 @@ export function normalizeUiDesign(envelope: CliEnvelope, options: { root: string
       locale: asString(designOptions.locale) ?? 'zh-CN',
       pages: pageViews,
       assumptions: assumptions.slice(0, 6),
-      compliance: { total: compliance.length, gaps: gapsInDesign },
+      compliance: { total: compliance.length, gaps: gapsInDesign,
+        pendingDevice: compliance.filter(item => asString(item.status) === 'needs-device-verification').length },
       artifactsRoot: asString(data.artifactsRoot) ?? null,
       html: pathOf('/ui-design.html') ?? null,
       doc: pathOf('/ui-design-doc.html') ?? null,
       markdown: pathOf('/ui-design.md') ?? null,
       spec: pathOf('/ui-design-spec.json') ?? null,
+      contract: pathOf('/design-contract.json') ?? null,
+      previousPreview: pathOf('/ui-design-before.html') ?? null,
     },
     verification: 'not-run', truncated: false,
-    nextActions: ['预览 ui-design.html 确认版式；需要调整时带上 parentDesignId 生成下一版'],
+    nextActions: ['打开 ui-design.html 离线体验原型；用设计说明核对结构检查与待设备验证项'],
   };
 }
 

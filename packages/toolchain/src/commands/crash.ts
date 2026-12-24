@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { ProcessRunner, ProcessResult } from '../process/runner.js';
 
 export interface CrashCaptureOptions {
@@ -35,6 +35,24 @@ export interface CrashCaptureManifest {
   bundleDump?: CapturedFile;
   deviceFields: Record<string, string>;
   missing: string[];
+  receipt: CrashCaptureReceipt;
+}
+interface CaptureRecord {
+  name: string;
+  sha256: string;
+  source: 'faultlogger' | 'hiview';
+  process: string | null;
+  buildId: string | null;
+  timestampMs: number | null;
+  timing: 'in-window' | 'outside-window' | 'unverified';
+}
+interface CrashCaptureReceipt {
+  runId: string;
+  device: string;
+  bundleName: string;
+  status: 'window-match' | 'historical' | 'unverified' | 'no-match' | 'permission-denied' | 'device-unavailable' | 'unavailable';
+  window: { fromSeconds: number; toSeconds: number; fromEpochMs: number | null; toEpochMs: number | null };
+  records: CaptureRecord[];
 }
 const serial = /^[\w.][\w.:-]{0,127}$/;
 const bundle = /^[A-Za-z][\w]*(?:\.[A-Za-z][\w]*){1,15}$/;
@@ -138,6 +156,28 @@ function faultlogIdentityHeader(text: string): string[] {
   // `Reason` may precede PID or process metadata in some faultlog formats.
   const stack = lines.findIndex(line => /^\s*(?:Stacktrace|HybridStack|Fault thread info|Other thread info|Registers|Error message)\s*[:：]/i.test(line));
   return stack < 0 ? lines : lines.slice(0, stack);
+}
+function receiptRecord(file: CapturedFile, source: CaptureRecord['source'], bundleName: string,
+  window: CrashCaptureReceipt['window']): CaptureRecord {
+  const lines = faultlogIdentityHeader(file.header).join('\n');
+  const identify = (pattern: RegExp): string | null => {
+    const values = [...new Set(Array.from(lines.matchAll(pattern), match => match[1]!))];
+    return values.length === 1 ? values[0]! : null;
+  };
+  const processName = identify(/^\s*Process[ _]?name\s*[:：]\s*([\w.:]+)[ \t]*$/gim);
+  // 无时区的文本和文件名仅可排序。不能用宿主时区把旧日志变成本次复测。
+  const timestamp = identify(/^\s*(?:Timestamp|Fault[ _]?time)\s*[:：]\s*(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:?\d{2}))[ \t]*$/gim);
+  const iso = timestamp?.replace(' ', 'T').replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
+  const local = iso?.slice(0, 19);
+  const localDate = local ? Date.parse(local + 'Z') : NaN;
+  const parsed = iso && Number.isFinite(localDate) && new Date(localDate).toISOString().startsWith(local!)
+    ? Date.parse(iso) : NaN;
+  const timestampMs = Number.isFinite(parsed) ? parsed : null;
+  const process = processName && matchesProcess(processName, bundleName) ? processName : null;
+  const timing = timestampMs === null || window.fromEpochMs === null || window.toEpochMs === null || process === null
+    ? 'unverified' : timestampMs >= window.fromEpochMs && timestampMs <= window.toEpochMs ? 'in-window' : 'outside-window';
+  return { name: file.name, sha256: file.sha256, source, process, timing, timestampMs,
+    buildId: identify(/^\s*(?:App[ _]?)?Build[ _]?ID\s*[:：]\s*([a-f\d]{8,128})[ \t]*$/gim) };
 }
 function belongsToBundle(lines: string[], bundleName: string): boolean {
   const values = (labels: RegExp) => lines.flatMap(line => {
@@ -244,14 +284,35 @@ export async function captureCrash(runner: ProcessRunner, hdc: string, options: 
   if (!Number.isInteger(fromSeconds) || fromSeconds < 1 || fromSeconds > 86400 ||
     !Number.isInteger(toSeconds) || toSeconds < 0 || toSeconds >= fromSeconds) throw Error('CRASH_HILOG_WINDOW');
   const outputDir = path.resolve(options.outputDir);
+  options.signal.throwIfAborted();
   await fs.mkdir(outputDir, { recursive: true });
   const missing: string[] = [];
   const maxFaultLogs = options.maxFaultLogs ?? 4;
-  const list = await runner.run({ executable: hdc, args: crashListArguments(options.device), cwd: outputDir,
-    timeoutMs: 30000, outputLimit: 256 * 1024 }, options.signal);
-  const names = list.status === 'completed' && !list.truncated
-    ? parseFaultlogNames(list.stdout, options.bundleName, 8) : [];
+  const run = async (args: string[], timeoutMs: number, outputLimit: number) => {
+    options.signal.throwIfAborted();
+    const result = await runner.run({ executable: hdc, args, cwd: outputDir, timeoutMs, outputLimit }, options.signal);
+    options.signal.throwIfAborted();
+    return result;
+  };
+  const now = await run(crashEpochArguments(options.device), 10000, 8192);
+  const deviceNow = now.status === 'completed' && !now.truncated && /^\d{9,12}$/.test(now.stdout.trim())
+    ? Number(now.stdout.trim()) * 1000 : null;
+  const window = { fromSeconds, toSeconds,
+    fromEpochMs: deviceNow === null ? null : deviceNow - fromSeconds * 1000,
+    toEpochMs: deviceNow === null ? null : deviceNow - toSeconds * 1000 };
+  const list = await run(crashListArguments(options.device), 30000, 256 * 1024);
+  const listFailure = (result: ProcessResult) => {
+    const text = (result.stdout + '\n' + result.stderr).slice(0, 8192);
+    if (/no (?:connected (?:target|device)|(?:target|device)(?: is)? found)|target (?:is )?(?:not connected|not found)|device offline/i.test(text)) return 'device-unavailable';
+    if (/permission denied|not permitted|access denied/i.test(text)) return 'permission-denied';
+    return result.status === 'completed' && !result.truncated ? null : 'unavailable';
+  };
+  const directFailure = listFailure(list);
+  let fallbackFailure: ReturnType<typeof listFailure> = 'unavailable';
+  let incompleteRecords = false;
+  const names = directFailure === null ? parseFaultlogNames(list.stdout, options.bundleName, 8) : [];
   const faultlogs: CapturedFile[] = [];
+  const records: CaptureRecord[] = [];
   const faultlogPids = new Set<number>();
   for (const name of names) {
     if (faultlogs.length >= maxFaultLogs) break;
@@ -261,14 +322,17 @@ export async function captureCrash(runner: ProcessRunner, hdc: string, options: 
     try {
       const staged = path.join(staging, name);
       const data = await receiveFile(runner, hdc, crashReceiveArguments(options.device, name, staged), staged, options.signal);
-      if (!data) { missing.push(`faultlog 读取失败或截断: ${name}`); continue; }
+      options.signal.throwIfAborted();
+      if (!data?.length) { incompleteRecords = true; missing.push(`faultlog 为空、读取失败或截断: ${name}`); continue; }
       const text = header(data.subarray(0, 32768).toString('utf8'));
       if (!belongsToBundle(faultlogIdentityHeader(text), options.bundleName)) {
         missing.push(`faultlog 未确认属于 ${options.bundleName}: ${name}`);
         continue;
       }
       await fs.rename(staged, target);
-      faultlogs.push({ name, path: target, bytes: data.length, sha256: hash(data), header: text });
+      const file = { name, path: target, bytes: data.length, sha256: hash(data), header: text };
+      faultlogs.push(file);
+      records.push(receiptRecord(file, 'faultlogger', options.bundleName, window));
       const pid = parseFaultlogPid(text, options.bundleName);
       if (pid) faultlogPids.add(pid);
     } finally {
@@ -278,17 +342,16 @@ export async function captureCrash(runner: ProcessRunner, hdc: string, options: 
   // Production devices deny `ls` on the faultlogger directory to the shell user.
   // HiviewFaultLogger exposes the same records through hidumper; use it when the
   // direct list/recv path produced nothing, and keep the old path for emulators.
-  if (!faultlogs.length) {
-    const hidumperList = await runner.run({ executable: hdc,
-      args: crashFaultlogListArguments(options.device, 8), cwd: outputDir,
-      timeoutMs: 30000, outputLimit: 256 * 1024 }, options.signal);
-    if (hidumperList.status === 'completed' && !hidumperList.truncated) {
+  if (!faultlogs.length && directFailure !== 'device-unavailable') {
+    const hidumperList = await run(crashFaultlogListArguments(options.device, 8), 30000, 256 * 1024);
+    fallbackFailure = listFailure(hidumperList);
+    if (fallbackFailure === null) {
       for (const record of parseHidumperFaultlogs(hidumperList.stdout, options.bundleName, 8)) {
         if (faultlogs.length >= maxFaultLogs) break;
-        const printed = await runner.run({ executable: hdc,
-          args: crashFaultlogPrintArguments(options.device, record.recordId), cwd: outputDir,
-          timeoutMs: 30000, outputLimit: 2 * 1024 * 1024 }, options.signal);
-        if (printed.status !== 'completed' || printed.truncated) { missing.push(`faultlog 读取失败或截断: ${record.recordId}`); continue; }
+        const printed = await run(crashFaultlogPrintArguments(options.device, record.recordId), 30000, 2 * 1024 * 1024);
+        if (printed.status !== 'completed' || printed.truncated) {
+          incompleteRecords = true; missing.push(`faultlog 读取失败或截断: ${record.recordId}`); continue;
+        }
         const text = hidumperFaultlogBody(printed.stdout);
         if (!belongsToBundle(faultlogIdentityHeader(text), options.bundleName)) {
           missing.push(`faultlog 未确认属于 ${options.bundleName}: ${record.recordId}`);
@@ -301,18 +364,31 @@ export async function captureCrash(runner: ProcessRunner, hdc: string, options: 
         }
         const target = path.join(outputDir, name);
         const data = Buffer.from(text);
+        const file = { name, path: target, bytes: data.length, sha256: hash(data), header: header(text) };
+        if (faultlogs.some(previous => previous.name === file.name)) { incompleteRecords = true; continue; }
         await fs.writeFile(target, data);
-        faultlogs.push({ name, path: target, bytes: data.length, sha256: hash(data), header: header(text) });
+        faultlogs.push(file);
+        records.push(receiptRecord(file, 'hiview', options.bundleName, window));
         const pid = parseFaultlogPid(text, options.bundleName);
         if (pid) faultlogPids.add(pid);
       }
-    } else if (list.status !== 'completed' || list.truncated) {
-      throw Error('CRASH_FAULTLOG_LIST');
     }
   }
-  if (!faultlogs.length) missing.push('未找到与 bundle 匹配的 faultlog');
+  const status: CrashCaptureReceipt['status'] = records.some(item => item.timing === 'in-window') ? 'window-match'
+    : records.some(item => item.timing === 'unverified') ? 'unverified' : records.length ? 'historical'
+      : directFailure === 'device-unavailable' || fallbackFailure === 'device-unavailable' ? 'device-unavailable'
+        : incompleteRecords ? 'unavailable' : directFailure === null || fallbackFailure === null ? 'no-match'
+          : directFailure === 'permission-denied' || fallbackFailure === 'permission-denied' ? 'permission-denied' : 'unavailable';
+  if (status !== 'window-match') {
+    missing.push(status === 'no-match' ? '未找到与 bundle 匹配的 faultlog'
+      : status === 'historical' ? '仅找到观察窗外的历史故障日志'
+        : status === 'unverified' ? '故障日志缺少可核对的时间、进程或设备时钟'
+          : status === 'permission-denied' ? '设备未授权读取 faultlog 或 Hiview'
+            : status === 'device-unavailable' ? '目标设备未连接或不可用' : '未能完整读取设备故障日志');
+  }
+  const blocked = status === 'device-unavailable' || status === 'permission-denied';
   let hilog: HilogCapture | undefined;
-  if (options.includeHilog !== false) {
+  if (!blocked && options.includeHilog !== false) {
     const pids = new Set<number>(faultlogPids);
     const pidResult = await runner.run({ executable: hdc, args: crashPidArguments(options.device, options.bundleName),
       cwd: outputDir, timeoutMs: 10000, outputLimit: 8192 }, options.signal);
@@ -324,12 +400,8 @@ export async function captureCrash(runner: ProcessRunner, hdc: string, options: 
     } else {
       const selected = [...pids].slice(0, MAX_HILOG_PIDS);
       if (pids.size > selected.length) missing.push(`应用 PID 超过 ${MAX_HILOG_PIDS} 个；hilog 仅过滤前 ${MAX_HILOG_PIDS} 个`);
-      const nowResult = await runner.run({ executable: hdc, args: crashEpochArguments(options.device),
-        cwd: outputDir, timeoutMs: 10000, outputLimit: 8192 }, options.signal);
-      const deviceNow = nowResult.status === 'completed' && !nowResult.truncated
-        ? Number(nowResult.stdout.trim()) * 1000 : Number.NaN;
-      const nowMs = Number.isFinite(deviceNow) && deviceNow > 0 ? deviceNow : Date.now();
-      if (!Number.isFinite(deviceNow) || deviceNow <= 0) missing.push('设备时间不可读；hilog 时间窗按本机时间计算');
+      const nowMs = deviceNow ?? Date.now();
+      if (deviceNow === null) missing.push('设备时间不可读；hilog 时间窗按本机时间计算');
       const raw = await runner.run({ executable: hdc, args: crashHilogArguments(options.device, selected),
         cwd: outputDir, timeoutMs: 30000, outputLimit: 1024 * 1024 }, options.signal);
       if (raw.status !== 'completed') {
@@ -354,17 +426,18 @@ export async function captureCrash(runner: ProcessRunner, hdc: string, options: 
     }
   }
   const deviceFields: Record<string, string> = {};
-  for (const key of ['const.product.model', 'const.ohos.apiversion', 'const.product.software.version']) {
-    const result = await runner.run({ executable: hdc, args: crashParamArguments(options.device, key), cwd: outputDir,
-      timeoutMs: 10000, outputLimit: 8192 }, options.signal);
+  for (const key of blocked ? [] : ['const.product.model', 'const.ohos.apiversion', 'const.product.software.version']) {
+    const result = await run(crashParamArguments(options.device, key), 10000, 8192);
     if (result.status === 'completed' && !result.truncated) deviceFields[key] = result.stdout.trim().slice(0, 1024);
     else missing.push(`设备字段不可读: ${key}`);
   }
-  const bundleDump = await captureFile(runner, hdc, crashBundleArguments(options.device, options.bundleName),
+  const bundleDump = blocked ? undefined : await captureFile(runner, hdc, crashBundleArguments(options.device, options.bundleName),
     path.join(outputDir, 'bundle.txt'), options.signal, 30000, 128 * 1024);
-  if (!bundleDump) missing.push('bundle dump 采集失败或达到输出上限');
+  if (!blocked && !bundleDump) missing.push('bundle dump 采集失败或达到输出上限');
+  options.signal.throwIfAborted();
   const manifest: CrashCaptureManifest = { schemaVersion: 'quallens.crash-capture/1.0', capturedAt: new Date().toISOString(),
     device: options.device, bundleName: options.bundleName, outputDir, faultlogs,
+    receipt: { runId: randomUUID(), device: options.device, bundleName: options.bundleName, status, window, records },
     ...(hilog ? { hilog } : {}), ...(bundleDump ? { bundleDump } : {}), deviceFields, missing };
   await fs.writeFile(path.join(outputDir, 'capture.json'), JSON.stringify(manifest, null, 2));
   return manifest;

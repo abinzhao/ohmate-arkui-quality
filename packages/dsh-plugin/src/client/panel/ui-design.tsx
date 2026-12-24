@@ -37,7 +37,8 @@ export function UiDesignSection({ api, form, setForm }: {
         createElement('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
           block.devices.map(device => createElement(Chip, { key: device }, device)),
           createElement(Chip, null, `${t('ui.pages')} ${block.pageCount}`),
-          block.gaps ? createElement(Chip, null, `${t('ui.compliance')} · ${block.gaps}`) : null),
+          block.gaps ? createElement(Chip, null, `${t('ui.compliance')} · ${block.gaps}`) : null,
+          block.pendingDevice ? createElement(Chip, null, `${t('ui.pendingDevice')} · ${block.pendingDevice}`) : null),
         block.pages.length
           ? createElement(Block, { title: t('ui.pages'), aside: block.pageCount },
             ...block.pages.slice(0, 6).map(page => createElement('div', {

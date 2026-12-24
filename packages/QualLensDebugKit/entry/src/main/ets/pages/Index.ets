@@ -145,16 +145,17 @@ struct Index {
           if (DEBUG && QUALLENS_DEBUG_KIT && this.state.testingReady) {
             Column({ space: 12 }) {
               Text(this.text('网络实验', 'Network lab')).fontSize(20).fontWeight(FontWeight.Medium)
-              Text(this.text('真实请求仅访问本机18765端口；Mock来源会写入抓包记录。', 'Real requests use localhost:18765. Mock responses are labelled.'))
+              Text(this.text('本地样本和内存缓存不联网。真实请求仅访问预设回环地址。', 'Local samples and memory cache stay offline. Real requests use preset loopback origins.'))
                 .fontSize(13).fontColor($r('sys.color.font_secondary'))
               Flex({ wrap: FlexWrap.Wrap }) {
-                ForEach(['network', 'success', 'empty', 'error', 'timeout', 'stale'], (scenario: string) => {
-                  this.action(() => scenario, () => this.run(async () => {
-                    if (scenario === 'stale') { await this.session?.requestStale(); }
-                    else { await this.session?.request(scenario); }
-                  }))
+                ForEach(['local', 'cache', 'network', 'success', 'empty', 'error', 'timeout', 'stale'], (scenario: string) => {
+                  this.action(() => scenario === 'local' ? this.text('读本地样本', 'Local sample') :
+                    scenario === 'cache' ? this.text('读内存缓存', 'Memory cache') : scenario,
+                    () => this.run(async () => { await this.session?.request(scenario); }))
                 }, (scenario: string) => scenario)
               }
+              Text(this.state.requestReceipt || this.text('本次运行时尚无请求回执', 'No receipt in this runtime'))
+                .fontSize(13).fontColor($r('sys.color.font_secondary')).id('demo-request-receipt')
               Text(this.state.repositoryValue || this.text('尚无缓存结果', 'No cached result')).fontFamily('monospace').fontSize(13)
             }.padding(20).width('100%').alignItems(HorizontalAlign.Start)
               .backgroundColor($r('sys.color.comp_background_primary')).borderRadius(16)

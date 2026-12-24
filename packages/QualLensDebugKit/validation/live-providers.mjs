@@ -3,7 +3,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { streamingModel } from '../../agent-runtime/src/providers/streaming.ts';
 import { providerCredential } from '../../agent-runtime/src/providers/credentials.ts';
-import { isolatedModelVault, verificationModelKey } from './model-vault-fixture.mjs';
+import { isolatedModelSettings, verificationModelKey } from './model-settings-fixture.mjs';
 
 // Live evidence is opt-in and never writes prompts, responses, credentials or endpoints.
 const evidenceFile = path.resolve(process.cwd(),
@@ -53,7 +53,7 @@ const config = { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: 
 let isolated;
 if (process.argv.includes('--credential-file')) {
   const key = await verificationModelKey();
-  try { isolated = await isolatedModelVault(undefined, config, key); }
+    try { isolated = await isolatedModelSettings(undefined, config, key); }
   finally { key.fill(0); }
 }
 let runs;

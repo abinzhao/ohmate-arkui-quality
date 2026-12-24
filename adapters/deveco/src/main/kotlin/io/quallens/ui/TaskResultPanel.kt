@@ -86,6 +86,22 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         "当前筛选没有匹配项；切换到“全部”查看。", "No matches for this filter; switch to All."), 9.5f, false, WorkbenchStyles.tertiary)
         .apply { isVisible = false; name = "quallens.result-no-match" }
     private val actions = JPanel(WrapLayout()).apply { isOpaque = false }
+    var onBuildSource: (io.quallens.service.QualityTask) -> Unit = {}
+    var onBuildArtifacts: (io.quallens.service.QualityTask) -> Unit = {}
+    private var buildTask: io.quallens.service.QualityTask? = null
+    private var buildEnvelope: JsonObject? = null
+    private var buildDetails: String? = null
+    private val buildDiagnosticButton = WorkbenchStyles.primary(WorkbenchStyles.button(
+        WorkbenchText.text("打开首错源码", "Open first diagnostic"), "quallens.build-first-diagnostic") {
+        val task = buildTask ?: return@button
+        val diagnostic = task.runtimeResult?.getAsJsonObject("data")?.getAsJsonObject("firstDiagnostic")
+        if (task.status != "cancelled" && diagnostic?.has("sourceHash") == true) onBuildSource(task)
+        else showEvidence()
+    })
+    private val buildArtifactsButton = WorkbenchStyles.button(
+        WorkbenchText.text("选择工件分析", "Choose an artifact"), "quallens.build-artifact-select") {
+        buildTask?.let(onBuildArtifacts)
+    }.apply { isVisible = false }
     private val resultTab = WorkbenchStyles.toggle(WorkbenchText.text("结果", "Results"), true).apply {
         name = "quallens.show-result"; addActionListener { showReport() }
     }
@@ -197,7 +213,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     init {
         name = "quallens.result"; isOpaque = false; border = WorkbenchMetrics.inset()
         resultCard.add(taskHeader, BorderLayout.NORTH)
-        actions.add(applyButton); actions.add(crashButton); actions.add(associateButton)
+        actions.add(applyButton); actions.add(crashButton); actions.add(associateButton); actions.add(buildDiagnosticButton); actions.add(buildArtifactsButton)
         actions.add(retryButton); actions.add(exportButton)
         val group = ButtonGroup()
         listOf(WorkbenchText.text("全部", "All") to "all", QualityPresentation.type("structure") to "structure",
@@ -356,6 +372,50 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         badge.text = QualityPresentation.type(task?.type, task?.label)
         badge.accessibleContext.accessibleName = badge.text
         val run = state.report
+        buildTask = task?.takeIf { it.type in setOf("build", "sync") }
+        val build = buildTask?.runtimeResult?.getAsJsonObject("data")?.takeIf { it.has("steps") }
+        val first = build?.getAsJsonObject("firstDiagnostic")
+        val guidance = first?.getAsJsonObject("guidance")
+        val advice = guidance?.let {
+            listOfNotNull(WorkbenchText.finding(it, "explanation").takeIf(String::isNotBlank),
+                WorkbenchText.finding(it, "verification").takeIf(String::isNotBlank)
+                    ?.let { verification -> WorkbenchText.text("复验：", "Verify: ") + verification })
+                .joinToString("\n")
+        }
+        val step = build?.getAsJsonArray("steps")?.lastOrNull()?.asJsonObject
+        val location = first?.getAsJsonObject("location")
+        val buildSummary = build?.let {
+            listOfNotNull(
+                first?.let { item -> listOfNotNull(item.get("step")?.asString, item.get("code")?.asString,
+                    item.get("message")?.asString).joinToString(" · ") },
+                location?.let { loc -> "${loc.get("file").asString}:${loc.get("line").asInt}:${loc.get("column").asInt}" }
+                    ?: first?.get("reportedLocation")?.asString?.let { raw -> WorkbenchText.text("未核验位置：", "Unverified location: ") + raw },
+                step?.get("status")?.asString?.takeIf { value -> value == "timedOut" }
+                    ?.let { WorkbenchText.text("构建步骤超时", "Build step timed out") },
+                it.get("diagnosticCoverage")?.asString?.takeIf { value -> value == "partial" }
+                    ?.let { WorkbenchText.text("诊断输出不完整，已保留可用线索", "Output incomplete; available diagnostics retained") }
+            ).joinToString("\n").ifBlank {
+                WorkbenchText.text("本次未提取到结构化诊断，可查看构建输出。", "No structured diagnostics; see build output.")
+            }
+        }
+        if (buildEnvelope !== build) {
+            buildEnvelope = build
+            reading = "report"
+            pendingText = null
+            buildDetails = if (build == null) null else listOfNotNull(buildSummary, advice,
+                guidance?.get("appliesTo")?.asString?.let { value -> WorkbenchText.text("匹配范围：", "Matched scope: ") + value },
+                guidance?.get("source")?.asString?.let { value -> WorkbenchText.text("依据：", "Source: ") + value },
+                first?.get("outputLine")?.asInt?.let { line -> "${first.get("stream")?.asString.orEmpty()}:$line" },
+                step?.get("stderr")?.asString?.takeLast(6000),
+                step?.get("stdout")?.asString?.takeLast(6000)).joinToString("\n\n")
+        }
+        buildDiagnosticButton.isVisible = build != null && !state.active
+        buildArtifactsButton.isVisible = !state.active &&
+            (build?.getAsJsonObject("artifactReceipt")?.getAsJsonArray("artifacts")?.size() ?: 0) > 0
+        buildDiagnosticButton.text = if (task?.status != "cancelled" && location != null && first?.has("sourceHash") == true)
+            WorkbenchText.text("打开首错源码", "Open first diagnostic")
+        else WorkbenchText.text("查看构建输出", "View build output")
+        buildDiagnosticButton.accessibleContext.accessibleName = buildDiagnosticButton.text
         if (runtimeReport !== task?.runtimeReport) { pendingText = null; reading = "report" }
         runtimeReport = task?.runtimeReport
         readTab.isVisible = runtimeReport == null
@@ -365,7 +425,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         overview.update(run)
         timeline.update(run)
         status.foreground = QualityPresentation.color(task?.status)
-        summary.text = if (task == null) "" else if (task.runtimeResult != null) task.message
+        summary.text = if (task == null) "" else if (buildSummary != null) buildSummary else if (task.runtimeResult != null) task.message
         else if (task.type == "preflight") (run?.getAsJsonObject("data")?.get("summary")?.asString
             ?.takeIf { it.isNotBlank() } ?: WorkbenchText.localize(task.message))
         else if (!WorkbenchText.isChinese)
@@ -377,7 +437,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
             append(WorkbenchText.localize(task.message))
         }
         inputCard.isVisible = task?.type != "agent" && run != null
-        integrityCard.isVisible = task?.type != "agent" && (run != null || task?.status == "failed")
+        integrityCard.isVisible = build == null && task?.type != "agent" && (run != null || task?.status == "failed")
         evidenceInput.text = run?.let {
             WorkbenchText.text(
                 "${it.getAsJsonArray("evidence").size()} 条 Evidence · 输入 ${it.get("inputHash").asString.take(12)}\n结果对应本次输入快照，输入变化后需重新检查。",
@@ -412,7 +472,9 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         if (run == null) {
             view = null; (findings.model as DefaultListModel).clear()
             readerPager.update(0, reset = true)
+            if (buildDetails != null && reading == "evidence") { showEvidence(); return }
             val text = if (task == null) WorkbenchText.text("等待任务结果", "Waiting for results")
+                else if (buildSummary != null) listOfNotNull(buildSummary, advice).joinToString("\n\n")
                 else if (!WorkbenchText.isChinese) englishSummary(task.type, task.status, null)
                 else WorkbenchText.localize(task.message)
             if (pendingText != text) {
@@ -508,6 +570,17 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     }
     fun showEvidence() {
         reading = "evidence"; evidenceTab.isSelected = true
+        if (buildDetails != null) {
+            val details = buildDetails.orEmpty()
+            if (pendingText != details) {
+                pendingText = details
+                reader.text = WorkbenchStyles.html("<pre style='white-space:pre-wrap'>" +
+                    com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(details) + "</pre>")
+                reader.caretPosition = 0
+            }
+            showReader()
+            return
+        }
         if (runtimeReport != null) { renderReader(); showReader(); return }
         evidenceBrowser.showEntries(view?.evidenceEntries.orEmpty(), canReferenceEvidence)
         (content.layout as CardLayout).show(content, "evidence"); revalidate()
@@ -590,14 +663,24 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     private fun renderCrash(data: JsonObject?): String {
         if (data == null) return ""
         val facts = data.get("facts")?.takeIf { it.isJsonObject }?.asJsonObject
+        val sanitizer = facts?.get("sanitizer")?.takeIf { it.isJsonObject }?.asJsonObject
+        val sanitizerBody = sanitizer?.let {
+            QualityPresentation.section(WorkbenchText.text("检测器证据", "Detector evidence"),
+                QualityPresentation.paragraph(DetectorEvidencePresentation.headline(it)) +
+                    QualityPresentation.paragraph(DetectorEvidencePresentation.termination(it)) +
+                    DetectorEvidencePresentation.stacks(it).joinToString("") { (label, stack) ->
+                        QualityPresentation.paragraph(label) + QualityPresentation.code(stack)
+                    })
+        }.orEmpty()
         val factsBody = facts?.let {
             listOf("family" to WorkbenchText.text("类型", "Type"), "errorName" to WorkbenchText.text("错误", "Error"),
                 "signal" to WorkbenchText.text("信号", "Signal"), "message" to WorkbenchText.text("原始消息", "Original message"),
                 "signalCode" to WorkbenchText.text("信号代码", "Signal code")).joinToString("") { (key, label) ->
                 val value = QualityPresentation.value(it, key)
                 if (value.isBlank()) "" else QualityPresentation.paragraph("$label: $value")
-            } + QualityPresentation.code(it.get("frames")?.takeIf { frames -> frames.isJsonArray }?.asJsonArray
-                ?.joinToString("\n") { frame -> if (frame.isJsonObject) QualityPresentation.value(frame.asJsonObject, "raw") else frame.toString() }.orEmpty())
+            } + (if (QualityPresentation.value(sanitizer, "association") == "standalone") "" else
+                QualityPresentation.code(it.get("frames")?.takeIf { frames -> frames.isJsonArray }?.asJsonArray
+                    ?.joinToString("\n") { frame -> if (frame.isJsonObject) QualityPresentation.value(frame.asJsonObject, "raw") else frame.toString() }.orEmpty()))
         }.orEmpty()
         val candidates = data.get("candidates")?.takeIf { it.isJsonArray }?.asJsonArray
             ?.joinToString("") { element ->
@@ -659,7 +742,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
                 QualityPresentation.code("${QualityPresentation.value(source, "contentHash")}\n${QualityPresentation.value(source, "excerpt")}")
         }.orEmpty()
         return QualityPresentation.section(WorkbenchText.text("日志事实 · 原文", "Log facts · Original"), factsBody) +
-            freezeBody + topBody +
+            sanitizerBody + freezeBody + topBody +
             (if (sourceBody.isBlank()) "" else QualityPresentation.section(WorkbenchText.text(
                 "用户关联的当前源码 · 故障构建对应关系待确认", "User-associated current source · Fault-build correspondence pending confirmation"), sourceBody)) +
             (if (issue == null) "" else QualityPresentation.section(WorkbenchText.text("Debug Kit 问题包", "Debug Kit issue archive"), issueBody)) +

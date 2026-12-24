@@ -9,7 +9,7 @@ import { streamingModel, type StreamingModel } from './streaming.js';
 import { decisionModel, type AgentDecision, type AgentMessage } from './decision.js';
 import { DEEPSEEK_ENDPOINT, remoteBase, providerUrl, outputTokens } from './endpoints.js';
 import { estimateInputTokens, type OutputProfile } from './budget.js';
-import { modelHeaders, modelRequestKey, providerCredential, validateCredential } from './credentials.js';
+import { modelHeaders, modelHttpError, modelRequestKey, providerCredential, validateCredential } from './credentials.js';
 import { anthropicTextModel } from './anthropic.js';
 import type { StreamTimeouts } from './sse.js';
 import { redactModelContent, verifyApprovedModelMessages } from './content.js';
@@ -68,10 +68,10 @@ export function localTextModel(config: Omit<ProviderConfig, 'type'>): CrashModel
   return chatTextModel(validateProvider({ type: 'local', ...config }));
 }
 /** 对照只连接数字回环；独立连接不使用环境代理或跟随跳转。 */
-export function localCrashComparisonModel(value: unknown): CrashModelTransport {
+export function localCrashComparisonModel(value: unknown, revision?: number): CrashModelTransport {
   const config = validateProvider(value);
   if (config.type !== 'local') throw Error('CRASH_COMPARE_LOCAL_MODEL: 必须选择本机模型');
-  return chatTextModel(config, 'chat', true);
+  return chatTextModel(config, 'chat', true, revision);
 }
 
 async function directLoopbackResponse(url: URL, body: string, headers: Record<string, string>, signal: AbortSignal): Promise<string> {
@@ -84,7 +84,7 @@ async function directLoopbackResponse(url: URL, body: string, headers: Record<st
   });
   try {
     if (response.statusCode === undefined || response.statusCode < 200 || response.statusCode >= 300)
-      throw new ModelError(`MODEL_HTTP: ${response.statusCode ?? 0}`);
+      throw new ModelError(modelHttpError(response.statusCode ?? 0));
     let size = 0;
     const parts: Buffer[] = [];
     for await (const part of response) {
@@ -105,7 +105,7 @@ function chatResponseContent(body: string, key: string | undefined): string {
   return redactModelContent(choice.message.content, key);
 }
 
-function chatTextModel(provider: ProviderConfig, profile: OutputProfile = 'chat', direct = false): CrashModelTransport {
+function chatTextModel(provider: ProviderConfig, profile: OutputProfile = 'chat', direct = false, revision?: number): CrashModelTransport {
   const config = provider;
   const capabilities = providerCapabilities(provider);
   const url = providerUrl(provider), model = config.model;
@@ -115,7 +115,7 @@ function chatTextModel(provider: ProviderConfig, profile: OutputProfile = 'chat'
       const signal = AbortSignal.any([outerSignal, AbortSignal.timeout(45000)]);
       try {
         signal.throwIfAborted();
-        const key = await providerCredential(provider, signal);
+        const key = await providerCredential(provider, signal, revision);
         verifyApprovedModelMessages(messages, key, expectedMessagesHash);
         const safeMessages = messages.map(({ role, content, images }) => ({ role,
           content: images?.length ? [
@@ -139,7 +139,7 @@ function chatTextModel(provider: ProviderConfig, profile: OutputProfile = 'chat'
           headers: modelHeaders(provider, key), body });
         if (!response.ok || !response.body) {
           await response.body?.cancel();
-          throw new ModelError(`MODEL_HTTP: ${response.status}`);
+          throw new ModelError(modelHttpError(response.status));
         }
         const reader = response.body.getReader(), parts: Uint8Array[] = [];
         let bytes = 0;
@@ -166,15 +166,15 @@ function chatTextModel(provider: ProviderConfig, profile: OutputProfile = 'chat'
     }
   };
 }
-export function createTextModel(value: unknown, profile: OutputProfile = 'chat'): CrashModelTransport {
+export function createTextModel(value: unknown, profile: OutputProfile = 'chat', revision?: number): CrashModelTransport {
   const config = validateProvider(value);
-  if (config.type === 'deepseek') return deepseekTextModel(config, profile);
-  if (config.type === 'anthropic') return anthropicTextModel(config, profile);
-  return chatTextModel(config, profile);
+  if (config.type === 'deepseek') return deepseekTextModel(config, profile, revision);
+  if (config.type === 'anthropic') return anthropicTextModel(config, profile, revision);
+  return chatTextModel(config, profile, false, revision);
 }
 /** 未明确选择模型时只运行本地规则。 */
-export function resolveCrashModel(policy: unknown, selected?: unknown): CrashModelTransport | undefined {
-  return policy === 'none' || selected === undefined ? undefined : createTextModel(selected);
+export function resolveCrashModel(policy: unknown, selected?: unknown, revision?: number): CrashModelTransport | undefined {
+  return policy === 'none' || selected === undefined ? undefined : createTextModel(selected, 'chat', revision);
 }
 export interface ModelProbe {
   ok: boolean; protocol: ProviderConfig['type']; model: string;
@@ -214,19 +214,19 @@ export async function probeModel(value: unknown, signal?: AbortSignal, draftKey?
   }
 }
 /** 只读取兼容协议的模型 ID；端点未提供目录时由用户手动录入。 */
-export async function listProviderModels(value: unknown, signal: AbortSignal) {
+export async function listProviderModels(value: unknown, signal: AbortSignal, draftKey?: Buffer) {
   const config = validateProvider(value);
   const url = providerUrl(config);
   url.pathname = url.pathname.replace(/\/(?:chat\/completions|messages)$/, '/models');
   const bounded = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
-  const key = await providerCredential(config, bounded);
+  const key = draftKey ? modelRequestKey(draftKey) : await providerCredential(config, bounded);
   let response: Response;
   try { response = await fetch(url, { redirect: 'error', signal: bounded, headers: modelHeaders(config, key) }); }
   catch { throw new ModelError('MODEL_TRANSPORT'); }
   if (!response.ok || !response.body) {
     await response.body?.cancel();
     if ([404, 405, 501].includes(response.status)) return { supported: false, models: [], partial: false };
-    throw new ModelError(`MODEL_HTTP: ${response.status}`);
+    throw new ModelError(modelHttpError(response.status));
   }
   const reader = response.body.getReader(), parts: Uint8Array[] = [];
   let size = 0;

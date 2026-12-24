@@ -25,6 +25,8 @@ export interface QualitySdk {
   memberCompatible(component: string, property: string): boolean | undefined;
 }
 export type ScanSdkFile = [file: string, hash: string | null];
+// 部分 DevEco SDK 的公共组件声明超过 1 MiB，仅为这个必读文件预留读取余量。
+export const COMMON_SDK_DECLARATION = { file: 'common.d.ts', maxBytes: 2 * 1024 * 1024 } as const;
 export function observedSdkFiles(reader: QualityReader): ScanSdkFile[] {
   const hashes = new Map(reader.identities.map(file => [file.file, file.contentHash]));
   return reader.attemptedFiles.map(file => [file, hashes.get(file) ?? null]);
@@ -102,7 +104,7 @@ export async function qualitySdk(parser: ArkParser, names: Set<string>, explicit
   const declarations = new Map<string, AttributeDeclaration>();
   let version: string | null = null, api: string | null = null, platformVersion: string | null = null;
   if (await reader.init(rootFailure)) {
-    await reader.read('common.d.ts', true);
+    await reader.read(COMMON_SDK_DECLARATION.file, true, false, COMMON_SDK_DECLARATION.maxBytes);
     for (const name of [...names].sort().slice(0, 120)) {
       checkCancelled(signal);
       const file = name === 'PanGesture' ? 'gesture.d.ts' : name === 'GridItem' ? 'gridItem.d.ts' :

@@ -43,11 +43,13 @@ export class WorkbenchQueries {
         index.searchPage(query, 0, 200);
       const rules = type === 'document' ? { total: 0, items: [] as Record<string, unknown>[] } :
         await searchFaultRules(this.root, { query, offset: 0, limit: 100 }, undefined) as { total: number; items: Record<string, unknown>[] };
-      const merged = [
+      const rank = (item: Record<string, unknown>) => item.matchKind === 'exact-id' ? 2 : item.matchKind === 'exact-feature' ? 1 : 0;
+      const merged: Record<string, unknown>[] = [
         ...documents.items.map(item => ({ ...item, type: 'document', snippet: item.excerpt.slice(0, 240),
           matchedFields: ['标题', '正文'], score: item.score })),
         ...rules.items
-      ].sort((a, b) => Number(b.score) - Number(a.score) || String(a.heading).localeCompare(String(b.heading)));
+      ];
+      merged.sort((a, b) => rank(b) - rank(a) || Number(b.score) - Number(a.score) || String(a.heading).localeCompare(String(b.heading)));
       const start = Number(offset), end = start + Number(limit);
       return { kind: 'global-search', query, type, offset: start, limit: Number(limit), total: documents.total + rules.total,
         counts: { documents: documents.total, rules: rules.total }, items: merged.slice(start, end),

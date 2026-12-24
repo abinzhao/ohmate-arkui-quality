@@ -10,7 +10,7 @@ import { KnowledgeIndex, LazyKnowledgeIndex, SKILL_CATALOG, redact, appGalleryMa
   compareArchivedScan, resolveQualityScope, trendReport, previewNativeComponent, stageNativeComponent, readManagedArtifact,
   discoverFiles, executeTask, type DocsData, type AppGalleryCheckInput, type ManagedArtifact, type NativeComponentTemplate } from '@quallens/core';
 import { createAgentModel, configurationRequest, modelSnapshot, probeModel, listProviderModels, validateProvider,
-  modelVault, ModelSecretChannel, providerVaultId, providerCapabilities, ConversationContext, ProjectRuntime, AnalysisPool, runAnalysisWorker,
+  ModelSettingsStore, projectSettingsView, withModelCredential, validateModelKey, providerCapabilities, ConversationContext, ProjectRuntime, AnalysisPool, runAnalysisWorker,
   type AgentInput, type AnalysisTask } from '@quallens/agent-runtime';
 import { ToolchainService, WorkbenchQueries, ProjectMemory, EvolutionService, projectLearnings, ConfigStore,
   DEFAULT_GLOBAL_MEMORY, readGlobalStyle, writeGlobalStyle, projectStore, globalExtendedStore, readAudit, appendAudit,
@@ -25,7 +25,18 @@ else {
   interface Active { request: RuntimeMessage; controller: AbortController; sequence: number; terminal: boolean;
     crashApproval?: ApprovalPolicy }
   const runtime = new ProjectRuntime(process.cwd());
-  const modelSecrets = new ModelSecretChannel();
+  const modelSettings = new ModelSettingsStore();
+  const selectedProvider = async (payload: Record<string, unknown>, agent = false) => {
+    const settings = await modelSettings.read();
+    const selected = settings.models.find(item => item.id === settings.defaultModelId);
+    if (!selected) throw Error('MODEL_REQUIRED: 请在设置 > 模型选择默认模型');
+    if (payload.activeModelId !== selected.id || payload.configRevision !== settings.revision) throw Error('MODEL_SETTINGS_CHANGED');
+    const proposed = validateProvider(payload.provider);
+    const identity = ({ reasoning: _reasoning, maxOutputTokens: _maxOutputTokens, ...provider }: typeof proposed) => provider;
+    if (stableHash(identity(proposed)) !== stableHash(identity(selected.provider)) ||
+      !agent && stableHash(proposed) !== stableHash(selected.provider)) throw Error('MODEL_SETTINGS_CHANGED');
+    return { provider: proposed, revision: settings.revision };
+  };
   const knowledgePath = fileURLToPath(new URL('./knowledge.json.gz', import.meta.url));
   const analysis = new AnalysisPool(new URL(import.meta.url), knowledgePath);
   runtime.attach('analysis-workers', analysis);
@@ -362,45 +373,23 @@ else {
         const only = (...keys: string[]) => {
           if (Object.keys(payload).some(key => key !== 'operation' && !keys.includes(key))) throw Error('RUNTIME_ARGUMENT');
         };
-        if (operation === 'model.secret.challenge') {
-          only('action', 'provider');
-          const action = payload.action;
-          if (action !== 'unlock' && action !== 'save' && action !== 'probe') throw Error('RUNTIME_ARGUMENT');
-          if (action === 'unlock' && payload.provider !== undefined) throw Error('RUNTIME_ARGUMENT');
-          const id = action === 'unlock' ? '' : providerVaultId(validateProvider(payload.provider));
-          finish(task, { payload: modelSecrets.issue(action, id) });
-        } else if (operation === 'model.vault.unlock' || operation === 'model.vault.save') {
-          const action = operation === 'model.vault.unlock' ? 'unlock' : 'save';
-          only('envelope', ...(action === 'save' ? ['provider'] : []));
-          const id = action === 'unlock' ? '' : providerVaultId(validateProvider(payload.provider));
-          const secret = modelSecrets.open(action, id, payload.envelope);
+        if (operation === 'model.probe' || operation === 'model.list') {
+          only('provider', 'apiKey');
+          const provider = validateProvider(payload.provider);
+          const secret = payload.apiKey === undefined ? undefined : Buffer.from(validateModelKey(payload.apiKey));
           try {
-            signal.throwIfAborted();
-            if (action === 'unlock') await modelVault.unlock(secret);
-            else await modelVault.update(id, secret);
-            finish(task, { payload: await modelVault.status(id || undefined) });
-          } finally { secret.fill(0); }
-        } else if (operation === 'model.vault.clear' || operation === 'model.vault.status') {
-          only('provider');
-          const id = payload.provider === undefined ? undefined : providerVaultId(validateProvider(payload.provider));
-          if (operation === 'model.vault.clear') {
-            if (!id) throw Error('RUNTIME_ARGUMENT');
-            await modelVault.update(id);
+            finish(task, { payload: operation === 'model.probe' ? { probe: await probeModel(provider, signal, secret) }
+              : await listProviderModels(provider, signal, secret) });
           }
-          finish(task, { payload: await modelVault.status(id) });
-        } else if (operation === 'model.vault.lock') {
-          only(); modelVault.lock(); finish(task, { payload: await modelVault.status() });
-        } else if (operation === 'model.probe') {
-          only('provider', 'envelope');
-          const provider = validateProvider(payload.provider);
-          const secret = payload.envelope === undefined ? undefined : modelSecrets.open('probe', providerVaultId(provider), payload.envelope);
-          try { finish(task, { payload: { probe: await probeModel(provider, signal, secret) } }); }
           finally { secret?.fill(0); }
-        } else if (operation === 'model.list' || operation === 'model.capabilities') {
+        } else if (operation === 'model.capabilities') {
           only('provider');
-          const provider = validateProvider(payload.provider);
-          finish(task, { payload: operation === 'model.list' ? await listProviderModels(provider, signal)
-            : { capabilities: providerCapabilities(provider) } });
+          finish(task, { payload: { capabilities: providerCapabilities(validateProvider(payload.provider)) } });
+        } else if (operation.startsWith('model.settings.')) {
+          signal.throwIfAborted();
+          finish(task, { payload: await configurationRequest(process.cwd(), payload) });
+        } else if (operation.startsWith('model.vault.') || operation === 'model.secret.challenge') {
+          throw Error('MODEL_SETTINGS_UPGRADE: 请在新版模型设置重新录入 API Key');
         } else throw Error('RUNTIME_ARGUMENT');
       } else if (payload.operation === 'native-component.preview' || payload.operation === 'native-component.stage') {
         const stage = payload.operation === 'native-component.stage';
@@ -457,10 +446,11 @@ else {
     const root = await runtime.assertProject(payload.projectRoot);
     signal.throwIfAborted();
     if (request.taskType === 'agent') {
-      if (!payload.provider) throw Error('MODEL_REQUIRED: 请配置本地模型或 DeepSeek');
-      const snapshot = modelSnapshot(payload.provider, Number(payload.configRevision ?? 0));
+      const { provider, revision } = await selectedProvider(payload, true);
+      const snapshot = modelSnapshot(provider, revision);
       signal.throwIfAborted();
-      const result = await runtime.run(request.identity!, { ...payload, userContext: undefined, projectRoot: root } as unknown as AgentInput, {
+      const result = await withModelCredential(provider, revision, signal, () => runtime.run(request.identity!,
+        { ...payload, userContext: undefined, projectRoot: root } as unknown as AgentInput, {
         model: createAgentModel(snapshot.config), modelSnapshot: snapshot, knowledge: new LazyKnowledgeIndex(knowledgePath), signal,
         onAccepted: identity => event(task, 'running', 'context',
           { agentEvent: { phase: 'turn-accepted', text: '输入已确认接收', identity } }),
@@ -474,28 +464,30 @@ else {
           { agentEvent: { phase: 'approval-request', text: '请核对本次操作范围', approval } }) },
         onPhase: phase => event(task, 'running', phase, {}),
         onEvent: value => event(task, 'running', value.runtimePhase,
-          { progress: Math.min(0.95, value.turn / 11), agentEvent: value })
-      });
+          { ...(value.designPhase ? {} : { progress: Math.min(0.95, value.turn / 11) }), agentEvent: value })
+      }));
       finish(task, { result });
     } else if (request.taskType === 'appgallery') {
       // IDE 只授权文本。重试载荷不能携带图片授权，本地模式也不能借记忆提取联系已保存的模型。
-      const { imageConsent: _images, memoryProvider: _memory, provider, ...input } = payload;
+      const { imageConsent: _images, memoryProvider: _memory, provider: _provider, ...input } = payload;
       const useModel = input.modelPolicy === 'optional' || input.modelPolicy === 'required';
+      const selected = useModel && payload.provider ? await selectedProvider(payload) : undefined;
       finish(task, { result: await analysis.execute('appgallery',
-        { ...input, projectRoot: root, ...(useModel ? { provider } : {}) }, signal) });
+        { ...input, projectRoot: root, ...(selected ? { provider: selected.provider, configRevision: selected.revision } : {}) }, signal) });
     } else {
-      const config = await new ConfigStore(root).read();
-      const active = config.models.find(model => model.id === config.activeModelId) ?? config.models[0];
-      const memoryProvider = active?.provider;
+      const { provider: _provider, memoryProvider: _memory, model: _model, ...input } = payload;
+      const selected = request.taskType === 'crash' && input.modelPolicy === 'required' && payload.provider &&
+        !['freezeSample', 'freezeProof', 'nativeLog', 'deviceRetest'].some(key => input[key] !== undefined)
+        ? await selectedProvider(payload) : undefined;
       const result = await analysis.execute(request.taskType as AnalysisTask,
-        { ...payload, projectRoot: root, ...(memoryProvider ? { memoryProvider } : {}) }, signal);
+        { ...input, projectRoot: root, ...(selected ? { provider: selected.provider, configRevision: selected.revision } : {}) }, signal);
       if (request.taskType === 'scan') await finishScan(task, JSON.stringify(result), result.status);
       else finish(task, { result });
     }
   };
   const handle = (line: string) => {
     let request: RuntimeMessage;
-    try { request = validateRuntimeMessage(line); } catch (failure) { error('protocol', 'PROTOCOL_INVALID', String(failure)); return; }
+    try { request = validateRuntimeMessage(line); } catch { error('protocol', 'PROTOCOL_INVALID', '无效的协议消息'); return; }
     if (request.messageType === 'cancel') {
       const task = active.get(request.requestId);
       if (task) {
@@ -623,7 +615,7 @@ function settingsObject(value: unknown): value is Record<string, unknown> {
 }
 
 function projectEdit(value: unknown): value is { expectedRevision: number; changes: Record<string, unknown> } {
-  const fields = ['activeModelId', 'models', 'rulesLength', 'globalRules.entries', 'rules.entries',
+  const fields = ['rulesLength', 'globalRules.entries', 'rules.entries',
     'tools.nodePath', 'tools.cliPath', 'selection.product', 'selection.automatic', 'selection.buildMode',
     'selection.debugKitRequest', 'memory.enabled', 'memory.text', 'memoryConfig.autoExtract',
     'memoryConfig.budget', 'memoryConfig.globalMemory', 'memoryConfig.migrationNotice'];
@@ -650,7 +642,7 @@ async function saveSettings(payload: Record<string, unknown>, signal: AbortSigna
   let snapshot: Record<string, unknown> | undefined, saveError: ReturnType<typeof failureInfo> | undefined;
   if (project) {
     try {
-      const config = await new ConfigStore(root).read();
+      const config = projectSettingsView(await new ConfigStore(root).read());
       if (config.revision !== project.expectedRevision) throw Error('CONFIG_CONFLICT');
       const candidate: Record<string, unknown> = { ...config };
       for (const [field, value] of Object.entries(project.changes)) {

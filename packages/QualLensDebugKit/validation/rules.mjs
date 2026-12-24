@@ -11,11 +11,95 @@ import { quallensQuality } from '../../hvigor-plugin/src/index.ts';
 import { stableHash } from '../../contracts/src/index.ts';
 import { discoverParser } from '../../core/src/parser.ts';
 import { qualitySdk } from '../../core/src/quality-sdk.ts';
+import { matchScanBuildSdk } from '../../core/src/quality-build-cache.ts';
 import { QualityAnalysis, MAX_QUALITY_FINDINGS } from '../../core/src/quality-analysis.ts';
 import { importSummaries } from '../../core/src/quality-deprecated.ts';
 import { buildPolicy, transformKitModule, DEBUG_KIT_PACKAGE } from '../../core/src/build-policy.ts';
 
 const projectRoot = 'packages/QualLensDebugKit';
+test('渲染调用从同步列表项经别名抵达项目辅助函数，事件、遮蔽和动态调用不参与', async () => {
+  const code = page(`ForEach([1], (x: number) => { Text(same()) }, (x: number): string => x.toString())
+    Button('event').onClick(() => delayed())
+    Text(this.masked())
+    Text(this.dynamic())`, '', `masked(): string { const JSON = { parse(s: string): string { return s; } }; return JSON.parse('{}'); }
+    dynamic(): string { const options = { read: delayed }; return options.read(); }`);
+  const view = `import { read as imported } from './utils'; const alias = imported;
+    function same(): string { return alias() + alias(); }
+    function delayed(): string { return JSON.parse('[]').toString(); }
+    ${code}`;
+  const helper = `export function read(): string { const json = JSON; return json.parse('{}').toString(); }`;
+  const snapshot = (file, text) => ({ file, text, revision: 'b2', contentHash: contentHash(text) });
+  const viewFile = 'src/View.ets', helperFile = 'src/utils.ets';
+  const input = { projectRoot, targetApi: 26, scanScope: 'project', qualityFiles: [] };
+  const cacheDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'quality-b2-cache-'));
+  try {
+    const select = run => run.findings.filter(f => f.ruleId === 'ARKUI-RENDER-JSON-PARSE');
+    const files = [snapshot(viewFile, view), snapshot(helperFile, helper)];
+    const cold = await core.scan({ ...input, files, cacheDirectory });
+    assert.deepEqual(cold.errors, []);
+    assert.deepEqual(select(cold).map(f => f.file), [helperFile]);
+    assert.ok(select(cold)[0].renderEvidence.some(e => e.stage === 'list-item' && e.path.some(p => p.file === viewFile)));
+    const warm = await core.scan({ ...input, files, cacheDirectory });
+    assert.deepEqual(select(warm), select(cold));
+    const batched = await core.scanBatched({ ...input, files }, { maxFiles: 1 });
+    assert.deepEqual(select(batched), select(cold));
+    const changed = await core.scan({ ...input, files: [files[0], snapshot(helperFile, "export function read(): string { return 'plain'; }")], cacheDirectory });
+    assert.equal(select(changed).length, 0);
+    const missing = await core.scan({ ...input, files: [files[0]], cacheDirectory });
+    assert.equal(select(missing).length, 0);
+    const ambiguous = [...files, snapshot('src/utils.ts', helper)];
+    for (const maxFiles of [1, 2])
+      assert.equal(select(await core.scanBatched({ ...input, files: ambiguous }, { maxFiles })).length, 0);
+    const incomplete = [files[0], snapshot(helperFile, helper + '\nfunction unfinished(')];
+    assert.equal(select(await core.scan({ ...input, files: incomplete, cacheDirectory })).length, 0);
+    const key = snapshot(viewFile, view.replace('Text(same())', 'Text(x.toString())').replace('=> x.toString())', '=> same())'));
+    assert.deepEqual(select(await core.scan({ ...input, files: [key, files[1]], cacheDirectory }))
+      .flatMap(f => f.renderEvidence.map(e => e.stage)), ['list-key', 'list-key']);
+  } finally { await fs.rm(cacheDirectory, { recursive: true, force: true }); }
+});
+
+test('全量列表规模只对可静态确认的 Array.from 长度给出数量', async () => {
+  const find = async code => (await inspect(page(code))).findings.find(f => f.ruleId === 'ARKUI-EAGER-DYNAMIC-LIST');
+  const list = arg => 'List() { ForEach(' + arg + ', (_: number) => { ListItem() { Text("row") } }) }';
+  assert.match((await find(list('Array.from({ length: 12 })'))).message, /12 项/);
+  assert.equal(await find(list('Array.from({ length: 2 })')), undefined);
+  for (const value of ['Array.from({ length: 12.4 })', 'Array.from({ length: 12, 0: 1 })']) {
+    const finding = await find(list(value));
+    assert.equal(finding.severity, 'low');
+    assert.match(finding.message, /规模未知/);
+  }
+});
+
+test('只将同步路径里的嵌套循环与定时器注册保留为低等级观察', async () => {
+  const source = page(`Text(work())
+    Button('event').onClick(() => outside())`) + `
+    function work(): string {
+      for (let i = 0; i < 2; i++) { for (let j = 0; j < 2; j++) { const n = i + j; } }
+      setTimeout(() => { JSON.parse('{}'); }, 1);
+      return 'done';
+    }
+    function outside(): void { setInterval(() => {}, 1); }`;
+  const run = await inspect(source);
+  const observations = run.findings.filter(f => ['ARKUI-RENDER-NESTED-LOOP', 'ARKUI-RENDER-TIMER-REGISTRATION'].includes(f.ruleId));
+  assert.deepEqual(observations.map(f => [f.ruleId, f.severity]), [
+    ['ARKUI-RENDER-NESTED-LOOP', 'low'], ['ARKUI-RENDER-TIMER-REGISTRATION', 'low']]);
+  assert.ok(!run.findings.some(f => f.ruleId === 'ARKUI-RENDER-JSON-PARSE'));
+});
+
+test('故障知识按精确 ID 排序，证据卡解释来源和判定边界', async () => {
+  const result = await core.searchFaultRules(projectRoot, { query: 'NATIVE-HEAP-UAF', limit: 1 });
+  assert.equal(result.items[0]?.ruleId, 'NATIVE-HEAP-UAF');
+  assert.equal(result.items[0]?.matchKind, 'exact-id');
+  const detail = await core.queryFaultRules(projectRoot, { id: result.items[0].id, sourceHash: result.sourceHash });
+  assert.ok(detail.evidenceCard.exclusions.length && detail.evidenceCard.sources.length && detail.evidenceCard.verification.length);
+  assert.ok(detail.evidenceCard.sources.some(item => item.source.endsWith('asan-detection')));
+  assert.match(detail.evidenceCard.conditions.join(' '), /GWP-ASan.*ASan/s);
+  const knowledge = new core.KnowledgeIndex({ schemaVersion: '1.0', sources: [] });
+  const global = await new WorkbenchQueries(projectRoot, async () => knowledge)
+    .read({ operation: 'knowledge.searchGlobal', query: 'NATIVE-HEAP-UAF' });
+  assert.equal(global.items[0]?.ruleId, 'NATIVE-HEAP-UAF');
+});
+
 test('扫描继续分析只有声明的 ArkUI 方法和生命周期', async () => {
   const reuse = await inspect('@Component struct Partial { build(); aboutToReuse(); }');
   assert.notEqual(reuse.status, 'failed');
@@ -119,6 +203,55 @@ test('SDK evidence retains identity and inheritance without retaining declaratio
     assert.deepEqual(sdk.memberVersion('Text', 'width'), { since: '12', file: 'common.d.ts' });
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
+test('超过 1 MiB 的 common.d.ts 保留继承关系，并按内容复核构建缓存', async () => {
+  const work = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-sdk-common-'));
+  const sdkHome = process.env.DEVECO_SDK_HOME;
+  const declarations = path.join(work, 'default/openharmony/ets/component');
+  const common = path.join(declarations, 'common.d.ts');
+  const text = '/*' + 'x'.repeat(1152 * 1024) + '*/\ndeclare class CommonAttribute { width(value: number): this; }';
+  const fixedTime = new Date('2026-01-01T00:00:00Z');
+  try {
+    const parser = discoverParser();
+    await fs.mkdir(declarations, { recursive: true });
+    await fs.writeFile(path.join(declarations, '..', 'oh-uni-package.json'), '{"version":"fixture","apiVersion":"26"}');
+    await fs.writeFile(path.join(declarations, 'text.d.ts'), 'declare class TextAttribute extends CommonAttribute {}');
+    await fs.writeFile(common, text);
+    await fs.utimes(common, fixedTime, fixedTime);
+    const observed = { api: [] };
+    const sdk = await qualitySdk(parser, new Set(['Text']), declarations, undefined, observed);
+    assert.deepEqual(sdk.missing, []);
+    assert.equal(sdk.supports('Text', 'width'), true);
+    assert.deepEqual(observed.components[0], ['common.d.ts', contentHash(text)]);
+    process.env.DEVECO_SDK_HOME = work;
+    assert.equal(await matchScanBuildSdk(observed), true, '可复用未变化的大声明');
+    await fs.writeFile(common, text.replace('width', 'style'));
+    await fs.utimes(common, fixedTime, fixedTime);
+    assert.equal(await matchScanBuildSdk(observed), false, '尺寸和时间不变时仍按内容失效');
+  } finally {
+    if (sdkHome === undefined) delete process.env.DEVECO_SDK_HOME;
+    else process.env.DEVECO_SDK_HOME = sdkHome;
+    await fs.rm(work, { recursive: true, force: true });
+  }
+});
+test('大型公共声明额度不放宽其它 SDK 声明，超限仍报告缺口', async () => {
+  const work = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-sdk-limit-'));
+  const declarations = path.join(work, 'component');
+  const common = path.join(declarations, 'common.d.ts');
+  const padding = bytes => '/*' + 'x'.repeat(bytes - 4) + '*/';
+  try {
+    await fs.mkdir(declarations);
+    await fs.writeFile(path.join(work, 'oh-uni-package.json'), '{"version":"fixture","apiVersion":"26"}');
+    await fs.writeFile(common, padding(2 * 1024 * 1024));
+    await fs.writeFile(path.join(declarations, 'text.d.ts'), padding(1024 * 1024 + 1));
+    const parser = discoverParser();
+    const bounded = await qualitySdk(parser, new Set(['Text']), declarations);
+    assert.deepEqual(bounded.missing, ['text.d.ts: 无法完整读取 (SIZE)']);
+    await fs.appendFile(common, '\n');
+    const oversized = await qualitySdk(parser, new Set(), declarations);
+    assert.deepEqual(oversized.missing, ['common.d.ts: 无法完整读取 (SIZE)']);
+    assert.ok(!oversized.files.some(file => file.file === 'common.d.ts'));
+  } finally { await fs.rm(work, { recursive: true, force: true }); }
+});
 test('SDK declaration index releases the backing source of names and versions', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-sdk-retention-'));
   const marker = '__quallensSdkRetentionIndex';
@@ -196,6 +329,47 @@ async function has(text, id, expected = true) {
   assert.equal(run.findings.some(f => f.ruleId === id), expected, id);
   for (const f of run.findings) assert.ok(f.range.start >= 0 && f.range.end <= text.length);
 }
+test('渲染排序只命中有明确数组绑定的直接调用，保留原地与复制排序区别', async () => {
+  const id = 'ARKUI-RENDER-ARRAY-SORT';
+  const source = page(`ForEach(this.items.sort(), (n: number) => { Text(n.toString()) }, (n: number) => n.toString())
+    Text(this.items.toSorted().length.toString())
+    Text(this.custom.sort()).onClick(() => { this.items.sort(); })`,
+  'items: number[] = [2, 1]; custom: Custom = new Custom();');
+  const text = 'class Custom { sort(): string { return "custom"; } }\n' + source;
+  const hits = (await inspect(text)).findings.filter(f => f.ruleId === id);
+  assert.deepEqual(hits.map(f => text.slice(f.range.start, f.range.end)),
+    ['this.items.sort()', 'this.items.toSorted()']);
+  assert.notEqual(hits[0].message, hits[1].message);
+  assert.ok(hits.every(f => f.severity === 'low'));
+});
+
+test('只在 SDK 列表键的直接求值中识别随机数和当前时间', async () => {
+  const id = 'ARKUI-LIST-UNSTABLE-KEY';
+  const positive = page(`ForEach(this.items, (n: number) => { Text(n.toString()).onClick(() => { Date.now(); }) },
+    (n: number) => Math.random().toString() + Date.now().toString())`, 'items: number[] = [1, 2];');
+  const hits = (await inspect(positive)).findings.filter(f => f.ruleId === id);
+  assert.equal(hits.length, 1);
+  assert.match(positive.slice(hits[0].range.start, hits[0].range.end), /Math\.random/);
+  await has(page('ForEach(this.items, (n: number) => { Text(n.toString()) }, (n: number) => n.toString())',
+    'items: number[] = [1, 2];'), id, false);
+  await has('class Clock { now(): number { return 1; } }\nconst Date: Clock = new Clock();\n' +
+    page('ForEach(this.items, (n: number) => { Text(n.toString()) }, (n: number) => Date.now().toString())',
+      'items: number[] = [1, 2];'), id, false);
+  await has(page(`ForEach(this.items, (n: number) => { Text(n.toString()) }, (n: number) => this.delegate(() => Math.random()))`,
+    'items: number[] = [1, 2];', 'delegate(fn: () => number): string { return "stable"; }'), id, false);
+});
+
+test('渲染写入复用现有规则并精确定位响应式成员和索引', async () => {
+  const id = 'ARKUI-STATE-RENDER-WRITE';
+  const text = 'class Counter { value: number = 0; }\n' +
+    page(`Text((this.model.value += 1).toString())
+      Text((++this.points[0]).toString())
+      Text((this.raw[0] += 1).toString()).onClick(() => { this.points[0]++; })`,
+    '@Local model: Counter = new Counter(); @Local points: number[] = [0]; raw: number[] = [0];');
+  const hits = (await inspect(text)).findings.filter(f => f.ruleId === id);
+  assert.deepEqual(hits.map(f => text.slice(f.range.start, f.range.end)), ['this.model.value += 1', '++this.points[0]']);
+});
+
 test('image decode review honors explicit downsampling, vector sources and shadowed components', async () => {
   const id = 'ARKUI-IMAGE-DECODE-SIZE';
   await has(page('Image("large.jpg").width(80).height(80)'), id);

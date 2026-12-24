@@ -9,13 +9,22 @@ import { process } from '@kit.ArkTS';
 import { DemoState, DemoLaunch } from './DemoState';
 import { createDemoHttpAdapter } from './DemoHttpAdapter';
 import { triggerLabCrash, LAB_CRASH_IDS, LAB_WORK_IDS, createLabItems, durationLabel } from './utils/FaultCases';
-import { KitModule, Runtime, Overlay, Snapshot, ResetHook, Value, Mapping, Plugin, PluginContext, Extension,
+import { Adapter, KitModule, Runtime, Overlay, Request, Response, Snapshot, ResetHook, Value, Mapping, Plugin, PluginContext, Extension,
   ExtensionContextPort, ExtensionSnapshotData, ExtensionSectionData,
-  WebResourceSample, WebMockRequest, WebMockResponse } from './HostContract';
+  WebResourceSample, WebMockRequest, WebMockResponse, Record } from './HostContract';
 
 const ORIGIN: string = 'http://127.0.0.1:18765';
+const STAGING_ORIGIN: string = 'http://127.0.0.1:18766';
 export const DEMO_WEB: string = ORIGIN + '/web';
 function uptime(): number { return systemDateTime.getUptime(systemDateTime.TimeType.STARTUP); }
+
+/** Mock 已关闭或失效时也不把演示动作降级为真实 HTTP。 */
+class DemoMockOnlyAdapter implements Adapter {
+  readonly id: string = 'demo.mock';
+  readonly allowedOrigins: string[] = [ORIGIN, STAGING_ORIGIN];
+  async send(_request: Request, _id: string): Promise<Response> { throw new Error('DEMO_MOCK_NO_NETWORK'); }
+  cancel(_id?: string): void {}
+}
 
 /** 宿主自定义面板：由 entry 的 ArkUI Builder 渲染，验证任意 Builder 接入。 */
 @Builder
@@ -109,7 +118,7 @@ class PresentationReset implements ResetHook {
     this.context = context; this.state = state; this.ui = ui;
   }
   async prepare(previous: Snapshot, next: Snapshot): Promise<void> { this.previous = previous; this.next = next; }
-  apply(snapshot: Snapshot): void {
+  apply(snapshot: Snapshot, clearCache: boolean = true): void {
     const app = this.context.getApplicationContext();
     app.setColorMode(snapshot.theme === 'dark' ? ConfigurationConstant.ColorMode.COLOR_MODE_DARK :
       snapshot.theme === 'light' ? ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT :
@@ -118,11 +127,22 @@ class PresentationReset implements ResetHook {
     this.ui.runScopedTask(() => {
       this.state.english = snapshot.language === 'en';
       this.state.environment = snapshot.environment;
-      this.state.repositoryValue = '';
+      if (clearCache) {
+        this.state.repositoryValue = '';
+        this.state.repositoryOrigin = '';
+      }
     });
   }
-  async commit(): Promise<void> { if (this.next) { this.apply(this.next); } }
-  async rollback(): Promise<void> { if (this.previous) { this.apply(this.previous); } }
+  // Mock 开关也会触发热重置。只有缓存所属环境或地址变化，才清空旧响应。
+  private dataSourceChanged(): boolean {
+    const previous = this.previous;
+    const next = this.next;
+    if (!previous || !next || previous.environment !== next.environment) { return true; }
+    return previous.values.find(item => item.key === 'apiBaseUrl')?.value !==
+      next.values.find(item => item.key === 'apiBaseUrl')?.value;
+  }
+  async commit(): Promise<void> { if (this.next) { this.apply(this.next, this.dataSourceChanged()); } }
+  async rollback(): Promise<void> { if (this.previous) { this.apply(this.previous, this.dataSourceChanged()); } }
 }
 class SummaryPlugin implements Plugin {
   id: string = 'demo.summary'; version: number = 1; label: string = 'Demo 请求概览'; order: number = 1;
@@ -169,6 +189,9 @@ export class DemoSession {
   private crashTimer: number = -1;
   private labTimer: number = -1;
   private labBuffers: ArrayBuffer[] = [];
+  private runtimeGeneration: number = 1;
+  private requestSequence: number = 0;
+  private lastRequestFailed: boolean = false;
   private state: DemoState;
   private ui: UIContext;
   private context: common.UIAbilityContext;
@@ -178,6 +201,7 @@ export class DemoSession {
   }
   start(kit: KitModule): Promise<void> {
     this.kit = kit;
+    this.clearRequestCache();
     this.initialSetup = this.initialize(kit);
     return this.initialSetup;
   }
@@ -185,12 +209,22 @@ export class DemoSession {
   async restartRuntime(): Promise<void> {
     if (!this.kit || this.disposed) { return; }
     const kit = this.kit;
+    this.runtimeGeneration++;
+    this.lastRequestFailed = false;
+    this.clearRequestCache();
     this.unsubscribe?.(); this.unsubscribe = undefined;
     this.overlay?.dispose(); this.overlay = undefined;
     const runtime = this.runtime; this.runtime = undefined;
     if (runtime) { await runtime.dispose(); }
     this.storageSetup = undefined;
     await this.initialize(kit);
+  }
+  private clearRequestCache(): void {
+    this.ui.runScopedTask(() => {
+      this.state.repositoryValue = '';
+      this.state.repositoryOrigin = '';
+      this.state.requestReceipt = '';
+    });
   }
   private async initialize(kit: KitModule): Promise<void> {
     const runtime = await kit.createDebugKit(this.context, {
@@ -226,7 +260,8 @@ export class DemoSession {
       // Retain demo controls after first activation so collection toggles do not rebuild them.
       if (snapshot.enabled) { this.state.testingReady = true; }
     }));
-    runtime.network.registerAdapter(createDemoHttpAdapter(kit, [ORIGIN, 'http://127.0.0.1:18766']));
+    runtime.network.registerAdapter(createDemoHttpAdapter(kit, [ORIGIN, STAGING_ORIGIN]));
+    runtime.network.registerAdapter(new DemoMockOnlyAdapter());
     for (const scenario of ['success', 'empty', 'error', 'timeout']) {
       runtime.network.registerMock({
         interfaceId: 'demo.items', scenario: scenario,
@@ -262,6 +297,10 @@ export class DemoSession {
       this.state.ready = true; this.state.enabled = runtime.configuration.getCurrentConfig().enabled;
       if (this.state.enabled) { this.state.testingReady = true; }
       this.state.status = '运行时已连接；首次启用时准备存储示例';
+      this.state.requestReceipt = this.runtimeGeneration === 1
+        ? this.requestText('本次启动尚无请求回执', 'No request receipt since launch')
+        : this.requestText('运行时已重建；内存缓存已清空', 'Runtime rebuilt; memory cache cleared') +
+          ' · #' + this.runtimeGeneration;
     });
     this.recordFirstFrame();
   }
@@ -414,49 +453,90 @@ export class DemoSession {
     this.labBuffers = [];
     this.ui.runScopedTask(() => { this.state.labRunning = false; });
   }
+  private requestText(zh: string, en: string): string { return this.state.english ? en : zh; }
   async request(scenario: string): Promise<void> {
     const runtime = this.runtime;
     if (!runtime || this.disposed) { return; }
-    await runtime.configuration.setFlag('mock.enabled', scenario !== 'network');
-    if (scenario !== 'network') { runtime.network.selectScenario('demo.items', scenario); }
-    const traceId: string = 'demo-request';
-    const record = await runtime.network.request({
-      adapterId: 'demo.http', interfaceId: 'demo.items',
-      url: String(runtime.configuration.get('apiBaseUrl')) + '/items', method: 'GET',
-      headers: [{ key: 'Accept', value: 'application/json' }], body: '', traceId
+    const actionId = ++this.requestSequence;
+    const traceId = 'demo-request-' + actionId;
+    let snapshot = runtime.configuration.getCurrentConfig();
+    let record: Record | undefined;
+    let body: string | undefined;
+    let status: string = '';
+    let source = this.requestText('未确认来源', 'Source unconfirmed');
+    let switching = -1;
+    this.ui.runScopedTask(() => {
+      this.state.requestReceipt = this.requestText('正在处理', 'In progress') + ' #' + actionId;
     });
-    if (!this.disposed) {
-      runtime.events.log('info', 'DemoSession', 'Demo request completed: ' + record.response.status, traceId);
-      this.ui.runScopedTask(() => {
-        this.state.status = record.source + ' · ' + record.response.status + (record.stale ? ' · 已过期，未写缓存' : '');
-        if (!record.stale) { this.state.repositoryValue = record.response.body; }
-      });
+    try {
+      if (scenario === 'local') {
+        source = this.requestText('本地样本（未联网）', 'Local sample (offline)');
+        body = '[{"id":0,"name":"离线样本"}]';
+        status = this.requestText('读取成功', 'Read completed');
+      } else if (scenario === 'cache') {
+        source = this.requestText('内存缓存', 'Memory cache');
+        status = this.state.repositoryOrigin ? this.requestText('命中 #' + this.state.repositoryOrigin,
+          'Hit #' + this.state.repositoryOrigin) : this.requestText('未命中', 'Miss');
+      } else {
+        await runtime.configuration.setFlag('mock.enabled', scenario !== 'network');
+        if (scenario !== 'network') { runtime.network.selectScenario('demo.items', scenario === 'stale' ? 'slow' : scenario); }
+        snapshot = runtime.configuration.getCurrentConfig();
+        if (scenario === 'stale') {
+          // 在慢响应完成前切换修订。运行时本身决定响应是否过期。
+          switching = setTimeout(() => {
+            if (this.runtime === runtime && !this.disposed) {
+              runtime.configuration.setFlag('mock.fallback', runtime.configuration.get('mock.fallback') !== true)
+                .catch(() => {});
+            }
+          }, 120);
+        }
+        record = await runtime.network.request({
+          adapterId: scenario === 'network' ? 'demo.http' : 'demo.mock', interfaceId: 'demo.items',
+          url: String(runtime.configuration.get('apiBaseUrl')) + '/items', method: 'GET',
+          headers: [{ key: 'Accept', value: 'application/json' }], body: '', traceId
+        });
+        status = 'HTTP ' + record.response.status;
+        if (record.response.status >= 200 && record.response.status < 300) { body = record.response.body; }
+      }
+    } catch (error) {
+      const timeout = (error as Error).message === 'NETWORK_TIMEOUT';
+      status = timeout ? this.requestText('请求超时', 'Request timed out') : this.requestText('请求失败', 'Request failed');
+      record = runtime.network.records().find((item: Record) => item.request.traceId === traceId);
+    } finally {
+      if (switching >= 0) { clearTimeout(switching); }
     }
-  }
-  async requestStale(): Promise<void> {
-    const runtime = this.runtime;
-    if (!runtime || this.disposed) { return; }
-    await runtime.configuration.setFlag('mock.enabled', true);
-    runtime.network.selectScenario('demo.items', 'slow');
-    // Change the config version while the delayed mock is still in flight.
-    const switching = new Promise<void>((resolve: () => void) => {
-      setTimeout(() => {
-        const fallback: boolean = runtime.configuration.get('mock.fallback') === true;
-        runtime.configuration.setFlag('mock.fallback', !fallback).then(() => resolve(), () => resolve());
-      }, 120);
-    });
-    const record = await runtime.network.request({
-      adapterId: 'demo.http', interfaceId: 'demo.items',
-      url: String(runtime.configuration.get('apiBaseUrl')) + '/items', method: 'GET',
-      headers: [{ key: 'Accept', value: 'application/json' }], body: '', traceId: 'demo-stale'
-    });
-    await switching;
-    if (!this.disposed) {
-      this.ui.runScopedTask(() => {
-        this.state.status = record.source + ' · ' + record.response.status + (record.stale ? ' · 已过期，未写缓存' : '');
-        if (!record.stale) { this.state.repositoryValue = record.response.body; }
-      });
+    if (this.disposed || this.runtime !== runtime || this.requestSequence !== actionId) { return; }
+    const revision = record?.configVersion ?? snapshot.version;
+    const current = runtime.configuration.getCurrentConfig().version;
+    const stale = record?.stale === true || current !== revision;
+    if (record) {
+      if (record.source === 'network' && record.response.status > 0) {
+        source = this.requestText('真实回环', 'Loopback HTTP');
+      } else if (record.source === 'mock' || record.source === 'rule' || record.source === 'fallback') {
+        source = record.source === 'fallback' ? 'Mock · fallback' : 'Mock';
+      }
     }
+    const wrote = scenario !== 'stale' && !stale && body !== undefined;
+    const recovered = wrote && this.lastRequestFailed && scenario !== 'local';
+    if (scenario !== 'local' && scenario !== 'cache') { this.lastRequestFailed = !wrote; }
+    const summary = '#' + actionId + ' · ' + source + ' · ' + status +
+      '\n' + (record?.environment ?? snapshot.environment) + ' · ' + this.requestText('配置修订 ', 'Revision ') +
+      revision + (revision !== current ? ' → ' + current : '') +
+      ' · ' + this.requestText('运行时 #', 'Runtime #') + this.runtimeGeneration +
+      '\n' + (stale ? this.requestText('迟到结果', 'Late result') + ' · ' : '') +
+      (wrote ? this.requestText('已写缓存', 'Cache updated') : this.requestText('未写缓存', 'Cache unchanged')) +
+      (recovered ? ' · ' + this.requestText('请求已恢复', 'Request recovered') : '');
+    runtime.events.log('info', 'DemoSession', summary.replaceAll('\n', ' · '), traceId);
+    this.ui.runScopedTask(() => {
+      if (wrote && body !== undefined) {
+        this.state.repositoryValue = body;
+        this.state.repositoryOrigin = String(actionId);
+      }
+      if (record && record.response.status > 0) {
+        this.state.status = record.source + ' · ' + record.response.status + (stale ? ' · 已过期，未写缓存' : '');
+      }
+      this.state.requestReceipt = summary;
+    });
   }
   attachWeb(controller: webview.WebviewController): () => Promise<void> {
     return this.runtime?.web.register({ id: 'demo.web', label: '本机演示页面', controller: controller,

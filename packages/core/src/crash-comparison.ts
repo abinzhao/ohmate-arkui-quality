@@ -137,6 +137,7 @@ function evidenceSummary(id: string, facts: CrashData['facts'], candidates: read
 interface ReviewRequest {
   payloadHash: string;
   bytes: number;
+  evidenceIds: readonly string[];
   execute(transport: CrashModelTransport, signal: AbortSignal): Promise<Pick<CrashComparisonObservation, 'model' | 'evidence'>>;
 }
 
@@ -174,7 +175,7 @@ function requestFor(messages: { role: string; content: string }[], payloadHash: 
   rule: CrashComparisonObservation['rule'],
   answers: ReadonlyMap<string, { answer: CrashComparisonAnswer; verification: NonNullable<CrashComparisonModel['verification']> }>,
   allowed: ReadonlySet<string>, evidenced: ReadonlyMap<string, string>): ReviewRequest {
-  return { payloadHash, bytes, async execute(transport, outer) {
+  return { payloadHash, bytes, evidenceIds: Object.freeze([...allowed]), async execute(transport, outer) {
     const started = performance.now(), deadline = AbortSignal.timeout(CRASH_COMPARISON_TIMEOUT_MS);
     const signal = AbortSignal.any([outer, deadline]);
     const model: CrashComparisonModel = { status: 'invalid', reason: 'invalid-output', inputHash: rule.inputHash,

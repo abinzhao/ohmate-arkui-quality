@@ -30,6 +30,13 @@ const supplementTitle = (receipt: CrashEvidenceSupplement) =>
 const supplementSiteLabel = (receipt: CrashEvidenceSupplement) =>
   receipt.kind === 'js-source-map' ? '补证后调用线索' : '补证后故障线程参考';
 
+const detectorStackRoles = { access: '违规操作栈', allocation: '分配栈', release: '释放栈', previousRelease: '先前释放栈' } as const;
+const detectorTermination = {
+  'reported-abort': '检测器报告 ABORTING；未关联同一事故的系统记录。',
+  'faultlog-signal': '同报告的系统信号与故障线程已关联。',
+  'not-established': '未证实进程因本报告终止。'
+} as const;
+
 export function renderCrashMarkdown(data: CrashData, run: QualityRun, knowledgeVersion: string, knowledgeHash: string, freezeNote?: string): string {
   const { triage, buildIdentity, symbols, restoration, evidenceSupplement, facts, sourceContext, candidates,
     location, repairPlan, problemReferences, articleReferences, freezeSupplement, freezeLink, errorCodeChains } = data;
@@ -73,7 +80,11 @@ export function renderCrashMarkdown(data: CrashData, run: QualityRun, knowledgeV
     `知识版本：${knowledgeVersion}\n\n知识内容：${knowledgeHash}\n\n模型身份：${data.ai.identity ? JSON.stringify(data.ai.identity) : '未配置或未调用'}\n\n` +
     `类型：${facts.family}\n\n错误：${facts.errorName ?? facts.signal ?? '缺失'}\n\n消息：${facts.message ?? facts.signalCode ?? '缺失'}\n\n` +
     (facts.code ? `错误码：${facts.code}\n\n` : '') +
-    facts.frames.map(f => `- ${f.raw}`).join('\n') +
+    (facts.sanitizer?.association === 'standalone' ? '' : facts.frames.map(f => `- ${f.raw}`).join('\n')) +
+    (facts.sanitizer ? `\n\n# 检测器证据\n\n${facts.sanitizer.detector} · ${facts.sanitizer.kind} · 日志第 ${facts.sanitizer.headerLine} / ${facts.sanitizer.summaryLine} 行\n\n` +
+      detectorTermination[facts.sanitizer.termination] + '\n\n' +
+      Object.entries(facts.sanitizer.frames).filter(([, frames]) => frames.length).map(([role, frames]) =>
+        `## ${detectorStackRoles[role as keyof typeof detectorStackRoles]}\n\n` + frames.map(frame => `- ${frame.raw}`).join('\n')).join('\n\n') : '') +
     (facts.nativeModuleErrors?.length ? `\n\n# Native 模块加载失败（NativeModuleErrorInfo）\n\n` +
       facts.nativeModuleErrors.map(item => `- ${item.module ?? '未知模块'}${item.code ? ` · ${item.code}` : ''} · ${item.message}`).join('\n') +
       `\n\n共 ${facts.nativeModuleErrors.length} 条（最多 20 条）；这些条目不是崩溃调用栈，不能把全部加载失败归因为根因。` : '') +
@@ -237,7 +248,12 @@ export function renderCrashHtml(data: CrashData, run: QualityRun, freezeNote?: s
         samples.map(sample => `<li>${esc(sample.sourceAt ?? sample.at)} · L${sample.line} · <code>${esc(sample.topFrame)}</code></li>`)
           .join('') + '</ul>').join('') +
       '</section>' : '') +
-    `<section><h2>${facts.family === 'freeze' ? '故障目标采样栈' : '故障线程栈'}</h2>` +
-    `${facts.frames.length ? `<pre>${esc(facts.frames.map(item => item.raw).join('\n'))}</pre>` : '<p>未取得故障栈。</p>'}</section>` +
+    (facts.sanitizer ? `<section><h2>检测器证据</h2><p>${esc(facts.sanitizer.detector)} · ${esc(facts.sanitizer.kind)} · 日志第 ${facts.sanitizer.headerLine} / ${facts.sanitizer.summaryLine} 行</p>` +
+      `<p>${esc(detectorTermination[facts.sanitizer.termination])}</p>` +
+      Object.entries(facts.sanitizer.frames).filter(([, frames]) => frames.length).map(([role, frames]) =>
+        `<h3>${detectorStackRoles[role as keyof typeof detectorStackRoles]}</h3><pre>${esc(frames.map(frame => frame.raw).join('\n'))}</pre>`).join('') + '</section>' : '') +
+    (facts.sanitizer?.association === 'standalone' ? '' :
+      `<section><h2>${facts.family === 'freeze' ? '故障目标采样栈' : '故障线程栈'}</h2>` +
+      `${facts.frames.length ? `<pre>${esc(facts.frames.map(item => item.raw).join('\n'))}</pre>` : '<p>未取得故障栈。</p>'}</section>`) +
     `<details><summary>查看完整报告原文</summary><pre>${esc(data.markdown)}</pre></details></main></body></html>`;
 }

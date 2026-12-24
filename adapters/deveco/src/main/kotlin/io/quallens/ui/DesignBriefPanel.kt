@@ -20,7 +20,7 @@ class DesignBriefPanel(
     private var draft = DesignBriefGuide.BriefDraft()
     private var errorVisible = false
     private var lastMissing: List<String> = emptyList()
-    private var reviseAdjust = false
+    private var advancedOpen = false
     private var parentTitle = ""
     private var parentVersion = 1
     private var firstFocusable: JComponent? = null
@@ -50,7 +50,7 @@ class DesignBriefPanel(
         val fresh = options.copy(devices = options.devices.ifEmpty { mutableListOf("phone") }.toMutableList())
         fresh.parentDesignId = null; fresh.targetPageId = null; fresh.targetPageTitle = null
         draft = DesignBriefGuide.BriefDraft(options = fresh)
-        errorVisible = false; lastMissing = emptyList(); reviseAdjust = false; parentTitle = ""; parentVersion = 1
+        errorVisible = false; lastMissing = emptyList(); advancedOpen = false; parentTitle = ""; parentVersion = 1
         render()
     }
 
@@ -60,7 +60,7 @@ class DesignBriefPanel(
         inherited.parentDesignId = designId; inherited.targetPageId = pageId; inherited.targetPageTitle = pageTitle
         draft = DesignBriefGuide.BriefDraft(revisionText = initialRequirement, options = inherited)
         parentTitle = designTitle; parentVersion = version
-        errorVisible = false; lastMissing = emptyList(); reviseAdjust = false
+        errorVisible = false; lastMissing = emptyList(); advancedOpen = false
         render()
     }
 
@@ -529,14 +529,10 @@ class DesignBriefPanel(
                         else WorkbenchText.text("UI 设计需求", "UI design brief")).apply {
                         name = "quallens.design-brief-title"; font = WorkbenchStyles.font(14f, true); foreground = WorkbenchStyles.text
                     })
-                    val tag = if (revising) WorkbenchText.text("设计 ${draft.options.parentDesignId.orEmpty().take(8)} · 第 $parentVersion 版",
-                        "Design ${draft.options.parentDesignId.orEmpty().take(8)} · v$parentVersion")
-                        else WorkbenchText.text("新建设计", "New design")
-                    add(WorkbenchBadge(tag, WorkbenchStyles.card, WorkbenchStyles.line, WorkbenchStyles.tertiary, 5, 6, 2, false))
                 }
                 add(titleRow)
                 add(JLabel(if (revising) WorkbenchText.text("仅修改所选页面，其余页面与参数保持不变", "Only the selected page changes; other options stay")
-                    else WorkbenchText.text("填写关键信息，生成高保真界面与规范说明", "Describe the essentials for a previewable UI and spec")).apply {
+                    else WorkbenchText.text("从一句需求开始", "Start with a short brief")).apply {
                     font = WorkbenchStyles.font(11.5f); foreground = WorkbenchStyles.tertiary
                     alignmentX = 0f
                 })
@@ -552,114 +548,66 @@ class DesignBriefPanel(
         body.add(full(header)); body.add(WorkbenchKit.gap(11))
 
         if (!revising) {
+            val count = JLabel("${draft.description.length} / 16000").apply {
+                font = WorkbenchStyles.font(10f); foreground = WorkbenchStyles.tertiary
+            }
+            val description = textAreaField("quallens.design-brief-desc", draft.description,
+                WorkbenchText.text("例如：为社区居民设计一页登录，支持手机号、密码和错误提示。",
+                    "e.g. Design one sign-in page for residents, with phone, password and error messages."),
+                invalid("description")) { draft.description = it; count.text = "${it.length} / 16000"; clearError() }
+            firstFocusable = (description.getComponent(0) as? JBScrollPane)?.viewport?.view as? JComponent
+            body.add(full(labelWithCount(description, count,
+                labelRow(WorkbenchText.text("谁在什么场景完成什么", "Who is this for and what should they do?"), required = true))))
+            body.add(WorkbenchKit.gap(9))
+            body.add(full(fieldBlock(labelRow(WorkbenchText.text("页面范围", "Page scope")), scopeControl())))
+            body.add(WorkbenchKit.gap(7))
+            body.add(full(devicesRow()))
+            val styles = styleRows()
+            body.add(WorkbenchKit.gap(5)); body.add(full(styles[1]))
+            val options = VerticalPanel().apply {
+                isVisible = advancedOpen
+                border = WorkbenchMetrics.inset(8, 0, 2, 0)
+            }
+            val disclosure = WorkbenchStyles.quiet(WorkbenchStyles.button(
+                WorkbenchText.text("详细要求", "More requirements"), "quallens.design-brief-advanced") {
+                advancedOpen = !advancedOpen; options.isVisible = advancedOpen; body.revalidate(); body.repaint()
+            })
+            body.add(disclosure)
             val product = textField("quallens.design-brief-product", draft.product,
-                WorkbenchText.text("例如：门店设备管理", "e.g. Store device management"), invalid("product")) {
+                WorkbenchText.text("例如：社区服务", "e.g. Community services"), invalid("product")) {
                 draft.product = it; clearError()
             }
             val users = textField("quallens.design-brief-users", draft.users,
-                WorkbenchText.text("例如：门店店长与巡店员", "e.g. Store managers and field staff"), invalid("users")) {
+                WorkbenchText.text("例如：社区居民", "e.g. Neighborhood residents"), invalid("users")) {
                 draft.users = it; clearError()
             }
-            firstFocusable = product
-            body.add(full(fieldBlock(labelRow(WorkbenchText.text("产品 / 场景", "Product / scenario"), required = true), product)))
-            body.add(WorkbenchKit.gap(9))
-            body.add(full(fieldBlock(labelRow(WorkbenchText.text("目标用户", "Target users"), required = true), users)))
-            body.add(WorkbenchKit.gap(9))
-            body.add(full(devicesRow()))
-            body.add(WorkbenchKit.gap(9))
-
-            val scopeField = fieldBlock(labelRow(WorkbenchText.text("页面范围", "Page scope"), required = true), scopeControl())
-            val pageField = fieldBlock(labelRow(WorkbenchText.text("页面类型", "Page type")), pageTypeControl())
-            body.add(full(object : JPanel(GridLayout(1, 2, JBUI.scale(10), 0)) {
-                init { isOpaque = false; add(scopeField); add(pageField) }
-            }))
-            body.add(WorkbenchKit.gap(10))
-
-            val styleTitle = JLabel(WorkbenchText.text("视觉风格", "Visual style")).apply {
-                font = WorkbenchStyles.font(11.5f); foreground = WorkbenchStyles.tertiary
-            }
-            body.add(full(styleTitle)); body.add(WorkbenchKit.gap(4))
-            styleRows().forEach { row -> body.add(full(row)); body.add(WorkbenchKit.gap(4)) }
-            body.add(WorkbenchKit.gap(6))
-
-            val descCount = JLabel("${draft.description.length} / 16000").apply {
-                font = WorkbenchStyles.font(10f); foreground = WorkbenchStyles.tertiary
-                horizontalAlignment = SwingConstants.RIGHT
-            }
-            val descTop = labelRow(WorkbenchText.text("页面描述", "Page description"), required = true,
-                hint = WorkbenchText.text("说明页面名称、目标、核心内容与关键操作", "Page name, goal, key content and key actions"))
-            val descArea = textAreaField("quallens.design-brief-desc", draft.description,
-                WorkbenchText.text("例如：首页展示设备总览与告警，点击设备进入详情…", "e.g. Home shows device overview and alerts; tap a device to open details…"),
-                invalid("description")) { draft.description = it; descCount.text = "${it.length} / 16000"; clearError() }
-            body.add(full(labelWithCount(descArea, descCount, descTop)))
-            body.add(WorkbenchKit.gap(9))
-
             val constraints = textField("quallens.design-brief-constraints", draft.constraints,
-                WorkbenchText.text("例如：保留品牌元素、不要出现的页面、仅示例数据等", "e.g. Brand elements to keep, pages to avoid, sample data only"), false) {
+                WorkbenchText.text("例如：保留品牌蓝，禁用渐变，必须有失败重试", "e.g. Keep brand blue, no gradients, include retry"), false) {
                 draft.constraints = it
             }
-            body.add(full(fieldBlock(labelRow(WorkbenchText.text("约束", "Constraints"), hint = WorkbenchText.text("可选", "Optional")), constraints)))
+            options.add(full(fieldBlock(labelRow(WorkbenchText.text("产品 / 场景", "Product / scenario")), product)))
+            options.add(WorkbenchKit.gap(7))
+            options.add(full(fieldBlock(labelRow(WorkbenchText.text("目标用户", "Target users")), users)))
+            options.add(WorkbenchKit.gap(7))
+            options.add(full(fieldBlock(labelRow(WorkbenchText.text("页面类型", "Page type")), pageTypeControl())))
+            options.add(WorkbenchKit.gap(7)); options.add(full(styles[0])); options.add(full(styles[2]))
+            options.add(WorkbenchKit.gap(7))
+            options.add(full(fieldBlock(labelRow(WorkbenchText.text("约束与必有状态", "Constraints and required states")), constraints)))
+            body.add(full(options))
         } else {
-            val inheritBox = object : JPanel(BorderLayout()) {
-                override fun paintComponent(g: Graphics) {
-                    val copy = g.create() as Graphics2D
-                    copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-                    val arc = WorkbenchMetrics.radiusControl
-                    copy.color = WorkbenchStyles.pane; copy.fillRoundRect(0, 0, width, height, arc, arc)
-                    copy.color = WorkbenchStyles.line; copy.drawRoundRect(0, 0, width - 1, height - 1, arc, arc)
-                    copy.dispose(); super.paintComponent(g)
-                }
-            }.apply {
-                isOpaque = false; border = WorkbenchMetrics.inset(8, 9, 8, 9)
-                val content = JPanel().apply {
-                    isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS)
-                    val row = JPanel(BorderLayout(JBUI.scale(8), 0)).apply {
-                        isOpaque = false
-                        val left = JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(5), 0)).apply {
-                            isOpaque = false
-                            add(JLabel(WorkbenchText.text("继承参数", "Inherited")).apply {
-                                font = WorkbenchStyles.font(11f); foreground = WorkbenchStyles.tertiary
-                            })
-                            add(WorkbenchBadge(DesignBriefGuide.styleLabelText(draft.options.style), WorkbenchStyles.card, WorkbenchStyles.line, WorkbenchStyles.muted, 5, 6, 2, false))
-                            add(WorkbenchBadge(DesignBriefGuide.themeLabelText(draft.options.theme), WorkbenchStyles.card, WorkbenchStyles.line, WorkbenchStyles.muted, 5, 6, 2, false))
-                            add(WorkbenchBadge(DesignBriefGuide.deviceLabelText(draft.options.devices.firstOrNull() ?: "phone"),
-                                WorkbenchStyles.card, WorkbenchStyles.line, WorkbenchStyles.muted, 5, 6, 2, false))
-                        }
-                        add(left, BorderLayout.CENTER)
-                        add(WorkbenchStyles.quiet(WorkbenchStyles.button(
-                            if (reviseAdjust) WorkbenchText.text("收起", "Hide") else WorkbenchText.text("调整", "Adjust"),
-                            "quallens.design-brief-adjust") { reviseAdjust = !reviseAdjust; render() }).apply {
-                            font = WorkbenchStyles.font(11f); border = WorkbenchMetrics.inset(3, 7, 3, 7)
-                        }, BorderLayout.EAST)
-                    }
-                    add(row)
-                    if (reviseAdjust) {
-                        add(WorkbenchKit.gap(6))
-                        add(object : JPanel(BorderLayout()) {
-                            override fun paintComponent(g: Graphics) {
-                                g.color = WorkbenchStyles.line; g.fillRect(0, 0, width, 1); super.paintComponent(g)
-                            }
-                        }.apply { isOpaque = false; border = WorkbenchMetrics.inset(1, 0, 5, 0) })
-                        styleRows().forEach { style ->
-                            add(style); add(WorkbenchKit.gap(4))
-                        }
-                    }
-                    components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
-                }
-                add(content, BorderLayout.CENTER)
-            }
-            body.add(full(inheritBox)); body.add(WorkbenchKit.gap(10))
-
+            val deviceSummary = draft.options.devices.joinToString(" + ", transform = DesignBriefGuide::deviceLabelText)
+            body.add(full(WorkbenchKit.description(WorkbenchText.text(
+                "保持：设备 $deviceSummary、主题、导航关系及其他页面。",
+                "Keep: $deviceSummary, theme, navigation and other pages.")).apply { name = "quallens.design-brief-kept" }))
+            body.add(WorkbenchKit.gap(10))
             val revCount = JLabel("${draft.revisionText.length} / 16000").apply {
                 font = WorkbenchStyles.font(10f); foreground = WorkbenchStyles.tertiary
-                horizontalAlignment = SwingConstants.RIGHT
             }
             val revTop = labelRow(WorkbenchText.text("修改要求", "What to change"), required = true)
             val revArea = textAreaField("quallens.design-brief-revision", draft.revisionText,
-                WorkbenchText.text("例如：顶部增加设备状态筛选，并压缩概览卡片间距…", "e.g. Add status filters at top and tighten overview card spacing…"),
+                WorkbenchText.text("例如：增加筛选入口，缩小概览卡片间距…", "e.g. Add a filter and tighten overview card spacing…"),
                 invalid("revision")) { draft.revisionText = it; revCount.text = "${it.length} / 16000"; clearError() }
-            val revInner = revArea.getComponent(0) as? JBScrollPane
-            firstFocusable = revInner?.viewport?.view as? JComponent
+            firstFocusable = (revArea.getComponent(0) as? JBScrollPane)?.viewport?.view as? JComponent
             body.add(full(labelWithCount(revArea, revCount, revTop)))
         }
 
@@ -674,23 +622,19 @@ class DesignBriefPanel(
 
         val footer = JPanel(BorderLayout(JBUI.scale(10), 0)).apply {
             isOpaque = false; border = WorkbenchMetrics.inset(10, 0, 0, 0)
-            add(JLabel(if (revising) WorkbenchText.text("描述要修改的内容即可；未提及部分保持不变", "Describe the changes; anything unmentioned stays the same")
-                else WorkbenchText.text("带 * 为必填 · 也可以直接在下方描述应用", "* Required · You can also describe the app below")).apply {
-                font = WorkbenchStyles.font(10.5f); foreground = WorkbenchStyles.tertiary
-            }, BorderLayout.CENTER)
-            add(JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(5), 0)).apply {
+            add(JPanel(WrapLayout().apply { hgap = JBUI.scale(5); vgap = JBUI.scale(4) }).apply {
                 isOpaque = false
                 if (!revising) add(WorkbenchStyles.quiet(WorkbenchStyles.button(
                     WorkbenchText.text("重置", "Reset"), "quallens.design-brief-reset") { resetValues() }).apply {
                     font = WorkbenchStyles.font(12f); border = WorkbenchMetrics.inset(7, 8, 7, 8)
                 })
                 add(WorkbenchStyles.primary(WorkbenchStyles.button(
-                    if (revising) WorkbenchText.text("生成修订", "Generate revision") else WorkbenchText.text("生成 UI 设计", "Generate UI design"),
+                    if (revising) WorkbenchText.text("生成修订", "Generate revision") else WorkbenchText.text("生成设计", "Generate design"),
                     "quallens.design-brief-submit") { submit() }).apply {
                     icon = WorkbenchIcons.get("spark", 12, WorkbenchStyles.onAccent); iconTextGap = JBUI.scale(5)
                     font = WorkbenchStyles.font(12f, true); border = WorkbenchMetrics.inset(7, 11, 7, 11)
                 })
-            }, BorderLayout.EAST)
+            }, BorderLayout.CENTER)
         }
         body.add(WorkbenchKit.gap(2)); body.add(full(footer))
 

@@ -314,7 +314,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         val body = JPanel(BorderLayout()).apply { isOpaque = false; border = WorkbenchMetrics.inset(14, 12, 0, 12) }
         add(WorkbenchColumn(body, WorkbenchTokens.settingsWidth), BorderLayout.CENTER)
         addModelButton = WorkbenchStyles.primary(WorkbenchStyles.button(text("新增模型", "Add model"), "quallens.settings-model-add") { editModel(null) })
-        disableModelButton = WorkbenchStyles.quiet(WorkbenchStyles.button(text("不使用模型", "No model"), "quallens.settings-model-disable") { change { activeModelId = "" } })
+        disableModelButton = WorkbenchStyles.quiet(WorkbenchStyles.button(text("不使用模型", "No model"), "quallens.settings-model-disable") { changeModel { activeModelId = "" } })
 
         section("general", text("常规", "General"), "") { page ->
             page.add(SettingsSection(text("检查与提醒", "Checks & notifications"),
@@ -374,9 +374,10 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             page.add(summary); gap(page)
             page.add(fullWidth(modelCards)); gap(page)
             page.add(actions(addModelButton, disableModelButton,
-                WorkbenchStyles.quiet(WorkbenchStyles.button(text("按 URL 添加", "Add by URL"), "quallens.settings-model-url-add") { editModel(null, focusUrl = true) }))); gap(page)
-            page.add(WorkbenchStyles.note(text("最多 16 个模型。远端模型会接收脱敏上下文。",
-                "Up to 16 models. Remote models receive redacted context.")))
+                WorkbenchStyles.quiet(WorkbenchStyles.button(text("导入当前工程的模型", "Import models from this project"),
+                    "quallens.settings-model-import") { importModels() }))); gap(page)
+            page.add(WorkbenchStyles.note(text("模型与 Key 保存在本机，所有工程共用。远端模型会接收脱敏上下文。",
+                "Models and keys are stored on this computer and shared across projects. Remote models receive redacted context.")))
         }
 
         contextSection("memory", text("记忆", "Memory"), text("项目记忆", "Project memory"), memoryEnabled, memorySummary, memory,
@@ -936,6 +937,68 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         val previous = state.snapshot()
         runCatching { persist(state.snapshot().apply(update), previous) }.onFailure { showFailure(it) }
     }
+    private fun changeModel(update: QualLensPreferences.Options.() -> Unit) {
+        runCatching { persistModels(state.snapshot().apply(update)) }.onFailure { showFailure(it) }
+    }
+    private fun persistModels(candidate: QualLensPreferences.Options, keyChange: JsonObject? = null,
+                              secret: CharArray? = null): java.util.concurrent.CompletableFuture<QualLensPreferences.Options> {
+        val payload = try {
+            check(!saving) { "CONFIG_BUSY" }
+            check(candidate.modelSettingsError.isEmpty()) { candidate.modelSettingsError }
+            QualLensPreferences.validate(candidate)
+            AgentConfigCodec.modelSettingsSave(candidate).apply { keyChange?.let { add("keyChange", it) } }
+        } catch (failure: Throwable) {
+            secret?.fill('\u0000'); throw failure
+        }
+        saving = true; busy(text("正在保存模型…", "Saving models…"))
+        val completion = java.util.concurrent.CompletableFuture<QualLensPreferences.Options>()
+        val request = runCatching { modelRequest(payload, secret) }
+            .getOrElse { secret?.fill('\u0000'); java.util.concurrent.CompletableFuture.failedFuture(it) }
+        request.whenComplete { saved, failure -> SwingUtilities.invokeLater {
+            saving = false; idle()
+            if (failure == null) {
+                state.applyModels(saved.getAsJsonObject("modelSettings"))
+                error.text = ""; completion.complete(state.snapshot())
+            } else {
+                showFailure(failure); completion.completeExceptionally(failure)
+            }
+            refresh()
+        } }
+        return completion
+    }
+    private fun importModels() {
+        if (saving || dialogOpen) return
+        val before = state.snapshot()
+        busy(text("正在查看旧工程模型…", "Reading project models…"))
+        modelRequest(JsonObject().apply { addProperty("operation", "model.settings.importPreview") }, null)
+            .whenComplete { result, failure -> SwingUtilities.invokeLater {
+                idle()
+                if (failure != null) { showFailure(failure); return@invokeLater }
+                if (dialogOpen || saving) return@invokeLater
+                if (result.get("revision").asLong != before.modelRevision || state.snapshot().modelRevision != before.modelRevision) {
+                    showFailure(IllegalStateException("MODEL_SETTINGS_CONFLICT")); return@invokeLater
+                }
+                val available = result.getAsJsonArray("available").map { AgentConfigCodec.decodeModel(it.asJsonObject) }
+                val duplicates = result.getAsJsonArray("duplicates").map { AgentConfigCodec.decodeModel(it.asJsonObject) }
+                val previousDefault = result.get("previousDefaultModelId").asString
+                val description = buildString {
+                    appendLine(text("只导入模型参数；已有配置和 Key 保持不变。", "Import model settings only. Existing settings and keys are kept."))
+                    if (previousDefault.isNotEmpty()) appendLine(text("旧默认项：$previousDefault", "Previous default: $previousDefault"))
+                    if (available.isEmpty()) appendLine(text("没有可导入的新模型。", "No new models to import."))
+                    available.forEach { appendLine("${it.name} · ${it.model} · ${it.endpoint}") }
+                    if (duplicates.isNotEmpty()) appendLine(text("已存在，跳过：", "Already configured; skipped:") +
+                        duplicates.joinToString("、") { it.name })
+                }
+                val preview = JBScrollPane(JTextArea(description).apply {
+                    isEditable = false; columns = 45; rows = minOf(12, 3 + available.size + duplicates.size)
+                    lineWrap = true; wrapStyleWord = true
+                })
+                if (available.isEmpty()) JOptionPane.showMessageDialog(this, preview)
+                else if (JOptionPane.showConfirmDialog(this, preview, text("导入模型", "Import models"),
+                        JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION)
+                    changeModel { models.addAll(available) }
+            } }
+    }
     private var saving = false
     private var busyCount = 0
     private fun showFailure(failure: Throwable) {
@@ -1087,24 +1150,20 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     private fun renderModels(options: QualLensPreferences.Options) {
         modelDuplicates = ModelDisplay.duplicateNames(options.models)
         modelCards.removeAll()
+        if (options.modelSettingsError.isNotEmpty()) modelCards.addRow(SettingsRow(
+            text("无法读取本机模型设置", "Could not read local model settings"), options.modelSettingsError))
         if (options.models.isEmpty()) {
             modelCards.addRow(SettingsRow(
                 text("还没有模型", "No models yet"),
                 text("可新增本地或远端模型，之后在输入区切换。",
                     "Add a local or remote model, then switch in the composer.")))
         }
-        options.models.sortedBy { it.id != options.activeModelId }.groupBy(ModelDisplay::group).forEach { (group, grouped) ->
-            val first = grouped.first()
-            val heading = ModelDisplay.provider(first)
-            modelCards.addRow(SettingsRow(heading, group.second,
-                WorkbenchStyles.quiet(WorkbenchStyles.button(text("添加模型", "Add model"),
-                    "quallens.settings-provider-add-${first.id}") { editModel(null, group = first) })))
-            grouped.forEach { item ->
+        options.models.sortedBy { it.id != options.activeModelId }.forEach { item ->
             val active = item.id == options.activeModelId
             val actions = JPanel(WrapLayout().apply { hgap = WorkbenchMetrics.px(4); vgap = WorkbenchMetrics.px(3) }).apply {
                 isOpaque = false
                 if (!active) add(WorkbenchStyles.button(text("使用模型", "Use model"),
-                    "quallens.settings-model-use-${item.id}") { change { activeModelId = item.id } })
+                    "quallens.settings-model-use-${item.id}") { changeModel { activeModelId = item.id } })
                 add(WorkbenchStyles.button(text("编辑", "Edit"), "quallens.settings-model-edit-${item.id}") { editModel(item.id) })
                 val more = WorkbenchStyles.quiet(WorkbenchStyles.button(text("更多", "More"), "quallens.settings-model-more-${item.id}") {})
                 more.addActionListener {
@@ -1114,7 +1173,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                                 if (JOptionPane.showConfirmDialog(this@PreferencesPanel,
                                         text("删除「${ModelDisplay.primary(item)}」的配置？", "Delete the configuration for ${ModelDisplay.primary(item)}?"),
                                         text("删除模型", "Delete model"), JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
-                                    change { models.removeIf { it.id == item.id }; if (activeModelId == item.id) activeModelId = "" }
+                                    changeModel { models.removeIf { it.id == item.id }; if (activeModelId == item.id) activeModelId = "" }
                                 }
                             }
                         })
@@ -1123,8 +1182,9 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                 add(more)
             }
             val description = listOfNotNull(text("当前模型", "Active").takeIf { active },
-                text("需重新录入 Key", "Re-enter API key").takeIf { item.credentialSource in setOf("env", "keychain") },
-                ModelDisplay.secondary(item) ?: item.model, ModelDisplay.distinction(item, options.models))
+                text("待配置 API Key", "API key needed").takeIf { item.type != "local" && !item.hasKey },
+                ModelDisplay.provider(item), ModelDisplay.secondary(item) ?: item.model,
+                ModelDisplay.group(item).second, ModelDisplay.distinction(item, options.models))
                 .filter { it.isNotBlank() }.distinct().joinToString(" · ")
             modelCards.addRow(SettingsRow(ModelDisplay.primary(item), description, actions).apply {
                 name = "quallens.settings-model-card-${item.id}"
@@ -1132,7 +1192,6 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                     text("${ModelDisplay.primary(item)} · 当前模型", "${ModelDisplay.primary(item)} · Active model")
                     else ModelDisplay.primary(item)
             })
-            }
         }
         modelCards.revalidate(); modelCards.repaint()
     }
@@ -1169,34 +1228,37 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     private fun dialogForm() = WorkbenchScrollPanel().apply {
         isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS); border = WorkbenchMetrics.inset(4)
     }
-    private fun editModel(id: String?, preset: ModelPreset? = null, focusUrl: Boolean = false, group: QualLensPreferences.ModelOptions? = null) {
+    private fun editModel(id: String?) {
         if (dialogOpen) return
         if (id == null && state.snapshot().models.size >= 16) {
             error.text = text("最多配置 16 个模型", "Up to 16 models"); return
         }
         val options = state.snapshot()
+        if (options.modelSettingsError.isNotEmpty()) { showFailure(IllegalStateException(options.modelSettingsError)); return }
         val item = options.models.firstOrNull { it.id == id }
-        val initialPreset = preset ?: if (id == null && !focusUrl && group == null) modelPresets.first() else null
+        val initialPreset = if (id == null) modelPresets.first() else null
         modelName.text = item?.name ?: initialPreset?.name?.takeIf { it.isNotEmpty() }
             ?: text("模型 ${options.models.size + 1}", "Model ${options.models.size + 1}")
-        endpoint.text = item?.endpoint ?: group?.endpoint ?: initialPreset?.endpoint.orEmpty()
+        endpoint.text = item?.endpoint ?: initialPreset?.endpoint.orEmpty()
         model.text = item?.model ?: initialPreset?.model.orEmpty()
         activeModel.isSelected = item?.id == options.activeModelId || options.models.isEmpty()
         val form = dialogForm()
         val protocol = JComboBox(arrayOf("local", "deepseek", "openai", "anthropic")).apply {
             name = "quallens.settings-model-protocol"; font = WorkbenchStyles.font(12f)
-            selectedItem = QualLensPreferences.providerType(endpoint.text, item?.type ?: group?.type ?: initialPreset?.protocol.orEmpty())
+            selectedItem = QualLensPreferences.providerType(endpoint.text, item?.type ?: initialPreset?.protocol.orEmpty())
         }
-        val authRequired = check(text("本地接口使用 API Key", "Use an API key for this local endpoint"),
-            "quallens.settings-model-local-key").apply {
-            isSelected = (item ?: group)?.credentialSource?.isNotEmpty() == true
-        }
-        var keyUpdated = false
-        fun providerDraft() = AgentConfigCodec.provider(QualLensPreferences.ModelOptions(
+        val entryId = id ?: UUID.randomUUID().toString()
+        fun addressDraft() = QualLensPreferences.ModelOptions(
             endpoint = endpoint.text.trim(), model = model.text.trim().ifEmpty { "catalog" },
-            type = protocol.selectedItem as String,
-            credentialSource = if (protocol.selectedItem == "local" && !authRequired.isSelected) "" else "vault"))
-        val vault = ModelVaultControls(this, modelRequest, ::providerDraft) { keyUpdated = true }
+            type = protocol.selectedItem as String)
+        fun providerDraft() = AgentConfigCodec.provider(addressDraft())
+        val keyControls = ModelKeyControls(this, modelRequest, options.modelRevision, ::providerDraft) {
+            val draft = addressDraft()
+            if (draft.endpoint.isEmpty() || runCatching {
+                    QualLensPreferences.validate("", draft.endpoint, draft.model, draft.type, "", null, null, null)
+                }.isFailure) emptyList()
+            else options.models.filter { ModelDisplay.group(it) == ModelDisplay.group(draft) }
+        }
         val output = input("quallens.settings-model-output").apply { text = item?.maxOutputTokens?.toString().orEmpty() }
         val providerChoice = JComboBox(modelPresets.toTypedArray()).apply {
             name = "quallens.settings-model-provider"; font = WorkbenchStyles.font(12f)
@@ -1207,17 +1269,13 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         }
         val description = WorkbenchStyles.note("")
         val auth = WorkbenchStyles.note("").apply { name = "quallens.settings-model-auth" }
-        var custom = focusUrl || endpoint.text.isEmpty() || modelPresets.none { it.endpoint == endpoint.text }
+        var custom = endpoint.text.isEmpty() || modelPresets.none { it.endpoint == endpoint.text }
         fun describeProvider() {
             description.text = if (custom) text("选择接口协议与 API 基础地址。",
                 "Choose an API protocol and base address.")
             else text("内置提供方可直接添加多个模型。", "Add multiple models under a built-in provider.")
-            val legacy = item?.credentialSource in setOf("env", "keychain") && !keyUpdated
-            auth.text = if (legacy) text("此模型使用旧认证配置。请重新录入 API Key。",
-                "This model uses legacy authentication. Enter its API key again.")
-            else text("Key 仅用于所填 API 地址。远端模型会接收脱敏上下文。",
+            auth.text = text("Key 仅用于所填 API 地址。远端模型会接收脱敏上下文。",
                 "The key is used only for this API address. Remote models receive redacted context.")
-            authRequired.isVisible = protocol.selectedItem == "local"
             form.revalidate(); form.repaint()
         }
         form.add(description); gap(form)
@@ -1234,23 +1292,20 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             }
             custom = next.id == "custom"
             describeProvider()
+            if (custom) endpoint.requestFocusInWindow()
         }
-        fun addressChanged() {
-            keyUpdated = false
-            vault.clearDraft(); describeProvider(); vault.refresh()
-        }
+        fun addressChanged() { keyControls.reset(); describeProvider() }
         protocol.addActionListener { addressChanged() }
-        form.add(authRequired)
-        field(form, "API Key", vault.key)
-        form.add(actions(vault.unlock, vault.save, vault.clear))
-        form.add(vault.status); form.add(auth); gap(form)
+        field(form, "API Key", keyControls.key)
+        form.add(actions(keyControls.eye, keyControls.clear))
+        form.add(keyControls.status); form.add(auth); gap(form)
         describeProvider()
-        endpoint.document.addDocumentListener(object : DocumentListener {
+        val addressListener = object : DocumentListener {
             override fun insertUpdate(e: DocumentEvent) { addressChanged() }
             override fun removeUpdate(e: DocumentEvent) { addressChanged() }
             override fun changedUpdate(e: DocumentEvent) { addressChanged() }
-        })
-        vault.refresh()
+        }
+        endpoint.document.addDocumentListener(addressListener)
         form.add(SettingsSection(text("模型", "Model"), ""))
         val modelEntry = dialogForm().apply {
             field(this, text("模型 ID", "Model ID"), model)
@@ -1339,17 +1394,17 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             require(rawOutput.isEmpty() || rawOutput.toIntOrNull() != null) {
                 text("最大输出 token 数必须是整数", "Output tokens must be an integer")
             }
-            return QualLensPreferences.ModelOptions(id ?: UUID.randomUUID().toString(), modelName.text.trim(),
+            return QualLensPreferences.ModelOptions(entryId, modelName.text.trim(),
                 endpoint.text.trim(), model.text.trim(), protocol.selectedItem as String, chosenReasoning(),
                 toolsOf(toolsChoice), item?.reasoningCapability, rawContext.toIntOrNull(), rawOutput.toIntOrNull(),
-                if (protocol.selectedItem == "local" && !authRequired.isSelected) "" else "vault", "").also { next ->
+                images = item?.images, contextUnknown = item?.contextUnknown == true && rawContext.isEmpty()).also { next ->
                 QualLensPreferences.validate("", next.endpoint, next.model, next.type, next.reasoning, next.tools,
                     next.reasoningCapability, next.contextTokens, next.maxOutputTokens, next.credentialSource, next.credentialName)
             }
         }
         var probeRevision = 0L
         fun invalidateProbe() { probeRevision++; probeStatus.text = "" }
-        val probeEditors = listOf(endpoint, model, vault.key, contextTokens, output)
+        val probeEditors = listOf(endpoint, model, keyControls.key, contextTokens, output)
         val probeListener = object : DocumentListener {
             override fun insertUpdate(e: DocumentEvent) = invalidateProbe()
             override fun removeUpdate(e: DocumentEvent) = invalidateProbe()
@@ -1364,7 +1419,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             if (selected.isFailure) { probeStatus.text = selected.exceptionOrNull()?.message } else {
                 probeButton.isEnabled = false
                 probeStatus.text = text("正在测试连接…", "Testing connection…")
-                val draft = vault.takeDraft()
+                val draft = keyControls.draft()
                 val provider = AgentConfigCodec.provider(selected.getOrThrow())
                 val request = runCatching {
                     if (draft == null) probe(provider)
@@ -1386,7 +1441,6 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                                     text("服务拒绝认证，请检查 Key 或权限。", "Authentication rejected. Check the API key or permissions.")
                                 result.get("status")?.takeUnless { it.isJsonNull }?.asInt == 429 ->
                                     text("服务已限流或额度不足，稍后重试。", "The service rate or quota limit was reached.")
-                                code == "MODEL_VAULT_LOCKED" -> text("请解锁加密库，或填写 Key 后测试。", "Unlock the vault or enter a draft key.")
                                 code == "MODEL_CREDENTIAL" -> text("此地址未配置有效 Key。", "No valid key for this API address.")
                                 else -> text("连接测试失败：$code", "Connection test failed: $code")
                             }
@@ -1404,7 +1458,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             probeStatus.text = text("正在获取模型目录…", "Loading model catalog…")
             modelRequest(JsonObject().apply {
                 addProperty("operation", "model.list"); add("provider", providerDraft())
-            }, null).whenComplete { result, failure -> SwingUtilities.invokeLater {
+            }, keyControls.draft()).whenComplete { result, failure -> SwingUtilities.invokeLater {
                 listButton.isEnabled = true
                 if (revision != probeRevision || !dialogOpen) return@invokeLater
                 val choices = result?.getAsJsonArray("models")?.map { it.asString }.orEmpty()
@@ -1428,20 +1482,17 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
         form.add(actions(probeButton, listButton))
         form.add(probeStatus)
         try {
-            showEditor("model", when {
-                id != null -> text("编辑模型", "Edit model")
-                focusUrl -> text("按 URL 添加模型", "Add model by URL")
-                else -> text("添加模型", "Add model")
-            }, form, if (focusUrl) endpoint else if (id == null && !custom) providerChoice else modelName) {
-                val selected = dialogModel()
-                if (!keyUpdated && item?.credentialSource in setOf("env", "keychain") &&
-                    item?.endpoint == selected.endpoint && item?.type == selected.type) {
-                    selected.credentialSource = item.credentialSource; selected.credentialName = item.credentialName
-                }
-                state.proposeModel(selected, activeModel.isSelected)
+            showEditor("model", if (id == null) text("新增模型", "Add model") else text("编辑模型", "Edit model"),
+                form, if (id == null) providerChoice else modelName,
+                submit = { selected ->
+                    val draft = keyControls.draft()
+                    persistModels(selected.copy(modelRevision = options.modelRevision), keyControls.change(entryId, draft), draft)
+                }) {
+                state.proposeModel(dialogModel(), activeModel.isSelected)
             }
         } finally {
-            vault.close()
+            keyControls.close()
+            endpoint.document.removeDocumentListener(addressListener)
             endpoint.document.removeDocumentListener(capacityListener)
             model.document.removeDocumentListener(capacityListener)
             probeRevision++
@@ -1514,7 +1565,9 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             if (global) next.copy(globalMemory = editor.text) else next.copy(memory = editor.text)
         }
     }
-    private fun showEditor(id: String, title: String, form: JPanel, focus: JComponent, candidate: () -> QualLensPreferences.Options) {
+    private fun showEditor(id: String, title: String, form: JPanel, focus: JComponent,
+                           submit: ((QualLensPreferences.Options) -> java.util.concurrent.CompletableFuture<QualLensPreferences.Options>)? = null,
+                           candidate: () -> QualLensPreferences.Options) {
         if (dialogOpen) return
         dialogOpen = true
         try {
@@ -1555,7 +1608,7 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
                 override fun getPreferredFocusedComponent(): JComponent = focus
                 override fun doOKAction() {
                     if (saving) return
-                    val request = runCatching { persist(candidate()) }
+                    val request = runCatching { val options = candidate(); submit?.invoke(options) ?: persist(options) }
                     if (request.isFailure) { setErrorText(validationMessage(request.exceptionOrNull()!!)); return }
                     isOKActionEnabled = false; cancelAction.isEnabled = false
                     request.getOrThrow().whenComplete { _, failure ->
@@ -1576,8 +1629,11 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
     private fun validationMessage(failure: Throwable): String {
         generateSequence(failure) { it.cause }.filterIsInstance<SettingsSaveFailure>().firstOrNull()?.let { return it.message.orEmpty() }
         val message = failure.cause?.message ?: failure.message ?: ""
-        if ("CONFIG_CONFLICT" in message) return text("配置已被另一窗口更新；草稿已保留，请重新载入并比较。",
+        if ("CONFIG_CONFLICT" in message || "MODEL_SETTINGS_CONFLICT" in message) return text("配置已被另一窗口更新；草稿已保留，请重新载入并比较。",
             "Settings changed in another window. Your draft is retained; reload and compare.")
+        if ("MODEL_SETTINGS_" in message) return text("无法读取或保存本机模型设置，请检查文件格式与访问权限。",
+            "Could not read or save local model settings. Check file format and permissions.")
+        if ("MODEL_CREDENTIAL" in message) return text("API Key 格式无效。", "Invalid API key format.")
         if ("CONFIG_BUSY" in message) return text("配置正在保存，请稍后重试。", "Settings are being saved. Try again shortly.")
         if ("CONFIG_NOT_READY" in message) return text("共享配置尚未加载，请检查 Core 连接。", "Shared settings are not loaded. Check Core.")
         if ("CONFIG_PRIVATE" in message || "CONTEXT_PRIVATE" in message) return text("规则包含凭据、联系方式或设备标识，请移除后保存。",

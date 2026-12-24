@@ -11,9 +11,10 @@ import { gzipSync } from 'node:zlib';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
-import { ApplicationTools, ConfigStore, defaultConfig, ProjectRuntime } from '../../agent-runtime/src/index.ts';
+import { ApplicationTools, ConfigStore, ModelSettingsStore, defaultConfig, ProjectRuntime } from '../../agent-runtime/src/index.ts';
 import { quallensQuality } from '../../hvigor-plugin/src/index.ts';
 import { parseArguments } from '../../cli/src/arguments.ts';
+import { renderText } from '../../cli/src/render.ts';
 import { serveMcp } from '../../cli/src/mcp.ts';
 import { KnowledgeIndex, verifyFix, htmlReport, markdownReport, reportSummary } from '../../core/src/index.ts';
 import { archiveScan } from '../../core/src/report-archive.ts';
@@ -34,12 +35,76 @@ const test = (name, run) => {
   caseNames.push(name);
   if (!live && !listCases && (onlyCase === undefined || onlyCase === name)) nodeTest(name, run);
 };
+test('build text renders the first structured diagnostic without dumping tool output', () => {
+  const output = renderText('build', { status: 'failed', code: 'INCOMPLETE', missing: [],
+    data: { toolId: 'toolchain.build', data: { exitCode: 1, diagnosticCoverage: 'partial',
+      firstDiagnostic: { severity: 'error', step: '构建', message: 'Type mismatch', code: '10605008',
+        location: { file: 'entry/Index.ets', line: 9, column: 2 } },
+      steps: [{ status: 'failed', stderr: 'raw preview should not be in the summary' }] } } }, CORE_VERSION);
+  assert.match(output, /构建.*10605008.*Type mismatch/);
+  assert.match(output, /entry\/Index\.ets:9:2/);
+  assert.match(output, /不完整/);
+  assert.doesNotMatch(output, /raw preview/);
+});
+test('report rule ID reads an existing scan with original coverage and leaves the report unchanged', async () => {
+  const context = await environment();
+  try {
+    const report = { schemaVersion: '1.0', taskType: 'scan', runId: 'fixture', status: 'incomplete',
+      scope: ['entry/A.ets'], missing: ['fixture coverage gap'], errors: [], findings: [
+        { id: 'a', ruleId: 'ARKUI-LIST-UNSTABLE-KEY', severity: 'low', evidence: [], applicableVersions: 'SDK list key', message: 'key',
+          file: 'entry/A.ets', range: { start: 0, end: 4 } },
+        { id: 'b', ruleId: 'OTHER', severity: 'high', evidence: [], file: 'entry/A.ets', range: { start: 5, end: 8 } }
+      ], data: { ruleDetails: { 'ARKUI-LIST-UNSTABLE-KEY': { phase: '列表键求值', nearMiss: '业务 ID', example: '直接调用时间' } } } };
+    const input = JSON.stringify(report);
+    const args = ['report', 'summary', '--input', '-', '--rule-id', 'ARKUI-LIST-UNSTABLE-KEY', '--format', 'json'];
+    const response = await context.command(args, input);
+    assert.equal(response.code, 2, response.stdout + response.stderr);
+    const result = JSON.parse(response.stdout);
+    assert.equal(result.data.schemaVersion, 'quallens.scan-rule-view/1');
+    assert.equal(result.data.originalStatus, 'incomplete');
+    assert.equal(result.data.totalFindings, 2);
+    assert.deepEqual(result.data.matches.map(f => f.id), ['a']);
+    assert.equal(result.data.detail?.nearMiss, '业务 ID');
+    assert.deepEqual(result.missing, ['fixture coverage gap']);
+    const nonMatch = await context.command(args.map(a => a === 'ARKUI-LIST-UNSTABLE-KEY' ? 'UNKNOWN-RULE' : a), input);
+    assert.deepEqual(JSON.parse(nonMatch.stdout).data.matches, []);
+    assert.equal(report.findings.length, 2);
+  } finally { await context.close(); }
+});
+test('offline build log import shares signature guidance without trusting a historical source location', async () => {
+  const context = await environment();
+  try {
+    const text = "> hvigor ERROR: 10605008 ArkTS Compiler Error\nError Message: Type 'string' is not assignable to type 'number'. At File: Fixture.ets:1:1\n> hvigor ERROR: BUILD FAILED in 1 s";
+    const result = await context.command(['analyze', '--kind', 'build', '--input', '-', '--format', 'json'], text);
+    assert.equal(result.code, 0);
+    assert.equal(result.value.data.data.build.buildOutcome, 'failed');
+    assert.equal(result.value.data.data.build.firstDiagnostic.guidance.kind, 'type-mismatch');
+    assert.equal(result.value.data.data.build.firstDiagnostic.location, undefined);
+  } finally { await context.close(); }
+});
+test('the crash analyze file entry rejects foreign JSON and accepts a hashed QualLens Crash Case', async () => {
+  const context = await environment();
+  try {
+    const input = path.join(context.root, 'case.json');
+    await fs.writeFile(input, JSON.stringify({ origin: 'synthetic-alpha-metrics', faultType: 'unknown', evidence: { exception: '', frames: [] } }));
+    const args = ['analyze', '--input', input, '--format', 'json'];
+    const foreign = await context.command(args);
+    assert.equal(foreign.code, 1, foreign.stdout);
+    assert.match(JSON.stringify(foreign.value), /CRASH_CASE.*faultlog/i);
+    const text = 'Reason: TypeError: test input\nStacktrace:\n  at f (Fixture.ets:2:1)';
+    await fs.writeFile(input, JSON.stringify({ schemaVersion: '1.0', kind: 'quallens-crash-case', log: { text, contentHash: contentHash(text) } }));
+    const local = await context.command(args);
+    assert.notEqual(local.code, 1, local.stdout);
+    assert.equal(local.value.data.data.facts.errorName, 'TypeError');
+  } finally { await context.close(); }
+});
 
 async function environment(environmentOverrides = {}) {
   assert.ok(await fs.stat(source).catch(() => null), 'CLI must have a runnable product entry');
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-cli-')));
+  const userHome = `${root}-home`;
   const assets = path.join(root, 'assets');
-  await fs.mkdir(assets);
+  await Promise.all([fs.mkdir(assets), fs.mkdir(userHome)]);
   const entry = path.join(assets, 'quallens.mjs'), api = path.join(assets, 'api.mjs');
   for (const [input, outfile] of [[source, entry], ['packages/cli/src/index.ts', api]]) {
     await build({ entryPoints: [input], outfile, bundle: true, platform: 'node', format: 'esm', target: 'node22',
@@ -50,9 +115,10 @@ async function environment(environmentOverrides = {}) {
     schemaVersion: '1.0', sources: [{ paths: ['official/offline.md'], kind: 'reference', text, hash: contentHash(text) }]
   })));
   const children = new Set();
+  const processEnvironment = () => ({ ...process.env, QUALLENS_HOME: userHome, QUALLENS_MEMORY_EXTRACTION: 'off', ...environmentOverrides });
   const launch = args => {
     const child = spawn(process.execPath, [entry, ...args], { cwd: root, stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env, QUALLENS_MEMORY_EXTRACTION: 'off', ...environmentOverrides } });
+      env: processEnvironment() });
     children.add(child);
     let stdout = '', stderr = '';
     child.stdout.on('data', bytes => { stdout += bytes; });
@@ -68,10 +134,11 @@ async function environment(environmentOverrides = {}) {
     const result = await call.done;
     return { ...result, value: JSON.parse(result.stdout) };
   };
-  return { root, assets, entry, api, launch, command, async close() {
+  return { root, assets, entry, api, launch, command, userHome, processEnvironment, async close() {
     for (const child of children) child.kill('SIGTERM');
     await Promise.all([...children].map(child => once(child, 'close')));
     await fs.rm(root, { force: true, recursive: true });
+    await fs.rm(userHome, { force: true, recursive: true });
   } };
 }
 
@@ -95,7 +162,7 @@ test('standalone crash compare keeps rules offline and sends only an explicitly 
     config.models = [{ id: 'mine', name: '测试模型', provider: {
       type: 'local', endpoint: `http://127.0.0.1:${server.address().port}/v1`, model: 'fixture'
     } }];
-    await new ConfigStore(env.root).update(0, config);
+    await new ModelSettingsStore(env.userHome).update(env.root, 0, config.models, '');
     const log = 'Reason:Signal:SIGABRT(SI_TKILL)\nFault thread info:\nTid:7, Name:worker\n#00 pc 0001 libc.so\n';
     await fs.writeFile(path.join(env.root, 'sample.log'), log + 'UNSENT_RAW_FIXTURE\n');
     const args = ['crash', 'compare', '--input', 'sample.log', '--format', 'json'];
@@ -166,7 +233,7 @@ test('crash compare runs in a child process, exports reports and reads back a co
   try {
     const config = defaultConfig();
     config.models = [{ id: 'mine', name: '测试模型', provider: { type: 'local', endpoint: `http://127.0.0.1:${server.address().port}/v1`, model: 'fixture' } }];
-    await new ConfigStore(env.root).update(0, config);
+    await new ModelSettingsStore(env.userHome).update(env.root, 0, config.models, '');
     const log = 'Reason:Signal:SIGABRT(SI_TKILL)\nFault thread info:\nTid:7, Name:worker\n#00 pc 0001 libc.so\n';
     await fs.writeFile(path.join(env.root, 'first.log'), log + 'RAW_INPUT_SENTINEL\n');
     await fs.writeFile(path.join(env.root, 'second.log'), log + '与第一例不同的输入\n');
@@ -208,7 +275,8 @@ finally:
 `;
     for (const mode of ['reject', 'changed', 'allowed']) {
       const child = spawn('python3', ['-c', ptyDriver, process.execPath, env.entry, ...args,
-        '--project', env.root, '--dsh-approval', '--save', '--compact'], { stdio: ['pipe', 'pipe', 'pipe'] });
+        '--project', env.root, '--dsh-approval', '--save', '--compact'], { stdio: ['pipe', 'pipe', 'pipe'],
+        env: env.processEnvironment() });
       const closed = once(child, 'close');
       const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
       try {
@@ -278,7 +346,7 @@ finally:
     assert.equal(requests.length, 0);
     for (const mode of ['reject', 'changed', 'allowed']) {
       const child = spawn('python3', ['-c', ptyDriver, process.execPath, env.entry, ...args, '--project', env.root,
-        ...dsh, '--save'], { stdio: ['pipe', 'pipe', 'pipe'] });
+        ...dsh, '--save'], { stdio: ['pipe', 'pipe', 'pipe'], env: env.processEnvironment() });
       const closed = once(child, 'close');
       const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
       try {
@@ -304,7 +372,7 @@ finally:
     requests.length = 0;
     for (const mode of ['reject', 'allowed']) {
       const child = spawn('python3', ['-c', ptyDriver, process.execPath, env.entry, ...args, '--project', env.root],
-        { stdio: ['pipe', 'pipe', 'pipe'] });
+        { stdio: ['pipe', 'pipe', 'pipe'], env: env.processEnvironment() });
       const closed = once(child, 'close');
       const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
       try {
@@ -351,7 +419,7 @@ test('crash compare rejects unsafe inputs and redirects, and keeps partial resul
       id, name: id, provider: { type: 'local', endpoint: `http://127.0.0.1:${server.address().port}/${id}`, model: 'fixture' }
     }));
     config.models.push({ id: 'remote', name: '远端', provider: { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: 'fixture' } });
-    await new ConfigStore(env.root).update(0, config);
+    await new ModelSettingsStore(env.userHome).update(env.root, 0, config.models, '');
     const log = 'Reason:Signal:SIGABRT(SI_TKILL)\nFault thread info:\nTid:7, Name:worker\n#00 pc 0001 libc.so\n';
     await fs.writeFile(path.join(env.root, 'fault.log'), log);
     await fs.writeFile(path.join(env.root, 'copy.log'), log);
@@ -810,12 +878,12 @@ test('CLI review never selects a saved inactive model and preserves active model
     const config = defaultConfig();
     config.models = [{ id: 'saved', name: '已保存模型', provider: { type: 'local', model: 'fixture',
       endpoint: `http://127.0.0.1:${server.address().port}`, reasoning: 'high', capabilities: { reasoning: true } } }];
-    const store = new ConfigStore(env.root);
-    await store.update(0, config);
+    const store = new ModelSettingsStore(env.userHome);
+    await store.update(env.root, 0, config.models, '');
     const inactive = await env.command(['appgallery', 'check', '--ai', '--format', 'json']);
     assert.equal(inactive.value.code, 'MODEL_REQUIRED'); assert.equal(requests.length, 0);
-    const selected = await store.read(); selected.activeModelId = 'saved';
-    const active = await store.update(selected.revision, selected);
+    const selected = await store.read();
+    const active = await store.update(env.root, selected.revision, config.models, 'saved');
     const local = await env.command(['appgallery', 'check', '--format', 'json']);
     assert.equal(local.value.spec.execution.modelPolicy, 'none'); assert.equal(requests.length, 0);
     const ai = await env.command(['appgallery', 'check', '--ai', '--format', 'json']);
@@ -1094,8 +1162,7 @@ test('CLI Agent events carry ordered identities, consume steer input and cancel 
     const config = defaultConfig();
     config.models = [{ id: 'test', name: 'test', provider: { type: 'local', model: 'test',
       endpoint: `http://127.0.0.1:${server.address().port}/v1/chat/completions` } }];
-    config.activeModelId = 'test';
-    await new ConfigStore(env.root).update(0, config);
+    await new ModelSettingsStore(env.userHome).update(env.root, 0, config.models, 'test');
     const run = env.launch(['agent', '--prompt', 'Original request', '--events']);
     const requestArrived = call => Promise.race([
       new Promise(resolve => { notify = resolve; }),

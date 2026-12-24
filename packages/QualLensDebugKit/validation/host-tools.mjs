@@ -24,7 +24,9 @@ if (explicitPlugin && (!(await fs.stat(explicitPlugin)).isFile() || !explicitPlu
 if (process.argv.includes('--ui-refinement') && !process.argv.includes('--appgallery'))
   throw Error('--ui-refinement requires --appgallery; native rendering remains a separate strict check');
 const root = path.resolve(import.meta.dirname, '../../..'), project = path.join(root, 'packages/QualLensDebugKit');
-const vaultLive = process.argv.includes('--model-vault-live');
+const liveModelSettings = process.argv.includes('--model-settings-live');
+const localModelSettings = process.argv.includes('--model-settings-focus');
+const modelSettings = liveModelSettings || localModelSettings;
 const releaseHost = await validationHostLease(root);
 process.once('beforeExit', () => { void releaseHost().catch(error => { if (error.code !== 'ENOENT') console.error('HOST_LEASE_RELEASE'); }); });
 const studio = process.env.DEVECO_HOME || '/Applications/DevEco-Studio.app/Contents';
@@ -47,12 +49,19 @@ const jar = path.join(root, 'adapters/deveco/build/libs', issue ? 'quallens-host
 const workbenchOnly = process.argv.includes('--workbench');
 const docsExportFocus = process.argv.includes('--docs-export-focus');
 const designReviewFocus = process.argv.includes('--design-review-focus');
+const uiDesignFocus = process.argv.includes('--ui-design-focus');
 const docsGenerateFocus = process.argv.includes('--docs-generate-focus');
 const docsTitleInspect = process.argv.includes('--docs-title-inspect');
 const crashCompareFocus = process.argv.includes('--crash-compare-focus');
 const knowledgeFocus = process.argv.includes('--knowledge-focus');
 const rulesFocus = process.argv.includes('--rules-focus');
-if ((docsExportFocus || designReviewFocus || docsGenerateFocus || docsTitleInspect || crashCompareFocus || knowledgeFocus || rulesFocus) &&
+const returnFocus = process.argv.includes('--return-focus');
+const buildDiagnosticsFocus = process.argv.includes('--build-diagnostics-focus');
+const governanceDocsFocus = process.argv.includes('--governance-docs-focus');
+if ((buildDiagnosticsFocus || governanceDocsFocus) && process.argv.slice(2).some(value => value.startsWith('--') &&
+  !['--live-host', buildDiagnosticsFocus ? '--build-diagnostics-focus' : '--governance-docs-focus', '--evidence-output'].includes(value) &&
+  !value.startsWith('--plugin-zip='))) throw Error('Build and governance focus scenarios are standalone offline workflows');
+if ((docsExportFocus || designReviewFocus || uiDesignFocus || docsGenerateFocus || docsTitleInspect || crashCompareFocus || knowledgeFocus || rulesFocus || returnFocus) &&
     process.argv.length !== 4 + Number(Boolean(explicitPlugin)))
   throw Error('Focus regressions are standalone offline workflows');
 const soakAt = process.argv.indexOf('--soak-ms');
@@ -69,7 +78,8 @@ const edtDiagnostics = process.env.QUALLENS_EDT_DIAGNOSTICS === '1';
 if (edtDiagnostics && reportPerf === undefined) throw Error('EDT diagnostics require an explicit large-report plugin');
 if (reportPerf !== undefined && !path.isAbsolute(reportPerf)) throw Error('--large-report-perf requires an absolute plugin ZIP');
 const largeReport = process.argv.includes('--large-report') || pressureReport || reportPerf !== undefined;
-if (largeReport && process.argv.length !== 4) throw Error('--large-report/--pressure-report are standalone offline workflows');
+if (largeReport && process.argv.length !== 4 + Number(Boolean(explicitPlugin)))
+  throw Error('--large-report/--pressure-report are standalone offline workflows');
 const previewOnly = process.argv.includes('--native-preview');
 if (previewOnly && process.argv.length !== 4 + Number(Boolean(explicitPlugin)))
   throw Error('--native-preview is a standalone offline workflow');
@@ -111,7 +121,7 @@ if (freezeProofInputs.some(Boolean) && (!freezeOnly || !freezeProofInputs.every(
   throw Error('The Freeze proof test needs --freeze-supplement and both input files.');
 await fs.access(jar);
 // 宿主 ZIP 能正常加载，不代表验证工程自身的 Hvigor 插件已构建。
-if (workbenchOnly || dockedOutputOnly || concurrencyMode) {
+if (buildDiagnosticsFocus || governanceDocsFocus || workbenchOnly || dockedOutputOnly || concurrencyMode) {
   const hvigorBundle = path.join(root, 'build/node/hvigor-plugin.cjs');
   if (!(await fs.lstat(hvigorBundle).catch(error => {
     if (error.code === 'ENOENT') return undefined; throw error;
@@ -120,6 +130,8 @@ if (workbenchOnly || dockedOutputOnly || concurrencyMode) {
 const stage = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-tools-host-'));
 const paths = Object.fromEntries(['config', 'system', 'log', 'plugins', 'home', 'output'].map(name => [name, path.join(stage, name)]));
 for (const folder of Object.values(paths)) await fs.mkdir(folder);
+if ((buildDiagnosticsFocus || governanceDocsFocus) && process.argv.includes('--evidence-output'))
+  paths.output = await validationEvidence(root, governanceDocsFocus ? 'governance-docs' : 'build-diagnostics');
 // 全新隔离配置会被 DevEco 自动判定为海外区域，首次启动弹出最终用户协议模态框，
 // 阻塞工程打开并让所有 UI 检查超时。开发机真实配置的区域是 CN；这里只声明同一区域，
 // 不复制个人配置、不接受任何协议，也不写入用户标识。
@@ -201,7 +213,7 @@ const projectConfig = path.join(project, '.quallens/agent/config.json');
 const exposureFile = path.join(project, '.quallens/agent/development-exposure.json');
 let configBackup, configOwned = false, exposureBackup, exposureOwned = false, host, exited;
 const conversationDir = path.join(project, '.quallens/agent/conversations');
-const previousConversations = new Set(vaultLive ? await fs.readdir(conversationDir).catch(error => {
+const previousConversations = new Set(modelSettings ? await fs.readdir(conversationDir).catch(error => {
   if (error.code !== 'ENOENT') throw error; return [];
 }) : []);
 let comparisonModel;
@@ -229,7 +241,7 @@ hostRun: try {
         dockedExamples.set(file.name, await fs.readFile(path.join(dockedExampleDir, file.name)));
     }
   }
-  if (vaultLive || issue || workbenchOnly || docsExportFocus || designReviewFocus || docsGenerateFocus || docsTitleInspect || crashCompareFocus || knowledgeFocus || rulesFocus || perf || previewOnly || dockedOutputOnly || startupCatalogOnly || concurrencyMode || reopenScan || process.argv.includes('--appgallery') || process.argv.includes('--live-model')) {
+  if (buildDiagnosticsFocus || governanceDocsFocus || modelSettings || issue || workbenchOnly || docsExportFocus || designReviewFocus || uiDesignFocus || docsGenerateFocus || docsTitleInspect || crashCompareFocus || knowledgeFocus || rulesFocus || perf || previewOnly || dockedOutputOnly || startupCatalogOnly || concurrencyMode || reopenScan || process.argv.includes('--appgallery') || process.argv.includes('--live-model')) {
     // 新能力验收使用临时有效配置；工程历史配置可能仍带旧产品迁移标记。
     // 原字节仅留在内存，并在宿主退出后恢复，不放进日志或截图证据。
     const stat = await fs.lstat(projectConfig).catch(error => { if (error.code !== 'ENOENT') throw error; });
@@ -247,7 +259,7 @@ hostRun: try {
     }
     exposureOwned = true;
     configOwned = true;
-    const liveModels = [];
+    const models = [];
     if (crashCompareFocus) {
       // HTTP 夹具只验证真实宿主、Bridge 传输和取消；不冒充本机模型质效验收。
       comparisonModel = createServer(async (request, response) => {
@@ -266,12 +278,36 @@ hostRun: try {
         comparisonModel.once('error', reject);
         comparisonModel.listen(0, '127.0.0.1', resolve);
       });
-      liveModels.push({ id: 'crash-compare-fixture', name: 'Comparison fixture', provider: { type: 'local',
+      models.push({ id: 'crash-compare-fixture', name: 'Comparison fixture', provider: { type: 'local',
         endpoint: `http://127.0.0.1:${comparisonModel.address().port}/v1`, model: 'fixture' } });
     }
+    if (localModelSettings) {
+      comparisonModel = createServer((request, response) => {
+        request.resume();
+        if (request.headers.authorization !== 'Bearer local-fixture-key-085') { response.writeHead(401); response.end(); return; }
+        response.setHeader('content-type', 'application/json');
+        response.end(JSON.stringify(request.method === 'GET' ? { data: [{ id: 'fixture-model' }] }
+          : { choices: [{ finish_reason: 'stop', message: { content: 'pong' } }] }));
+      });
+      await new Promise((resolve, reject) => {
+        comparisonModel.once('error', reject);
+        comparisonModel.listen(0, '127.0.0.1', resolve);
+      });
+      await fs.writeFile(path.join(paths.output, 'model-fixture-address.txt'), `http://127.0.0.1:${comparisonModel.address().port}/v1`);
+    }
+    if (models.length) {
+      const folder = path.join(paths.home, '.quallens/models');
+      await fs.mkdir(folder, { recursive: true, mode: 0o700 });
+      await fs.writeFile(path.join(folder, 'config.json'), JSON.stringify({
+        schemaVersion: 1, revision: 1, models, defaultModelId: '', keys: {}
+      }), { mode: 0o600 });
+    }
     await fs.writeFile(projectConfig, JSON.stringify({
-      schemaVersion: 2, revision: 0, models: liveModels, activeModelId: !crashCompareFocus && liveModels.length ? 'deepseek-flash' : '',
-      memory: { text: '', enabled: false }, globalRules: { entries: [] }, rules: { entries: [] },
+      schemaVersion: 2, revision: 0, models: [], activeModelId: '',
+      // 窗口启动与构建会并行读取工程设置；完整的 V2 夹具无需争抢迁移写锁。
+      memory: { text: '', enabled: false },
+      memoryConfig: { autoExtract: true, budget: 'standard', globalMemory: true, migrationNotice: true },
+      globalRules: { entries: [] }, rules: { entries: [] },
       tools: { nodePath: '', cliPath: '' }, rulesLength: 'full',
       selection: { automatic: false, product: '', buildMode: 'debug', debugKitRequest: 'auto' }
     }), { mode: 0o600 });
@@ -292,12 +328,12 @@ hostRun: try {
   }
   const agent = spawn(java, ['-cp', `${jar}${path.delimiter}${path.join(studio, 'lib/*')}`,
     issue ? 'HostUiCheck' : 'HostToolsCheck', String(host.pid), await fs.realpath(paths.output), paths.config, project,
-    ...(vaultLive ? ['model-vault-live'] : []),
+    ...(liveModelSettings ? ['model-settings-live'] : localModelSettings ? ['model-settings-focus'] : []),
     ...(issue ? [`--issue=${issue}`] : []),
-    ...(crashCompareFocus ? ['crash-compare-focus'] : knowledgeFocus ? ['knowledge-focus'] : rulesFocus ? ['rules-focus'] : freezeOnly ? ['freeze-supplement'] : quickFixOnly ? ['quickfix'] :
+    ...(buildDiagnosticsFocus ? ['build-diagnostics-focus'] : governanceDocsFocus ? ['governance-docs-focus'] : returnFocus ? ['return-focus'] : crashCompareFocus ? ['crash-compare-focus'] : knowledgeFocus ? ['knowledge-focus'] : rulesFocus ? ['rules-focus'] : freezeOnly ? ['freeze-supplement'] : quickFixOnly ? ['quickfix'] :
       preflightOnly ? ['preflight'] : appAnalyzerErrorOnly ? ['appanalyzer-error'] :
       dockedOutputOnly ? ['docked-output'] : startupCatalogOnly ? ['startup-catalog'] : concurrencyMode ? [concurrencyMode] :
-      docsExportFocus ? ['docs-export-focus'] : designReviewFocus ? ['design-review-focus'] :
+      docsExportFocus ? ['docs-export-focus'] : designReviewFocus ? ['design-review-focus'] : uiDesignFocus ? ['ui-design-focus'] :
       docsGenerateFocus ? ['docs-generate-focus'] : docsTitleInspect ? ['docs-title-inspect'] :
       workbenchOnly ? [soakDuration !== undefined && legacySoakWorkbench && !traceDocsWait ? 'soak-workbench-legacy' : traceDocsWait ? 'workbench-docs-trace' : 'workbench'] : previewOnly ? ['native-preview'] : largeReport ? [legacyReportPerf ? 'large-report-perf-v071' : reportPerf ? 'large-report-perf' : pressureReport ? 'pressure-report' : 'large-report'] :
       perf ? [lazyPages ? 'startup-lazy' : 'startup-perf'] : reopenScan ? [`reopen-scan=${reopenScan}`] : []),
@@ -305,11 +341,11 @@ hostRun: try {
     ...(process.argv.includes('--live-model') ? ['live-model'] : [])], { stdio: 'inherit' });
   const code = await new Promise((resolve, reject) => { agent.once('error', reject); agent.once('exit', resolve); });
   if (code !== 0) throw Error(`HOST_TOOLS_FAILED: ${stage}`);
-  if (vaultLive) {
-    console.log(`Isolated model vault checks passed; scoped evidence ${paths.output}`);
+  if (modelSettings) {
+    console.log(`Isolated model settings checks passed; scoped evidence ${paths.output}`);
     break hostRun;
   }
-  if (docsExportFocus || designReviewFocus || docsGenerateFocus || docsTitleInspect || knowledgeFocus || rulesFocus) {
+  if (buildDiagnosticsFocus || governanceDocsFocus || docsExportFocus || designReviewFocus || uiDesignFocus || docsGenerateFocus || docsTitleInspect || knowledgeFocus || rulesFocus || returnFocus) {
     console.log(`Workbench focus check passed; scoped evidence ${paths.output}`);
     break hostRun;
   }
@@ -564,14 +600,17 @@ hostRun: try {
       await fs.rm(path.join(threads, name), { recursive: true, force: true });
     }
   }
-  if (vaultLive) {
+  if (modelSettings) {
     for (const name of await fs.readdir(conversationDir).catch(() => [])) {
       if (!previousConversations.has(name) && /^[a-f0-9-]{36}\.json$/.test(name))
         await fs.rm(path.join(conversationDir, name));
     }
-    const runIds = await fs.readFile(path.join(paths.output, 'model-vault-run-ids.txt'), 'utf8').catch(() => '');
+    const runIds = await fs.readFile(path.join(paths.output, 'model-settings-run-ids.txt'), 'utf8').catch(() => '');
 for (const id of runIds.trim().split('\n').filter(id => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)))
       await fs.rm(path.join(project, '.quallens/runs', `${id}.json`), { force: true });
+  }
+  if (modelSettings || process.argv.includes('--live-model')) {
+    await fs.rm(path.join(paths.home, '.quallens/models/config.json'), { force: true });
   }
   if (soakIdentity && host) {
     const hostExited = host.exitCode !== null || host.signalCode !== null;

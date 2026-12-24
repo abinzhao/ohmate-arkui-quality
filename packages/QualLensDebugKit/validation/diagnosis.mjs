@@ -430,6 +430,55 @@ test('faultlog candidates select the latest exact app or subprocess before apply
   ].join('\n'), 'com.example.app', 1).map(entry => entry.recordId), ['000000000002']);
 });
 
+test('采集回执区分当前子进程、历史日志、无权和取消', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-capture-receipt-'));
+  const now = Date.parse('2026-12-24T03:00:00Z') / 1000;
+  const names = ['jscrash-com.example.app:worker-2-20261224105958000.log',
+    'jscrash-com.example.app-1-20261223105958000.log'];
+  const build = 'abcdef0123456789';
+  const controller = new AbortController();
+  try {
+    const run = (mode) => captureCrash({ async run({ args }) {
+      const result = (stdout = '', stderr = '', status = 'completed') =>
+        ({ status, stdout, stderr, exitCode: status === 'completed' ? 0 : 1, truncated: false, durationMs: 1 });
+      if (mode === 'cancel') { controller.abort(); return result('', '', 'cancelled'); }
+      if (args.includes('ls') || args.includes('--list')) {
+        if (mode === 'permission') return result('', 'Permission denied', 'failed');
+        if (mode === 'disconnected') return result('', 'No connected target', 'failed');
+        return result(mode === 'empty' ? '' : mode === 'historical' ? names[1] : names.join('\n'));
+      }
+      if (args.includes('date')) return result(String(now));
+      if (args.includes('file')) {
+        const first = args.at(-2).endsWith(names[0]);
+        await fs.writeFile(args.at(-1), `Process name: com.example.app${first ? ':worker' : ''}\n` +
+          `Timestamp: 2026-12-${first ? '24' : '23'} 10:59:58.000${mode === 'no-zone' ? '' : '+0800'}\nBuild ID: ${build}\nReason: Error\n`);
+        return result();
+      }
+      return result('fixture');
+    } }, '/fake/hdc', { device: 'TESTDEVICE', bundleName: 'com.example.app',
+      outputDir: path.join(root, mode), includeHilog: false, signal: controller.signal });
+    const captured = await run('current');
+    const receipt = captured.receipt;
+    assert.equal(receipt.status, 'window-match');
+    assert.equal(receipt.window.toEpochMs, now * 1000);
+    assert.equal(receipt.device, 'TESTDEVICE');
+    assert.deepEqual(receipt.records.map(x => [x.process, x.timing, x.buildId, x.sha256]), [
+      ['com.example.app:worker', 'in-window', build, captured.faultlogs[0].sha256],
+      ['com.example.app', 'outside-window', build, captured.faultlogs[1].sha256]
+    ]);
+    assert.equal((await run('empty')).receipt.status, 'no-match');
+    const historical = await run('historical');
+    assert.equal(historical.receipt.status, 'historical');
+    assert.notEqual(historical.receipt.runId, receipt.runId);
+    assert.equal(historical.receipt.records[0].sha256, receipt.records[1].sha256);
+    assert.equal((await run('no-zone')).receipt.status, 'unverified');
+    assert.equal((await run('permission')).receipt.status, 'permission-denied');
+    assert.equal((await run('disconnected')).receipt.status, 'device-unavailable');
+    await assert.rejects(run('cancel'), /abort/i);
+    await assert.rejects(fs.stat(path.join(root, 'cancel', 'capture.json')), { code: 'ENOENT' });
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('device capture rejects copied and dumped logs whose headers identify a different app', async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-crash-owner-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));

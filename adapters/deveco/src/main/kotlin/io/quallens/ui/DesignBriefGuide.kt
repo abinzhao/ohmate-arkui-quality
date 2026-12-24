@@ -79,13 +79,14 @@ object DesignBriefGuide {
         val detail = if (templateMode) "$pageDescription\n$body" else text
         val missing = mutableListOf<String>()
         val productPattern = Regex("产品|场景|应用|平台|系统|门店|设备|订单|课程|商城|工具|管理|服务|工作台|看板|为.{0,12}(设计|打造)|product|app|application|platform|system|store|device|order|course|shop|tool|service|dashboard|for .{0,24}(design|build)", RegexOption.IGNORE_CASE)
-        val targetPattern = Regex("用户|面向|场景|目标|店长|员工|客户|开发者|学生|管理员|人群|为.{0,12}(设计|打造)|user|manager|admin|developer|student|customer|staff|audience|for .{0,24}(design|build)", RegexOption.IGNORE_CASE)
+        val targetPattern = Regex("用户|面向|场景|目标|店长|员工|客户|开发者|学生|管理员|居民|人群|为.{0,12}(设计|打造|做|生成)|user|manager|admin|developer|student|customer|staff|resident|audience|for .{0,24}(design|build)", RegexOption.IGNORE_CASE)
         val pageTypePattern = Regex("首页|列表|详情|表单|仪表盘|设置|引导|工作台|个人中心|概览|登录|注册|home|list|detail|form|dashboard|settings|onboarding|profile|login|register", RegexOption.IGNORE_CASE)
-        val taskPattern = Regex("管理|查看|创建|编辑|筛选|搜索|下单|预约|记录|处理|监控|配置|设置|提交|浏览|选择|完成|追踪|分析|购买|manage|view|create|edit|filter|search|order|book|record|handle|monitor|configure|submit|browse|select|complete|track|analy", RegexOption.IGNORE_CASE)
+        val taskPattern = Regex("登录|注册|管理|查看|创建|编辑|筛选|搜索|下单|预约|记录|处理|监控|配置|设置|提交|浏览|选择|完成|追踪|分析|购买|log.?in|sign.?in|register|manage|view|create|edit|filter|search|order|book|record|handle|monitor|configure|submit|browse|select|complete|track|analy", RegexOption.IGNORE_CASE)
         val contentPattern = Regex("列表|卡片|详情|表单|图表|状态|数据|告警|订单|设备|消息|任务|内容|入口|按钮|导航|页|指标|时间线|商品|客户|员工|课程|list|card|detail|form|chart|status|data|alert|order|device|message|task|content|entry|button|navigation|page|metric|timeline|product|customer|employee|course", RegexOption.IGNORE_CASE)
-        val hasProduct = if (templateMode) product.isNotBlank() || productPattern.containsMatchIn(body) else text.length >= 12 && productPattern.containsMatchIn(text)
+        val hasProduct = if (templateMode) product.isNotBlank() || productPattern.containsMatchIn(detail) || pageDescription.length >= 12
+            else text.length >= 12 && (productPattern.containsMatchIn(text) || pageTypePattern.containsMatchIn(text))
         if (!hasProduct) missing += WorkbenchText.text("产品/场景", "product/scenario")
-        val hasTarget = if (templateMode) target.isNotBlank() || targetPattern.containsMatchIn(body) else targetPattern.containsMatchIn(text)
+        val hasTarget = if (templateMode) target.isNotBlank() || targetPattern.containsMatchIn(detail) else targetPattern.containsMatchIn(text)
         if (!hasTarget) missing += WorkbenchText.text("目标用户或使用场景", "target users or scenario")
         if (options.pageType == "auto" && !pageTypePattern.containsMatchIn(detail) && !pageHints.containsMatchIn(detail))
             missing += WorkbenchText.text("页面类型", "page type")
@@ -138,6 +139,9 @@ object DesignBriefGuide {
     }
 
     fun prompt(draft: BriefDraft): String {
+        if (draft.product.isBlank() && draft.users.isBlank()) return listOf(draft.description.trim(),
+            draft.constraints.trim().takeIf { it.isNotBlank() }?.let { WorkbenchText.text("约束：", "Constraints: ") + it }.orEmpty())
+            .filter { it.isNotBlank() }.joinToString("\n")
         val options = draft.options
         val all = listOf("phone", "foldable", "tablet", "pc").joinToString(" / ", transform = ::deviceLabel)
         val selected = devices(options).joinToString(" + ", transform = ::deviceLabel)

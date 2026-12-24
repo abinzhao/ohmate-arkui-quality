@@ -579,26 +579,34 @@ class QualLensProjectService(private val project: Project) : Disposable {
     fun updatePreferences(options: QualLensPreferences.Options): CompletableFuture<QualLensPreferences.Options> =
         configuration(AgentConfigCodec.settingsSave(options))
     fun modelSettings(payload: JsonObject, secret: CharArray?): CompletableFuture<JsonObject> {
-        val request = payload.deepCopy()
-        if (secret == null) return bridge.request("runtime", request).result
         return try {
-            val action = when (request.get("operation").asString) {
-                "model.vault.unlock" -> "unlock"
-                "model.vault.save" -> "save"
-                "model.probe" -> "probe"
-                else -> error("MODEL_VAULT_SCOPE")
+            val request = payload.deepCopy()
+            if (secret != null) when (request.get("operation").asString) {
+                "model.settings.save" -> request.getAsJsonObject("keyChange").addProperty("apiKey", String(secret))
+                "model.probe", "model.list" -> request.addProperty("apiKey", String(secret))
+                else -> error("MODEL_SETTINGS_SCOPE")
             }
-            bridge.request("runtime", JsonObject().apply {
-                addProperty("operation", "model.secret.challenge"); addProperty("action", action)
-                request.get("provider")?.let { add("provider", it.deepCopy()) }
-            }).result.thenCompose { challenge ->
-                request.add("envelope", ModelSecretEnvelope.seal(challenge, secret))
-                bridge.request("runtime", request).result
-            }.whenComplete { _, _ -> secret.fill('\u0000') }
+            val result = bridge.request("runtime", request).result
+            if (request.get("operation").asString != "model.settings.save") result
+            else {
+                val modality = ModalityState.defaultModalityState()
+                val saved = CompletableFuture<JsonObject>()
+                result.whenComplete { receipt, failure -> ApplicationManager.getApplication().invokeLater({
+                    if (disposed) saved.cancel(false)
+                    else if (failure != null) saved.completeExceptionally(failure)
+                    else runCatching {
+                        val preferences = QualLensPreferences.get(project)
+                        val previous = preferences.state
+                        val snapshot = receipt.getAsJsonObject("modelSettings")
+                        if (snapshot.get("revision").asLong >= previous.modelRevision)
+                            preferences.loadState(AgentConfigCodec.withModelSettings(previous, snapshot))
+                    }.onSuccess { saved.complete(receipt); notifyUi() }.onFailure { saved.completeExceptionally(it) }
+                }, modality) }
+                saved
+            }
         } catch (failure: Exception) {
-            secret.fill('\u0000')
             CompletableFuture.failedFuture(failure)
-        }
+        } finally { secret?.fill('\u0000') }
     }
     /** 连接测试只发一次最小请求；结果不进入报告、历史或日志。 */
     fun probeModel(provider: JsonObject): CompletableFuture<JsonObject> {
@@ -724,7 +732,11 @@ class QualLensProjectService(private val project: Project) : Disposable {
                 if (disposed) { future.cancel(false); return@invokeLater }
                 decoded.mapCatching { options ->
                     val previous = QualLensPreferences.get(project).state
-                    QualLensPreferences.get(project).loadState(options)
+                    val installed = if (options.modelRevision in 0 until previous.modelRevision)
+                        options.copy(models = previous.models, activeModelId = previous.activeModelId,
+                            modelRevision = previous.modelRevision, modelSettingsError = previous.modelSettingsError)
+                    else options
+                    QualLensPreferences.get(project).loadState(installed.copy(endpoint = "", model = ""))
                     automatic = options.automatic; configurationError = ""
                     bridge.configuredNode = options.nodePath
                     // 模型/记忆保存只影响下一次输入，不能取消进行中的 Turn。
@@ -747,11 +759,13 @@ class QualLensProjectService(private val project: Project) : Disposable {
         return future
     }
     @Synchronized fun selectModel(id: String): CompletableFuture<QualLensPreferences.Options> {
-        val previous = modelSelection ?: CompletableFuture.completedFuture(QualLensPreferences.get(project).state.detached())
-        val request = previous.handle { _, _ -> Unit }.thenCompose {
-            val options = QualLensPreferences.get(project).state.detached()
+        val previous = modelSelection ?: CompletableFuture.completedFuture(QualLensPreferences.get(project).state)
+        val request = previous.handle { _, _ -> Unit }.thenCompose { refreshPreferences() }.thenCompose { options ->
+            require(options.modelSettingsError.isEmpty()) { options.modelSettingsError }
             require(id.isEmpty() || options.models.any { it.id == id }) { "模型不存在" }
-            updatePreferences(options.copy(activeModelId = id))
+            if (options.activeModelId == id) CompletableFuture.completedFuture(options)
+            else modelSettings(AgentConfigCodec.modelSettingsSave(options.copy(activeModelId = id)), null)
+                .thenApply { QualLensPreferences.get(project).state }
         }
         modelSelection = request
         request.whenComplete { _, _ -> notifyUi() }
@@ -866,6 +880,8 @@ class QualLensProjectService(private val project: Project) : Disposable {
                 val root = logicalRoot.toRealPath()
                 val inputEpoch = epoch.get()
                 val inputSources = sourceEpoch.get()
+                task.inputEpoch = inputEpoch
+                task.inputSources = inputSources
                 val saved = {
                     ReadAction.compute<Boolean, RuntimeException> {
                         FileDocumentManager.getInstance().unsavedDocuments.none { doc ->
@@ -905,6 +921,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
                         if (disposed || task.status != "running") return@completeBridgeTask
                         val result = response.getAsJsonObject("toolResult")
                         val status = result.get("status").asString
+                        task.runtimeResult = result
                         task.message = result.getAsJsonObject("error")?.get("message")?.asString
                             ?: result.get("data")?.toString()?.takeLast(12000) ?: status
                         task.transition(if (epoch.get() != inputEpoch || sourceEpoch.get() != inputSources ||
@@ -917,6 +934,9 @@ class QualLensProjectService(private val project: Project) : Disposable {
         } } catch (_: RejectedExecutionException) { task.message = "后台队列已满"; task.transition("failed"); notifyUi() }
         return task
     }
+    internal fun buildDiagnosticCurrent(task: QualityTask): Boolean = !disposed && !task.archived &&
+        task.type in setOf("build", "sync") && task.status != "cancelled" && task.inputEpoch == epoch.get() &&
+        task.inputSources == sourceEpoch.get()
     private fun failBridgeTask(task: QualityTask, error: Throwable, fallback: String?) {
         synchronized(task) {
             if (disposed || task.status != "running") return
@@ -995,8 +1015,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
     fun runTask(label: String, type: String, input: JsonObject): QualityTask? {
         if (disposed) return null
         val frozenInput = input.deepCopy()
-        val selectedModel = modelSelection?.takeIf { !it.isDone || it.isCompletedExceptionally }
-            ?: CompletableFuture.completedFuture(QualLensPreferences.get(project).state.detached())
+        val selectedModel = modelSelection?.takeIf { !it.isDone }
         val taskAi = uiPreferences.state.aiAssist
         val task = QualityTask(label, false, type)
         if (type == "crash") task.crashInput = input.deepCopy()
@@ -1012,12 +1031,8 @@ class QualLensProjectService(private val project: Project) : Disposable {
                 if (!task.transition("running")) return@submit
                 task.refreshingInputs = true
                 val requestOptions = try {
-                    val selected = if (type == "agent") selectedModel.get(15, TimeUnit.SECONDS) else null
-                    val current = refreshPreferences().get(15, TimeUnit.SECONDS)
-                    if (selected != null) require(current.revision == selected.revision && current.activeModelId == selected.activeModelId) {
-                        "模型配置已变化，请重新发送；草稿已保留"
-                    }
-                    current
+                    if (type == "agent") selectedModel?.get(15, TimeUnit.SECONDS)
+                    refreshPreferences().get(15, TimeUnit.SECONDS)
                 } finally { task.refreshingInputs = false }
                 if (disposed || task.status == "cancelled") return@submit
                 if (type in setOf("context", "integration")) {
@@ -1073,7 +1088,11 @@ class QualLensProjectService(private val project: Project) : Disposable {
                         // 重试保留业务输入，模型与上下文一律使用当前设置快照。
                         remove("model"); remove("provider"); remove("userContext")
                         val model = options.activeModel()
-                        if (type == "agent") require(model != null) { "请选择已配置的模型；可在设置 > 模型中添加，草稿已保留" }
+                        if (type == "agent") {
+                            require(options.modelSettingsError.isEmpty()) { options.modelSettingsError }
+                            require(model != null) { "MODEL_REQUIRED: 请选择已配置的模型；草稿已保留" }
+                            require(model.type == "local" || model.hasKey) { "MODEL_CREDENTIAL: 请在模型设置配置 API Key；草稿已保留" }
+                        }
                         val rulesOnly = type == "crash" && frozenInput.get("modelPolicy")?.asString == "none"
                         val aiAllowed = type == "agent" || taskAi && !rulesOnly && !frozenInput.has("freezeSample") && !frozenInput.has("freezeProof") && !frozenInput.has("nativeLog") &&
                             (type != "appgallery" || frozenInput.get("aiReview")?.asBoolean == true)
@@ -1099,7 +1118,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
                         // 关闭 AI 辅助时必须显式声明 none，Runtime 不得回退到环境变量或钥匙串默认模型。
                         if (type != "agent") addProperty("modelPolicy", if (aiAllowed && model != null) "required" else "none")
                         addProperty("activeModelId", options.activeModelId)
-                        addProperty("configRevision", options.revision)
+                        addProperty("configRevision", options.modelRevision)
                         // Runtime reads current enabled context and verifies provenance for Agent and Crash.
                     }
                 }

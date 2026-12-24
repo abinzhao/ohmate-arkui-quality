@@ -29,7 +29,7 @@ export class ResourceLocks {
     } finally { await handle.close(); await fs.unlink(guard); }
   }
   /** Only these short metadata transactions may wait. Tool/thread leases remain fail-fast. */
-  async acquireTransaction(resource: 'thread-catalog' | 'global-style', signal?: AbortSignal): Promise<ResourceLease> {
+  async acquireTransaction(resource: 'thread-catalog' | 'global-style' | 'model-settings', signal?: AbortSignal): Promise<ResourceLease> {
     const deadline = performance.now() + 2000;
     let backoff = 10;
     for (;;) {

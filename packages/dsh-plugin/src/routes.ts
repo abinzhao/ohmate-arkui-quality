@@ -24,6 +24,7 @@ import path from 'node:path';
 import { cardMeta, type CardMeta } from './card.js';
 import { findProjectRoot } from './project.js';
 import { RESULT_OPERATIONS } from './operations.js';
+import { REPORT_SCRIPTS } from './report-scripts.js';
 import type { DshResult } from './normalize.js';
 
 /** One prefix for every route this plugin adds. */
@@ -45,16 +46,11 @@ const REPORT_TYPES: Record<string, string> = {
   '.webp': 'image/webp',
 };
 const raster = new Set(['.png', '.jpg', '.jpeg', '.webp']);
-// 只允许产品内置的文档/设计交互脚本；不从工作区内容动态生成信任哈希。
-const previewScripts = [
-  "'sha256-zbtAxFghZpFlupZ0Fplm1EMF5+FQJjAhiPWIC3aSZgc='",
-  "'sha256-Xll6MgVsgXK7N0pFW3ZL6qRY9NxrAkTPFFF8giwvcgs='",
-].join(' ');
 function reportPolicy(extension: string): string {
   const html = extension === '.html' || extension === '.htm';
   return [
     "default-src 'none'", html ? 'sandbox allow-scripts' : 'sandbox',
-    `script-src ${html ? previewScripts : "'none'"}`, "style-src 'unsafe-inline'", "img-src 'self' data: blob:",
+    `script-src ${html ? REPORT_SCRIPTS : "'none'"}`, "style-src 'unsafe-inline'", "img-src 'self' data: blob:",
     "connect-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
   ].join('; ');
 }

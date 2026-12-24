@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { ConfigStore, defaultConfig } from '../../agent-runtime/src/index.ts';
 import { writePosterShots } from './poster-fixtures.mjs';
-import { isolatedModelVault, verificationModelKey } from './model-vault-fixture.mjs';
+import { isolatedModelSettings, verificationModelKey } from './model-settings-fixture.mjs';
 
 // Opt-in live verification for the final CLI. Prompts, model text and credentials never enter evidence.
 const args = process.argv.slice(2);
@@ -38,7 +38,7 @@ if (output) {
 }
 const project = path.join(runDirectory, 'project');
 const reportPath = path.join(runDirectory, 'live-product.json');
-let vault;
+let modelSettings;
 function scrub(value) {
   return String(value ?? '').slice(0, 2000);
 }
@@ -77,9 +77,6 @@ async function fixture() {
   await copy('brand/logo.png', path.join(root, 'packages/QualLensDebugKit/entry/src/main/resources/base/media/startIcon.png'));
   await write('review/crash.txt', 'Reason: TypeError\nError message: Cannot read property name of undefined\nStacktrace:\n at render (entry/src/main/ets/pages/Index.ets:12:1)\n');
   const config = defaultConfig();
-  config.models = [{ id: 'deepseek-flash', name: `DeepSeek · ${modelId}`,
-    provider: { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: modelId, reasoning: 'high' } }];
-  config.activeModelId = 'deepseek-flash';
   config.selection.product = 'default';
   await new ConfigStore(project).update(0, config);
 }
@@ -87,10 +84,8 @@ function invoke(cliArgs, timeout = 300000) {
   const javascript = /\.(?:mjs|cjs|js)$/i.test(cli);
   const command = javascript ? process.execPath : cli;
   const commandArgs = javascript ? [cli, ...cliArgs] : cliArgs;
-  const unlocked = cliArgs.includes('--unlock-models');
-  const driver = path.join(root, 'packages/QualLensDebugKit/validation/model-vault-terminal.py');
-  const result = spawnSync(unlocked ? 'python3' : command, unlocked ? [driver, String(timeout - 3000), command, ...commandArgs] : commandArgs,
-    { cwd: project, encoding: 'utf8', timeout, input: unlocked ? vault.passphrase : undefined,
+  const result = spawnSync(command, commandArgs,
+    { cwd: project, encoding: 'utf8', timeout,
       maxBuffer: 32 * 1024 * 1024, env: { ...process.env, NO_COLOR: '1' } });
   let value;
   try { value = JSON.parse(result.stdout); } catch { value = undefined; }
@@ -139,18 +134,19 @@ async function step(name, action) {
 
 try {
   const credential = await verificationModelKey(credentialFile);
-  try { vault = await isolatedModelVault(undefined, { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: modelId }, credential); }
+  try { modelSettings = await isolatedModelSettings(undefined,
+    { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: modelId, reasoning: 'high' }, credential, 'deepseek-flash'); }
   finally { credential.fill(0); }
   await fixture();
   const version = await command('version', ['--version', '--format', 'json'], [0]);
   await step('models', async () => {
-    const result = await command('models', ['model', 'list', '--unlock-models', '--format', 'json'], [0]);
+    const result = await command('models', ['model', 'list', '--format', 'json'], [0]);
     const ids = result.value.data?.models ?? [];
     assert.ok(ids.includes(modelId), `模型 ${modelId} 不在 /models 返回列表中`);
     return { available: ids, selected: modelId };
   });
   await step('probe', async () => {
-    const result = await command('probe', ['probe', '--unlock-models', '--format', 'json'], [0]);
+    const result = await command('probe', ['probe', '--format', 'json'], [0]);
     assert.equal(result.value.data?.ok, true);
     assert.equal(result.value.data?.model, modelId);
     assert.equal(result.value.data?.tools, true);
@@ -158,7 +154,7 @@ try {
       reasoning: result.value.data.reasoning, status: result.value.data.status, latencyMs: result.value.data.latencyMs };
   });
   await step('agent', async () => {
-    const result = await command('agent', ['agent', '--prompt', '用一句话说明当前工程是什么类型的 HarmonyOS 项目，不要修改任何文件。', '--unlock-models', '--format', 'json'], [0]);
+    const result = await command('agent', ['agent', '--prompt', '用一句话说明当前工程是什么类型的 HarmonyOS 项目，不要修改任何文件。', '--format', 'json'], [0]);
     const run = qualityRun(result.value);
     assert.equal(run?.taskType, 'agent');
     assert.equal(run?.status, 'completed');
@@ -166,14 +162,14 @@ try {
   });
   await step('crash', async () => {
     const result = await command('crash', ['analyze', '--input', 'review/crash.txt', '--kind', 'crash',
-      '--model', 'deepseek-flash', '--unlock-models', '--format', 'json'], [0]);
+      '--model', 'deepseek-flash', '--format', 'json'], [0]);
     const run = qualityRun(result.value);
     assert.equal(run?.taskType, 'crash');
     assert.equal(run?.data?.top1Source, 'model');
     return { status: run.status, top1Source: run.data.top1Source, mechanism: run.data.top1?.mechanism?.id ?? run.data.top1?.mechanism ?? null };
   });
   await step('appgallery-ai', async () => {
-    const result = await command('appgallery-ai', ['appgallery', 'check', '--ai', '--output', 'review/out', '--unlock-models', '--format', 'json'], [0, 2]);
+    const result = await command('appgallery-ai', ['appgallery', 'check', '--ai', '--output', 'review/out', '--format', 'json'], [0, 2]);
     const run = qualityRun(result.value);
     const ai = run?.data?.ai;
     assert.ok(ai, 'AI 复核结果缺失');
@@ -218,5 +214,5 @@ try {
   console.error(`LIVE_PRODUCT_FAILED ${scrub(error?.message || error)}`);
   process.exitCode = 1;
 } finally {
-  await vault?.dispose();
+  await modelSettings?.dispose();
 }

@@ -3,6 +3,7 @@ package io.quallens.ui
 import com.google.gson.JsonObject
 import com.intellij.ui.components.JBList
 import com.intellij.ui.components.JBScrollPane
+import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.JBUI
 import io.quallens.service.QualityTask
 import java.awt.*
@@ -11,6 +12,8 @@ import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import java.awt.geom.Ellipse2D
 import javax.swing.*
+import javax.swing.event.DocumentEvent
+import javax.swing.event.DocumentListener
 
 private fun findingHeading(title: String, severity: String?, size: Float, bold: Boolean, gap: Int,
                            metadata: JComponent): JPanel {
@@ -430,6 +433,13 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
     private val description = WorkbenchKit.description("")
     private val strip = WorkbenchKit.vertical()
     private val filters = WorkbenchKit.horizontal()
+    private val ruleIdField = JBTextField().apply {
+        name = "quallens.check-rule-id"
+        val label = WorkbenchKit.text("按完整规则 ID 筛选当前结果", "Filter current results by full rule ID")
+        emptyText.text = label
+        toolTipText = label
+        accessibleContext.accessibleName = label
+    }
     private val comparisonStatus = WorkbenchKit.description("")
     private val comparisonControls = WorkbenchKit.horizontal()
     private var comparisonMode = "all"
@@ -451,6 +461,11 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
     private var changing = false
 
     init {
+        ruleIdField.document.addDocumentListener(object : DocumentListener {
+            override fun insertUpdate(event: DocumentEvent) = applyFilter(reset = true)
+            override fun removeUpdate(event: DocumentEvent) = applyFilter(reset = true)
+            override fun changedUpdate(event: DocumentEvent) = applyFilter(reset = true)
+        })
         list.cellRenderer = ListCellRenderer { _, row, _, selected, _ -> findingRow(row, selected) }
         // 选中只更新高亮，不立即离开列表；键盘上下键可逐条浏览，Enter/双击才打开详情。
         list.addMouseListener(object : MouseAdapter() {
@@ -474,6 +489,7 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
             add(comparisonControls)
             add(comparisonStatus)
             add(filters)
+            add(ruleIdField)
             add(WorkbenchKit.gap(6))
             add(pager)
             add(empty)
@@ -497,9 +513,11 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
     fun setReport(task: QualityTask?, report: ReportView?) {
         if (this.view?.report !== report?.report) {
             comparisonMode = "all"; comparisonIds = null; comparisonStatus.text = ""
+            ruleIdField.text = ""
             pager.update(0, reset = true)
         }
         this.task = task; this.view = report
+        ruleIdField.isVisible = report?.report?.get("taskType")?.asString == "scan"
         comparisonControls.isVisible = report != null && task?.archived == false
         comparisonStatus.isVisible = comparisonControls.isVisible && comparisonMode != "all"
         if (comparisonControls.isVisible) renderComparisonControls()
@@ -623,8 +641,10 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
     private fun applyFilter(reset: Boolean = false) {
         val ids = comparisonIds
         val all = view?.rows.orEmpty()
-        val rows = if (ids == null && filter == "all") all else all.filter {
-            (ids == null || it.id in ids) && (filter == "all" || it.finding.get("severity")?.asString == filter)
+        val ruleId = ruleIdField.text.trim().takeIf { ruleIdField.isVisible }.orEmpty()
+        val rows = if (ids == null && filter == "all" && ruleId.isEmpty()) all else all.filter {
+            (ids == null || it.id in ids) && (filter == "all" || it.finding.get("severity")?.asString == filter) &&
+                (ruleId.isEmpty() || it.finding.get("ruleId")?.asString == ruleId)
         }
         pager.update(rows.size, reset)
         val model = list.model as DefaultListModel<FindingRow>
@@ -715,7 +735,9 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
                     WorkbenchKit.tag(WorkbenchKit.category(next.category), WorkbenchStyles.muted))))
             add(WorkbenchKit.gap(10))
             add(section(WorkbenchKit.text("位置", "Location"), code(next.location)))
-            add(section(WorkbenchKit.text("规则依据与适用", "Rule basis and applicability"), basis(finding, next)))
+            val details = task?.result?.getAsJsonObject("data")?.getAsJsonObject("ruleDetails")
+                ?.getAsJsonObject(finding.get("ruleId")?.asString.orEmpty())
+            add(section(WorkbenchKit.text("规则依据与适用", "Rule basis and applicability"), basis(finding, next, details)))
             add(section(WorkbenchKit.text("源码证据", "Source evidence"), evidence(finding)))
             compliance?.let { c ->
                 add(section(WorkbenchKit.text("审核条款与来源", "Review source"), paragraph(
@@ -769,7 +791,7 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
     }
 
     /** 规则依据不重复问题文案：展示规则ID、技能章节、适用版本与处置方式，并可读取原文。 */
-    private fun basis(finding: JsonObject, row: FindingRow): JComponent {
+    private fun basis(finding: JsonObject, row: FindingRow, details: JsonObject?): JComponent {
         val ruleSource = finding.getAsJsonObject("ruleSource")
         val skill = ruleSource?.get("skill")?.asString
         val path = ruleSource?.get("path")?.asString
@@ -781,6 +803,17 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
                 (if (section.isNullOrBlank()) "" else " · " + section)))
             add(paragraph(WorkbenchKit.text("适用版本", "Applies to") + " · " +
                 finding.get("applicableVersions")?.asString.orEmpty()))
+            if (details != null) {
+                for ((name, label) in listOf(
+                    "phase" to WorkbenchKit.text("求值阶段", "Evaluation phase"),
+                    "example" to WorkbenchKit.text("命中示例", "Matching example"),
+                    "nearMiss" to WorkbenchKit.text("不命中示例", "Non-matching example"),
+                    "boundary" to WorkbenchKit.text("判定边界", "Detection boundary")
+                )) {
+                    val value = WorkbenchText.finding(details, name)
+                    if (value.isNotBlank()) add(paragraph("$label · $value").apply { this.name = "quallens.rule-detail-$name" })
+                }
+            }
             add(paragraph(WorkbenchKit.text("处置方式", "Handling") + " · " + if (safe)
                 WorkbenchKit.text("可安全修复（先预览再应用）", "Safe local fix (preview before applying)")
             else WorkbenchKit.text("人工处置", "Manual handling")))

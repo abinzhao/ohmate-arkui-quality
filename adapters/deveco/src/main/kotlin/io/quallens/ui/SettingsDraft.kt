@@ -2,6 +2,8 @@ package io.quallens.ui
 
 import io.quallens.service.QualLensPreferences
 import io.quallens.service.SettingsSaveFailure
+import io.quallens.service.AgentConfigCodec
+import com.google.gson.JsonObject
 import java.util.UUID
 
 /** 表单草稿独立于编辑控件和持久配置；验证后的候选在远端保存成功前不替换已保存值。 */
@@ -10,6 +12,10 @@ internal class SettingsDraft {
     private var working = saved.detached()
     fun load(options: QualLensPreferences.Options) {
         saved = options.detached(); working = options.detached()
+    }
+    fun applyModels(settings: JsonObject) {
+        saved = AgentConfigCodec.withModelSettings(saved, settings)
+        working = AgentConfigCodec.withModelSettings(working, settings)
     }
     fun snapshot(): QualLensPreferences.Options = working.detached().copy(endpoint = "", model = "")
     fun dirty(): Boolean = snapshot().copy(endpoint = saved.endpoint, model = saved.model) != saved

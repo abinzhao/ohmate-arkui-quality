@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { CORE_VERSION, SCHEMA_VERSION, contentHash, nativeFaultStackLines, stableHash, type QualityRun } from '@quallens/contracts';
 import { importCrash, MAX_LOG_BYTES, type CrashImport } from './crash-import.js';
 import { PATTERNS, matchPatterns, type CrashFacts, type CrashFrame } from './crash-patterns.js';
+import { parseSanitizer } from './crash-sanitizer.js';
 import { triageCrash, type CrashTriage } from './crash-triage.js';
 import { renderCrashHtml, renderCrashMarkdown, retestText, staticRescanText, supplementNote } from './crash-report.js';
 import type { KnowledgeAccess, KnowledgeHit } from './knowledge.js';
@@ -121,9 +122,11 @@ function parse(input: CrashImport): { facts: CrashFacts; missing: string[]; asso
     ?.replace(new RegExp(`^\\s*${label}\\s*[:：]\\s*`, 'i'), '').trim().slice(0, 4000);
   const reason = field('Reason') ?? '';
   const gwp = /^GWP-ASAN$/i.test(reason) && lines.some(l => l.trim() === '*** GWP-ASan detected a memory error ***');
-  const detector = gwp ? 'GWP-ASan' : /^Signal\s*:\s*DEBUG SIGNAL\s*\(FDSAN\)$/i.test(reason) ? 'FDSan' : undefined;
+  const fdsan = /^Signal\s*:\s*DEBUG SIGNAL\s*\(FDSAN\)$/i.test(reason);
+  const sanitizer = gwp || fdsan || field('Error name') ? undefined : parseSanitizer(lines);
+  const detector = gwp ? 'GWP-ASan' : fdsan ? 'FDSan' : sanitizer?.detector;
   const detectorMessage = gwp ? lines.find(l =>
-    /^(?:Use After Free|Double Free|Buffer Overflow|Buffer Underflow|Invalid Free) at 0x[\da-f]+\b/i.test(l.trim()))?.trim().slice(0, 4000) : undefined;
+    /^(?:Use After Free|Double Free|Buffer Overflow|Buffer Underflow|Invalid Free) at 0x[\da-f]+\b/i.test(l.trim()))?.trim().slice(0, 4000) : sanitizer?.kind;
   const fatalMessage = field('LastFatalMessage');
   const errorName = field('Error name') ?? /^(TypeError|SyntaxError|RangeError|ReferenceError|URIError|Error|OutOfMemoryError|TerminationError|BusinessError|AggregateError)\b/.exec(reason)?.[1];
   const message = field('Error message') ?? (errorName ? reason.replace(new RegExp(`^${errorName}[:\\s]*`), '') || undefined : undefined);
@@ -142,9 +145,10 @@ function parse(input: CrashImport): { facts: CrashFacts; missing: string[]; asso
     SIGFPE: ['FPE_INTDIV', 'FPE_INTOVF', 'FPE_FLTDIV', 'FPE_FLTOVF', 'FPE_FLTUND', 'FPE_FLTRES', 'FPE_FLTINV', 'FPE_FLTSUB']
   };
   signalCode ??= signalCodes[signal ?? '']?.[Number(code) - 1];
-  const frames: CrashFrame[] = [];
+  const standalone = sanitizer?.association === 'standalone';
+  const frames: CrashFrame[] = standalone ? [...sanitizer.frames.access] : [];
   let inStack = false;
-  for (const line of native ? nativeFaultStackLines(lines, gwp) : lines) {
+  for (const line of standalone ? [] : native ? nativeFaultStackLines(lines, gwp) : lines) {
     if (!native && /^\s*(?:Stacktrace|HybridStack|Fault thread info)\s*[:：]/i.test(line)) { inStack = true; continue; }
     if (native || inStack && /^\s*at\s+/.test(line)) {
       const position = /(?:\(|\s)([^()\s]+?\.(?:ets|ts|js|cpp|cc|c)):(\d+):(\d+)\)?/.exec(line);
@@ -158,6 +162,7 @@ function parse(input: CrashImport): { facts: CrashFacts; missing: string[]; asso
   const nativeModuleErrors = parseNativeModuleErrors(lines);
   const faultAddress = native ? /@(?:0x)?([\da-f]{1,16})\b/i.exec(reason)?.[1] : undefined;
   const facts: CrashFacts = { family: native ? 'native' : errorName ? 'js' : 'unknown', errorName, message,
+    ...(sanitizer ? { sanitizer } : {}),
     ...(nativeModuleErrors ? { nativeModuleErrors } : {}),
     ...(faultAddress ? { faultAddress: `0x${faultAddress}` } : {}),
     ...(native && /probably caused by NULL pointer dereference/i.test(reason) ? { nativeHint: 'probably caused by NULL pointer dereference' } : {}),
@@ -166,7 +171,9 @@ function parse(input: CrashImport): { facts: CrashFacts; missing: string[]; asso
   const associationMissing = [...(!at ? ['故障时间缺失'] : []),
     ...(!sessionId ? ['sessionId 缺失，不能关联应用内上下文'] : []),
     ...(!facts.timeline.length ? ['崩溃前时间线缺失'] : [])];
-  const missing = [...(input.missing ?? []).map(redact), ...(!frames.length ? [native ? 'Native 故障线程栈缺失' : '崩溃帧缺失'] : []),
+  const missing = [...(input.missing ?? []).map(redact), ...(!frames.length ?
+    [sanitizer ? '检测器违规访问栈缺失' : native ? 'Native 故障线程栈缺失' : '崩溃帧缺失'] : []),
+    ...(standalone ? ['独立检测器报告缺少相同事故的系统 faultlog，不能证明应用崩溃或业务根因'] : []),
     ...(facts.family === 'unknown' ? ['不是已识别的 JS/Native/Freeze faultlog'] : []),
     ...(facts.family === 'native' && !signalCode && !detectorMessage && !fatalMessage ? ['si_code 缺失，不能确定 Native 子类'] : []),
     ...(facts.family === 'js' && !message ? ['完整 Error message 缺失'] : [])];
@@ -703,6 +710,13 @@ export async function prepareCrash(input: CrashInput, knowledge?: KnowledgeAcces
   for (const [key, value] of Object.entries(facts))
     if (value && typeof value === 'string') evidence(`fact:${key}`, value);
   facts.frames.forEach((frame, i) => evidence(`fact:frame:${i}`, frame.raw, nativeInput));
+  if (facts.sanitizer) {
+    const item = facts.sanitizer;
+    evidence('fact:sanitizer:header', `L${item.headerLine} ${item.detector}: ${item.kind}`);
+    evidence('fact:sanitizer:summary', `L${item.summaryLine} 摘要与诊断头一致`);
+    for (const [role, frames] of Object.entries(item.frames))
+      frames.forEach((frame, index) => evidence(`fact:sanitizer:${role}:${index}`, frame.raw));
+  }
   for (const item of facts.freeze?.observations ?? []) evidence(`fact:freeze-line:${item.line}`, `L${item.line} ${item.text}`);
   if (freezeSupplement?.status === 'accepted' && freezeSupplement.input && freezeNote) {
     const item = freezeSupplement.input;

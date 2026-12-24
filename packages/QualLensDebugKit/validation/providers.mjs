@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { isolatedModelVault } from './model-vault-fixture.mjs';
+import { isolatedModelSettings } from './model-settings-fixture.mjs';
 import assert from 'node:assert/strict';
 import * as runtime from '../../agent-runtime/src/index.ts';
 import * as providers from '../../agent-runtime/src/index.ts';
@@ -120,7 +120,7 @@ test('configured output tokens apply to existing local transport and stream', as
 test('OpenAI remote uses the referenced credential, refuses HTTP errors without retry, and probes without tools', async t => {
   const config = { type: 'openai', endpoint: 'https://models.example.org/v1', model: 'fixture',
     credential: { source: 'vault' }, maxOutputTokens: 3000 };
-  await isolatedModelVault(t, config, 'fixture-key-only-in-memory');
+  await isolatedModelSettings(t, config, 'fixture-key-only-in-memory');
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     calls.push({ url: String(url), options });
@@ -143,7 +143,7 @@ test('OpenAI remote uses the referenced credential, refuses HTTP errors without 
 test('Anthropic stream projects system and tool results, completes tools only after message_stop, and rejects truncation', async t => {
   const config = { type: 'anthropic', endpoint: 'https://models.example.org/v1', model: 'fixture',
     credential: { source: 'vault' }, maxOutputTokens: 3000 };
-  await isolatedModelVault(t, config, 'fixture-key-only-in-memory');
+  await isolatedModelSettings(t, config, 'fixture-key-only-in-memory');
   let events = [
     { type: 'message_start', message: { usage: { input_tokens: 20, output_tokens: 0 } } },
     { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'call-1', name: 'source.read', input: {} } },
@@ -193,7 +193,7 @@ test('remote tool aliases avoid collisions and preserve identity across the next
     for (const type of ['openai', 'deepseek']) {
       const config = { type, endpoint: type === 'deepseek' ? 'https://api.deepseek.com' : 'https://api.openai.com/v1',
         model: 'fixture', credential: { source: 'vault' } };
-      const { dispose } = await isolatedModelVault(undefined, config, 'fixture-key-only-in-memory');
+      const { dispose } = await isolatedModelSettings(undefined, config, 'fixture-key-only-in-memory');
           try {
       const bodies = [];
       t.mock.method(globalThis, 'fetch', async (_url, options) => {
@@ -227,7 +227,7 @@ test('remote tool aliases avoid collisions and preserve identity across the next
 test('Anthropic rejects malformed text blocks and tool JSON using safe error codes', async t => {
   const config = { type: 'anthropic', endpoint: 'https://models.example.org/v1', model: 'fixture',
     credential: { source: 'vault' } };
-  await isolatedModelVault(t, config, 'fixture-key-only-in-memory');
+  await isolatedModelSettings(t, config, 'fixture-key-only-in-memory');
     t.mock.method(globalThis, 'fetch', async () => Response.json({ stop_reason: 'end_turn',
       content: [{ type: 'text', text: 123 }] }));
     await assert.rejects(runtime.createTextModel(config).complete([{ role: 'user', content: 'hi' }],
@@ -271,7 +271,7 @@ test('streamed provider text never returns a configured key split across chunks'
   const secret = 'fixture-secret-divided-into-chunks';
   for (const type of ['openai', 'anthropic']) {
     const config = { type, endpoint: 'https://models.example.org/v1', model: 'fixture' };
-    const { dispose } = await isolatedModelVault(undefined, config, secret);
+    const { dispose } = await isolatedModelSettings(undefined, config, secret);
     try {
       const chunks = ['start ', secret.slice(0, 11), secret.slice(11), ' end'];
       const events = type === 'openai'

@@ -2,6 +2,7 @@ import path from 'node:path';
 import type { TextSnapshot } from '@quallens/contracts';
 import { discoverParser, type ArkParser, type AstNode } from './parser.js';
 import type { QualityAnalysis } from './quality-analysis.js';
+import type { RenderFacts } from './render-paths.js';
 
 /**
  * 工程级轻量跨文件符号/类型/状态消费者索引。
@@ -32,6 +33,7 @@ export interface CrossFileFacts {
   bindings: { spec: string; local: string; imported: string; typeOnly: boolean }[];
   calls: { local: string; start: number; end: number; keys: string[] }[];
   identifiers?: string[];
+  render?: RenderFacts;
 }
 const STATE_DECORATORS = new Set(['State', 'Local', 'Param', 'Prop', 'Link', 'ObjectLink', 'Provide', 'Consume', 'Trace', 'Track']);
 

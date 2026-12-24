@@ -7,6 +7,8 @@ export interface QualityRuleSource {
 }
 
 const sources: Record<string, QualityRuleSource> = {
+  'ARKUI-RENDER-ARRAY-SORT': { skill: 'harmonyos-ui-dev-debug-tuning', path: 'text/07-high-performance.md', section: 'Reduce synchronous work during UI updates', hash: 'f24ba29834165d000aa4d5489e0b9a2deaa10c816b717e75b256ff9351490fb7' },
+  'ARKUI-LIST-UNSTABLE-KEY': { skill: 'harmonyos-ui-rendering-control', path: 'text/02-foreach.md', section: 'ForEach keyGenerator', hash: '8d3fe19cbf28d38e7358a631cc735cf7cc31500feaf4ab75ae65de34135c976a' },
   'ARKTS-NO-ANY-UNKNOWN': { skill: 'arkts-grammar-standards', path: 'references/quick-rules/00-arkts-syntax.md', section: 'Types / arkts-no-any-unknown', hash: '92bc5ef0b8e373566cba01ffbea448521c85f403a93c21d985a21c5ed9c943fd' },
   'ARKTS-NO-DESTRUCTURING': { skill: 'arkts-grammar-standards', path: 'references/quick-rules/00-arkts-syntax.md', section: 'Top-5 traps / destructuring', hash: '92bc5ef0b8e373566cba01ffbea448521c85f403a93c21d985a21c5ed9c943fd' },
   'ARKTS-NO-FUNC-EXPRESSION': { skill: 'arkts-grammar-standards', path: 'references/quick-rules/00-arkts-syntax.md', section: 'Functions and classes / arkts-no-func-expressions', hash: '92bc5ef0b8e373566cba01ffbea448521c85f403a93c21d985a21c5ed9c943fd' },

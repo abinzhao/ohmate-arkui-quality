@@ -189,7 +189,18 @@ export function createToolValidator(): (tool: ToolDescriptor) => ToolValidators 
     schemas.removeSchema();
     const input = schemas.compile(tool.inputSchema), output = schemas.compile(tool.outputSchema);
     return {
-      input(value) { if (!input(value)) throw Error(`TOOL_ARGUMENTS: ${schemas.errorsText(input.errors)}`); },
+      input(value) {
+        if (input(value)) return;
+        if (tool.id === 'ui-design.generate') {
+          const fields = input.errors?.slice(0, 4).map(error => {
+            const field = error.params.additionalProperty ?? error.params.missingProperty;
+            const suffix = typeof field === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(field) ? '/' + field : '';
+            return `${error.instancePath || (suffix ? '' : '/ ')}${suffix} ${error.message ?? error.keyword}`;
+          });
+          throw Error(`TOOL_ARGUMENTS: ${fields?.join('；') ?? '设计参数无效'}`);
+        }
+        throw Error(`TOOL_ARGUMENTS: ${schemas.errorsText(input.errors)}`);
+      },
       output(value) { if (!output(value)) throw Error(`TOOL_OUTPUT: ${schemas.errorsText(output.errors)}`); }
     };
   };

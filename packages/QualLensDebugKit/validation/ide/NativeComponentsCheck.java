@@ -1112,6 +1112,39 @@ public class NativeComponentsCheck {
                     "agent result hides the generic task action bar");
                 check(named(resultPanel, "quallens.conversation-error").isVisible(),
                     "agent result keeps one inline error notice");
+                var buildTask = new QualityTask("build", false, "build", false);
+                buildTask.setStatus("failed");
+                buildTask.setRuntimeResult(com.google.gson.JsonParser.parseString("""
+                    {"toolId":"toolchain.build","data":{"diagnosticCoverage":"partial","steps":[{"status":"failed"}],"firstDiagnostic":{
+                    "severity":"error","code":"10605008","message":"Build diagnostic fixture","step":"构建",
+                    "stream":"stderr","outputLine":8,"location":{"file":"entry/Index.ets","line":9,"column":2},
+                    "sourceHash":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                    "guidance":{"explanation":"已核验的说明","explanationEn":"Verified explanation",
+                    "verification":"同条件重跑","verificationEn":"Rebuild with the same settings"}}}}
+                    """).getAsJsonObject());
+                var buildState = new WorkbenchUiState(); buildState.select(buildTask);
+                resultPanel.update(buildState, true, null);
+                check(resultPanel.getSummary().getText().contains("10605008") &&
+                    resultPanel.getSummary().getText().contains("entry/Index.ets:9:2"),
+                    "build result presents the first diagnostic instead of the envelope");
+                check(named(resultPanel, "quallens.build-first-diagnostic").isVisible(),
+                    "build result exposes a single contextual action to the first diagnostic");
+                check(resultPanel.getReader().getText().contains(WorkbenchText.INSTANCE.isChinese() ? "同条件重跑" : "Rebuild with the same settings"),
+                    "build result displays the offline verification step");
+                var noLocation = new QualityTask("build", false, "build", false);
+                noLocation.setStatus("failed");
+                noLocation.setRuntimeResult(com.google.gson.JsonParser.parseString("""
+                    {"toolId":"toolchain.build","data":{"steps":[{"status":"failed","stderr":"Raw build line without a verified location"}],
+                    "firstDiagnostic":{"severity":"error","message":"Build diagnostic fixture","stream":"stderr","outputLine":8}}}
+                    """).getAsJsonObject());
+                buildState.select(noLocation);
+                resultPanel.update(buildState, true, null);
+                var rawOutput = (JButton) named(resultPanel, "quallens.build-first-diagnostic");
+                check(rawOutput.isVisible() && !resultPanel.getReader().getText().contains("Raw build line without a verified location"),
+                    "a diagnostic without verified source offers the raw output action on the result page");
+                rawOutput.doClick(0);
+                check(resultPanel.getReader().getText().contains("Raw build line without a verified location"),
+                    "one action opens the original build output when source navigation is unavailable");
                 var evolution = new EvolutionPanel(request -> { queries.add(request); return kotlin.Unit.INSTANCE; });
                 evolution.showCatalog(com.google.gson.JsonParser.parseString(
                     "{\"enabled\":true,\"candidates\":[{\"id\":\"candidate\",\"name\":\"检查来源\",\"version\":0,\"status\":\"pending\"," +
@@ -1292,8 +1325,9 @@ public class NativeComponentsCheck {
                 check(usedBy >= 0 && contract >= 0 && usedBy < contract, "used-by section precedes the contract section");
                 ((JButton) named(documents, "quallens.docs-site")).doClick(0);
                 check(sitePreviews.get() == 2, "detail site preview uses the shared floating preview");
-                check(documents.closeDetail() && documents.getDetailName() == null && navigations.get() == 2,
-                    "the single host back action returns from detail to catalog");
+                ((JButton) named(documents, "quallens.docs-back-to-catalog")).doClick(0);
+                check(documents.getDetailName() == null && navigations.get() == 2,
+                    "the in-page action returns from detail to catalog");
                 check(!documents.closeDetail(), "catalog has no further in-page back step");
                 var noSite = docsRun.deepCopy();
                 noSite.getAsJsonObject("data").remove("html");
@@ -1417,6 +1451,18 @@ public class NativeComponentsCheck {
                 findings.getActionMap().get("quallens.finding-open").actionPerformed(
                     new ActionEvent(findings, ActionEvent.ACTION_PERFORMED, "quallens.finding-open"));
                 check(findingOpened.get() == 2, "Enter opens the selected finding");
+                var ruleFilter = (JTextField) named(checkResult, "quallens.check-rule-id");
+                check(ruleFilter != null, "rule ID filter must exist in the native result");
+                ruleFilter.setText("arkui");
+                check(findings.getModel().getSize() == 0, "rule filter matches a complete ID, not a prefix");
+                ruleFilter.setText("arkui-test");
+                check(findings.getModel().getSize() == 1 && scanRun.getAsJsonArray("findings").size() == 1,
+                    "rule ID only filters the current native list");
+                ruleFilter.setText("");
+                scanRun.add("data", com.google.gson.JsonParser.parseString("""
+                    {"ruleDetails":{"arkui-test":{"phase":"示例阶段","phaseEn":"Fixture phase",
+                    "nearMiss":"示例反例","nearMissEn":"Fixture negative example"}}}
+                    """));
                 // 状态色按真实终态区分，运行卡不再固定为绿色。
                 check(io.quallens.ui.QualityPresentation.INSTANCE.color("completed").equals(WorkbenchStyles.INSTANCE.getSuccess()) &&
                     io.quallens.ui.QualityPresentation.INSTANCE.color("incomplete").equals(WorkbenchStyles.INSTANCE.getWarning()) &&
@@ -1424,6 +1470,8 @@ public class NativeComponentsCheck {
                         io.quallens.ui.QualityPresentation.INSTANCE.color("incomplete")),
                     "task status colors follow completed/incomplete states");
                 checkDetail.show(scanRow, scanTask);
+                check(named(checkDetail, "quallens.rule-detail-nearMiss") != null,
+                    "report rule details show the report's near-miss example");
                 var removedEdit = named(checkDetail, "quallens.check-diff-removed-0-0");
                 var addedEdit = named(checkDetail, "quallens.check-diff-added-0-0");
                 check(removedEdit instanceof JTextArea && addedEdit instanceof JTextArea &&

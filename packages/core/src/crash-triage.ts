@@ -6,7 +6,7 @@ import type { CrashFacts } from './crash-patterns.js';
  * Structural markers only: file names and user wording are not classification
  * inputs.
  */
-export type CrashTriageType = 'js-crash' | 'native-crash' | 'app-freeze' | 'sample-stack' | 'symptom' | 'out-of-scope' | 'unknown';
+export type CrashTriageType = 'js-crash' | 'native-crash' | 'native-diagnostic' | 'app-freeze' | 'sample-stack' | 'symptom' | 'out-of-scope' | 'unknown';
 export type CrashRoute = 'js' | 'native' | 'freeze' | 'none';
 
 export interface CrashTriageCandidate {
@@ -57,6 +57,7 @@ function requiredFields(type: CrashTriageType): string[] {
   switch (type) {
     case 'js-crash': return ['错误名称', '错误消息', '业务栈帧'];
     case 'native-crash': return ['信号或检测器', '故障线程栈', '故障时间'];
+    case 'native-diagnostic': return ['检测器头与匹配摘要', '违规访问栈'];
     case 'app-freeze': return ['冻结事件', '故障目标 TID', '目标线程栈', '故障时间'];
     case 'sample-stack': return ['目标线程标识', '采样栈帧', '采样时间'];
     case 'symptom': return ['症状描述'];
@@ -74,6 +75,8 @@ function matchedFields(type: CrashTriageType, facts: CrashFacts | undefined, tex
       return [!!(facts?.signal || facts?.detector) || NATIVE_REASON.test(text) || NATIVE_MARKER.test(text),
         !!facts?.frames.length || NATIVE_FRAME.test(text),
         !!facts?.at || header('Fault time') || header('Timestamp')];
+    case 'native-diagnostic':
+      return [!!facts?.sanitizer, !!facts?.sanitizer?.frames.access.length];
     case 'app-freeze':
       return [!!facts?.freeze?.event || FREEZE_EVENT.test(text),
         !!facts?.freeze?.targetTid || /^\s*Tid\s*[:：]\s*\d+/im.test(text),
@@ -93,7 +96,7 @@ function matchedFields(type: CrashTriageType, facts: CrashFacts | undefined, tex
 
 function routeOf(type: CrashTriageType): CrashRoute {
   if (type === 'js-crash') return 'js';
-  if (type === 'native-crash') return 'native';
+  if (type === 'native-crash' || type === 'native-diagnostic') return 'native';
   if (type === 'app-freeze') return 'freeze';
   return 'none';
 }
@@ -127,6 +130,11 @@ export function triageCrash(text: string, facts?: CrashFacts): CrashTriage {
     excluded.push('HiLog 流水缺少故障头，不能作为 faultlog 分诊');
 
   const candidates: CrashTriageCandidate[] = [];
+  if (facts?.sanitizer?.association === 'standalone') {
+    const item = facts.sanitizer;
+    candidates.push({ type: 'native-diagnostic', subtype: item.detector, confidence: 0.95,
+      reason: '有相互匹配的检测器头与摘要；独立报告缺少系统故障关联' });
+  }
   const freezeEvent = FREEZE_EVENT.exec(text)?.[1];
   if (freezeEvent && !NATIVE_REASON.test(text) && !JS_REASON.test(text)) {
     candidates.push({ type: 'app-freeze', subtype: freezeEvent, confidence: facts?.freeze ? 0.95 : 0.8,
@@ -177,6 +185,10 @@ export function triageCrash(text: string, facts?: CrashFacts): CrashTriage {
   if (candidates.length > 1 && type !== 'out-of-scope')
     notes.push('日志同时包含多个故障结构；保留候选冲突，需补充同一事故的完整日志。');
   if (type === 'sample-stack') notes.push('采样栈是增强证据，必须与对应的 Freeze/Crash 主日志一起分析。');
+  if (facts?.sanitizer) notes.push(facts.sanitizer.termination === 'reported-abort'
+    ? '检测器报告了 ABORTING；没有同一事故的系统故障记录。'
+    : facts.sanitizer.termination === 'faultlog-signal' ? '同一报告内核对到系统信号和故障线程。'
+      : '检测器报告了问题；没有证据表明进程因此终止。');
   if (emptyCompleteness) notes.push('没有足够结构进行故障分诊。');
 
   return {

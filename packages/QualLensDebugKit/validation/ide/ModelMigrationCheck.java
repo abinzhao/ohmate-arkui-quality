@@ -47,13 +47,15 @@ public class ModelMigrationCheck {
         configured.setShared(shared); configured.setRevision(0);
         configured.getModels().add(new QualLensPreferences.ModelOptions("m", "本地能力", "http://127.0.0.1:11434/v1", "local",
             "local", "low", true, true, 32000));
-        var encoded = io.quallens.service.AgentConfigCodec.INSTANCE.encode(configured);
+        var project = io.quallens.service.AgentConfigCodec.INSTANCE.encode(configured);
+        check(project.getAsJsonArray("models").isEmpty(), "project settings do not persist user models");
+        var encoded = io.quallens.service.AgentConfigCodec.INSTANCE.modelSettingsSave(configured);
         var provider = encoded.getAsJsonArray("models").get(0).getAsJsonObject().getAsJsonObject("provider");
         check("local".equals(provider.get("type").getAsString()) && "low".equals(provider.get("reasoning").getAsString())
             && provider.getAsJsonObject("capabilities").get("tools").getAsBoolean()
             && provider.getAsJsonObject("capabilities").get("contextTokens").getAsInt() == 32000,
-            "capability overrides and reasoning must be written to shared config");
-        var decoded = io.quallens.service.AgentConfigCodec.INSTANCE.decode(encoded).getModels().get(0);
+            "capability overrides and reasoning must be written to user model settings");
+        var decoded = io.quallens.service.AgentConfigCodec.INSTANCE.decodeModel(encoded.getAsJsonArray("models").get(0).getAsJsonObject());
         check(Boolean.TRUE.equals(decoded.getTools()) && "low".equals(decoded.getReasoning())
             && Integer.valueOf(32000).equals(decoded.getContextTokens()), "IDE save and reload must preserve capabilities");
         System.out.println("Native model migration: XML, removed/missing provider, context and failed-save checks passed");

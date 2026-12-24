@@ -22,6 +22,41 @@ if (projectAt >= 0 && (!process.argv[projectAt + 1] || !process.argv.includes('-
 const cacheDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-docs-suite-'));
 after(() => fs.rm(cacheDirectory, { recursive: true, force: true }));
 
+test('公共欠账独立计算说明和可编译示例，保留受控重导出、合法必选 slot 与过期回执', async () => {
+  const snapshot = (file, text) => ({ file, text, revision: 'fixture', contentHash: contentHash(text) });
+  const file = 'entry/src/main/ets/components/Public.ets';
+  const entry = 'entry/src/main/ets/components/Index.ets';
+  const run = await docs({ projectRoot: project, targetApi: 26, files: [
+    snapshot(file, `/** 展示公开组件。 */
+      @Component export struct Legacy { @Prop caption: string = 'seed'; build() { Text(this.caption) } }
+      @ComponentV2 export struct Required { @BuilderParam @Require content: () => void; build() { this.content() } }
+      @ComponentV2 struct Private { build() { Text('internal') } }
+      export function generic<T>(input: T): T { return input; }`),
+    snapshot(entry, "export { Required as PublicSlot } from './Public';")
+  ] });
+  const rows = run.data.debt.rows;
+  const slot = rows.find(item => item.name === 'Required');
+  const legacy = rows.find(item => item.name === 'Legacy');
+  assert.deepEqual(run.data.debt.summary, { publicSymbols: 3, documented: 1, runnableExamples: 2, compiledExamples: 0 });
+  assert.ok(!rows.some(item => item.name === 'Private'));
+  assert.ok(slot.entries.some(item => item.file === entry && item.name === 'PublicSlot'));
+  assert.equal(slot.exampleStatus, 'unverified');
+  assert.match(run.data.examples.find(item => item.symbolId === slot.id).text, /content: this.sampleContent/);
+  assert.equal(legacy.exampleStatus, 'unverified');
+  assert.match(run.data.examples.find(item => item.symbolId === legacy.id).text, /\n@Component\nstruct/);
+  const sample = run.data.examples.find(item => item.symbolId === slot.id);
+  const sdk = compiler.exampleCompilerSdk({ sdkInfo: 'false:26:26.0.0.105:Release', compileSdkVersion: 26,
+    compatibleSdkVersion: 20, etsLoaderVersion: '26.0.0.105', etsLoaderReleaseType: 'Release' });
+  recordExampleCompilation(run, [sample], { targetApi: 26, sdk, exitCode: 0 }, '');
+  assert.equal(run.data.debt.rows.find(item => item.id === slot.id).exampleStatus, 'passed');
+  sample.text += '\n// changed example';
+  renderDocsOutputs(run);
+  assert.equal(run.data.debt.rows.find(item => item.id === slot.id).exampleStatus, 'stale');
+  assert.deepEqual(JSON.parse(run.data.json).debt, run.data.debt);
+  assert.match(run.data.markdown, /公共 API 欠账/);
+  assert.match(run.data.html, /公共 API 欠账/);
+});
+
 test('示例按声明读取同一行字段、忽略旧注释并省略可空剩余参数', async () => {
   const file = 'entry/src/main/ets/utils/Issue73.ts';
   const text = `export interface Info {
@@ -354,8 +389,16 @@ async function compileHere(run, symbolIds) {
       retain = true; throw result.error;
     }
     const log = (result.stdout ?? '') + (result.stderr ?? '');
+    const sdk = await fs.readFile(path.join(project, '.hvigor/cache/project-config.json'), 'utf8')
+      .then(text => {
+        const metadata = JSON.parse(text);
+        return typeof metadata.buildMode === 'string' && metadata.buildMode.toLowerCase() === 'debug' ?
+          compiler.exampleCompilerSdk(metadata) : { status: 'unverified' };
+      }).catch(() => ({ status: 'unverified' }));
     const receipt = recordExampleCompilation(run, groups.flatMap(group => group.examples),
-      { product: 'default', buildMode: 'debug', contextHash: context.inputHash, exitCode: result.status }, log);
+      { product: 'default', buildMode: 'debug', contextHash: context.inputHash, exitCode: result.status,
+        parserVersion: run.environment.parserVersion, targetApi: context.products.find(item => item.name === 'default')?.targetApi,
+        targets, sdk }, log);
     return { exitCode: result.status, log, firstErrors: receipt.firstErrors };
   } finally {
     if (!retain) {
@@ -674,6 +717,63 @@ if (process.argv.includes('--live-build')) test('real Hvigor build compiles ever
   assert.equal(broken.report.coverage.find(item => item.id === 'examples').status, 'failed');
   if (process.argv.includes('--production-compiler')) checkProfileControls('main_pages', run, broken, target, injectedLine);
   await assert.rejects(fs.access(path.join(project, '.quallens/docs-validation')), { code: 'ENOENT' });
+});
+
+if (process.argv.includes('--live-build') && projectAt < 0) test('真实 ArkTS 编译验证重导出、V1、必选插槽、尺寸和联合回调', async () => {
+  const folder = path.join(project, 'entry/src/main/ets/components');
+  const files = [
+    ['B3PublicContract.ets', `/** 旧版展示组件。 */
+@Component
+export struct B3LegacyLabel {
+  @Prop caption: string = 'B3';
+  build() { Text(this.caption) }
+}
+/** 带必选插槽的容器。 */
+@ComponentV2
+export struct B3RequiredSlot {
+  @BuilderParam @Require content: () => void;
+  @Param labelWidth: number = 144;
+  build() {
+    Column() { this.content() }
+      .width(this.labelWidth)
+  }
+}
+export type B3Value = number | string;
+/** 核对联合类型和回调契约。 */
+export function b3WithCallback(value: B3Value, respond: (size: number) => void): void {
+  respond(typeof value === 'number' ? value : value.length);
+}
+`],
+    ['B3PublicEntry.ets', "export { B3RequiredSlot as B3Slot } from './B3PublicContract';\n"]
+  ];
+  const owned = [];
+  try {
+    for (const [name, text] of files) {
+      const target = path.join(folder, name);
+      await fs.writeFile(target, text, { flag: 'wx' });
+      owned.push([target, text]);
+    }
+    const run = await generate();
+    const ids = ['B3RequiredSlot', 'B3LegacyLabel', 'b3WithCallback'].map(name => {
+      const row = run.data.debt.rows.find(item => item.name === name);
+      assert.ok(row && row.exampleStatus === 'unverified', JSON.stringify(row));
+      return row.id;
+    });
+    assert.match(run.data.examples.find(item => item.symbolId === ids[0]).text, /import \{ B3Slot as Subject \}/);
+    const result = await compileHere(run, ids);
+    if (result.exitCode !== 0) console.error(result.log.split('\n').filter(l => /ERROR|Error Message/.test(l)).slice(0, 35).join('\n'));
+    assert.equal(result.exitCode, 0);
+    const compilation = run.environment.exampleCompilation;
+    assert.equal(compilation.sdk.status, 'observed');
+    assert.equal(compilation.examples.length, 3);
+    assert.deepEqual(run.data.debt.rows.filter(row => ids.includes(row.id)).map(row => row.exampleStatus), ['passed', 'passed', 'passed']);
+    console.log(JSON.stringify({ scenario: 'b3-examples', sdk: compilation.sdk, ids, statuses: compilation.examples.map(e => e.status) }));
+  } finally {
+    for (const [file, text] of owned) {
+      assert.equal(await fs.readFile(file, 'utf8'), text, '并发改动时保留现场源文件');
+      await fs.unlink(file);
+    }
+  }
 });
 
 if (process.argv.includes('--live-build') && process.argv.includes('--production-compiler')) {

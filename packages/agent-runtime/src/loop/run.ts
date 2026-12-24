@@ -4,7 +4,7 @@ import { redact, SENSITIVE_FIELD, type KnowledgeAccess } from '@quallens/core';
 import { validateDecision, redactValue, type AgentMessage, type AgentModel, type AgentDecision } from '../providers/decision.js';
 import { modelSnapshot } from '../providers/index.js';
 import { prepareInput, type AgentInput } from '../session/input.js';
-import { createAgentReport, projectAgentReport } from '../session/report.js';
+import { createAgentReport, projectAgentReport, verifyDesignResult, type VerifiedDesign } from '../session/report.js';
 import { EvidenceLedger } from '../context/evidence.js';
 import { initialMessages, nativeMessages } from '../context/messages.js';
 import { AGENT_BUDGET, limited, cancellable } from '../context/bounds.js';
@@ -29,6 +29,7 @@ export interface AgentEvent {
   /** 规划/执行/验证阶段标识；与报告 stages 及三端投影一致。 */
   stage?: AgentStage;
   progress?: { completed: number; total: number };
+  designPhase?: 'parse' | 'design' | 'render' | 'check';
 }
 export interface AgentOptions {
   model: AgentModel; modelSnapshot?: ModelSnapshot; knowledge: KnowledgeAccess; signal?: AbortSignal; timeoutMs?: number;
@@ -55,6 +56,26 @@ interface NativeTurn {
 interface PreparedCall { call: ModelToolCall; id: string; args: Record<string, unknown> | null; invalid?: string }
 const DELTA_FLUSH = 240;
 const DELTA_INTERVAL_MS = 80;
+const DESIGN_TOOL = 'ui-design.generate';
+const DESIGN_ROUNDS = 2;
+function designScope(args: Record<string, unknown>, parent: string | undefined, target: string | undefined) {
+  if (Boolean(args.spec) === Boolean(args.document)) return undefined;
+  const revision = args.parentDesignId ?? parent ?? null;
+  if (revision !== null && (typeof revision !== 'string' || !/^[A-Za-z0-9-]{8,128}$/.test(revision))) return undefined;
+  const spec = args.spec as Record<string, unknown> | undefined;
+  const document = args.document as Record<string, unknown> | undefined;
+  if (target) return spec?.id === target && args.parentDesignId === undefined ? stableHash([parent, target]) : undefined;
+  const pages = document ? document.pages : [spec];
+  if (!Array.isArray(pages) || !pages.length || pages.length > 6) return undefined;
+  const ids = new Set();
+  const entries = pages.map(page => {
+    if (!page || typeof page.id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(page.id) ||
+        ids.has(page.id) || typeof page.title !== 'string' || !page.title.trim()) return null;
+    ids.add(page.id);
+    return [page.id, page.title.trim(), page.pageType ?? null];
+  });
+  return entries.includes(null) ? undefined : stableHash([revision, document?.title ?? null, entries]);
+}
 const endsWithHighSurrogate = (value: string, end = value.length): boolean => {
   const unit = value.charCodeAt(end - 1);
   return unit >= 0xd800 && unit <= 0xdbff;
@@ -124,6 +145,8 @@ export async function runAgent(rawInput: AgentInput, options: AgentOptions): Pro
   const toolGraph = { batches: 0, calls: 0, maxConcurrent: 0, retries: 0, skipped: 0, duplicates: 0 };
   const tracker = new StageTracker();
   let repairs = 0, answer = '', turns = 0, compactRequested = false, manualCompaction = false;
+  let verifiedDesign: VerifiedDesign | undefined;
+  let designRepair: { scope: string; revision: number; callId: string; missing: string } | undefined;
   let contextUsage: ContextUsage | null = null;
   const legacy = (): AgentMessage[] => messages.map(message => ({
     role: message.role === 'tool' ? 'user' : message.role,
@@ -143,7 +166,7 @@ export async function runAgent(rawInput: AgentInput, options: AgentOptions): Pro
     try { return await complete(conversation); }
     catch (error) {
       const message = String(error);
-      if (repairs >= profile.repairBudget || signal.aborted || !/MODEL_(SCHEMA|JSON)/.test(message)) throw error;
+      if (input.design || repairs >= profile.repairBudget || signal.aborted || !/MODEL_(SCHEMA|JSON)/.test(message)) throw error;
       repairs++;
       attempts.push('模型输出未通过输出结构校验，已执行 1 次有限修正');
       await options.tools?.journal?.append('step', { turn: turns, mode: 'repair', reason: limited(message, 240) });
@@ -152,11 +175,12 @@ export async function runAgent(rawInput: AgentInput, options: AgentOptions): Pro
     }
   };
   const event = (phase: AgentEvent['phase'], turn: number, text: string,
-    extra: Pick<Partial<AgentEvent>, 'stage' | 'progress'> = {}) => {
+    extra: Pick<Partial<AgentEvent>, 'stage' | 'progress' | 'designPhase'> = {}) => {
     const runtimePhase = phase === 'model' ? 'model' : phase === 'answer' ? 'verifying' : phase === 'input' ? 'context' : 'tool';
     const stage: AgentStage = extra.stage ?? (phase === 'answer' ? 'verify' : 'execute');
     if (!signal.aborted) options.onEvent?.({ phase, turn, text: limited(text, 1600), runtimePhase, stage,
-      ...(extra.progress ? { progress: { ...extra.progress } } : {}) });
+      ...(extra.progress ? { progress: { ...extra.progress } } : {}),
+      ...(extra.designPhase ? { designPhase: extra.designPhase } : {}) });
   };
   const signatures = new Set<string>();
   const persistState = async () => {
@@ -298,6 +322,74 @@ export async function runAgent(rawInput: AgentInput, options: AgentOptions): Pro
     signal.throwIfAborted();
     return { result, citationIds };
   };
+  /** 设计成功后由 Runtime 收口，不再请求模型复述证据或继续写版本。 */
+  const runDesignCall = async (prepared: PreparedCall, feedback: (observation: string) => void): Promise<boolean> => {
+    const design = input.design!;
+    const args = prepared.args ?? {};
+    const scope = designScope(args, design.parentDesignId, design.targetPageId);
+    const revision = options.control?.revision ?? 0;
+    if (prepared.invalid || prepared.call.name !== DESIGN_TOOL ||
+        designRepair && (designRepair.scope !== scope || designRepair.revision !== revision)) {
+      run.missing.push(prepared.invalid ?? (designRepair ? '设计修正改变了页面或版本范围；请重新生成' : '设计工具调用无效'));
+      return false;
+    }
+    event('tool-start', turns, DESIGN_TOOL, { designPhase: 'render' });
+    const { result, citationIds } = await execute(prepared);
+    if (result.status === 'failed') {
+      const error = result.error?.code ?? 'TOOL_FAILED';
+      const missing = `${DESIGN_TOOL}: ${error}`;
+      run.missing.push(missing);
+      attempts.push(`${DESIGN_TOOL} 执行失败：${limited(result.error?.message ?? error, 500)}`);
+      ledger.recordFailure(result, args);
+      event('tool-result', turns, `${prepared.id} · failed\n${result.error?.message ?? error}`);
+      await persistState();
+      if (turns < DESIGN_ROUNDS && !designRepair && scope && error === 'TOOL_ARGUMENTS' && !options.control?.hasPending) {
+        designRepair = { scope, revision, callId: prepared.id, missing };
+        feedback(`参数未通过校验：${limited(result.error?.message ?? error, 500)}。只修改不合规字段，保留当前页面 ID、标题、类型及父版本；只能修正一次。`);
+        return true;
+      }
+      return false;
+    }
+    await ledger.record(result, args, citationIds);
+    event('tool-result', turns, `${prepared.id} · ${result.status}`, result.status === 'completed' ? { designPhase: 'check' } : {});
+    await persistState();
+    if (result.status !== 'completed') {
+      if (result.status === 'cancelled') run.status = 'cancelled';
+      return false;
+    }
+    options.onPhase?.('verifying');
+    tracker.finish('execute', 'done', '设计预览已渲染');
+    tracker.start('verify');
+    let candidate: VerifiedDesign;
+    try { candidate = await verifyDesignResult(input, result, signal); }
+    catch (error) {
+      signal.throwIfAborted();
+      const reason = String(error).match(/^(?:Error: )?([A-Z][A-Z_]+)$/)?.[1] ?? '文件不可用';
+      run.missing.push(`设计产物检查未通过：${reason}`);
+      tracker.finish('verify', 'failed', '设计产物检查未通过');
+      return false;
+    }
+    run.missing.push(...ledger.verify([candidate.evidenceId]), ...await sources.verify());
+    signal.throwIfAborted();
+    if (options.control?.hasPending) run.missing.push('生成期间有新需求未纳入此稿，请用新需求重新生成');
+    if (designRepair && !ledger.missing.length && run.missing.length === 1 && run.missing[0] === designRepair.missing) {
+      run.missing.length = 0;
+      attempts.push('同一设计目标的参数已修正，产物检查通过');
+      await options.tools?.journal?.append('step', { turn: turns, mode: 'design-recovery',
+        failedCallId: designRepair.callId, verifiedCallId: candidate.evidenceId });
+    }
+    signal.throwIfAborted();
+    verifiedDesign = candidate;
+    run.status = run.missing.length || ledger.missing.length ? 'incomplete' : 'completed';
+    const en = design.options.locale === 'en';
+    answer = en ? `“${candidate.title}” · v${candidate.version} · ${candidate.pages.length} page(s). Open the preview to try the design.`
+      : `《${candidate.title}》第 ${candidate.version} 版 · ${candidate.pages.length} 页。打开预览即可体验设计。`;
+    tracker.finish('verify', run.status === 'completed' ? 'done' : 'failed', run.status);
+    await options.tools?.journal?.append('answer', { turn: turns, mode: 'design-artifact',
+      textHash: stableHash(answer), citations: [candidate.evidenceId], status: run.status });
+    event('answer', turns, answer, { stage: 'verify' });
+    return false;
+  };
   const commit = async (prepared: PreparedCall, outcome: ToolExecution | null, failure?: unknown) => {
     if (prepared.invalid || (!outcome && failure === undefined)) {
       if (!prepared.invalid) run.missing.push(`${prepared.call.name}: TOOL_NOT_EXECUTED`);
@@ -409,6 +501,7 @@ export async function runAgent(rawInput: AgentInput, options: AgentOptions): Pro
     finishOpen('verify', run.status === 'completed' ? 'done' : 'skipped', run.status === 'completed' ? 'done' : 'not-run');
   };
   try {
+    if (input.design) event('input', 0, '正在解析设计需求', { stage: 'plan', designPhase: 'parse' });
     await options.tools?.configure?.(tools, signal);
     const factory = (registry: typeof tools) => native ? nativeMessages(input, registry, profile) : initialMessages(input, registry, profile);
     messages.push(...factory(tools));
@@ -425,7 +518,7 @@ export async function runAgent(rawInput: AgentInput, options: AgentOptions): Pro
     tracker.finish('plan', 'done', `${profile.id}@${profile.version}`);
     tracker.start('execute');
     let toolsDisabled = false;
-    for (let step = 1; step <= AGENT_BUDGET.steps; step++) {
+    for (let step = 1; step <= (input.design ? DESIGN_ROUNDS : AGENT_BUDGET.steps); step++) {
       signal.throwIfAborted(); turns = step;
       await consume();
       if (measureMessages(messages).characters >= contextChars * 0.7) options.onPhase?.('compacting');
@@ -441,12 +534,12 @@ export async function runAgent(rawInput: AgentInput, options: AgentOptions): Pro
       }, compactRequested);
       compactRequested = false;
       if (contextUsage.compacted) await options.tools?.journal?.append('compaction', { ...contextUsage });
-      event('model', step, `第 ${step} 轮 · 正在分析`, { stage: 'execute' });
+      event('model', step, `第 ${step} 轮 · 正在分析`, { stage: 'execute', ...(input.design ? { designPhase: 'design' } : {}) });
       if (native) {
         let turn: NativeTurn;
         try { turn = await streamTurn(step, !toolsDisabled); }
         catch (error) {
-          if (!toolsDisabled && String(error).includes('MODEL_OUTPUT_LIMIT')) {
+          if (!input.design && !toolsDisabled && String(error).includes('MODEL_OUTPUT_LIMIT')) {
             toolsDisabled = true;
             attempts.push('模型输出超过上限；已切换为仅回答模式');
             messages.push({ role: 'system', content: '上一轮输出超过上限。本轮禁止调用工具，只输出最终回答。' });
@@ -473,6 +566,13 @@ export async function runAgent(rawInput: AgentInput, options: AgentOptions): Pro
           if (turn.finish === 'error') { run.missing.push('模型流异常结束，工具调用未执行'); break; }
           messages.push({ role: 'assistant', content: turn.text, toolCalls: turn.calls,
             ...(turn.reasoning ? { reasoning: turn.reasoning } : {}) });
+          if (input.design) {
+            if (turn.calls.length !== 1) { run.missing.push('每轮只接受一次设计工具调用，请重新生成'); break; }
+            const call = turn.calls[0];
+            if (await runDesignCall(prepare(call, 0), content =>
+              messages.push({ role: 'tool', toolCallId: call.id, content }))) continue;
+            break;
+          }
           await runBatch(turn.calls);
           if (run.status === 'cancelled') break;
           continue;
@@ -514,6 +614,13 @@ export async function runAgent(rawInput: AgentInput, options: AgentOptions): Pro
           characters: answer.length, citations: decision.citations, status: run.status });
         event('answer', step, answer, { stage: 'verify' }); break;
       }
+      if (input.design) {
+        const id = `tool-${run.runId}-${ledger.steps.length + 1}`;
+        const call = { id, name: decision.tool, arguments: '' };
+        messages.push({ role: 'assistant', content: limited(JSON.stringify(redactValue(decision)), 64000) });
+        if (await runDesignCall({ id, call, args: decision.arguments }, content => messages.push({ role: 'user', content }))) continue;
+        break;
+      }
       const signature = stableHash([decision.tool, decision.arguments, options.control?.revision ?? 0]);
       if (signatures.has(signature)) { run.missing.push('重复工具请求已停止，请补充输入或缩小范围'); break; }
       signatures.add(signature);
@@ -528,7 +635,10 @@ export async function runAgent(rawInput: AgentInput, options: AgentOptions): Pro
       tracker.progress('execute', ledger.steps.length, ledger.steps.length);
       await persistState();
     }
-    if (run.status === 'running') { run.status = 'incomplete'; run.missing.push('未形成完整回答，已达到循环或上下文边界'); }
+    if (run.status === 'running') {
+      run.status = 'incomplete';
+      if (!input.design || !run.missing.length && !ledger.missing.length) run.missing.push('未形成完整回答，已达到循环或上下文边界');
+    }
     if (run.status !== 'completed') {
       run.missing.push(...await sources.verify());
       if (attempts.length) run.missing.push(`本轮工具失败 ${attempts.length} 次；详见 attempts`);
@@ -548,7 +658,7 @@ export async function runAgent(rawInput: AgentInput, options: AgentOptions): Pro
   if (options.control?.hasPending) run.missing.push('仍有补充输入未处理；本次已达到执行边界');
   options.control?.finish(run.status);
   settleStages();
-  const report = projectAgentReport(run, input, model, ledger, sources, answer, turns, tools.identity);
+  const report = projectAgentReport(run, input, model, ledger, sources, answer, turns, tools.identity, verifiedDesign);
   const meterSnapshot = meter.snapshot();
   Object.assign(report.data!, { identity: options.control?.identity ?? null,
     modelMode: native ? 'native-tools' : 'decision-json',

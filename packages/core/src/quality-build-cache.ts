@@ -4,7 +4,7 @@ import { readQualityExclude, type QualityExcludeLoad } from './quality-exclude.j
 import { qualityLimits, QualityReader, type QualityOptions } from './quality-inputs.js';
 import { sdkEtsRoot } from './quality-deprecated.js';
 import { readQualityProject } from './quality-project.js';
-import { observedSdkFiles, qualitySdkRoot, type ScanSdkFile } from './quality-sdk.js';
+import { COMMON_SDK_DECLARATION, observedSdkFiles, qualitySdkRoot, type ScanSdkFile } from './quality-sdk.js';
 import type { ModuleScope } from './module-scope.js';
 
 export interface ScanBuildInputs {
@@ -37,20 +37,24 @@ export async function matchScanBuildSdk(expected: unknown): Promise<boolean> {
   if (!expected || typeof expected !== 'object') return false;
   const entries = expected as Partial<ScanBuildInputs['sdk']>;
   const component = qualitySdkRoot();
-  async function matches(value: unknown, root: string, limit: number, bytes: number, pattern: RegExp, required?: string) {
+  async function matches(value: unknown, root: string, limit: number, bytes: number, pattern: RegExp,
+    required?: { file: string; maxBytes?: number }) {
     if (!Array.isArray(value) || value.length > limit * 2) return false;
     if (!value.every(item => Array.isArray(item) && item.length === 2 && typeof item[0] === 'string' &&
       pattern.test(item[0]) && (item[1] === null || (typeof item[1] === 'string' && /^[a-f0-9]{64}$/.test(item[1]))))) return false;
-    if (required && !value.some(item => item[0] === required && item[1] !== null)) return false;
+    if (required && !value.some(item => item[0] === required.file && item[1] !== null)) return false;
     if (!value.length) return true;
     const reader = new QualityReader(root, qualityLimits({ maxFiles: limit, maxBytes: bytes }));
     if (!await reader.init()) return false;
-    for (const [file] of value) await reader.read(file, file === required);
+    for (const [file] of value) {
+      const isRequired = file === required?.file;
+      await reader.read(file, isRequired, false, isRequired ? required?.maxBytes : undefined);
+    }
     return !reader.missing.length && stableHash(observedSdkFiles(reader)) === stableHash(value);
   }
   return (await Promise.all([
-    matches(entries.components, component, 128, 16 * 1024 * 1024, /^[a-zA-Z0-9_]+\.d\.ts$/, 'common.d.ts'),
-    matches(entries.metadata, path.dirname(component), 1, 1024 * 1024, /^oh-uni-package\.json$/, 'oh-uni-package.json'),
+    matches(entries.components, component, 128, 16 * 1024 * 1024, /^[a-zA-Z0-9_]+\.d\.ts$/, COMMON_SDK_DECLARATION),
+    matches(entries.metadata, path.dirname(component), 1, 1024 * 1024, /^oh-uni-package\.json$/, { file: 'oh-uni-package.json' }),
     matches(entries.api, sdkEtsRoot(), 80, 12 * 1024 * 1024, /^(?:kits\/@kit\.[a-zA-Z0-9_.]+\.d\.ts|api\/@ohos\.[a-zA-Z0-9_.]+\.d\.(?:ets|ts))$/)
   ])).every(Boolean);
 }

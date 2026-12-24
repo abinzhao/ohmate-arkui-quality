@@ -32,7 +32,7 @@
 | Debug Kit 验证脚本 | `validation/cli-path.mjs` 解析 `.cmd`；`device*.mjs` 使用 `hdc.exe`；不再依赖 `/bin/sh` | 脚本语法和 macOS 运行通过 | Windows 设备/模拟器 UI 验证 |
 | 重型分析 | `heavy.ts` 支持 `windows/rawheap_translator.exe`、`python.exe`、LLVM `.exe`，用复制目录替代符号链接 | TypeScript 检查通过 | Windows heap/rawheap/native 分析 |
 | 资源栅格化 | `assets/raster.ts` 已支持 Edge/Chrome 无头与 ImageMagick；`assets.mjs` 增加 Windows 浏览器路径 | 代码路径存在 | Windows 字体、透明背景、PNG 尺寸 |
-| 模型凭据 | `providers/credentials.ts` 支持 Windows Credential Manager（PowerShell `PasswordVault`），环境变量始终可用 | 代码路径新增，TypeScript 检查 | Windows 凭据读取/缺失错误 |
+| 模型凭据 | 当前用户的 `%LOCALAPPDATA%\.quallens\models\config.json`，沿用用户目录访问权限 | TypeScript 检查 | Windows 跨账号 ACL、读写与重启复验 |
 | 分发打包脚本 | `scripts/package-dist.mjs` 使用内置 ZIP 读写；Node tar 读取使用 PATH 中的 `tar`；离线包增加 `quallens.cmd`/`setup.cmd` | macOS `pnpm package:dist` 与 agent ZIP 生成通过 | Windows 打包、离线包解压、`tar.exe` 可用性 |
 
 ## 验证命令

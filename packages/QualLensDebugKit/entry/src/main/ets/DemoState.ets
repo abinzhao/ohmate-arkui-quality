@@ -16,6 +16,8 @@ export class DemoState {
   @Trace environment: string = 'local';
   @Trace status: string = '';
   @Trace repositoryValue: string = '';
+  @Trace repositoryOrigin: string = '';
+  @Trace requestReceipt: string = '';
   @Trace labStatus: string = '';
   @Trace labRunning: boolean = false;
   @Trace labTick: number = 0;

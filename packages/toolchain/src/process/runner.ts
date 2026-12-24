@@ -5,10 +5,49 @@ import { envValue, type HostPlatform } from '../platform.js';
 export interface ProcessCommand {
   executable: string; args: string[]; cwd: string; env?: NodeJS.ProcessEnv;
   timeoutMs: number; outputLimit: number; onOutput?: (text: string, stream: 'stdout' | 'stderr') => void;
+  retainHeadAndTail?: boolean; onChunk?: (chunk: Buffer, stream: 'stdout' | 'stderr') => void;
 }
+interface StreamCapture { bytes: number; headBytes: number; tailBytes: number }
 export interface ProcessResult {
   status: 'completed' | 'failed' | 'cancelled' | 'timedOut';
   exitCode: number | null; stdout: string; stderr: string; truncated: boolean; durationMs: number;
+  capture?: Record<'stdout' | 'stderr', StreamCapture>;
+}
+/** 构建专用：每个流有独立配额，尾部环形写入，不淘汰另一流的首部。 */
+class HeadTail {
+  private readonly head: Buffer;
+  private readonly tail: Buffer;
+  private size = 0;
+  constructor(limit: number) {
+    this.head = Buffer.alloc(Math.ceil(limit / 2));
+    this.tail = Buffer.alloc(Math.floor(limit / 2));
+  }
+  add(bytes: Buffer) {
+    const headSize = Math.max(0, this.head.length - this.size);
+    const written = bytes.copy(this.head, Math.min(this.size, this.head.length), 0, Math.min(headSize, bytes.length));
+    const overflow = Math.max(0, this.size - this.head.length);
+    this.size += bytes.length;
+    if (!this.tail.length || written === bytes.length) return;
+    const start = Math.max(written, bytes.length - this.tail.length);
+    const offset = (overflow + start - written) % this.tail.length;
+    const length = bytes.copy(this.tail, offset, start);
+    if (start + length < bytes.length) bytes.copy(this.tail, 0, start + length);
+  }
+  info(): StreamCapture {
+    return { bytes: this.size, headBytes: Math.min(this.size, this.head.length),
+      tailBytes: Math.min(this.tail.length, Math.max(0, this.size - this.head.length)) };
+  }
+  output() {
+    const { bytes, headBytes, tailBytes } = this.info();
+    const head = this.head.subarray(0, headBytes);
+    if (!tailBytes) return head.toString('utf8');
+    const offset = (bytes - headBytes - tailBytes) % this.tail.length;
+    const tail = [this.tail.subarray(offset, Math.min(offset + tailBytes, this.tail.length)),
+      this.tail.subarray(0, Math.max(0, offset + tailBytes - this.tail.length))];
+    if (bytes === headBytes + tailBytes) return Buffer.concat([head, ...tail]).toString('utf8');
+    // 截断边界不用替代字符拼接两段。真正的诊断在流式观察器中独立解码。
+    return head.toString('utf8').replace(/\uFFFD$/, '') + Buffer.concat(tail).toString('utf8').replace(/^\uFFFD+/, '');
+  }
 }
 /** Child tools receive only the environment needed for the toolchain, never model credentials or Node hooks. */
 export function commandEnvironment(source: NodeJS.ProcessEnv = process.env,
@@ -84,6 +123,9 @@ export class ProcessRunner {
         shell: false, detached: this.platform !== 'win32', windowsHide: this.platform === 'win32',
         stdio: ['ignore', 'pipe', 'pipe'] });
       const parts: { stdout: Buffer[]; stderr: Buffer[] } = { stdout: [], stderr: [] };
+      const capture = command.retainHeadAndTail ? {
+        stdout: new HeadTail(Math.ceil(command.outputLimit / 2)), stderr: new HeadTail(Math.floor(command.outputLimit / 2))
+      } : undefined;
       let bytes = 0, truncated = false, reason: 'cancelled' | 'timedOut' | undefined, failure: Error | undefined;
       let killTimer: NodeJS.Timeout | undefined;
       const kill = (kind: NodeJS.Signals) => {
@@ -105,8 +147,13 @@ export class ProcessRunner {
       signal.addEventListener('abort', abort, { once: true });
       const timeout = setTimeout(() => stop('timedOut'), command.timeoutMs);
       for (const stream of ['stdout', 'stderr'] as const) child[stream].on('data', (chunk: Buffer) => {
+        if (command.onChunk) {
+          try { command.onChunk(chunk, stream); }
+          catch (error) { failure = error as Error; stop('cancelled'); }
+        }
+        capture?.[stream].add(chunk);
         const kept = chunk.subarray(0, Math.max(0, command.outputLimit - bytes));
-        if (kept.length) parts[stream].push(kept);
+        if (!capture && kept.length) parts[stream].push(kept);
         bytes += kept.length;
         if (kept.length < chunk.length) truncated = true;
         if (kept.length) {
@@ -120,9 +167,14 @@ export class ProcessRunner {
         clearTimeout(timeout); clearTimeout(killTimer); signal.removeEventListener('abort', abort);
         void waitForGroupExit(child.pid, this.platform).then(() => {
           if (failure) reject(failure);
-          else resolve({ status: reason ?? (code === 0 ? 'completed' : 'failed'), exitCode: code,
-            stdout: Buffer.concat(parts.stdout).toString('utf8'), stderr: Buffer.concat(parts.stderr).toString('utf8'),
-            truncated, durationMs: performance.now() - started });
+          else {
+            const info = capture && { stdout: capture.stdout.info(), stderr: capture.stderr.info() };
+            resolve({ status: reason ?? (code === 0 ? 'completed' : 'failed'), exitCode: code,
+              stdout: capture?.stdout.output() ?? Buffer.concat(parts.stdout).toString('utf8'),
+              stderr: capture?.stderr.output() ?? Buffer.concat(parts.stderr).toString('utf8'),
+              truncated: info ? Object.values(info).some(s => s.bytes > s.headBytes + s.tailBytes) : truncated,
+              durationMs: performance.now() - started, ...(info ? { capture: info } : {}) });
+          }
         }, reject);
       });
       if (signal.aborted) abort();

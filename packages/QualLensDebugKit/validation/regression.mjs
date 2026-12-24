@@ -12,6 +12,9 @@ import { EventStore } from '../debugkit/src/main/ets/EventStore.ets';
 import * as consoleHook from '../debugkit/src/main/ets/ConsoleHook.js';
 import * as officialLint from '../../../scripts/lint-coverage.mjs';
 import { KnowledgeIndex } from '../../core/src/knowledge.ts';
+import { encodeIndexedKnowledge } from '../../core/src/knowledge-pack.ts';
+import { packKnowledgeIssues } from '../../core/src/knowledge-issues.ts';
+import { buildKnowledgeSearch, packKnowledgeSearch } from '../../core/src/knowledge-search.ts';
 import { analyzeDiagnostics } from '../../core/src/diagnostics.ts';
 import { crash } from '../../core/src/crash.ts';
 import fs from 'node:fs/promises';
@@ -330,7 +333,7 @@ test('Harmony manual report extraction is bound to run bytes and pointers, with 
     assert.throws(() => evaluation.outcomeFromRun(c, run, { ...extraction, ...change }, evalContext), /EVALUATION_RUN/);
   assert.throws(() => evaluation.outcomeFromRun(c, run), /EVALUATION_RUN/);
 });
-test('evaluation command audits three datasets, seals no rewritten truth, and rejects unbound outcome claims', async () => {
+test('evaluation command audits three datasets, seals no rewritten truth, and rejects unbound outcome claims', async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-evaluation-fixture-'));
   try {
     const { suite } = acceptanceFixture();
@@ -350,7 +353,7 @@ test('evaluation command audits three datasets, seals no rewritten truth, and re
     assert.equal(waiting.status, 0, waiting.stderr);
     assert.equal(JSON.parse(waiting.stdout).status, 'awaiting-outcomes');
     assert.equal(JSON.parse(waiting.stdout).gates.double80, null);
-    await fs.writeFile(path.join(root, 'results.json'), JSON.stringify({ startedAt: '2026-10-05',
+    await fs.writeFile(path.join(root, 'results.json'), JSON.stringify({ startedAt: '2026-10-05', finishedAt: new Date().toISOString(),
       protocolHash: suite.protocolHash, outcomes: { arkui: [{ id: 'arkui', inputHash: s.inputHash, status: 'completed' }], crash: [], harmony: [] } }));
     const unbound = run(path.join(root, 'results.json'));
     assert.notEqual(unbound.status, 0); assert.match(unbound.stderr, /EVALUATION_RUN_ARTIFACT/);
@@ -363,20 +366,66 @@ test('evaluation command audits three datasets, seals no rewritten truth, and re
     await fs.writeFile(path.join(root, 'c.log'), crashText);
     await fs.writeFile(path.join(root, 'crash-run.json'), originalText);
     await fs.writeFile(path.join(root, 'suite.json'), JSON.stringify(suite));
-    await fs.writeFile(path.join(root, 'results.json'), JSON.stringify({ startedAt: '2026-10-05',
+    const envelope = { startedAt: '2026-10-05', finishedAt: original.finishedAt,
       protocolHash: suite.protocolHash, outcomes: { arkui: [], harmony: [], crash: [{
         id: crashCase.id, inputHash: crashCase.inputHash, runPath: 'crash-run.json', runHash: contentHash(originalText)
-      }] } }));
+      }] } };
+    await fs.writeFile(path.join(root, 'results.json'), JSON.stringify(envelope));
     const scored = run(path.join(root, 'results.json'));
     assert.equal(scored.status, 3, scored.stderr);
     assert.equal(JSON.parse(scored.stdout).metrics.crash.crash.top1Rate, 1);
     assert.equal(JSON.parse(scored.stdout).metrics.arkui.scan.falseNegatives, 1);
     assert.equal(JSON.parse(scored.stdout).gates.double90, false);
+    await t.test('a run window opened before the suite is frozen cannot score', async () => {
+      await fs.writeFile(path.join(root, 'results.json'), JSON.stringify({ ...envelope, startedAt: '2026-10-03' }));
+      const early = run(path.join(root, 'results.json'));
+      assert.equal(early.status, 1, early.stderr);
+      assert.match(early.stderr, /EVALUATION_RUN_WINDOW/);
+    });
+    await t.test('a report that finishes beyond the declared run window cannot score', async () => {
+      const finishedAt = new Date(Date.parse(original.startedAt) - 1).toISOString();
+      await fs.writeFile(path.join(root, 'results.json'), JSON.stringify({ ...envelope, finishedAt }));
+      const late = run(path.join(root, 'results.json'));
+      assert.equal(late.status, 1, late.stderr);
+      assert.match(late.stderr, /EVALUATION_RUN_TIME/);
+    });
     suite.datasets.arkui.cases[0].expectedFindings[0].end = 11;
     await fs.writeFile(path.join(root, 'suite.json'), JSON.stringify(suite));
     const freeze = run('--freeze');
     assert.notEqual(freeze.status, 0);
     assert.equal(await fs.stat(path.join(root, 'suite.json.frozen.json')).then(() => true, () => false), false);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+test('evaluation reads the indexed knowledge pack and rejects provenance overlap', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-evaluation-indexed-'));
+  try {
+    const { suite } = acceptanceFixture(), item = suite.datasets.arkui.cases[0];
+    suite.authorIds = ['rule-author'];
+    const docsBase = 'https://developer.huawei.com/consumer/cn/doc/doccenter-app-quality/';
+    item.provenance.url = docsBase + 'bpta-component-nesting-optimization';
+    const caseText = 'arkui-data-with-enough-range';
+    item.inputHash = contentHash(caseText);
+    item.provenance.truthHash = evaluation.truthHash(item);
+    suite.datasets.arkui.denominatorHash = stableHash([item]);
+    suite.protocolHash = evaluation.acceptanceProtocolHash(suite);
+    for (const [file, text] of [['case.ets', caseText], ['c.log', 'c'], ['h20.log', 'h20'], ['h26.log', 'h26'],
+      ['suite.json', JSON.stringify(suite)]]) await fs.writeFile(path.join(root, file), text);
+    const text = '# 独立评审知识对照\n一段真实索引结构所需的测试正文。';
+    const knowledge = { paths: ['reference/review-fixture.md'], hash: contentHash(text), kind: 'bundled-reference', text };
+    const search = packKnowledgeSearch(buildKnowledgeSearch([knowledge])), issues = packKnowledgeIssues([]);
+    const knowledgeFile = path.join(root, 'knowledge.json.gz');
+    for (const [url, status] of [[docsBase + 'bpta-lazyforeach-optimization', 0], [item.provenance.url, 2]]) {
+      const { text, ...source } = knowledge;
+      await fs.writeFile(knowledgeFile, encodeIndexedKnowledge({ schemaVersion: '1.0',
+        sources: [{ ...source, url, body: gzipSync(text).toString('base64') }], search, issues }));
+      const result = spawnSync(process.execPath, ['packages/QualLensDebugKit/validation/run.mjs', 'evaluate.mjs',
+        path.join(root, 'suite.json'), '-', knowledgeFile, root], { encoding: 'utf8', timeout: 30000 });
+      assert.equal(result.status, status, result.stderr);
+      const audit = JSON.parse(result.stdout);
+      assert.equal(audit.status, status === 0 ? 'awaiting-outcomes' : 'blocked-qualification');
+      if (status === 2) assert.ok(audit.audit.datasets.arkui.cases[0].missing.includes('KNOWLEDGE_OR_DEVELOPMENT_OVERLAP'));
+      assert.equal(audit.metrics, null);
+    }
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 test('official URL slugs with underscores load and remain searchable with their source hash', () => {

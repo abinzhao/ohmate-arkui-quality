@@ -5,13 +5,13 @@ export struct ImageDecodeLab {
     Row({ space: 16 }) {
       Column({ space: 8 }) {
         Image($rawfile('lab-bitmap.png')).width(80).height(80).objectFit(ImageFit.Contain)
-        Text('默认解码').fontSize(14)
+        Text('默认解码').fontSize(14).fontSize(14)
       }
       Column({ space: 8 }) {
         Image($rawfile('lab-bitmap.png')).autoResize(true).width(80).height(80).objectFit(ImageFit.Contain)
         Text('按区域缩放').fontSize(14)
       }
-    }.width('100%')
+    }.width('100%').width('100%')
   }
 }
 

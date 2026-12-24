@@ -48,7 +48,7 @@ Debug Kit 七项优化后的运行时契约：配置快照升级为 schemaVersio
 
 Debug Kit 的 `SystemFaultCollector` 监听 HiAppEvent `APP_CRASH`，采集崩溃类型、时间、bundle、构建与会话标识；会话/构建/时间不匹配时只记录缺失，不推断关联。`SessionJournal` 持久化崩溃前事件，问题包导出只含 schema1 字段和脱敏内容，不在致命崩溃后依赖原进程继续写盘。
 
-IDE/CLI 的 Crash 链路先解析日志事实和 Freeze/JsError/NativeCrash 分类，再用确定性规则匹配候选；配置模型时模型只能在候选和证据内选择 Top1，`top1Source` 区分规则与模型。报告输出日志事实、崩溃前时间线、知识候选、Top1/备选、修复建议和验证方法，缺失项不由模型补造。未显式选择模型时只运行规则；模型辅助使用已解锁的加密库。
+IDE/CLI 的 Crash 链路先解析日志事实和 Freeze/JsError/NativeCrash 分类，再用确定性规则匹配候选；配置模型时模型只能在候选和证据内选择 Top1，`top1Source` 区分规则与模型。报告输出日志事实、崩溃前时间线、知识候选、Top1/备选、修复建议和验证方法，缺失项不由模型补造。未显式选择模型时只运行规则；模型辅助使用本机用户级模型设置，批准绑定模型设置修订号。
 
 故障知识库 schema 为 `quallens.fault-rules/1.0`，版本 1.2.0。当前共 144 条：54 条直接机制、30 条信号分类、2 条故障分类、35 条静态风险和 23 条人工定位；每条含触发条件（崩溃机制规则额外列出必要字段与排除限制）、根因、定位、修复、复现步骤、影响范围、代码或日志特征、适用版本、严重级别、参考来源和样例。复现步骤与影响范围只收录官方原文明确给出的内容，空数组表示官方未提供。Hvigor 任务 `quallensFaultRules` 导出 `.quallens/reports/fault-rules.json` 与同源 `fault-rules.md`；IDE、CLI、Agent 通过 `knowledge.rules` 读取同一目录 hash。工程根 `quallens.fault-rules.json` 可追加最多 100 条 `TEAM-*` 人工定位规则，不能覆盖内置规则。
 

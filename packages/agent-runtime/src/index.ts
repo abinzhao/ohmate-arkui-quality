@@ -1,6 +1,8 @@
 export * from './providers/index.js';
-export { modelVault, ModelSecretChannel } from './providers/vault.js';
-export { providerVaultId } from './providers/credentials.js';
+export { ModelSettingsStore, previewLegacyModels, validateModelKey } from './storage/model-settings.js';
+export { projectSettingsView, projectSettingsCandidate } from './config-service.js';
+export { providerCredential, withModelCredential } from './providers/credentials.js';
+export { providerKeyGroup } from './providers/endpoints.js';
 export * from './providers/decision.js';
 export * from './storage/config.js';
 export * from './config-service.js';

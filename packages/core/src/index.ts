@@ -42,6 +42,7 @@ export { isTestPath } from './test-files.js';
 export { QUALITY_EXCLUDE_SCHEMA, normalizeExcludePath, normalizeExcludeGlob, globToRegExp, readQualityExclude, isExcludedPath, qualityExcludeMatch, qualityExcludeSummary, type QualityExcludeConfig, type QualityExcludeLoad, type QualityExcludeMatch, type QualityExcludeSummary } from './quality-exclude.js';
 export { uiDesign, readUiDesignRevision, assessUiDesignBrief, normalizeUiDesignSpec, normalizeUiDesignDocument, renderUiDesignHtml,
   renderUiDesignDocHtml, renderUiDesignMarkdown, uiDesignTokens, validateUiDesignOptions, assessUiDesignCompliance } from './ui-design/ui-design.js';
+export { explicitSinglePageRequest } from './ui-design/brief.js';
 export type { UiDesignInput, UiDesignData, UiDesignSpec, UiDesignOptions, UiDesignBriefAssessment, UiDesignPalette,
   UiDesignTheme, UiDesignStyle, UiDesignDevice, UiDesignPageType, UiDesignLocale, UiDesignScope, UiDesignDocumentSpec,
   UiDesignPageSpec, UiDesignFlowStep, UiDesignComplianceItem, UiDesignComplianceStatus } from './ui-design/types.js';

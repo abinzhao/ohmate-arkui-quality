@@ -1,5 +1,5 @@
 import JSON5 from 'json5';
-import { LineIndex, stableHash, type Finding, type TextSnapshot } from '@quallens/contracts';
+import { LineIndex, stableHash, type BuildArtifactSnapshot, type Finding, type TextSnapshot } from '@quallens/contracts';
 import { discoverParser, type ArkParser, type AstNode } from '../parser.js';
 import { validateSnapshots } from '../quality-inputs.js';
 import type { AnalysisSection } from '../deep/index.js';
@@ -17,7 +17,9 @@ export const governanceTitles: Record<GovernanceOperation, string> = {
 export interface GovernanceAnalysisInput {
   operation: GovernanceOperation; files: TextSnapshot[]; changedFiles?: string[]; requiredLocales?: string[];
   report?: unknown; baseline?: unknown; archive?: Buffer; baselineArchive?: Buffer;
-  permissionDefinitions?: unknown; targetApi?: number; compatibleApi?: number; signal?: AbortSignal;
+  archivePath?: string; baselineArchivePath?: string; artifactIndex?: BuildArtifactSnapshot;
+  artifactProduct?: string;
+  permissionDefinitions?: unknown; targetApi?: number; compatibleApi?: number; projectRoot?: string; signal?: AbortSignal;
 }
 export interface GovernanceResult {
   status: 'completed' | 'incomplete'; summary: string; findings: Finding[]; missing: string[];

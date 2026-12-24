@@ -18,7 +18,7 @@ export interface CrashReviewSendPlan {
     origin: string; configHash: string; configRevision: number }>;
   samples: number;
   dataCategories: typeof CRASH_REVIEW_DATA_CATEGORIES;
-  payloads: readonly Readonly<{ caseId: string; payloadHash: string; bytes: number }>[];
+  payloads: readonly Readonly<{ caseId: string; payloadHash: string; bytes: number; evidenceIds?: readonly string[] }>[];
 }
 
 export interface CrashReviewDisclosure {
@@ -86,6 +86,13 @@ export interface CrashComparisonCase {
   rule: CrashComparisonRule | null;
   model: CrashComparisonModel;
   evidence: CrashComparisonObservation['evidence'];
+  evidenceDelta?: CrashReviewEvidenceDelta;
+}
+export interface CrashReviewEvidenceDelta {
+  status: 'same' | 'changed' | 'added' | 'no-model-answer' | 'incomparable';
+  retained: string[];
+  added: string[];
+  ruleOnly: string[];
 }
 export interface CrashComparisonTiming {
   samples: number;
@@ -97,6 +104,7 @@ export interface CrashComparisonSummary {
   inputStatuses: Record<CrashComparisonCase['inputStatus'], number>;
   modelStatuses: Record<CrashComparisonModelStatus, number>;
   accuracy: { samples: number; ruleHits: number; modelHits: number; ruleRate: number | null; modelRate: number | null };
+  netGain?: number | null;
   changes: { improved: number; regressed: number; changedWrong: number; unchanged: number; unscored: number; notCovered: number };
   timing: { rule: CrashComparisonTiming; enhanced: CrashComparisonTiming; additional: CrashComparisonTiming };
 }

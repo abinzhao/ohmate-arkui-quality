@@ -9,11 +9,18 @@ import { docsSiteBrowser } from './docs-site-browser.js';
 export const DOCS_MANIFEST_SCHEMA = 'quallens.component-docs/1.0';
 interface ExampleCompilation {
   product?: string; buildMode?: string; contextHash?: string; exitCode?: number | null;
-  targetApi?: number | null; targets?: string[];
+  targetApi?: number | null; targets?: string[]; inputHash?: string; parserVersion?: string;
   sdk?: { status: 'unverified' } | { status: 'observed'; version: string; compileApi: number; compatibleApi: number;
     releaseType: string; loaderVersion: string; loaderReleaseType: string };
-  examples?: { symbolId: string; inputHash: string; status: ArkExample['status'] }[];
+  examples?: { symbolId: string; inputHash: string; exampleHash?: string; status: ArkExample['status'] }[];
   firstErrors?: { symbolId: string; file: string; line: number; column: number }[];
+}
+type ExampleDebtStatus = ArkExample['status'] | 'not-generated' | 'stale';
+export interface DocsDebt {
+  summary: { publicSymbols: number; documented: number; runnableExamples: number; compiledExamples: number };
+  rows: { id: string; name: string; file: string; documented: boolean; exampleStatus: ExampleDebtStatus;
+    entries: { file: string; name: string }[]; exampleFile?: string; reason?: string;
+    firstError?: { file: string; line: number; column: number } }[];
 }
 
 export function docsLocale(locale: DocsInput['locale']): 'zh-CN' | 'en' {
@@ -128,9 +135,63 @@ function publicCoverage(data: DocsData) {
   return { publicComponents: publicComponents.length, publicComponentsWithExample: withExample.length,
     nonPublicComponents: data.symbols.filter(s => s.kind === 'component' && s.exported === false).length };
 }
+function docsDebt(run: QualityRun, data: DocsData): DocsDebt {
+  const build = compilation(run), samples = new Map(data.examples.map(item => [item.symbolId, item]));
+  const receipts = new Map((build?.examples ?? []).map(item => [item.symbolId, item]));
+  const errors = new Map((build?.firstErrors ?? []).map(item => [item.symbolId, item]));
+  const summary = { publicSymbols: 0, documented: 0, runnableExamples: 0, compiledExamples: 0 };
+  const rows: DocsDebt['rows'] = [];
+  for (const symbol of data.symbols) {
+    if (symbol.exported === false) continue;
+    const example = samples.get(symbol.id), receipt = receipts.get(symbol.id);
+    const documented = !!symbol.description.trim() && !/^(?:todo|tbd|fixme|暂无|待补充)[.。!:：\s]*$/i.test(symbol.description.trim());
+    let exampleStatus: ExampleDebtStatus = !example ? 'not-generated' :
+      example.status === 'unsupported' ? 'unsupported' : example.text ? 'unverified' : 'not-generated';
+    const hasExample = exampleStatus === 'unverified' && example;
+    if (hasExample && receipt && build && ['passed', 'failed'].includes(receipt.status)) {
+      const mismatch = build.inputHash !== run.inputHash || receipt.inputHash !== run.inputHash || example.inputHash !== run.inputHash ||
+        (receipt.exampleHash !== undefined && receipt.exampleHash !== createHash('sha256').update(example.text).digest('hex')) ||
+        (build.contextHash && run.environment.contextHash && build.contextHash !== run.environment.contextHash) ||
+        (build.parserVersion && run.environment.parserVersion && build.parserVersion !== run.environment.parserVersion) ||
+        (build.targetApi != null && build.sdk?.status === 'observed' && build.targetApi !== build.sdk.compileApi);
+      exampleStatus = mismatch ? 'stale' : receipt.exampleHash ? receipt.status : 'unverified';
+    }
+    summary.publicSymbols++;
+    if (documented) summary.documented++;
+    if (hasExample) summary.runnableExamples++;
+    if (exampleStatus === 'passed') summary.compiledExamples++;
+    const error = errors.get(symbol.id);
+    rows.push({ id: symbol.id, name: symbol.name, file: symbol.file, documented, exampleStatus,
+      entries: [{ name: symbol.exportName, file: symbol.file }, ...(data.publicEntries?.[symbol.id] ?? [])],
+      ...(example?.text ? { exampleFile: example.file } : {}), ...(example?.reason ? { reason: example.reason } : {}),
+      ...(exampleStatus === 'failed' && error && error.file === example?.file &&
+        Number.isSafeInteger(error.line) && error.line > 0 && Number.isSafeInteger(error.column) && error.column > 0 ?
+        { firstError: { file: error.file, line: error.line, column: error.column } } : {}) });
+  }
+  return { summary, rows };
+}
+function debtLabels(locale: DocsInput['locale']) {
+  const en = locale === 'en';
+  return { title: en ? 'Public API documentation debt' : '公共 API 欠账', documented: en ? 'Documented' : '有效说明',
+    compiled: en ? 'Compiled examples' : '已编译示例', missing: en ? 'Missing description' : '缺说明',
+    entries: en ? 'Exposed entries' : '公开入口',
+    statuses: { ...DOCS_LABELS[docsLocale(locale)].exampleStatuses,
+      stale: en ? 'Stale receipt' : '回执已过期', 'not-generated': en ? 'Not generated' : '未生成' } };
+}
+function debtHtml(data: DocsData, link: (id: string) => string) {
+  const debt = data.debt, labels = debtLabels(data.locale), esc = escapeHtml;
+  if (!debt) return '';
+  const { summary } = debt;
+  const table = debt.rows.filter(row => !row.documented || row.exampleStatus !== 'passed').map(row =>
+    `<tr><td><a href="${esc(link(row.id))}">${esc(row.name)}</a></td><td>${row.documented ? labels.documented : labels.missing}</td>` +
+    `<td>${esc(labels.statuses[row.exampleStatus])}</td><td>${row.entries.map(entry => esc(entry.file + ' · ' + entry.name)).join('<br>')}</td></tr>`).join('');
+  return `<section id="public-api-debt"><h2>${labels.title}</h2><p>${labels.documented} ${summary.documented}/${summary.publicSymbols} · ${labels.compiled} ${summary.compiledExamples}/${summary.runnableExamples}</p>` +
+    (table ? `<div class="table-wrap"><table><tr><th>API</th><th>${labels.documented}</th><th>${labels.compiled}</th><th>${labels.entries}</th></tr>${table}</table></div>` : '') + '</section>';
+}
 /** 同一份运行结果渲染站点、Markdown 与机器清单，状态变化后统一刷新。 */
 export function renderDocsOutputs(run: QualityRun): void {
   const data = run.data as DocsData;
+  data.debt = docsDebt(run, data);
   data.html = renderDocsHtml(run); data.markdown = renderDocsMarkdown(run); data.json = renderDocsJson(run);
   data.site = renderDocsSite(run);
 }
@@ -145,6 +206,7 @@ export function renderDocsJson(run: QualityRun): string {
     environment: { product: run.environment.product ?? null, targetApi: run.environment.targetApi ?? null,
       parserVersion: run.environment.parserVersion ?? null },
     compilation: compilation(run),
+    debt: data.debt ?? docsDebt(run, data),
     summary: { symbols: data.symbols.length, components: kinds('component'), functions: kinds('function'), methods: kinds('method'),
       examples: exampleCounts(data), pages: data.pages?.length ?? 0, serviceCards: data.cards?.length ?? 0,
       modules: data.dependencies?.modules.length ?? 0, lockedPackages: data.dependencies?.packages.length ?? 0,
@@ -171,6 +233,8 @@ export function renderDocsHtml(run: QualityRun): string {
   const esc = escapeHtml;
   const extractionStatus = labels.runStatuses[run.status];
   const counts = exampleCounts(data);
+  const effective = new Map(data.debt?.rows.map(row => [row.id, row.exampleStatus]));
+  const statusLabels = debtLabels(locale).statuses;
   return `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">` +
     `<title>QualLens · ${labels.title}</title><style>
@@ -206,7 +270,7 @@ export function renderDocsHtml(run: QualityRun): string {
       `<tr><td>${labels.exampleStatuses[status]}</td><td>${counts[status]}</td></tr>`).join('') +
     `</table><p class="meta">${labels.publicCoverage}: ${publicCoverage(data).publicComponentsWithExample}/${publicCoverage(data).publicComponents}</p>` +
     `<p class="meta">${esc(compilationLine(run, labels))}</p><p class="meta">${labels.previewNote}</p>` +
-    `<small>${labels.input} ${esc(run.inputHash)}</small></div>` +
+    `<small>${labels.input} ${esc(run.inputHash)}</small></div>` + debtHtml(data, id => '#' + id) +
     (!data.symbols.length ? `<section><h2>${labels.emptyTitle}</h2><p>${esc(labels.emptyMessage)}</p></section>` : '') +
     (['component', 'utils'] as const).map(group => {
       const symbols = data.symbols.filter(s => group === 'component' ? s.kind === 'component' : s.kind !== 'component');
@@ -218,7 +282,7 @@ export function renderDocsHtml(run: QualityRun): string {
         `<small>${esc(symbol.file)} · ${esc(symbol.version || labels.versionFallback)}</small>` +
         `<h3>${labels.contract}</h3><pre class="source"><code class="language-arkts">${highlightArkTs(symbol.signature)}</code></pre><h3>${labels.parameters}</h3><table><tr><th>${labels.name}</th><th>${labels.type}</th><th>${labels.role}</th><th>${labels.defaultOptional}</th></tr>` +
         symbol.parameters.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.type)}</td><td>${labels.roles[p.role]}</td><td>${esc(p.defaultValue ?? (p.optional ? labels.optional : labels.required))}</td></tr>`).join('') +
-        `</table><p>${labels.returns}: ${esc(symbol.returnType)}</p><h3>${labels.usageExample}</h3><p>${labels.exampleStatuses[sample?.status ?? 'unsupported']}${sample?.reason ? ` · ${esc(sample.reason)}` : ''}</p>` +
+        `</table><p>${labels.returns}: ${esc(symbol.returnType)}</p><h3>${labels.usageExample}</h3><p>${statusLabels[effective.get(symbol.id) ?? sample?.status ?? 'unsupported']}${sample?.reason ? ` · ${esc(sample.reason)}` : ''}</p>` +
         (sample?.text?.trim() ? `<p class="meta">${labels.exampleFile}: ${esc(sample.file)}</p>` +
           `<pre class="source"><code class="language-arkts">${highlightArkTs(sample.text)}</code></pre>` : `<p class="meta">${labels.exampleFallback}</p>`) +
         `<a class="back" href="#overview">${labels.back} ↑</a></section>`;
@@ -229,11 +293,16 @@ export function renderDocsMarkdown(run: QualityRun): string {
   const data = run.data as DocsData;
   const labels = DOCS_LABELS[docsLocale(data.locale)];
   const counts = exampleCounts(data);
+  const debt = data.debt ?? docsDebt(run, data), status = new Map(debt.rows.map(row => [row.id, row.exampleStatus]));
+  const dl = debtLabels(data.locale);
   return `# ${labels.markdownTitle}\n\n${labels.status}: ${labels.runStatuses[run.status]} · API ${run.environment.targetApi ?? labels.unknownApi}\n\n${labels.input}: ${run.inputHash}\n\n${labels.sourceNote}\n\n` +
     `| ${labels.exampleStatus} | ${labels.count} |\n| --- | --- |\n` +
     (['passed', 'failed', 'unverified', 'unsupported'] as const).map(status => `| ${labels.exampleStatuses[status]} | ${counts[status]} |`).join('\n') +
     `\n\n${labels.publicCoverage}: ${publicCoverage(data).publicComponentsWithExample}/${publicCoverage(data).publicComponents}\n\n` +
-    `${compilationLine(run, labels)}\n\n${labels.previewNote}\n\n` +
+    `${compilationLine(run, labels)}\n\n${labels.previewNote}\n\n## ${dl.title}\n\n` +
+    `${dl.documented} ${debt.summary.documented}/${debt.summary.publicSymbols} · ${dl.compiled} ${debt.summary.compiledExamples}/${debt.summary.runnableExamples}\n\n` +
+    debt.rows.filter(row => !row.documented || row.exampleStatus !== 'passed').map(row =>
+      `- ${row.name} · ${row.documented ? dl.documented : dl.missing} · ${dl.statuses[row.exampleStatus]} · ${row.entries.map(entry => entry.file + ' · ' + entry.name).join(' / ')}`).join('\n') + '\n\n' +
     (!data.symbols.length ? `## ${labels.emptyTitle}\n\n${labels.emptyMessage}\n\n` : '') +
     data.symbols.map(symbol => {
       const sample = data.examples.find(e => e.symbolId === symbol.id);
@@ -242,7 +311,7 @@ export function renderDocsMarkdown(run: QualityRun): string {
         `\`\`\`arkts\n${symbol.signature}\n\`\`\`\n\n` +
         symbol.parameters.map(p => `- ${p.name}: ${p.type} · ${labels.roles[p.role]} · ${p.defaultValue ?? (p.optional ? labels.optional : labels.required)}`).join('\n') +
         `\n\n${labels.returns}: ${symbol.returnType}\n\n` +
-        `${labels.example}: ${labels.exampleStatuses[sample?.status ?? 'unsupported']}${sample?.reason ? ` · ${sample.reason}` : ''}\n\n` +
+        `${labels.example}: ${dl.statuses[status.get(symbol.id) ?? sample?.status ?? 'unsupported']}${sample?.reason ? ` · ${sample.reason}` : ''}\n\n` +
         (sample?.text ? `${labels.exampleFile}: ${sample.file}\n\n` : '') + `\`\`\`arkts\n${sample?.text || labels.exampleFallback}\n\`\`\`\n`;
     }).join('\n') + `\n## ${labels.integrity}\n\n${[...run.missing, ...run.errors].join('\n') || labels.integrityFallback}\n`;
 }
@@ -257,14 +326,17 @@ export function renderDocsSite(run: QualityRun): Record<string, string> {
   const pageOf = (symbol: PublicSymbol) => `pages/${symbol.id.replace(/[^A-Za-z0-9._-]/g, '_')}.html`;
   const nameOf = new Map(symbols.map(symbol => [symbol.id, symbol.name]));
   const sampleOf = (id: string) => data.examples.find(sample => sample.symbolId === id);
-  const toneOf = (status?: ArkExample['status']) => status === 'passed' ? 'ok' : status === 'failed' ? 'danger' :
+  const effective = new Map(data.debt?.rows.map(row => [row.id, row.exampleStatus]));
+  const displayStatus = (id: string) => effective.get(id) ?? sampleOf(id)?.status ?? 'unsupported';
+  const toneOf = (status?: ExampleDebtStatus) => status === 'passed' ? 'ok' : status === 'failed' ? 'danger' :
     status === 'unsupported' ? 'muted' : 'warn';
   const badge = (text: string, tone = '') => `<span class="badge${tone ? ' ' + tone : ''}">${esc(text)}</span>`;
-  const statusLabel = (status?: ArkExample['status']) => labels.exampleStatuses[status ?? 'unsupported'];
+  const statusLabel = (status?: ExampleDebtStatus) => debtLabels(data.locale).statuses[status ?? 'unsupported'];
   const modulePaths = [...dependency.modules].sort((a, b) => b.path.length - a.path.length);
   const moduleOf = (symbol: PublicSymbol) => modulePaths.find(module => symbol.file.startsWith(`${module.path}/`))?.name ?? '';
   const aliasesOf = (symbol: PublicSymbol) =>
-    [...new Set([symbol.exportName, symbol.memberPath?.join('.')].filter((value): value is string => Boolean(value) && value !== symbol.name))];
+    [...new Set([symbol.exportName, symbol.memberPath?.join('.'), ...((data.publicEntries?.[symbol.id] ?? []).map(entry => entry.name))]
+      .filter((value): value is string => Boolean(value) && value !== symbol.name))];
   const browserHash = createHash('sha256').update(docsSiteBrowser).digest('base64');
 
   const style = `:root{color-scheme:light dark;--bg:#fbfcfe;--panel:#fff;--surface:#f3f6fa;--surface2:#eef2f8;--text:#1b2230;--muted:#66738b;--line:#e3e8f1;--accent:#2a6ae8;--accent2:#7db0ff;--accent-soft:#eef4ff;--ok:#1f8a5b;--warn:#a87310;--danger:#c0392b;--code-bg:#0f1726;--code-text:#dce6f7}` +
@@ -364,9 +436,9 @@ export function renderDocsSite(run: QualityRun): Record<string, string> {
       ...symbol.parameters.map(parameter => ({ label: labels.roles[parameter.role], value: parameter.name })),
       { label: labels.source, value: symbol.file }, { label: labels.contract, value: symbol.description.slice(0, 256) }
     ];
-    const record = searchable ? ` data-docs-record="${esc(JSON.stringify({ module: moduleOf(symbol), status: sample?.status ?? 'unsupported', fields }))}"` : '';
+    const record = searchable ? ` data-docs-record="${esc(JSON.stringify({ module: moduleOf(symbol), status: displayStatus(symbol.id), fields }))}"` : '';
     return `<a class="card" id="sym-${esc(symbol.id)}" href="${pageOf(symbol)}"${record}><div class="title"><span class="name">${esc(symbol.name)}</span>` +
-      `${badge(statusLabel(sample?.status), toneOf(sample?.status))}</div>` +
+      `${badge(statusLabel(displayStatus(symbol.id)), toneOf(displayStatus(symbol.id)))}</div>` +
       `<p>${esc(symbol.description || labels.descriptionFallback)}</p>` +
       `<div class="foot"><span class="mono">${esc(symbol.file)}</span></div>${searchable ? '<p data-docs-match hidden></p>' : ''}</a>`;
   };
@@ -378,7 +450,7 @@ export function renderDocsSite(run: QualityRun): Record<string, string> {
     return hero(eyebrow, title, intro) + `<section data-docs-catalog><div class="catalog-controls" data-docs-controls hidden>` +
       `<label>${esc(labels.search)}<input type="search" data-docs-query maxlength="160"></label>` +
       `<label>${esc(labels.pageModule)}<select data-docs-module>${options([['', labels.allModules], ...modules.map(name => [name, name] as [string, string])])}</select></label>` +
-      `<label>${esc(labels.exampleStatus)}<select data-docs-status>${options([['', labels.allStatuses], ...Object.entries(labels.exampleStatuses)])}</select></label>` +
+      `<label>${esc(labels.exampleStatus)}<select data-docs-status>${options([['', labels.allStatuses], ...Object.entries(debtLabels(data.locale).statuses)])}</select></label>` +
       `<button type="button" data-docs-clear>${esc(labels.clearFilters)}</button></div>` +
       `<p class="meta" role="status"><span data-docs-count>${items.length}</span> ${esc(labels.items)}</p>` +
       `<div class="grid">${items.map(item => symbolCard(item, true)).join('')}</div>` +
@@ -401,7 +473,7 @@ export function renderDocsSite(run: QualityRun): Record<string, string> {
       `<tr><td>${esc(labels.exampleStatuses[status])}</td><td>${exampleCounts(data)[status]}</td></tr>`).join('') +
     `</table></div><p class="meta" style="margin-top:12px">${esc(labels.publicCoverage)}: ${coverage.publicComponentsWithExample}/${coverage.publicComponents}</p>` +
     `<p class="meta">${esc(compilationLine(run, labels))}</p><p class="meta">${esc(labels.previewNote)}</p></div>` +
-    `<div class="notice">${esc(labels.notice)}</div>` +
+    `<div class="notice">${esc(labels.notice)}</div>` + debtHtml(data, id => `pages/${id}.html`) +
     `<div class="section"><div class="section-head"><h2>${esc(labels.integrity)}</h2></div><div class="table-wrap"><table><tr><th>${esc(labels.status)}</th><th>${esc(labels.source)}</th></tr>` +
     ([...run.missing, ...run.errors].length ? [...run.missing, ...run.errors].map(item =>
       `<tr><td>${badge(labels.integrity, 'warn')}</td><td>${esc(item)}</td></tr>`).join('') :
@@ -534,12 +606,12 @@ export function renderDocsSite(run: QualityRun): Record<string, string> {
       `<div class="hero"><div><span class="eyebrow">${esc(component ? labels.components : labels.methods)}</span>` +
       `<h1>${esc(symbol.name)}</h1><p class="lead">${esc(symbol.description || labels.descriptionFallback)}</p></div></div>` +
       `<div class="chips"><span class="chip">${esc(labels.source)}: <b class="mono">${esc(symbol.file)}</b></span>` +
-      `<span class="chip">${esc(labels.exampleStatus)}: <b>${esc(statusLabel(sample?.status))}</b></span>` +
+      `<span class="chip">${esc(labels.exampleStatus)}: <b>${esc(statusLabel(displayStatus(symbol.id)))}</b></span>` +
       (symbol.version ? `<span class="chip">${esc(labels.versionTag)}: <b>${esc(symbol.version)}</b></span>` : '') + `</div>` +
       `<div class="detail"><h2>${esc(labels.contract)}</h2><pre><code class="language-arkts">${highlightArkTs(symbol.signature)}</code></pre>` +
       `<h2>${esc(labels.parameters)}</h2>${params}` +
       `<p class="meta">${esc(labels.returns)}: <code>${esc(symbol.returnType)}</code></p>` +
-      `<h2>${esc(labels.usageExample)}</h2><p>${badge(statusLabel(sample?.status), toneOf(sample?.status))}` +
+      `<h2>${esc(labels.usageExample)}</h2><p>${badge(statusLabel(displayStatus(symbol.id)), toneOf(displayStatus(symbol.id)))}` +
       `${sample?.reason ? ` <span class="muted">${esc(sample.reason)}</span>` : ''}</p>` +
       (sample?.text?.trim() ? `<p class="meta">${esc(labels.exampleFile)}: ${esc(sample.file)}</p>` +
         `<div class="copy-example"><button type="button" data-docs-copy="sample-code" data-copied="${esc(labels.copied)}" data-manual="${esc(labels.copyManual)}" hidden>${esc(labels.copy)}</button><output aria-live="polite"></output></div>` +

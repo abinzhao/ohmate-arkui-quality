@@ -76,7 +76,8 @@ export async function readCrashComparisonSummary(projectRoot: string, id: string
         !['completed', 'timeout', 'unavailable', 'invalid', 'skipped', 'cancelled', 'not-run'].includes(row.model.status)))
       throw Error('identity');
     const summary = summarizeCrashComparison(report.cases,
-      report.schemaVersion === CRASH_COMPARE_SCHEMA || report.review.status !== 'not-requested');
+      report.schemaVersion === CRASH_COMPARE_SCHEMA || report.review.status !== 'not-requested',
+      report.summary.netGain === undefined);
     if (stableHash(summary) !== stableHash(report.summary)) throw Error('summary');
     return { ...crashComparisonSummary(report), summary };
   } catch { throw Error('CRASH_COMPARE_REPORT: 当前工程没有可校验的对照报告'); }
@@ -97,7 +98,7 @@ export function renderCrashComparisonMarkdown(report: CrashComparisonReport): st
   const { accuracy, changes, timing, modelStatuses } = report.summary;
   const abstained = report.cases.filter(row => row.model.reason === 'abstained').length;
   const reviewStates = { 'not-requested': '未请求模型复核', 'not-configured': '所选模型未配置',
-    'config-unavailable': '模型配置不可读', 'credential-unavailable': '模型加密库未解锁或缺少 Key',
+    'config-unavailable': '本机模型设置不可读', 'credential-unavailable': '模型未配置 API Key 或当前进程无法读取',
     'no-eligible-input': '没有可发送的样本', 'approval-required': '待批准',
     rejected: '未批准发送', stale: '确认计划或输入已变化', cancelled: '已取消',
     'budget-exhausted': '批次已达到时间上限', approved: '已批准复核' };
@@ -110,6 +111,7 @@ export function renderCrashComparisonMarkdown(report: CrashComparisonReport): st
       ? '模型未评测' : `模型 ${accuracy.modelHits}/${accuracy.samples}`}`
       : '没有人工标注，仅比较两组结果。',
     `改对 ${changes.improved} · 改错 ${changes.regressed} · 改判后仍错 ${changes.changedWrong} · 未改判 ${changes.unchanged} · 候选未覆盖 ${changes.notCovered} · 未参与改判比较 ${changes.unscored}`,
+    ...(report.summary.netGain == null ? [] : [`净增命中：${report.summary.netGain}（模型首选命中 − 规则首选命中；超时、拒绝等保留在分母）`]),
     `模型复核：成功 ${modelStatuses.completed - abstained}${abstained ? ` · 弃权 ${abstained}` : ''} · 超时 ${modelStatuses.timeout} · 不可用 ${modelStatuses.unavailable} · 无效 ${modelStatuses.invalid} · 跳过 ${modelStatuses.skipped} · 取消 ${modelStatuses.cancelled} · 未运行 ${modelStatuses['not-run']}`,
     `P50/P95：规则 ${quantiles(timing.rule)}；增强组（含共享规则阶段）${quantiles(timing.enhanced)}；模型额外耗时 ${quantiles(timing.additional)}`, '',
     '| 样本 | 规则首选 | 模型首选 | 模型状态 | 位置与依据 | 标注机制 | 人工修复位置 | 规则 / 模型额外耗时（ms） |',
@@ -122,6 +124,16 @@ export function renderCrashComparisonMarkdown(report: CrashComparisonReport): st
   lines.push('', '命中率只评价首选故障机制；规则兜底不计为模型命中。修复位置与复测依据由人工标注，不能替代独立验收。');
   for (const row of report.cases) if (row.evidence.length || row.truth?.verification || row.model.verification) {
     lines.push('', `## ${cell(row.caseId)}：证据`);
+    const payload = report.schemaVersion === CRASH_REVIEW_REPORT_SCHEMA
+      ? report.review.plan?.payloads.find(item => item.caseId === row.caseId) : undefined;
+    if (payload?.evidenceIds) {
+      const attempted = row.model.attempts > 0;
+      lines.push(`- ${attempted ? '请求所用' : '待发范围（未请求）'}的脱敏证据编号：${cell(payload.evidenceIds.join('、'))}`);
+    }
+    const delta = row.evidenceDelta;
+    if (delta && delta.status !== 'incomparable') {
+      lines.push(`- 同一输入的引用差异：沿用 ${cell(delta.retained.join('、') || '无')}；模型新增引用 ${cell(delta.added.join('、') || '无')}；仅离线引用 ${cell(delta.ruleOnly.join('、') || '无')}`);
+    }
     for (const item of row.evidence) lines.push(`- ${cell(item.id)}：${cell(item.text)}`);
     if (row.truth?.verification) lines.push(`- 人工复测依据：${cell(row.truth.verification)}`);
     if (row.model.verification) {

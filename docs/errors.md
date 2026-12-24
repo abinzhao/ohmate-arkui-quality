@@ -21,9 +21,11 @@
 | `APPROVAL_TTY_REQUIRED` | 副作用操作需要真实终端批准 | 在真实 TTY 中加 --apply 执行并输入请求 ID；管道和重定向不能批准 | — |
 | `APPROVAL_ID` | 批准的请求 ID 不匹配 | 复制终端显示的请求 ID 原样输入 | — |
 | `CANCELLED` | 任务被取消 | 重新执行；已写入的产物不会回滚，必要时用 fix revert 撤销 | — |
-| `MODEL_REQUIRED` | 未选择活动模型 | 在设置→模型中选择模型，或先执行 config update | `config show`、`probe` |
-| `MODEL_CREDENTIAL` | 模型凭据缺失或无效 | 在设置的模型加密库录入 Key；旧引用须重新录入 | `probe`、`model vault` |
-| `MODEL_VAULT_LOCKED` | 当前进程的模型加密库未解锁 | 在 IDE 模型设置解锁，或在真实终端使用 --unlock-models | `agent`、`probe` |
+| `MODEL_REQUIRED` | 未选择默认模型 | 在设置→模型中选择模型，或使用 model settings | `model settings`、`probe` |
+| `MODEL_CREDENTIAL` | 模型 API Key 缺失或无效 | 在 IDE 模型设置录入，或在终端执行 model settings set --apply | `probe`、`model settings` |
+| `MODEL_SETTINGS_UPGRADE` | 旧的模型凭据命令已停用 | 使用 model settings；更新后重新录入一次 API Key | — |
+| `MODEL_SETTINGS_CONFLICT` | 模型设置已修改 | 重新读取 model settings status 后保存 | — |
+| `MODEL_SETTINGS_CHANGED` | 本次使用的模型设置已变化 | 刷新模型设置后重试 | — |
 | `MODEL_ENDPOINT` | 模型端点不可达或返回错误 | 检查网络、URL 与代理；本地模型确认服务已启动 | `probe` |
 | `MODEL_TIMEOUT` | 模型请求超时 | 缩小上下文或重试；长任务可先 --no-model 取确定性结果 | — |
 | `MODEL_OUTPUT_LIMIT` | 模型输出超出预算被截断 | 缩小问题范围，或使用 --compact 获取有界结果 | — |

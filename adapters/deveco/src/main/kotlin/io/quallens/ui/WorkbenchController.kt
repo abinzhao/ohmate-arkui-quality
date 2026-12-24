@@ -27,7 +27,6 @@ import io.quallens.service.*
 import java.awt.datatransfer.StringSelection
 import java.nio.file.Path
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.IdentityHashMap
 import java.util.LinkedHashMap
@@ -126,6 +125,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun newTask() {
         if (!leaveSettings()) return
         state.select(null); state.selectConversation(null); reference = null; evidenceReference = null
+        inlineFeedback = false
         panel.composer.resetReasoning()
         fileLoadGeneration++; fileLoad?.cancel(true)
         panel.composer.clearDraft()
@@ -314,25 +314,8 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun selectTask(task: QualityTask) {
         if (!leaveSettings()) return
         runtimePages.cancelRead()
-        val previous = state.selectedTask
-        state.select(task); projected = null; panel.showPage(destination(task), previous); refresh()
+        state.select(task); projected = null; panel.showPage(destination(task)); refresh()
     }
-    internal fun resolveNavigationTask(task: QualityTask?): QualityTask? {
-        if (task?.archived != true || task in service.tasks) return task
-        val id = task.reportId
-        // Archive reload may replace the object. Its report or request identity stays the same.
-        return service.tasks.lastOrNull {
-            it.type == task.type && if (id != null) it.reportId == id
-            else task.requestId != null && it.requestId == task.requestId
-        }
-    }
-    internal fun restoreNavigationTask(task: QualityTask?) {
-        if (state.selectedTask !== task) {
-            state.restoreReportSelection(task)
-            projected = null
-        }
-    }
-    internal fun refreshAfterBack() = refresh()
     /** 页面、重试与终态处理共用同一类型映射，避免三处漂移。 */
     private fun taskKind(task: QualityTask?): String? = when (task?.type) {
         "scan" -> "check"
@@ -590,11 +573,6 @@ class WorkbenchController(private val project: Project) : Disposable {
             else -> false
         }
     }
-    /** 统一返回动作离开页面前的守卫：未保存设置需确认，运行时读取随页面取消。 */
-    fun leavePage(page: String): Boolean {
-        if (page == "settings") return leaveSettings()
-        return true
-    }
     /** 所有导航（含标题栏捷径）统一取消页面读取，工程任务仍由服务持有。 */
     fun pageChanging(page: String) {
         runtimePages.cancelRead()
@@ -602,7 +580,6 @@ class WorkbenchController(private val project: Project) : Disposable {
     }
     fun showDocuments() {
         if (!leaveSettings()) return
-        val previous = state.selectedTask
         val locale = WorkbenchText.contentLocale
         fun taskLocale(task: QualityTask): String? = task.result?.getAsJsonObject("data")?.get("locale")?.asString
         val docsTasks = service.tasks.filter { it.type == "docs" && it.result != null }
@@ -612,7 +589,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         if (matching != null && !selectedMatches) {
             state.select(matching); projected = null
         }
-        panel.showPage("docs", previous)
+        panel.showPage("docs")
         refresh()
         // 静态文档语言必须跟随 IDE；仅存在旧语言归档时按当前语言重建，避免中文 IDE 展示英文文档。
         if (latest != null && matching == null) safe { launch("docs") { service.generateDocs() } }
@@ -620,6 +597,39 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun startDocs() = safe { launch("docs") { service.generateDocs() } }
     fun previewComponentFromReport(run: JsonObject, id: String) = previews.component(run, id)
     fun verifyDocumentExample(run: JsonObject, id: String) = safe { previews.compile(run, id) }
+
+    fun navigateDocSource(run: JsonObject, symbol: JsonObject) = safe {
+        require(reportEligible(run)) { WorkbenchText.text("文档已过期，请重新生成。", "This document is stale. Generate it again.") }
+        val source = QualityInputFiles.guarded(Path.of(projectPath), symbol.get("file").asString)
+        val file = LocalFileSystem.getInstance().findFileByNioFile(source) ?: error("源文件不可用")
+        OpenFileDescriptor(project, file, symbol.get("start").asInt).navigate(true)
+    }
+
+    fun selectBuildArtifact(task: QualityTask) = safe {
+        if (task !== state.selectedTask || task.status in setOf("queued", "running", "cancelled")) return@safe
+        val receipt = task.runtimeResult?.getAsJsonObject("data")?.getAsJsonObject("artifactReceipt") ?: return@safe
+        val items = receipt.getAsJsonArray("artifacts")?.mapNotNull { it as? JsonObject }.orEmpty()
+        if (items.isEmpty()) return@safe
+        data class Choice(val file: JsonObject, val label: String) { override fun toString(): String = label }
+        val options = items.map { row ->
+            val current = QualityPresentation.value(row, "state") == "current"
+            val stateLabel = if (current) WorkbenchText.text("本次构建", "Current build") else WorkbenchText.text("历史或未绑定", "Historical or unbound")
+            Choice(row, "$stateLabel · ${QualityPresentation.value(row, "module")} / ${QualityPresentation.value(row, "target")} · ${QualityPresentation.value(row, "path")}")
+        }.toTypedArray()
+        val choice = javax.swing.JOptionPane.showInputDialog(panel,
+            WorkbenchText.text("按模块、目标和归档路径选择。分析时将重新核对哈希。", "Choose a module, target and archive. The hash will be checked again."),
+            WorkbenchText.text("选择工件分析", "Choose an artifact"), javax.swing.JOptionPane.PLAIN_MESSAGE, null, options, null)
+            as? Choice ?: return@safe
+        launch {
+            service.runTask(WorkbenchText.text("构建工件分析", "Build artifact analysis"), "governance", JsonObject().apply {
+                addProperty("operation", "size")
+                addProperty("product", receipt.get("product").asString)
+                addProperty("archive", choice.file.get("path").asString)
+                addProperty("archiveHash", choice.file.get("hash").asString)
+                add("artifactReceipt", receipt.deepCopy())
+            })
+        }
+    }
     fun copyText(text: String) {
         if (text.isNotBlank()) CopyPasteManager.getInstance().setContents(StringSelection(text))
     }
@@ -685,7 +695,9 @@ class WorkbenchController(private val project: Project) : Disposable {
     private var inlineTask: QualityTask? = null
     private var inlineApproval: String? = null
     private var inlineShowResult = false
+    private var inlineFeedback = false
     fun runRuntimeInline(label: String, payload: JsonObject): Boolean = try {
+        inlineFeedback = true
         inlineShowResult = payload.get("operation")?.asString == "toolchain.execute"
         inlineTask = service.runRuntime(label, payload, ::showInlineApproval)
         true
@@ -745,6 +757,12 @@ class WorkbenchController(private val project: Project) : Disposable {
     }
     /** 依赖与工具结果以对话框查看，不进入对话结果页。 */
     private fun showInlineResult(task: QualityTask) {
+        val tool = task.runtimeResult?.getAsJsonObject("toolResult")
+        val receipt = tool?.getAsJsonObject("data")?.getAsJsonObject("capture")?.getAsJsonObject("receipt")
+        if (receipt != null) {
+            showCaptureReceipt(receipt, tool?.getAsJsonArray("missing"))
+            return
+        }
         val text = task.runtimeReport?.markdown?.takeIf { it.isNotBlank() }
             ?: runCatching { task.runtimeResult?.getAsJsonObject("toolResult")?.toString() }.getOrNull()?.takeIf { it.isNotBlank() }
             ?: task.message.takeIf { it.isNotBlank() } ?: return
@@ -754,6 +772,53 @@ class WorkbenchController(private val project: Project) : Disposable {
         }
         JOptionPane.showMessageDialog(panel, com.intellij.ui.components.JBScrollPane(content),
             WorkbenchText.text("工具结果", "Tool result"), JOptionPane.INFORMATION_MESSAGE)
+    }
+    private fun showCaptureReceipt(receipt: JsonObject, missing: com.google.gson.JsonArray?) {
+        fun field(item: JsonObject?, key: String) = item?.get(key)?.takeIf { it.isJsonPrimitive }?.asString
+        fun t(zh: String, en: String) = WorkbenchText.text(zh, en)
+        val state = when (field(receipt, "status")) {
+            "window-match" -> t("观察窗内有匹配日志；仍需核对构建和触发身份。", "Matching logs in this window. Verify the build and trigger identity.")
+            "historical" -> t("仅发现观察窗外的历史日志。", "Only historical logs outside the window were found.")
+            "unverified" -> t("有日志；无法核对时间或进程。", "Logs found; time or process is unverified.")
+            "no-match" -> t("未找到匹配日志。空结果不能证明修复。", "No matching log. Empty results do not verify a fix.")
+            "permission-denied" -> t("设备未授权读取日志。请核对设备及系统访问权限。", "The device denied access. Check the device and system permissions.")
+            "device-unavailable" -> t("目标不可用。请从「已连接设备」核对设备 ID。", "Target unavailable. Verify the ID in Connected devices.")
+            else -> t("设备未返回完整证据。", "The device did not return complete evidence.")
+        }
+        val window = receipt.getAsJsonObject("window")
+        val content = buildString {
+            appendLine(state)
+            appendLine(t("采集编号", "Capture ID") + " · " + field(receipt, "runId").orEmpty())
+            appendLine(t("设备与应用", "Device and app") + " · " + field(receipt, "device").orEmpty() + " / " + field(receipt, "bundleName").orEmpty())
+            appendLine(t("观察窗（向前秒数）", "Window (seconds ago)") + " · " + field(window, "fromSeconds") + " → " + field(window, "toSeconds"))
+            val from = field(window, "fromEpochMs")?.toLongOrNull()
+            val to = field(window, "toEpochMs")?.toLongOrNull()
+            if (from != null && to != null) appendLine("${java.time.Instant.ofEpochMilli(from)} → ${java.time.Instant.ofEpochMilli(to)}")
+            receipt.getAsJsonArray("records")?.mapNotNull { it as? JsonObject }?.take(8)?.forEach { record ->
+                val scope = when (field(record, "timing")) {
+                    "in-window" -> t("窗内", "In window")
+                    "outside-window" -> t("历史", "Historical")
+                    else -> t("时间或进程待核实", "Time or process unverified")
+                }
+                appendLine()
+                appendLine("$scope · " + field(record, "name").orEmpty())
+                appendLine(t("进程", "Process") + ": " + (field(record, "process") ?: t("未知", "Unknown")) +
+                    " · Build ID: " + (field(record, "buildId") ?: t("未取得", "Unavailable")))
+                appendLine("SHA-256: " + field(record, "sha256").orEmpty())
+            }
+            missing?.filter { it.isJsonPrimitive }?.take(12)?.forEach { appendLine(WorkbenchText.localize(it.asString)) }
+        }
+        val area = com.intellij.ui.components.JBTextArea(content, 14, 64).apply {
+            name = "quallens.fault-capture-receipt"
+            isEditable = false; lineWrap = true; wrapStyleWord = true
+        }
+        val options = arrayOf(t("关闭", "Close"), t("返回采集条件", "Back to capture"), t("查看已连接设备", "Connected devices"))
+        when (JOptionPane.showOptionDialog(panel, com.intellij.ui.components.JBScrollPane(area),
+            t("故障证据采集回执", "Fault capture receipt"), JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE,
+            null, options, options[0])) {
+            1 -> openTool("crash.collect")
+            2 -> openTool("device.list")
+        }
     }
     fun runtimeQuery(payload: JsonObject): Unit = safe { runtimePages.query(payload) }
     fun inspectProject() = safe { dispatch("context") }
@@ -933,8 +998,8 @@ class WorkbenchController(private val project: Project) : Disposable {
         require(!service.modelSelectionPending()) { "模型选择正在保存，请稍后发送；草稿已保留" }
         val backgroundAgent = service.tasks.firstOrNull { !it.archived && it.type == "agent" && it.status in setOf("queued", "running") }
         if (backgroundAgent != null && backgroundAgent !== state.selectedTask) {
-            selectTask(backgroundAgent)
-            error("已有对话在后台运行，已返回当前对话；可补充文字或停止后重发，草稿已保留")
+            error(WorkbenchText.text("已有对话在后台运行。可等待完成，或打开当前任务查看；草稿已保留。",
+                "A conversation is running in the background. Wait for it to finish or open the current task. Your draft is retained."))
         }
         if (state.active) {
             val task = state.selectedTask!!
@@ -1198,7 +1263,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         require(identity.accepts(state.selectedTask?.reportId, faultGeneration, liveConfig, liveSources)) {
             "故障报告、配置或源码已变化，请重新开始"
         }
-        val task = service.runCrashComparison(imported.copy, imported.copyHash, selected.id, options.revision) ?: return@safe
+        val task = service.runCrashComparison(imported.copy, imported.copyHash, selected.id, options.modelRevision) ?: return@safe
         faultComparisons[owner] = FaultComparison(identity, task)
         refresh()
     }
@@ -1415,8 +1480,7 @@ class WorkbenchController(private val project: Project) : Disposable {
                 "Describe the page goal, target users, key content and actions."))
             return
         }
-        val current = panel.composer.designOptions()
-        val options = current.copy(parentDesignId = current.parentDesignId ?: latestDesignId())
+        val options = panel.composer.designOptions()
         val missing = if (options.targetPageId == null) DesignBriefGuide.missing(text, options) else emptyList()
         if (missing.isNotEmpty()) {
             panel.composer.showError(DesignBriefGuide.guidance(missing))
@@ -1424,16 +1488,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         }
         sendConversation(text, options)
     }
-    private fun latestDesignId(): String? = state.selectedTask?.result?.getAsJsonObject("data")
-        ?.getAsJsonArray("designs")?.lastOrNull()?.asJsonObject?.get("designId")?.asString
     private fun sendConversation(prompt: String, design: DesignComposerOptions? = null) {
-        val options = QualLensPreferences.get(project).state
-        if (options.activeModel() == null) {
-            panel.composer.showError(
-                WorkbenchText.text("请先选择模型；草稿已保留", "Select a model first; your draft is retained"),
-                WorkbenchText.text("选择模型", "Select model")) { showModelSettings() }
-            return
-        }
         val referencedEvidence = evidenceReference?.let { (runId, id) ->
             val run = state.report ?: error("证据报告已关闭")
             require(state.selectedTask?.archived == false && run.get("runId").asString == runId && reportEligible(run)) {
@@ -1481,7 +1536,18 @@ class WorkbenchController(private val project: Project) : Disposable {
                 if (failure == null && state.conversationTask === task && panel.composer.draftRevision == revision) {
                     reference = null; evidenceReference = null; fileLoadGeneration++; fileLoad?.cancel(true)
                     if (design != null) panel.composer.clearTextKeepDesign() else panel.composer.clearDraft()
-                } else if (failure != null) panel.composer.showError(failure.message ?: "输入未接收，草稿已保留")
+                } else if (failure != null && state.conversationTask === task && panel.composer.draftRevision == revision) {
+                    val message = failure.message.orEmpty()
+                    when {
+                        "MODEL_CREDENTIAL" in message -> panel.composer.showError(
+                            WorkbenchText.text("当前模型缺少 API Key；草稿已保留", "The current model needs an API key; your draft is retained"),
+                            WorkbenchText.text("配置 API Key", "Configure API key")) { showModelSettings() }
+                        "MODEL_REQUIRED" in message -> panel.composer.showError(
+                            WorkbenchText.text("请先选择模型；草稿已保留", "Select a model first; your draft is retained"),
+                            WorkbenchText.text("选择模型", "Select model")) { showModelSettings() }
+                        else -> panel.composer.showError(message.ifBlank { "输入未接收，草稿已保留" })
+                    }
+                }
                 refresh()
             }, ModalityState.any())
         }
@@ -1703,6 +1769,39 @@ class WorkbenchController(private val project: Project) : Disposable {
         require(selected.isNotEmpty()) { "请至少选择一个模块；移除 Kit 请使用专用入口" }
         launch { service.previewIntegration(kitModules = selected) }
     }
+    fun navigateBuildDiagnostic(task: QualityTask) = safe {
+        val stale = WorkbenchText.text("构建输入已变化，请重新构建后定位", "Build input changed; rebuild before navigating")
+        require(state.selectedTask === task && service.buildDiagnosticCurrent(task)) { stale }
+        val diagnostic = task.runtimeResult?.getAsJsonObject("data")?.getAsJsonObject("firstDiagnostic") ?: return@safe
+        val location = diagnostic.getAsJsonObject("location") ?: return@safe
+        val hash = diagnostic.get("sourceHash")?.asString ?: return@safe
+        ApplicationManager.getApplication().executeOnPooledThread {
+            val prepared = runCatching {
+                val root = Path.of(project.basePath ?: error("CONTEXT"))
+                val relative = location.get("file").asString
+                val target = QualityInputFiles.guarded(root, relative)
+                val (disk, actual) = QualityInputFiles.text(root, relative, Files.size(target))
+                require(actual == hash && disk != null) { stale }
+                val file = LocalFileSystem.getInstance().findFileByNioFile(target) ?: error(stale)
+                val document = ReadAction.compute<com.intellij.openapi.editor.Document, RuntimeException> {
+                    FileDocumentManager.getInstance().getDocument(file) ?: error(stale)
+                }
+                Triple(file, document, disk)
+            }
+            ApplicationManager.getApplication().invokeLater {
+                if (!disposed && state.selectedTask === task) safe {
+                    val (file, document, disk) = prepared.getOrThrow()
+                    require(service.buildDiagnosticCurrent(task) && file.isValid && !FileDocumentManager.getInstance().isDocumentUnsaved(document) &&
+                        QualityInputFiles.savedDocumentMatches(disk, document.immutableCharSequence.toString())) { stale }
+                    val line = location.get("line").asInt - 1
+                    val column = location.get("column").asInt - 1
+                    require(line in 0 until document.lineCount && column >= 0 &&
+                        column <= document.getLineEndOffset(line) - document.getLineStartOffset(line)) { stale }
+                    OpenFileDescriptor(project, file, line, column).navigate(true)
+                }
+            }
+        }
+    }
     fun navigateFinding(row: FindingRow) = safe {
         val run = state.report ?: return@safe
         require(state.selectedTask?.archived != true) { "归档结果不能定位当前文件，请重新扫描" }
@@ -1889,21 +1988,30 @@ class WorkbenchController(private val project: Project) : Disposable {
             "只能导出 QualLens 受管设计产物"
         }
         val source = root.resolve(relative).normalize()
-        require(source.startsWith(root.resolve(".quallens").resolve("artifacts")) && Files.isRegularFile(source) &&
+        require(bytes in 1..4 * 1024 * 1024 && source.startsWith(root.resolve(".quallens").resolve("artifacts")) && Files.isRegularFile(source) &&
+            source.toRealPath() == source &&
             !Files.isSymbolicLink(source) && Files.size(source) == bytes) { "设计产物已失效，请重新生成" }
         val content = Files.readAllBytes(source)
         require(MessageDigest.getInstance("SHA-256").digest(content).joinToString("") { "%02x".format(it) } == hash) {
             "设计产物哈希不匹配，请重新生成"
         }
-        val suggested = when {
-            relative.endsWith(".md") -> "ui-design.md"
-            relative.endsWith("-doc.html") -> "ui-design-doc.html"
-            else -> "ui-design.html"
-        }
+        val version = artifact.get("designVersion")?.takeIf { it.isJsonPrimitive }?.asInt?.takeIf { it > 0 }
+        val name = source.fileName.toString()
+        val suggested = version?.let { "${name.substringBeforeLast('.')}-v$it.${name.substringAfterLast('.')}" } ?: name
         val chooser = JFileChooser().apply { selectedFile = java.io.File(suggested) }
         if (chooser.showSaveDialog(panel) != JFileChooser.APPROVE_OPTION) return@safe
-        val target = chooser.selectedFile.toPath()
-        Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING)
+        val target = chooser.selectedFile.toPath().toAbsolutePath().normalize()
+        require(target != source) { "请选择其他路径；受管设计产物不能覆盖" }
+        if (Files.exists(target)) {
+            require(Files.isRegularFile(target) && !Files.isSymbolicLink(target) && target.toRealPath() != source) {
+                "所选路径不能用于覆盖导出"
+            }
+            if (JOptionPane.showConfirmDialog(panel, WorkbenchText.text(
+                    "文件已存在，是否覆盖？", "This file exists. Replace it?"),
+                    WorkbenchText.text("导出设计", "Export design"), JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return@safe
+            Files.write(target, content, java.nio.file.StandardOpenOption.WRITE, java.nio.file.StandardOpenOption.TRUNCATE_EXISTING,
+                java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        } else Files.write(target, content, java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE)
         JOptionPane.showMessageDialog(panel, WorkbenchText.text("已导出到：$target", "Exported to: $target"))
     }
     fun continueDesign(designId: String, pageId: String, pageTitle: String) {
@@ -1953,8 +2061,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         }
     }
     fun cancelDesignBrief() {
-        panel.composer.clearDraft()
-        if (!panel.back()) { panel.showPage("home"); refresh() }
+        newTask()
     }
     fun exportAssets() = safe {
         val run = state.report ?: error("没有可导出的发布素材")
@@ -2032,8 +2139,8 @@ class WorkbenchController(private val project: Project) : Disposable {
         kitContextTask?.let { task ->
             if (task.status !in setOf("queued", "running")) {
                 kitContextTask = null
-                if (task.status == "completed") ApplicationManager.getApplication().invokeLater {
-                    if (!disposed && service.projectContext != null) safe { chooseKitModules() }
+                if (task.status == "completed" && state.selectedTask === task) ApplicationManager.getApplication().invokeLater {
+                    if (!disposed && state.selectedTask === task && service.projectContext != null) safe { chooseKitModules() }
                 }
             }
         }
@@ -2042,11 +2149,14 @@ class WorkbenchController(private val project: Project) : Disposable {
             if (task.status !in setOf("queued", "running")) {
                 val message = if (task.status == "failed" || task.status == "incomplete") task.message else ""
                 val show = inlineShowResult
+                val feedback = inlineFeedback
                 inlineTask = null; inlineApproval = null; inlineShowResult = false
                 runtimePages.reloadIfPending()
-                if (message.isNotBlank() && panel.page == "settings") panel.preferences.status(message)
-                else if (message.isNotBlank()) showError(message)
-                if (show) showInlineResult(task)
+                if (feedback) {
+                    if (message.isNotBlank() && panel.page == "settings") panel.preferences.status(message)
+                    else if (message.isNotBlank()) showError(message)
+                    if (show) showInlineResult(task)
+                }
             }
         }
         panel.bridge.text = when (service.bridge.state) {

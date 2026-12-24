@@ -27,6 +27,9 @@ export interface UiDesignAction {
   label: string;
   kind?: 'primary' | 'secondary' | 'quiet';
   icon?: 'plus' | 'filter' | 'search' | 'more' | 'arrow' | 'bell' | 'check';
+  intent?: 'navigate' | 'back' | 'submit' | 'open-modal' | 'feedback';
+  targetPageId?: string;
+  feedback?: string;
 }
 
 export interface UiDesignItem {
@@ -36,6 +39,8 @@ export interface UiDesignItem {
   status?: string;
   meta?: string;
   badge?: string;
+  targetPageId?: string;
+  toggle?: boolean;
 }
 
 export type UiDesignSectionType = 'metrics' | 'cards' | 'list' | 'timeline' | 'form' | 'notice' | 'empty';
@@ -45,6 +50,7 @@ export interface UiDesignSection {
   title?: string;
   description?: string;
   items?: UiDesignItem[];
+  fields?: UiDesignField[];
   actions?: UiDesignAction[];
 }
 
@@ -52,6 +58,10 @@ export interface UiDesignField {
   label: string;
   placeholder?: string;
   value?: string;
+  type?: 'text' | 'tel' | 'email' | 'password' | 'number';
+  required?: boolean;
+  minLength?: number;
+  errorMessage?: string;
 }
 
 export interface UiDesignModal {
@@ -65,6 +75,7 @@ export interface UiDesignNavigation {
   title?: string;
   back?: boolean;
   actions?: UiDesignAction[];
+  tabs?: UiDesignAction[];
 }
 
 export interface UiDesignHero {

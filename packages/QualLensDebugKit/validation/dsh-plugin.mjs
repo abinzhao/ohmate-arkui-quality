@@ -17,11 +17,13 @@ import { cardMeta, cardIntent } from '../../dsh-plugin/src/card.ts';
 import { readCards, recordResult, subscribe } from '../../dsh-plugin/src/client/store.ts';
 import { RESULT_OPERATIONS } from '../../dsh-plugin/src/operations.ts';
 import { diffCards } from '../../dsh-plugin/src/client/diff.ts';
-import { prefersBrowserPreview, reportUrl } from '../../dsh-plugin/src/client/report.ts';
+import * as reportPreview from '../../dsh-plugin/src/client/report.ts';
+const { prefersBrowserPreview, reportUrl } = reportPreview;
 import { registerResultRoutes } from '../../dsh-plugin/src/routes.ts';
 import { queryArguments, requireCliValue } from '../../dsh-plugin/src/query-arguments.ts';
 import { createHash } from 'node:crypto';
 import { docsSiteBrowser } from '../../core/src/docs-site-browser.ts';
+import { PREVIEW_INTERACTIONS } from '../../core/src/ui-design/preview.ts';
 import { parseArguments } from '../../cli/src/arguments.ts';
 import { isTestPath } from '../../core/src/test-files.ts';
 import { isExcludedPath, readQualityExclude } from '../../core/src/quality-exclude.ts';
@@ -941,11 +943,12 @@ test('DSH report route rejects symlinks that escape .quallens', async t => {
   assert.equal(normal.body, '<h1>report</h1>');
   assert.match(normal.headers['content-security-policy'], /(?:^|; )sandbox\b/);
   assert.doesNotMatch(normal.headers['content-security-policy'], /allow-same-origin|script-src[^;]*unsafe-inline/);
-  const ui = await fs.readFile('packages/core/src/ui-design/render.ts', 'utf8');
-  for (const script of [docsSiteBrowser, /<script>(.*?)<\/script>/s.exec(ui)[1]]) {
+  for (const script of [docsSiteBrowser, PREVIEW_INTERACTIONS]) {
     const hash = createHash('sha256').update(script).digest('base64');
     assert.ok(normal.headers['content-security-policy'].includes(`'sha256-${hash}'`));
   }
+  assert.match(normal.headers['content-security-policy'], /sha256-Xll6MgVsgXK7N0pFW3ZL6qRY9NxrAkTPFFF8giwvcgs=/,
+    'previously generated UI artifacts remain interactive');
   assert.equal((await request('.quallens/report.html', { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate' })).status, 403);
   assert.equal((await request('.quallens/report.html', {
     'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', origin: 'dsh-app://app' })).status, 200);
@@ -1161,6 +1164,42 @@ test('DSH card keeps the poster render path and the report preview grading', () 
   assert.equal(reportUrl('http://h', undefined, 'a.html'), undefined);
 });
 
+test('DSH Desktop 在应用内预览报告，网页版保留浏览器入口，其他文件交给文件查看器', () => {
+  assert.equal(typeof reportPreview.reportPreviewTarget, 'function', '需要可区分 Desktop 的预览入口');
+  const pick = reportPreview.reportPreviewTarget;
+  const desktop = { protocol: 'dsh-app:', hostname: 'app' };
+  const report = '.quallens/a #.html';
+  assert.deepEqual(pick(report, desktop, 'file'), { kind: 'desktop', media: 'html' });
+  assert.deepEqual(pick('.quallens/poster.svg', desktop), { kind: 'desktop', media: 'image' });
+  assert.deepEqual(pick(report, { protocol: 'https:', hostname: 'example.test' }), { kind: 'browser' });
+  assert.deepEqual(pick(report, { protocol: 'https:', hostname: 'example.test' }, 'file'), { kind: 'file' });
+  assert.deepEqual(pick('.quallens/readme.md', desktop), { kind: 'file' });
+});
+
+test('DSH Desktop 通过当前已认证应用读取受管报告，拒绝缺失和媒体类型错误', async () => {
+  assert.equal(typeof reportPreview.readDesktopReport, 'function', '需要认证通道读取报告');
+  const signal = AbortSignal.timeout(4000);
+  const original = globalThis.fetch;
+  const html = { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'" };
+  let response = new Response('<h1>报告</h1>', { headers: html });
+  const requests = [];
+  globalThis.fetch = async (url, init) => { requests.push({ url, ...init }); return response; };
+  try {
+    const asset = await reportPreview.readDesktopReport('/work/app', '.quallens/a #.html', 'html', signal);
+    assert.equal(await asset.text(), '<h1>报告</h1>');
+    assert.equal(requests[0].url, '/api/quallens/report?root=%2Fwork%2Fapp&path=.quallens%2Fa%20%23.html');
+    assert.equal(requests[0].credentials, 'same-origin');
+    assert.equal(requests[0].redirect, 'error');
+    assert.equal(requests[0].signal, signal);
+    response = new Response('missing', { status: 404 });
+    await assert.rejects(reportPreview.readDesktopReport('/work/app', '.quallens/a.html', 'html', signal));
+    response = new Response('{}', { headers: { ...html, 'content-type': 'application/json' } });
+    await assert.rejects(reportPreview.readDesktopReport('/work/app', '.quallens/a.html', 'html', signal));
+    response = new Response('<h1>报告</h1>', { headers: { 'content-type': 'text/html' } });
+    await assert.rejects(reportPreview.readDesktopReport('/work/app', '.quallens/a.html', 'html', signal));
+  } finally { globalThis.fetch = original; }
+});
+
 test('DSH crash_collect projects the capture document instead of zeros', () => {
   const envelope = { schemaVersion: '1.0', status: 'incomplete', code: 'INCOMPLETE', data: { data: {
     capturedAt: '2026-11-13T11:49:13.406Z', device: 'SYNTHETIC_DEVICE', bundleName: 'io.demo',
@@ -1202,7 +1241,8 @@ test('DSH UI design projects the rendered design and the requirement check', () 
   const generate = normalizeUiDesign({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
     designId: 'design-1234', version: 2, parentDesignId: 'design-0000', title: '设备巡检',
     options: { devices: ['phone', 'tablet'], scope: 'suite', theme: 'system', style: 'native', palette: 'harmony', locale: 'zh-CN' },
-    assumptions: ['数据来自现有接口'], compliance: [{ id: 'DS-1', status: 'covered' }, { id: 'DS-2', status: 'gap' }],
+    assumptions: ['数据来自现有接口'], compliance: [{ id: 'DS-1', status: 'covered' }, { id: 'DS-2', status: 'gap' },
+      { id: 'DS-3', status: 'needs-device-verification' }],
     pages: [{ id: 'home', title: '巡检概览', pageType: 'dashboard', primaryTask: '一屏看清', states: ['加载中'] }],
     artifactsRoot: '.quallens/artifacts/ui-design/design-1234',
     artifacts: [
@@ -1225,6 +1265,7 @@ test('DSH UI design projects the rendered design and the requirement check', () 
   assert.equal(card.ui.designId, 'design-1234');
   assert.equal(card.ui.pages[0].title, '巡检概览');
   assert.equal(card.ui.gaps, 1);
+  assert.equal(card.ui.pendingDevice, 1);
 
   const brief = normalizeUiDesign({ schemaVersion: '1.0', status: 'incomplete', code: 'INCOMPLETE', data: { data: {
     complete: false, missing: ['product', 'target'], guidance: '还需要补充', template: '【产品/场景】', inferredScope: 'single',

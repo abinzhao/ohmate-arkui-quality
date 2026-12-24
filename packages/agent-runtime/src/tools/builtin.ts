@@ -13,22 +13,33 @@ import { ToolRegistry, type ToolHandler, type ToolOutput, type ToolRegistryOptio
 import { resolveCrashModel } from '../providers/index.js';
 import { runDiagnosis } from '../diagnosis.js';
 import { runProjectScan } from './project-scan.js';
+import { inspectBuildLog } from '@quallens/toolchain';
 
 const stringSchema = (maxLength: number) => ({ type: 'string', minLength: 1, maxLength });
+const uiPageIdSchema = { type: 'string', minLength: 1, maxLength: 80, pattern: '^[A-Za-z0-9_-]+$' };
+const uiFieldSchema = { type: 'object', additionalProperties: false, required: ['label'], properties: {
+  label: stringSchema(80), placeholder: { type: 'string', maxLength: 160 }, value: { type: 'string', maxLength: 160 },
+  type: { enum: ['text', 'tel', 'email', 'password', 'number'] }, required: { type: 'boolean' },
+  minLength: { type: 'integer', minimum: 1, maximum: 64 }, errorMessage: { type: 'string', maxLength: 160 }
+} };
 const uiActionSchema = { type: 'object', additionalProperties: false, required: ['label'], properties: {
   label: { type: 'string', minLength: 1, maxLength: 80 },
   kind: { enum: ['primary', 'secondary', 'quiet'] },
-  icon: { enum: ['plus', 'filter', 'search', 'more', 'arrow', 'bell', 'check'] }
+  icon: { enum: ['plus', 'filter', 'search', 'more', 'arrow', 'bell', 'check'] },
+  intent: { enum: ['navigate', 'back', 'submit', 'open-modal', 'feedback'] },
+  targetPageId: uiPageIdSchema, feedback: { type: 'string', maxLength: 160 }
 } };
 const uiItemSchema = { type: 'object', additionalProperties: false, required: ['title'], properties: {
   title: { type: 'string', minLength: 1, maxLength: 160 }, description: { type: 'string', maxLength: 500 },
   value: { type: 'string', maxLength: 80 }, status: { type: 'string', maxLength: 80 },
-  meta: { type: 'string', maxLength: 160 }, badge: { type: 'string', maxLength: 80 }
+  meta: { type: 'string', maxLength: 160 }, badge: { type: 'string', maxLength: 80 },
+  targetPageId: uiPageIdSchema, toggle: { type: 'boolean' }
 } };
 const uiSectionSchema = { type: 'object', additionalProperties: false, required: ['type'], properties: {
   type: { enum: ['metrics', 'cards', 'list', 'timeline', 'form', 'notice', 'empty'] },
   title: { type: 'string', maxLength: 120 }, description: { type: 'string', maxLength: 500 },
   items: { type: 'array', maxItems: 6, items: uiItemSchema },
+  fields: { type: 'array', maxItems: 8, items: uiFieldSchema },
   actions: { type: 'array', maxItems: 4, items: uiActionSchema }
 } };
 const uiSpecSchema = { type: 'object', additionalProperties: false, required: ['title', 'pageType', 'sections'], properties: {
@@ -42,19 +53,21 @@ const uiSpecSchema = { type: 'object', additionalProperties: false, required: ['
   } },
   sections: { type: 'array', minItems: 1, maxItems: 4, items: uiSectionSchema },
   primaryAction: uiActionSchema, secondaryAction: uiActionSchema,
+  navigation: { type: 'object', additionalProperties: false, properties: {
+    title: { type: 'string', maxLength: 120 }, back: { type: 'boolean' },
+    actions: { type: 'array', maxItems: 3, items: uiActionSchema },
+    tabs: { type: 'array', minItems: 2, maxItems: 4, items: uiActionSchema }
+  } },
   assumptions: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 300 } },
   modal: { type: 'object', additionalProperties: false, required: ['title'], properties: {
     title: { type: 'string', minLength: 1, maxLength: 120 }, description: { type: 'string', maxLength: 500 },
-    fields: { type: 'array', maxItems: 8, items: { type: 'object', additionalProperties: false, required: ['label'], properties: {
-      label: { type: 'string', minLength: 1, maxLength: 80 }, placeholder: { type: 'string', maxLength: 160 },
-      value: { type: 'string', maxLength: 160 }
-    } } },
+    fields: { type: 'array', maxItems: 8, items: uiFieldSchema },
     actions: { type: 'array', maxItems: 4, items: uiActionSchema }
   } }
 } };
 const uiPageSchema = { ...uiSpecSchema, required: ['title', 'sections'], properties: {
   ...uiSpecSchema.properties,
-  id: { type: 'string', minLength: 1, maxLength: 80, pattern: '^[A-Za-z0-9_-]+$' },
+  id: uiPageIdSchema,
   primaryTask: { type: 'string', maxLength: 300 },
   states: { type: 'array', maxItems: 12, items: { type: 'string', maxLength: 80 } },
   componentHints: { type: 'array', maxItems: 20, items: { type: 'string', maxLength: 80 } }
@@ -92,7 +105,6 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
       effect: 'read', requiredCapabilities: [], timeoutMs, outputLimit: 1024 * 1024, resourceLocks: [] }, handler);
   if (input.design) {
     // 设计模式只暴露一个结构化工具，避免模型读取工程上下文或把 HTML/CSS 塞进工具参数。
-    let designParent = input.design.parentDesignId;
     const target = input.design.targetPageId;
     let revised = false;
     const schema = target ? { spec: { ...uiPageSchema, required: [...uiPageSchema.required, 'id'],
@@ -102,17 +114,19 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
       parentDesignId: { type: 'string', minLength: 8, maxLength: 128, pattern: '^[A-Za-z0-9-]+$' }
     };
     add('ui-design.generate', target ? '只修改用户选中的页面；提交该页面的完整 spec。' :
-      '使用项目内置的 HarmonyOS 设计系统生成结构化 UI 文档：支持多设备、单页或整套页面、每页状态与组件映射；只返回结构化字段，禁止返回 HTML/CSS/JS/SVG，禁止引用外部 skill 文件。信息不足时先提问；用户已描述应用时自行规划页面。',
+      '生成 HarmonyOS 可交互设计。每页给稳定唯一 id；表单用 sections.fields 声明字段类型、必填、错误提示；跨页动作配 intent=navigate 与 targetPageId，列表项同样可指向真实页面。设置用 toggle 表达开关初始值。无真实连接的账号或服务动作标为 feedback 演示。只提交结构化字段，禁止 HTML/CSS/JS/SVG 或外部 skill 文件。',
     schema, target ? ['spec'] : [], async (args, signal) => {
       if (!input.design) throw Error('DESIGN_MODE');
-      if (!args.spec && !args.document) throw Error('UI_DESIGN_SPEC');
-      if (target && (revised || args.document || args.parentDesignId !== undefined)) throw Error('UI_DESIGN_PAGE_TARGET');
+      if (Boolean(args.spec) === Boolean(args.document)) throw Error('TOOL_ARGUMENTS: spec 和 document 只能提交一种');
+      if (revised) throw Error('UI_DESIGN_ALREADY_GENERATED');
+      if (target && (args.document || args.parentDesignId !== undefined)) throw Error('UI_DESIGN_PAGE_TARGET');
+      if (input.design.parentDesignId && args.parentDesignId && input.design.parentDesignId !== args.parentDesignId)
+        throw Error('UI_DESIGN_PARENT');
       const result = await uiDesign({ projectRoot: input.projectRoot, spec: args.spec as unknown as UiDesignSpec,
         document: args.document as unknown as UiDesignDocumentSpec, options: input.design.options,
         parentDesignId: target ? input.design.parentDesignId :
-          typeof args.parentDesignId === 'string' ? args.parentDesignId : designParent, targetPageId: target, signal });
+          typeof args.parentDesignId === 'string' ? args.parentDesignId : input.design.parentDesignId, targetPageId: target, signal });
       revised = true;
-      designParent = result.designId;
       const artifact = (suffix: string) => result.artifacts.find(item => item.path.endsWith(suffix));
       const reference = (item: typeof result.artifacts[number] | undefined) => item ? { id: item.id, path: item.path,
         contentHash: item.contentHash, bytes: item.bytes, mediaType: item.contentType } : undefined;
@@ -385,5 +399,9 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
       missing: report.missing };
   }, 600000);
   for (const name of ['diagnostics.analyze', 'build.analyze']) add(name, '提取已知日志中的错误与性能信号',
-    { text: stringSchema(32000) }, ['text'], async args => ({ data: analyzeDiagnostics(ledger.diagnosticText(args.text), await loadKnowledge()) }));
+    { text: stringSchema(32000) }, ['text'], async args => {
+      const text = ledger.diagnosticText(args.text);
+      const diagnostics = analyzeDiagnostics(text, await loadKnowledge());
+      return { data: name === 'build.analyze' ? { ...diagnostics, build: await inspectBuildLog(text) } : diagnostics };
+    });
 }

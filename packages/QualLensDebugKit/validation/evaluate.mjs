@@ -1,13 +1,12 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { gunzipSync } from 'node:zlib';
 import { contentHash, stableHash } from '../../contracts/src/index.ts';
 import { auditDataset, evaluateOutcomes, validateEvaluationCases, evaluateAcceptance, outcomeFromRun } from '../../core/src/evaluation.ts';
 import { KnowledgeIndex } from '../../core/src/knowledge.ts';
 import { readDevelopmentExposure } from '../../agent-runtime/src/index.ts';
 
 const [datasetFile, outcomeFile, knowledgeFile, developmentProject] = process.argv.slice(2);
-if (!datasetFile) throw Error('Usage: run.mjs evaluate.mjs DATASET [OUTCOMES|-] [KNOWLEDGE_GZIP] [DEVELOPMENT_PROJECT]');
+if (!datasetFile) throw Error('Usage: run.mjs evaluate.mjs DATASET [OUTCOMES|-] [KNOWLEDGE_PACK] [DEVELOPMENT_PROJECT]');
 const readJson = async file => {
   if ((await fs.stat(file)).size > 32 * 1024 * 1024) throw Error('EVALUATION_FILE_LIMIT');
   return JSON.parse(await fs.readFile(file, 'utf8'));
@@ -46,14 +45,18 @@ for (const c of entry.cases) {
   }
 }
 }
-let knowledge = [];
+const knowledgeHashes = [], knowledgeUrls = [];
 if (knowledgeFile) {
-  const buffer = await fs.readFile(knowledgeFile);
-  if (buffer.length > 24 * 1024 * 1024) throw Error('KNOWLEDGE_SIZE');
-  const corpus = JSON.parse(gunzipSync(buffer, { maxOutputLength: 100 * 1024 * 1024 }).toString('utf8'));
-  new KnowledgeIndex(corpus);
-  knowledge = corpus.sources;
-  if (!Array.isArray(knowledge)) throw Error('KNOWLEDGE_SCHEMA');
+  // 发行知识包可为索引或旧 gzip；去重审计只枚举目录，不解压所有原文。
+  const knowledge = await KnowledgeIndex.load(knowledgeFile);
+  for (let offset = 0; ; offset += 100) {
+    const { items, total } = knowledge.catalog(offset, 100);
+    for (const item of items) {
+      knowledgeHashes.push(item.sourceHash);
+      if (item.url) knowledgeUrls.push(item.url);
+    }
+    if (offset + items.length >= total) break;
+  }
 }
 const freeze = outcomeFile === '--freeze';
 if (freeze) {
@@ -65,6 +68,11 @@ if (freeze) {
   dataset.frozenAt ??= new Date().toISOString();
 }
 const envelope = outcomeFile && outcomeFile !== '-' && !freeze ? await readJson(outcomeFile) : undefined;
+const runStarted = Date.parse(envelope?.startedAt ?? '');
+const runFinished = Date.parse(envelope?.finishedAt ?? '');
+if (suite && envelope && (!Number.isFinite(runStarted) || !Number.isFinite(runFinished) ||
+  runStarted < Date.parse(dataset.frozenAt ?? '') || runFinished < runStarted || runFinished > Date.now()))
+  throw Error('EVALUATION_RUN_WINDOW');
 // The operator selects the actual development project; outcomes cannot replace or clear its exposure ledger.
 let exposure = null, exposureError = '';
 try { if (developmentProject) exposure = await readDevelopmentExposure(await fs.realpath(developmentProject)); }
@@ -74,7 +82,7 @@ catch (error) { exposureError = String(error); }
 // run window without being rejected as future-dated.
 const context = {
   evaluatedAt: envelope?.finishedAt ?? new Date().toISOString(),
-  knowledgeHashes: knowledge.map(item => item.hash), knowledgeUrls: knowledge.flatMap(item => item.url ? [item.url] : []),
+  knowledgeHashes, knowledgeUrls,
   developmentHashes: [...(envelope?.developmentHashes ?? []), ...(exposure?.hashes ?? [])],
   authorIds: [...new Set([...(dataset.authorIds ?? []), ...datasets.flatMap(d => d.authorIds ?? [])])]
 };
@@ -109,8 +117,8 @@ if (audit.eligible && envelope) {
       const text = await fs.readFile(artifact, 'utf8');
       if (contentHash(text) !== result.runHash) throw Error('EVALUATION_RUN_HASH');
       const run = JSON.parse(text), started = Date.parse(run.startedAt), finished = Date.parse(run.finishedAt);
-      if (!Number.isFinite(started) || !Number.isFinite(finished) || started < Date.parse(envelope.startedAt) ||
-        finished < started || finished > Date.now()) throw Error('EVALUATION_RUN_TIME');
+      if (!Number.isFinite(started) || !Number.isFinite(finished) || started < runStarted ||
+        finished < started || finished > (suite ? runFinished : Date.now())) throw Error('EVALUATION_RUN_TIME');
       return { ...outcomeFromRun(c, run, result.extraction, { ...context, evaluatedAt: new Date().toISOString() }),
         runPath: result.runPath, runHash: result.runHash, durationMs: finished - started };
     }));

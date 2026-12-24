@@ -26,15 +26,35 @@ export struct EagerLabRows {
   }
 }
 
-/** 正常对照：固定少量项目采用稳定业务ID。 */
+/** 正常对照：用与风险列表相同的80条数据，采用虚拟化与稳定业务ID。 */
 @ComponentV2
 export struct StableLabRows {
+  @Local items: LabItem[] = createLabItems(80);
   build() {
     List() {
-      ForEach(['one', 'two', 'three'], (item: string) => {
-        ListItem() { Text(item).padding(12) }
-      }, (item: string) => item)
-    }.height(180).width('100%')
+      Repeat(this.items)
+        .each((row: RepeatItem<LabItem>) => {
+          ListItem() { Text(row.item.title).padding(12) }
+        })
+        .key((item: LabItem) => item.id)
+        .virtualScroll({ totalCount: this.items.length })
+    }.height(220).width('100%').id('lab-virtual-rows')
+  }
+}
+
+/** 录制用的局部修复样本：去掉重复宽度后，布局保持原样。 */
+@ComponentV2
+export struct RecordingLayoutLab {
+  @Param english: boolean = false;
+  build() {
+    Column() {
+      Text(this.english ? 'Layout quick-fix sample' : '布局快速修复样本')
+        .fontSize(16).fontColor($r('sys.color.font_primary'))
+    }
+    .width('100%')
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+    .id('lab-recording-layout')
   }
 }
 

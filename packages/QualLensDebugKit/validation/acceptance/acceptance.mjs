@@ -5,7 +5,7 @@ import { contentHash, stableHash } from '../../../contracts/src/index.ts';
 import { scan, crash, executeTask, discoverFiles, evaluateOutcomes, evaluateAcceptance, acceptanceProtocolHash,
   truthHash, PATTERNS } from '../../../core/src/index.ts';
 import { createTextModel } from '../../../agent-runtime/src/providers/index.ts';
-import { isolatedModelVault, verificationModelKey } from '../model-vault-fixture.mjs';
+import { isolatedModelSettings, verificationModelKey } from '../model-settings-fixture.mjs';
 import { readDevelopmentExposure } from '../../../agent-runtime/src/index.ts';
 import { arkuiCases, harmonyCases } from './cases.mjs';
 
@@ -230,7 +230,7 @@ if (process.argv.includes('--ai-smoke')) {
   const key = await verificationModelKey();
   let vault, run;
   try {
-    vault = await isolatedModelVault(undefined, provider, key);
+    vault = await isolatedModelSettings(undefined, provider, key);
     run = await crash({ projectRoot: work, text: crashText(PATTERNS.find(p => p.id === 'JS-UNDEFINED-READ')),
       modelTransport: createTextModel(provider) });
   } finally { key.fill(0); await vault?.dispose(); }

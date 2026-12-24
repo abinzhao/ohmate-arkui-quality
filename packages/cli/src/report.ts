@@ -25,6 +25,19 @@ export function findDiagnosis(value: unknown): Record<string, unknown> | undefin
     Array.isArray(candidate.coverage) && Array.isArray(candidate.findings));
 }
 
+/** 按精确 ID 查看报告；返回独立视图，不能被当作扫描报告归档或建立基线。 */
+export function scanRuleView(source: QualityRun, ruleId: string) {
+  if (source.taskType !== 'scan') throw Error('REPORT_INPUT: --rule-id 仅用于已有扫描报告');
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/.test(ruleId))
+    throw Error('CLI_ARGUMENT: --rule-id 需要一个完整规则 ID');
+  const details = record(record(source.data)?.ruleDetails);
+  return { schemaVersion: 'quallens.scan-rule-view/1', ruleId, sourceRunId: source.runId,
+    originalStatus: source.status, scopeFiles: Array.isArray(source.scope) ? source.scope.length : null,
+    rulesVersion: record(source.environment)?.rulesVersion ?? null,
+    totalFindings: source.findings.length, matches: source.findings.filter(f => f?.ruleId === ruleId),
+    detail: details && Object.hasOwn(details, ruleId) ? record(details[ruleId]) ?? null : null };
+}
+
 /** 将核心运行或聚合诊断投影为 CLI 顶层摘要；旧字段保持不变。 */
 export function decorate(result: CliResult): CliResult {
   if (result.report) return result;

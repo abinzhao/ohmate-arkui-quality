@@ -14,7 +14,8 @@ import javax.swing.border.Border
 /** 分析故障：从日志、问题包或采样原件开始；无模型也能得到机制候选与证据缺口。 */
 class FaultFormPanel @JvmOverloads constructor(private val chooseFile: () -> Unit, private val start: (String) -> Unit,
                      private val back: () -> Unit,
-                     private val onSelected: (String, String, Long) -> Unit = { _, _, _ -> }) :
+                     private val onSelected: (String, String, Long) -> Unit = { _, _, _ -> },
+                     private val collect: () -> Unit = {}) :
     WorkbenchPage("fault-form", "quallens.fault-form-scroll") {
     private var path: String? = null
     private var kind = ""
@@ -100,6 +101,8 @@ class FaultFormPanel @JvmOverloads constructor(private val chooseFile: () -> Uni
             sample.add(WorkbenchKit.note("info", WorkbenchKit.text(
                 "尚未选择现场文件；支持 faultlog、问题包 ZIP 与采样文本。",
                 "No scene file selected; faultlogs, issue ZIPs and sample text are supported."), null, "quallens.fault-empty"))
+            sample.add(WorkbenchKit.horizontal(WorkbenchKit.smallGhost(
+                WorkbenchKit.text("从设备采集", "Capture from device"), "download", "quallens.fault-empty-collect", collect)))
         } else {
             sample.add(sampleRow(path, kind, size))
         }
@@ -176,6 +179,30 @@ class FaultFormPanel @JvmOverloads constructor(private val chooseFile: () -> Uni
 }
 
 /** 故障报告：事实、机制与业务假设分层；完成不表示根因已证明。 */
+internal object DetectorEvidencePresentation {
+    fun headline(value: JsonObject) =
+        "${QualityPresentation.value(value, "detector")} · ${QualityPresentation.value(value, "kind")} · L${QualityPresentation.value(value, "headerLine")} / L${QualityPresentation.value(value, "summaryLine")}"
+
+    fun termination(value: JsonObject) = when (QualityPresentation.value(value, "termination")) {
+        "faultlog-signal" -> WorkbenchText.text("已关联同一报告的系统信号和故障线程。", "The system signal and fault thread in the same report are associated.")
+        "reported-abort" -> WorkbenchText.text("检测器报告 ABORTING；未关联同一事故的系统记录。", "The detector reported ABORTING; no matching system incident is established.")
+        else -> WorkbenchText.text("未证实进程因本报告终止。", "Process termination from this report is unverified.")
+    }
+
+    fun stacks(value: JsonObject): List<Pair<String, String>> {
+        val frames = value.get("frames") as? JsonObject ?: return emptyList()
+        return listOf("access" to WorkbenchText.text("违规操作栈", "Operation stack"),
+            "allocation" to WorkbenchText.text("分配栈", "Allocation stack"),
+            "release" to WorkbenchText.text("释放栈", "Release stack"),
+            "previousRelease" to WorkbenchText.text("先前释放栈", "Previous release stack")).mapNotNull { (role, label) ->
+            val stack = (frames.get(role) as? com.google.gson.JsonArray)?.mapNotNull { frame ->
+                (frame as? JsonObject)?.let { QualityPresentation.value(it, "raw") }
+            }?.joinToString("\n").orEmpty()
+            if (stack.isBlank()) null else label to stack
+        }
+    }
+}
+
 class FaultResultPanel @JvmOverloads constructor(private val openHar: () -> Unit, private val source: () -> Unit,
                        private val export: () -> Unit, private val supplement: () -> Unit,
                        private val back: () -> Unit, private val fullReport: () -> Unit = {},
@@ -221,6 +248,27 @@ class FaultResultPanel @JvmOverloads constructor(private val openHar: () -> Unit
                 val rule = row.get("rule")?.takeIf { it.isJsonObject }?.asJsonObject
                 val model = row.get("model")?.takeIf { it.isJsonObject }?.asJsonObject
                 val evidence = row.getAsJsonArray("evidence")?.mapNotNull { it as? JsonObject }.orEmpty()
+                val review = report?.getAsJsonObject("review")
+                val plan = review?.get("plan")?.takeIf { it.isJsonObject }?.asJsonObject
+                val selection = report?.get("model")?.takeIf { it.isJsonObject }?.asJsonObject?.get("modelId")?.asString
+                val payload = plan?.getAsJsonArray("payloads")?.firstOrNull()?.asJsonObject
+                val sentIds = payload?.getAsJsonArray("evidenceIds")?.map { it.asString }.orEmpty()
+                if (selection != null && review != null) {
+                    val permission = when (review.get("status")?.asString) {
+                        "approved" -> WorkbenchKit.text("已批准", "Approved")
+                        "rejected" -> WorkbenchKit.text("未批准", "Not approved")
+                        "stale" -> WorkbenchKit.text("授权已失效", "Approval became stale")
+                        else -> WorkbenchKit.text("尚未获准", "No approval")
+                    }
+                    add(WorkbenchKit.description("$selection · $permission").apply { name = "quallens.fault-review-selection" })
+                }
+                if (sentIds.isNotEmpty()) {
+                    val attempted = (model?.get("attempts")?.asInt ?: 0) > 0
+                    val scope = if (attempted) WorkbenchKit.text("请求证据", "Request evidence") else
+                        WorkbenchKit.text("计划证据（未请求）", "Planned evidence (not requested)")
+                    add(WorkbenchKit.description("$scope：${sentIds.take(8).joinToString(", ")}" +
+                        if (sentIds.size > 8) " (+${sentIds.size - 8})" else "").apply { name = "quallens.fault-review-scope" })
+                }
                 add(WorkbenchContentGrid(230, { 2 }).apply {
                     name = "quallens.fault-comparison-grid"
                     add(comparisonColumn(WorkbenchKit.text("纯规则", "Rules only"), rule, evidence))
@@ -231,6 +279,15 @@ class FaultResultPanel @JvmOverloads constructor(private val openHar: () -> Unit
                 if (ruleId != null && modelId != null) add(WorkbenchKit.description(
                     if (ruleId == modelId) WorkbenchKit.text("结论一致", "Same conclusion")
                     else WorkbenchKit.text("模型改判；调用位置保持规则证据", "Model changed the finding; rule evidence still determines location")))
+                row.getAsJsonObject("evidenceDelta")?.let { delta ->
+                    fun ids(key: String) = delta.getAsJsonArray(key)?.map { it.asString }.orEmpty()
+                    if (delta.get("status")?.asString in setOf("same", "added", "changed")) {
+                        add(WorkbenchKit.description(WorkbenchKit.text(
+                            "沿用证据 ${ids("retained").size} · 新增引用 ${ids("added").size} · 仅离线 ${ids("ruleOnly").size}",
+                            "Retained ${ids("retained").size} · Added references ${ids("added").size} · Rules only ${ids("ruleOnly").size}"
+                        )).apply { name = "quallens.fault-review-delta" })
+                    }
+                }
             }
             add(WorkbenchKit.horizontal(
                 if (active) WorkbenchKit.ghost(WorkbenchKit.text("取消对照", "Cancel comparison"), "close",
@@ -280,6 +337,7 @@ class FaultResultPanel @JvmOverloads constructor(private val openHar: () -> Unit
             }
             branch?.getAsJsonObject("verification")?.let { verification ->
                 verification.get("mechanismExplanation")?.asString?.let { add(WorkbenchKit.description(it)) }
+                verification.getAsJsonArray("missingEvidence")?.forEach { add(WorkbenchKit.description(it.asString)) }
                 verification.getAsJsonArray("steps")?.forEach { add(WorkbenchKit.description(it.asString)) }
             }
             val site = branch?.get("location")?.takeIf { it.isJsonObject }?.asJsonObject
@@ -324,6 +382,7 @@ class FaultResultPanel @JvmOverloads constructor(private val openHar: () -> Unit
         }
         val data = run.getAsJsonObject("data")
         val facts = data?.getAsJsonObject("facts")
+        val sanitizer = facts?.get("sanitizer") as? JsonObject
         val candidates = data?.getAsJsonArray("candidates")?.mapNotNull { it as? JsonObject }.orEmpty()
         val ai = data?.getAsJsonObject("ai")
         val top = data?.getAsJsonObject("top1")?.getAsJsonObject("pattern")
@@ -410,7 +469,9 @@ class FaultResultPanel @JvmOverloads constructor(private val openHar: () -> Unit
         val body = WorkbenchKit.vertical().apply {
             add(head)
             add(comparison)
-            add(locationCard(frames, location, sourceContext, symbols))
+            if (QualityPresentation.value(sanitizer, "association") != "standalone")
+                add(locationCard(frames, location, sourceContext, symbols))
+            sanitizer?.let { add(detectorCard(it)) }
             restorationCard(data)?.let { add(WorkbenchKit.gap(8)); add(it) }
             data?.getAsJsonObject("evidenceSupplement")?.let { receipt ->
                 val native = receipt.get("kind")?.asString == "native-fault-thread"
@@ -605,6 +666,20 @@ class FaultResultPanel @JvmOverloads constructor(private val openHar: () -> Unit
             body.add(WorkbenchKit.label(missing.map { it.asString }.joinToString("；"), 9f, false, WorkbenchStyles.warning))
         }
         return WorkbenchKit.noteView("target", body, WorkbenchStyles.accent, "quallens.fault-restoration")
+    }
+
+    private fun detectorCard(value: JsonObject): JComponent {
+        val body = WorkbenchKit.vertical().apply {
+            add(WorkbenchKit.label(WorkbenchKit.text("检测器证据", "Detector evidence"), 11f, true))
+            add(WorkbenchKit.description(DetectorEvidencePresentation.headline(value)))
+            add(WorkbenchKit.description(DetectorEvidencePresentation.termination(value)).apply { name = "quallens.fault-detector-termination" })
+            DetectorEvidencePresentation.stacks(value).forEach { (label, stack) ->
+                add(WorkbenchKit.gap(6))
+                add(WorkbenchKit.label(label, 10f, true))
+                add(code(stack))
+            }
+        }
+        return WorkbenchKit.noteView("target", body, WorkbenchStyles.accent, "quallens.fault-detector")
     }
 
     private fun locationCard(frames: List<JsonObject>, location: JsonObject?, contexts: List<JsonObject>, symbols: JsonObject?): JComponent {
@@ -967,6 +1042,9 @@ class FaultResultPanel @JvmOverloads constructor(private val openHar: () -> Unit
         if (Regex("faultlog|崩溃帧|日志", RegexOption.IGNORE_CASE).containsMatchIn(text))
             actions += WorkbenchKit.smallGhost(WorkbenchKit.text("采集设备日志", "Capture device logs"), "download",
                 "quallens.fault-gap-logs", deviceLogs)
+        if (Regex("faultlog|复测|故障日志", RegexOption.IGNORE_CASE).containsMatchIn(text))
+            actions += WorkbenchKit.smallGhost(WorkbenchKit.text("采集故障证据", "Capture fault evidence"), "download",
+                "quallens.fault-gap-collect") { openTool("crash.collect") }
         if (Regex("sessionId|时间线|应用内", RegexOption.IGNORE_CASE).containsMatchIn(text))
             actions += WorkbenchKit.smallGhost(WorkbenchKit.text("查看应用内现场", "Open in-app session"), "smartphone",
                 "quallens.fault-gap-har", openHar)

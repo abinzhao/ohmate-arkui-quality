@@ -53,7 +53,9 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
             controller::applyFindingFix, controller::symbolLocate)
     }
     val faultForm by deferredPage("fault-form") {
-        FaultFormPanel(controller::chooseFaultFile, controller::startFault, ::back, controller::faultSelected)
+        FaultFormPanel(controller::chooseFaultFile, controller::startFault, ::back, controller::faultSelected) {
+            controller.openTool("crash.collect")
+        }
     }
     val faultRunning by deferredPage("fault-running") { RunProgressPanel("fault", controller::stopCurrent, ::back) }
     val faultResult by deferredPage("fault-result") {
@@ -67,7 +69,9 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     }
     val docs: DocsPanel by deferredPage("docs") {
         DocsPanel(controller::startDocs, controller::exportDocuments, controller::previewComponentFromReport,
-            controller::previewDocument, controller::copyText, controller::verifyDocumentExample) { updateTitle(controller.state.selectedTask) }
+            controller::previewDocument, controller::copyText, controller::verifyDocumentExample) { updateTitle(controller.state.selectedTask) }.apply {
+            onOpenSource = controller::navigateDocSource
+        }
     }
     val docsRunning by deferredPage("docs-running") { RunProgressPanel("docs", controller::stopCurrent, ::back) }
     val runtime: RuntimePanel by deferredPage("runtime") {
@@ -84,7 +88,10 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
             controller::applyPlan, controller::crashSource, controller::decide, controller::referenceEvidence,
             controller::associateCrashSource, controller::reportEligible, controller::showModelSettings,
             controller::previewDesignArtifact, controller::continueDesign, controller::exportDesignArtifact,
-            controller::openNativeComponent, controller::reviewDesignContract, controller::symbolLocate)
+            controller::openNativeComponent, controller::reviewDesignContract, controller::symbolLocate).apply {
+            onBuildSource = controller::navigateBuildDiagnostic
+            onBuildArtifacts = controller::selectBuildArtifact
+        }
     }
     val preferences: PreferencesPanel by deferredPage("settings") {
         PreferencesPanel(controller::saveSettings, controller::settingsTool, controller::probeModel,
@@ -115,8 +122,6 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         border = JBUI.Borders.empty(4, 12, 12, 12)
         add(composer, BorderLayout.CENTER)
     }
-    private data class BackEntry(val page: String, val task: QualityTask?)
-    private val stack = ArrayList<BackEntry>()
     private var published: List<Any?>? = null
     var navigationListener: ((String) -> Unit)? = null
         set(value) { field = value; published = null; publish() }
@@ -139,7 +144,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         actionMap.put("quallens.back", object : AbstractAction() {
             override fun actionPerformed(e: ActionEvent) { back() }
         })
-        navigate("home", false)
+        navigate("home")
     }
 
     // 首次进入或收到该页的显式输入时才创建；留在卡片容器中保留表单与页面状态。
@@ -156,50 +161,29 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     fun historyVisible() = page == "history"
     fun closeHistory(): Boolean = false
 
-    fun showPage(next: String, previousTask: QualityTask? = controller.state.selectedTask) {
+    fun showPage(next: String) {
         if (next == page) return
-        if (next == "home") stack.clear()
-        else stack.add(BackEntry(page, previousTask))
-        navigate(next, false)
+        navigate(next)
     }
 
-    /** 任务开始时清空栈，并让返回回到输入表单，而不是运行页。 */
-    fun beginRun(kind: String) {
-        stack.clear()
-        stack.add(BackEntry(if (kind == "docs") "docs" else if (kind == "design-review") "home" else "$kind-form",
-            controller.state.selectedTask))
-        navigate("$kind-running", false)
-    }
+    fun beginRun(kind: String) = showPage("$kind-running")
 
     /** 终态自动切换只替换当前运行页；用户离开后不强制跳转。 */
     fun finishRun(kind: String) {
         if (page != "$kind-running") return
-        navigate(if (kind == "docs") "docs" else "$kind-result", false)
+        navigate(if (kind == "docs") "docs" else "$kind-result")
     }
 
     fun canGoBack() = page != "home"
     fun showsTaskPage() = page.endsWith("-running") || page.endsWith("-result") || page == "result" || page == "conversation"
     fun back(): Boolean {
-        if (page == "docs" && docs.closeDetail()) { publish(); return true }
         if (page == "home") return false
-        if (!controller.leavePage(page)) return true
-        var previous = stack.removeLastOrNull() ?: BackEntry("home", null)
-        var task = controller.resolveNavigationTask(previous.task)
-        while (previous.task?.archived == true && task == null &&
-            (previous.page.endsWith("-result") || previous.page == "result" || previous.page == "check-detail" ||
-                previous.page == "docs" && previous.task?.type == "docs")) {
-            previous = stack.removeLastOrNull() ?: BackEntry("home", null)
-            task = controller.resolveNavigationTask(previous.task)
-        }
-        controller.restoreNavigationTask(task)
-        navigate(previous.page, false)
-        controller.refreshAfterBack()
-        if (composerHost.isVisible) composer.command.requestFocusInWindow()
+        controller.newTask()
+        if (page == "home") composer.command.requestFocusInWindow()
         return true
     }
 
-    private fun navigate(next: String, clearStack: Boolean) {
-        if (clearStack) stack.clear()
+    private fun navigate(next: String) {
         if (page != next) controller.pageChanging(page)
         composer.dispose()
         val firstEntry = !hasPage(next)

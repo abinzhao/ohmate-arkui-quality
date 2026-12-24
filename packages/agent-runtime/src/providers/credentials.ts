@@ -1,7 +1,9 @@
-import { stableHash, type ModelCredentialReference, type ProviderConfig } from '@quallens/contracts';
-import { providerUrl } from './endpoints.js';
-import { modelVault } from './vault.js';
+import type { ModelCredentialReference, ProviderConfig } from '@quallens/contracts';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { providerKeyGroup } from './endpoints.js';
+import { ModelSettingsStore, validateModelKey } from '../storage/model-settings.js';
 
+const turnCredential = new AsyncLocalStorage<{ group: string; key: string | undefined }>();
 export function validateCredential(value: unknown): ModelCredentialReference {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('MODEL_CREDENTIAL');
   const ref = value as ModelCredentialReference;
@@ -13,25 +15,28 @@ export function validateCredential(value: unknown): ModelCredentialReference {
     throw Error('MODEL_CREDENTIAL: 凭据引用无效');
   return { ...ref };
 }
-/** 密钥绑定完整规范化 API 入口及协议，切换模型共享凭据，改地址必须重新配置。 */
-export function providerVaultId(config: ProviderConfig): string {
-  const url = providerUrl(config);
-  if (config.type === 'deepseek') url.pathname = '/chat/completions';
-  return stableHash({ type: config.type, api: url.href });
-}
 export function modelRequestKey(value: Buffer): string {
-  const key = value.toString('utf8');
-  if (!/^[!-~]{1,4096}$/.test(key)) throw Error('MODEL_CREDENTIAL: 密钥格式无效');
+  return validateModelKey(value.toString('utf8'));
+}
+export async function providerCredential(config: ProviderConfig, signal: AbortSignal, expectedRevision?: number): Promise<string | undefined> {
+  signal.throwIfAborted();
+  const scoped = turnCredential.getStore();
+  if (expectedRevision === undefined && scoped?.group === providerKeyGroup(config)) return scoped.key;
+  const key = await new ModelSettingsStore().credential(config, expectedRevision);
+  signal.throwIfAborted();
+  if (!key && config.type !== 'local') throw Error('MODEL_CREDENTIAL: 请在模型设置配置 API Key');
   return key;
 }
-export async function providerCredential(config: ProviderConfig, signal: AbortSignal): Promise<string | undefined> {
-  signal.throwIfAborted();
-  if (config.credential && config.credential.source !== 'vault') throw Error('MODEL_CREDENTIAL: 请在模型设置重新录入密钥');
-  if (config.type === 'local' && !config.credential) return undefined;
-  const key = await modelVault.credential(providerVaultId(config));
-  signal.throwIfAborted();
-  if (!key) throw Error('MODEL_CREDENTIAL: 此提供方未配置密钥');
-  return key;
+/** 接收输入前确定凭据；用户随后修改默认项或 Key 时，仅影响新会话轮次。 */
+export async function withModelCredential<T>(config: ProviderConfig, revision: number, signal: AbortSignal,
+  run: () => Promise<T>): Promise<T> {
+  const key = await providerCredential(config, signal, revision);
+  return turnCredential.run({ group: providerKeyGroup(config), key }, run);
+}
+export function modelHttpError(status: number): string {
+  const hint = status === 401 || status === 403 ? '；请检查 API Key 或服务权限'
+    : status === 429 ? '；服务限流或额度不足' : '';
+  return `MODEL_HTTP: ${status}${hint}`;
 }
 export function modelHeaders(config: ProviderConfig, key?: string): Record<string, string> {
   return { 'content-type': 'application/json',

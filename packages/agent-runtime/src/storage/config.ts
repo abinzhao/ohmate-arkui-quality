@@ -125,6 +125,16 @@ function upgradeV1(raw: Record<string, unknown>): Record<string, unknown> {
     rules: { entries: body ? [{ id: 'project-rules', title: '工程规则', text: body, enabled: oldRules.enabled === true }] : [],
       ...(oldRules.metadata !== undefined ? { metadata: oldRules.metadata } : {}) } };
 }
+export function validateModels(value: unknown): ModelEntry[] {
+  if (!Array.isArray(value) || value.length > 16) throw Error('CONFIG_MODELS');
+  const models = value.map(value => {
+    const m = exact(value, ['id', 'name', 'provider']), id = identifier(m.id), name = text(m.name, 400, false);
+    if (id === 'trae-cli' || name.length > 100 || /[\x00-\x1f\x7f]/.test(name)) throw Error('CONFIG_MODEL');
+    return { id, name, provider: validateProvider(m.provider) };
+  });
+  if (new Set(models.map(m => m.id)).size !== models.length) throw Error('CONFIG_DUPLICATE');
+  return models;
+}
 export function validateConfig(value: unknown): ProjectAgentConfig {
   const raw = object(value), source = raw.schemaVersion === 1 ? upgradeV1(raw) : raw;
   // 已下线能力的旧字段不再静默丢弃：原值迁移到 retiredFields 供回退核验，但不参与校验、注入或执行。
@@ -136,13 +146,7 @@ export function validateConfig(value: unknown): ProjectAgentConfig {
   if (v.schemaVersion !== 2 || !Number.isSafeInteger(v.revision) || (v.revision as number) < 0) throw Error('CONFIG_VERSION');
   const rulesLength = v.rulesLength === undefined ? 'full' : v.rulesLength;
   if (!['full', 'compact'].includes(String(rulesLength))) throw Error('CONFIG_RULES');
-  if (!Array.isArray(v.models) || v.models.length > 16) throw Error('CONFIG_MODELS');
-  const models = v.models.map(value => {
-    const m = exact(value, ['id', 'name', 'provider']), id = identifier(m.id), name = text(m.name, 400, false);
-    if (id === 'trae-cli' || name.length > 100 || /[\x00-\x1f\x7f]/.test(name)) throw Error('CONFIG_MODEL');
-    return { id, name, provider: validateProvider(m.provider) };
-  });
-  if (new Set(models.map(m => m.id)).size !== models.length) throw Error('CONFIG_DUPLICATE');
+  const models = validateModels(v.models);
   const activeModelId = text(v.activeModelId, 128);
   if (activeModelId && !models.some(m => m.id === activeModelId)) throw Error('CONFIG_ACTIVE_MODEL');
   const tools = exact(v.tools, ['nodePath', 'cliPath']), selection = exact(v.selection, ['automatic', 'product', 'buildMode', 'debugKitRequest']);

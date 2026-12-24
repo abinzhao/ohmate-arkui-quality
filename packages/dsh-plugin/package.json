@@ -1,6 +1,6 @@
 {
   "name": "@quallens/dsh-plugin",
-  "version": "0.8.4",
+  "version": "0.8.5-rc.1",
   "private": true,
   "description": "QualLens HarmonyOS quality tools and skill for DeepSeek Harness",
   "keywords": [
@@ -56,21 +56,21 @@
   },
   "engines": {
     "node": ">=22",
-    "dsh": ">=0.2.2-rc.1 <0.3.0"
+    "dsh": ">=0.2.2-rc.1"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "~4.1.0",
-    "@deepseek-ai/dsh-fs": ">=0.2.2-rc.1 <0.3.0",
-    "@deepseek-ai/dsh-llm": ">=0.2.2-rc.1 <0.3.0",
-    "@deepseek-ai/dsh-sandbox": ">=0.2.2-rc.1 <0.3.0",
-    "@deepseek-ai/dsh-sandbox-policy": ">=0.2.2-rc.1 <0.3.0",
-    "@deepseek-ai/dsh-shell": ">=0.2.2-rc.1 <0.3.0",
-    "@deepseek-ai/dsh-shell-env": ">=0.2.2-rc.1 <0.3.0",
-    "@deepseek-ai/dsh-skill": ">=0.2.2-rc.1 <0.3.0",
-    "@deepseek-ai/dsh-subprocess": ">=0.2.2-rc.1 <0.3.0",
-    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.1 <0.3.0",
-    "@deepseek-ai/dsh-user-approval": ">=0.2.2-rc.1 <0.3.0",
-    "@deepseek-ai/dsh-working-directory": ">=0.2.2-rc.1 <0.3.0",
+    "@deepseek-ai/dsh-fs": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-llm": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-sandbox": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-sandbox-policy": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-shell": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-shell-env": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-skill": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-subprocess": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-user-approval": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-working-directory": ">=0.2.2-rc.1",
     "@deepseek-ai/schemastery": "~3.19.0"
   },
   "devDependencies": {

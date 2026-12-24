@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { CORE_VERSION, SCHEMA_VERSION, contentHash, stableHash, type QualityRun, type TextSnapshot } from '@quallens/contracts';
 import { discoverParser, type ArkParser, type AstNode } from './parser.js';
 import { readDocsProject, projectPath, type DocsProjectMeta } from './docs-project.js';
-import { docsLocale, DOCS_LABELS, exampleStruct, renderDocsOutputs } from './docs-report.js';
+import { docsLocale, DOCS_LABELS, exampleStruct, renderDocsOutputs, type DocsDebt } from './docs-report.js';
 export { DOCS_MANIFEST_SCHEMA, exampleStruct, renderDocsOutputs, renderDocsHtml, renderDocsJson, renderDocsMarkdown, renderDocsSite } from './docs-report.js';
 
 export interface PublicParameter {
@@ -44,6 +44,7 @@ export interface DocsDependency {
 }
 export interface DocsData { symbols: PublicSymbol[]; examples: ArkExample[]; html: string; markdown?: string; json?: string;
   site?: Record<string, string>; locale?: 'zh-CN' | 'en';
+  debt?: DocsDebt; publicEntries?: Record<string, { file: string; name: string }[]>;
   pages?: DocsPage[]; cards?: DocsCard[]; dependencies?: DocsDependency;
   /** 提取实际读取的配置；null 表示当时未读到，旧报告不能据此签发编译回执。 */
   configurationInputs?: DocsProjectMeta['fingerprint'];
@@ -280,12 +281,18 @@ function sampleType(type: string, file: string, index: DocsTypeIndex, binding: (
  * 每个示例是独立页面：@Entry 页面预览支持点击等交互，@Preview 提供静态组件预览。
  * struct 不导出：SDK 对导出的 @Entry 组件给出组件预览模式告警。编译不执行业务方法，调用必须由用户点击触发。
  */
-function example(symbol: PublicSymbol, inputHash: string, definitions: DocsTypeIndex): ArkExample {
+function example(symbol: PublicSymbol, inputHash: string, definitions: DocsTypeIndex,
+  exposed?: { file: string; name: string }[]): ArkExample {
   const marker = '/src/main/ets/';
   const index = symbol.file.indexOf(marker);
   const directory = index >= 0 ? symbol.file.slice(0, index) + marker + 'quallens_examples' : 'quallens_examples';
   const file = `${directory}/QualLens_${symbol.id.slice(0, 12)}.ets`;
-  let relative = path.posix.relative(directory, symbol.file).replace(/\.(ets|ts)$/, '');
+  const modulePath = index >= 0 ? symbol.file.slice(0, index) : undefined;
+  const alias = modulePath && exposed?.find(item => item.file.startsWith(modulePath + '/') &&
+    item.file !== symbol.file && /^[A-Za-z_$][\w$]*$/.test(item.name));
+  const imported = alias ? alias.name : symbol.exportName;
+  const defaultImport = alias ? imported === 'default' : symbol.defaultExport;
+  let relative = path.posix.relative(directory, alias ? alias.file : symbol.file).replace(/\.(ets|ts)$/, '');
   if (!relative.startsWith('.')) relative = './' + relative;
   const result: ArkExample = { symbolId: symbol.id, file, text: '', status: 'unverified', inputHash };
   const scope = definitions.scopes.get(symbol.file);
@@ -330,18 +337,29 @@ function example(symbol: PublicSymbol, inputHash: string, definitions: DocsTypeI
     if (p.rest === 'array') continue;
     if (p.rest === 'unsupported') { unsupported.push(`${p.name}: ${p.type || '未知类型'} 无安全剩余参数示例`); continue; }
     if (symbol.kind === 'component') {
-      if (p.role === 'event') continue;
-      if (p.role === 'slot') { slot = true; args.push(`${p.name}: this.sampleContent`); continue; }
+      if (p.role === 'event') {
+        if (p.decorators.includes('Require')) args.push(`${p.name}: ${value(p)}`);
+        continue;
+      }
+      if (p.role === 'slot') {
+        if (p.type.replace(/\s/g, '') === '()=>void') { slot = true; args.push(`${p.name}: this.sampleContent`); }
+        else if (!p.optional) unsupported.push(`${p.name}: 插槽签名 ${p.type || '未知'} 无安全示例`);
+        continue;
+      }
       const projectSample = sample(p.type);
       if (projectSample !== undefined) { args.push(`${p.name}: ${projectSample}`); continue; }
-      if (p.defaultValue !== undefined || p.optional) continue;
+      if (p.optional) continue;
     }
     if (symbol.kind !== 'component' && p.optional) { args.push('undefined'); continue; }
     args.push(symbol.kind === 'component' ? `${p.name}: ${value(p)}` : value(p));
   }
-  let call = '', setup = '';
+  let call = '', setup = '', componentDecorator = 'ComponentV2';
   if (symbol.kind === 'component') {
-    if (!symbol.decorators.includes('ComponentV2')) unsupported.push('当前可编译示例只声明 V2 组件支持');
+    if (!symbol.decorators.includes('ComponentV2')) {
+      componentDecorator = 'Component';
+      if (!symbol.decorators.includes('Component') || symbol.parameters.some(p => p.decorators.includes('Link')))
+        unsupported.push('无法为绑定父组件状态的 V1 组件创建安全示例');
+    }
     call = `${subjectName}(${args.length ? `{ ${args.join(', ')} }` : ''})`;
   } else if (symbol.kind === 'function') call = `${subjectName}(${args.join(', ')})`;
   else if (symbol.static) call = `${subjectName}.${(symbol.memberPath ?? [symbol.name.split('.').at(-1)!]).join('.')}(${args.join(', ')})`;
@@ -382,9 +400,9 @@ function example(symbol: PublicSymbol, inputHash: string, definitions: DocsTypeI
   }).sort();
   const from = "'" + relative.replace(/[\\']/g, '\\$&').replace(/[\u0000-\u001f\u2028\u2029]/g,
     char => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`) + "'";
-  result.text = [symbol.defaultExport ? `import ${subjectName} from ${from};` :
-    `import { ${symbol.exportName} as ${subjectName} } from ${from};`, ...typeImportLines].join('\n') +
-    `\n\n@Entry\n@Preview({ title: '${title}' })\n@ComponentV2\nstruct ${exampleStruct(symbol.id)} {\n` +
+  result.text = [defaultImport ? `import ${subjectName} from ${from};` :
+    `import { ${imported} as ${subjectName} } from ${from};`, ...typeImportLines].join('\n') +
+    `\n\n@Entry\n@Preview({ title: '${title}' })\n@${componentDecorator}\nstruct ${exampleStruct(symbol.id)} {\n` +
     (slot ? "  @Builder\n  sampleContent() {\n    Text('QualLens slot example')\n  }\n" : '') +
     invocation +
     `  build() {\n    Column({ space: 12 }) {\n` +
@@ -397,6 +415,65 @@ function example(symbol: PublicSymbol, inputHash: string, definitions: DocsTypeI
     `    }\n    .width('100%')\n    .height('100%')\n    .padding(16)\n    .backgroundColor('#F7F8FA')\n    .alignItems(HorizontalAlign.Start)\n  }\n}\n`;
   return result;
 }
+/** 只认已读文件中绑定唯一的具名重导出，不从导出名猜类型，也不重复统计原声明。 */
+function resolvePublicEntries(files: TextSnapshot[], symbols: PublicSymbol[], parser: ArkParser, missing: string[]) {
+  const named = new Map<string, string[]>(), paths = new Set(files.map(f => f.file));
+  const edges = new Map<string, { file: string; name: string; target?: string } | null>();
+  const key = (file: string, name: string) => file + '\0' + name;
+  const output: NonNullable<DocsData['publicEntries']> = {};
+  for (const symbol of symbols.filter(item => item.exported !== false)) {
+    const id = key(symbol.file, symbol.exportName);
+    const list = named.get(id) ?? [];
+    list.push(symbol.id); named.set(id, list);
+  }
+  const k = parser.SyntaxKind;
+  for (const snapshot of files) {
+    if (!/\bexport\s*(?:type\s*)?[{*]/.test(snapshot.text)) continue;
+    const tree = parser.parse(snapshot.file, snapshot.text);
+    if (tree.parseDiagnostics.length) continue;
+    for (const n of tree.statements) {
+      if (n.kind !== k.ExportDeclaration || n.isTypeOnly || n.moduleSpecifier?.kind !== k.StringLiteral) continue;
+      const source = n.moduleSpecifier.text as string;
+      const base = /^\.\.?\//.test(source) && !source.includes('\\') ?
+        path.posix.normalize(path.posix.join(path.posix.dirname(snapshot.file), source)) : undefined;
+      const candidates = !base ? [] : /\.(ets|ts)$/.test(base) ? [base] :
+        [base + '.ets', base + '.ts', base + '/Index.ets', base + '/index.ts'];
+      const local = candidates.filter(candidate => paths.has(candidate));
+      if (!n.exportClause?.elements) {
+        missing.push(`${snapshot.file}:外部重导出未展开（星号或命名空间）`); continue;
+      }
+      for (const e of n.exportClause.elements) {
+        if (e.isTypeOnly || e.name?.kind !== k.Identifier) continue;
+        if (edges.size >= 2048) { missing.push('公开重导出达到核验预算'); break; }
+        const alias = key(snapshot.file, e.name.text);
+        edges.set(alias, edges.has(alias) || named.has(alias) ? null : {
+          file: snapshot.file, name: e.name.text,
+          target: local.length === 1 ? key(local[0], (e.propertyName ?? e.name).text) : undefined
+        });
+      }
+    }
+  }
+  const resolve = (id: string | undefined, seen: Set<string>): string[] => {
+    if (!id || seen.has(id) || seen.size >= 8) return [];
+    if (named.has(id) && !edges.has(id)) return named.get(id)!;
+    const next = edges.get(id); if (!next) return [];
+    seen.add(id);
+    return resolve(next.target, seen);
+  };
+  for (const [id, entry] of edges) {
+    const origins = resolve(id, new Set());
+    if (!entry || !origins.length) {
+      missing.push(`${id.split('\0')[0]}:${id.split('\0')[1]} 外部重导出未能绑定到已提取的公开契约`);
+      continue;
+    }
+    for (const origin of origins) {
+      const list = output[origin] ??= [];
+      if (list.length < 16) list.push({ file: entry.file, name: entry.name });
+    }
+  }
+  return output;
+}
+
 /** 源码 AST 提取只覆盖配置根中的公开契约，错误和不支持项逐项保留。 */
 const DOCS_CACHE_SCHEMA = 'quallens.docs-cache/2';
 interface FileExtraction {
@@ -465,7 +542,7 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
   }
   // 类型构造与页面关系还读取文档根外的源码；编译身份须绑定这些输入。
   const sourceInputs = allFiles.map(snapshot => [snapshot.file, snapshot.contentHash]);
-  const exampleVersion = 2;
+  const exampleVersion = 3;
   // IDE 修改戳和磁盘 mtime 不是文档内容；保留在 evidence 中，不用于跨宿主编译身份。
   const inputHash = stableHash({ sourceInputs, roots: input.roots ?? ['components', 'component', 'utils'], targetApi,
     configurationHash: input.configurationHash, configurationFiles: configurationInputs, locale, exampleVersion });
@@ -505,7 +582,7 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
     const recordSource = (snapshot: TextSnapshot, result: string, missing: string[] = []) => {
       run.evidence.push({ id: `source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`, source: snapshot.file,
         sourceVersion: snapshot.revision, inputHash, contentHash: snapshot.contentHash, createdAt: startedAt,
-        environment: run.environment, result, missing });
+        environment: run.environment, result, missing: [...missing] });
     };
     for (const snapshot of allFiles) if (!documentFiles.has(snapshot.file)) recordSource(snapshot, 'example-context');
     run.missing.push(...parser.configWarnings);
@@ -540,7 +617,7 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
         const rest = restKind(n, file, k);
         return { name: text(n.name), type: text(n.type) || (n.initializer?.kind === k.StringLiteral ? 'string' :
           n.initializer?.kind === k.NumericLiteral ? 'number' : ''),
-        optional: !!n.questionToken || !!n.initializer || rest === 'array', ...(rest ? { rest } : {}),
+          optional: !ds.includes('Require') && (!!n.questionToken || !!n.initializer || rest === 'array'), ...(rest ? { rest } : {}),
         defaultValue: n.initializer ? text(n.initializer) : undefined,
         decorators: ds, role: ds.includes('Event') ? 'event' : ds.includes('BuilderParam') ? 'slot' : 'parameter' };
       };
@@ -582,10 +659,7 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
           exports.set(text(n.expression), [...(exports.get(text(n.expression)) ?? []), 'default']);
       }
       for (const n of file.statements) {
-        if (n.kind === k.ExportDeclaration) {
-          if (n.moduleSpecifier) run.missing.push(`${snapshot.file}:${n.getStart(file)} 外部重导出需从声明源文件阅读`);
-          continue;
-        }
+        if (n.kind === k.ExportDeclaration) continue;
         if (n.kind === k.ExportAssignment) {
           const value = n.expression;
           if (value?.kind === k.ObjectLiteralExpression) collectObject(value, 'default', 'default');
@@ -647,10 +721,15 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
         symbols: data.symbols.slice(symbolStart), examples: [], missing };
       recordSource(snapshot, 'extracted', missing);
     }
+    const exportGaps: string[] = [];
+    data.publicEntries = resolvePublicEntries(allFiles, data.symbols, parser, exportGaps);
+    const evidenceByFile = new Map(run.evidence.map(item => [item.source, item]));
+    for (const gap of exportGaps) evidenceByFile.get(gap.split(':', 1)[0])?.missing.push(gap);
+    run.missing.push(...exportGaps);
     const extractMs = performance.now() - extractStarted;
     const examplesStarted = performance.now();
     data.examples = data.symbols.map(s => cachedExamples.get(s.id) ??
-      example(s, inputHash, typeDefinitions));
+      example(s, inputHash, typeDefinitions, data.publicEntries?.[s.id]));
     if (input.cacheDirectory) {
       const status: NonNullable<DocsData['incremental']>['status'] = loadedCache.corrupt ? 'corrupt' :
         !cache ? 'miss' : !cacheValid ? 'invalidated' : reusable.size === files.length && files.length > 0 ? 'hit' :

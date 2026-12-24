@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import type { Finding } from '@quallens/contracts';
 import type { QualityDimensionId } from './quality-analysis.js';
 import type { CrossFileFacts } from './cross-file.js';
+import { validRenderFacts } from './render-paths.js';
 
 /** Serializable per-file analysis result. ASTs are never cached. */
 export interface CachedFileAnalysis {
@@ -147,6 +148,7 @@ function validEntry(file: string, entry: unknown): entry is CachedFileAnalysis {
   if (!Number.isFinite(value.maxStateConsumers)) return false;
   const facts = value.crossFile;
   if (facts !== undefined && (!facts || !Array.isArray(facts.exports) || !Array.isArray(facts.calls) ||
+    facts.render !== undefined && !validRenderFacts(facts.render) ||
     !Array.isArray(facts.bindings) || !facts.exports.every(e => e && e.file === file && typeof e.name === 'string' &&
       (e.isDefault === undefined || typeof e.isDefault === 'boolean') &&
       ['component', 'class', 'function', 'type'].includes(e.kind) && Array.isArray(e.requiredParams) &&

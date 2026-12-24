@@ -47,6 +47,7 @@ export interface UiBlock {
   assumptions: string[];
   /** Compliance items the design system flagged as gaps. */
   gaps: number;
+  pendingDevice?: number;
   html?: string;
   doc?: string;
   markdown?: string;
@@ -252,6 +253,7 @@ function uiBlock(details: Record<string, unknown>): UiBlock | undefined {
     pages,
     assumptions: arr(details.assumptions).flatMap(value => typeof value === 'string' ? [text(value, 160)] : []).slice(0, 4),
     gaps: typeof compliance.gaps === 'number' ? compliance.gaps : 0,
+    ...(typeof compliance.pendingDevice === 'number' ? { pendingDevice: compliance.pendingDevice } : {}),
     ...(str(details.html) ? { html: str(details.html)! } : {}),
     ...(str(details.doc) ? { doc: str(details.doc)! } : {}),
     ...(str(details.markdown) ? { markdown: str(details.markdown)! } : {}),

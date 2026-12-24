@@ -211,6 +211,86 @@ test('UI design mode can ask for missing requirements or generate a structured H
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
+test('同一设计目标参数修复后，已验证的产物不依赖模型复述内部引用', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-design-recovery-'));
+  const options = { palette: 'harmony', theme: 'light', style: 'native', devices: ['phone', 'foldable'],
+    scope: 'auto', pageType: 'form', locale: 'zh-CN' };
+  const spec = { id: 'login', title: '社区登录', pageType: 'form',
+    sections: [{ type: 'form', items: [{ title: '手机号' }] }],
+    modal: { title: '确认登录', fields: [{ label: '手机号' }] } };
+  let calls = 0;
+  try {
+    const result = await runtime.runAgent({ projectRoot: root, prompt: '为邻里社区做一页手机号登录设计。', design: { options } },
+      { knowledge, modelSnapshot: snapshot, model: {
+        capabilities: { structuredOutput: true, toolCalling: true, streaming: true, inputModalities: ['text'],
+          reasoningLevels: [], contextTokens: 32768, verification: { method: 'fixture', verifiedAt: null } },
+        async *stream() {
+          calls++;
+          if (calls <= 2) {
+            const id = `design-${calls}`, name = 'ui-design.generate';
+            const value = calls === 1 ? { ...spec, modal: { ...spec.modal,
+              fields: [{ label: '手机号', unknownField: true }] } } : spec;
+            yield { type: 'tool-call-start', id, name };
+            yield { type: 'tool-call-end', id, name, arguments: JSON.stringify({ spec: value }) };
+            yield { type: 'finish', reason: 'tool-calls' };
+          } else {
+            yield { type: 'text-delta', text: '社区登录的设计稿已生成。' };
+            yield { type: 'finish', reason: 'stop' };
+          }
+        }
+      } });
+    assert.equal(result.status, 'completed', JSON.stringify(result.missing));
+    assert.equal(result.data.designs.length, 1);
+    assert.equal(result.data.design.options.scope, 'single', '描述中的一页约束锁定自动范围');
+    assert.deepEqual(result.data.steps.map(step => step.status), ['rejected', 'completed']);
+    assert.match(result.data.steps[0].observation, /modal\/fields\/0\/unknownField/);
+    assert.equal(result.data.designs[0].evidenceId, result.data.steps[1].id);
+    assert.equal(calls, 2);
+    assert.equal(result.missing.length, 0);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('设计修正不跨页且取消、缺文件和同长度篡改都不发布预览', async () => {
+  const spec = { id: 'login', title: '社区登录', pageType: 'form', sections: [{ type: 'form', items: [{ title: '手机号' }] }] };
+  for (const scenario of ['different', 'cancelled', 'missing', 'tampered']) {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-design-rejection-'));
+    const controller = new AbortController();
+    let calls = 0;
+    let mutation;
+    try {
+      const result = await runtime.runAgent({ projectRoot: root, prompt: '为居民生成社区登录页', design: {
+        options: { scope: 'single', devices: ['phone'], palette: 'harmony' }
+      } }, { knowledge, signal: controller.signal, model: { async complete() {
+        calls++;
+        if (scenario === 'different') return tool('ui-design.generate', { spec: calls === 1 ?
+          { ...spec, unknownField: true } : { ...spec, id: 'settings' } });
+        return tool('ui-design.generate', { spec });
+      } }, tools: scenario === 'missing' || scenario === 'tampered' ? { journal: {
+        async append(kind, result) {
+          if (kind !== 'result' || result.status !== 'completed') return;
+          const preview = result.artifacts.find(item => item.path.endsWith('/ui-design.html'));
+          mutation = path.join(root, preview.path);
+          if (scenario === 'missing') await fs.unlink(mutation);
+          else {
+            const bytes = await fs.readFile(mutation);
+            bytes[0] ^= 1;
+            await fs.writeFile(mutation, bytes);
+          }
+        },
+        async checkpoint() {}
+      } } : undefined, onEvent(event) {
+        if (scenario === 'cancelled' && event.phase === 'tool-start') controller.abort();
+      } });
+      assert.equal(result.status, scenario === 'cancelled' ? 'cancelled' : 'incomplete', scenario);
+      assert.deepEqual(result.data.designs, [], scenario);
+      assert.equal(calls, scenario === 'different' ? 2 : 1);
+      if (scenario === 'different') assert.match(result.missing.join(' '), /改变了页面/);
+      if (scenario === 'missing') assert.ok(mutation && result.missing.some(item => item.includes('文件不可用')));
+      if (scenario === 'tampered') assert.ok(mutation && result.missing.some(item => item.includes('ARTIFACT_HASH')));
+    } finally { await fs.rm(root, { recursive: true, force: true }); }
+  }
+});
+
 test('UI design mode accepts a multi-device page suite and projects document artifacts', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-design-suite-'));
   const design = { options: { palette: 'harmony', theme: 'light', style: 'native', devices: ['phone', 'tablet'],

@@ -126,7 +126,8 @@ export function recordExampleCompilation(run: QualityRun, tested: ArkExample[], 
   const firstErrors = attributeExampleBuild(tested, compilation.exitCode, log);
   if (compilation.exitCode !== 0) run.status = 'failed';
   const receipt = { ...compilation, inputHash: run.inputHash,
-    examples: tested.map(example => ({ symbolId: example.symbolId, inputHash: example.inputHash, status: example.status })),
+    examples: tested.map(example => ({ symbolId: example.symbolId, inputHash: example.inputHash,
+      exampleHash: contentHash(example.text), status: example.status })),
     firstErrors };
   run.environment.exampleCompilation = receipt;
   renderDocsOutputs(run);

@@ -8,6 +8,7 @@ import { qualityExcludeMatch, qualityExcludeSummary, readQualityExclude, type Qu
 import { QualityAnalysis, type ScanQualityData } from './quality-analysis.js';
 import { analyzeScanArkUi } from './scan-arkui-rules.js';
 import { analyzeCrossFile, crossFileFacts, type CrossFileFacts } from './cross-file.js';
+import { analyzeRenderPaths, collectRenderFacts } from './render-paths.js';
 import { MAX_QUALITY_FINDINGS } from './quality-analysis.js';
 import { checkCancelled, qualityLimits, validateSnapshots, type QualityOptions, type QualityLimits } from './quality-inputs.js';
 import { qualitySdk, qualitySdkRoot, sdkDeclarationFingerprint, sourceNames, type QualitySdk } from './quality-sdk.js';
@@ -33,8 +34,8 @@ export interface ScanInput {
   /** 分批扫描内部使用：只传递本批开头仍在跨文件预算内的源码摘要。 */
   batchFactCount?: number;
 }
-export const RULE_VERSION = '0.12.0';
-export const SCAN_AST_SEMANTICS = 5;
+export const RULE_VERSION = '0.14.0';
+export const SCAN_AST_SEMANTICS = 7;
 const MAX_RETAINED_SOURCE_ASTS = 512;
 const MAX_RETAINED_SOURCE_BYTES = 4 * 1024 * 1024;
 const memoryPhases = channel('quallens.scan.memory');
@@ -211,8 +212,10 @@ export async function scan(input: ScanInput, captureBuildInputs?: (inputs: ScanB
     parsed, reusable, cache !== undefined, yieldToEvents);
   timings.analysisMs = performance.now() - phase - reparseMs; phase = performance.now();
   timings.parseMs += reparseMs;
-  if (facts && input.files.length > 1 && [...facts.values()].some(f => f.calls.length))
+  if (input.scanScope === 'project' && input.files.length > 1 && [...facts.values()].some(f => f.calls.length))
     analyzeCrossFile(quality, input.files, undefined, facts);
+  analyzeRenderPaths(quality, input.files, facts, input.scanScope === 'project' && input.batchFactCount === undefined,
+    undefined, input.signal);
   if (facts && input.batchFactCount) {
     const prefix = input.files.slice(0, input.batchFactCount);
     Object.assign(quality.data, { batchCrossFileFacts: prefix.flatMap(({ file }) =>
@@ -255,7 +258,7 @@ async function analyzeSources(input: ScanInput, quality: QualityAnalysis, parser
   reusable: Map<string, CachedFileAnalysis>, cacheEnabled: boolean, yieldToEvents: () => Promise<void>) {
   const run = quality.run, inputHash = run.inputHash, startedAt = run.startedAt;
   const fresh = new Map<string, CachedFileAnalysis>();
-  const facts = input.scanScope === 'project' ? new Map<string, CrossFileFacts>() : undefined;
+  const facts = new Map<string, CrossFileFacts>();
   let reparseMs = 0;
   for (const snapshot of input.files) {
     // Bridge 中单个大文件的解析仍由可终止的 worker 兜底。
@@ -263,7 +266,7 @@ async function analyzeSources(input: ScanInput, quality: QualityAnalysis, parser
     const evidenceId = `source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`;
     const cached = reusable.get(snapshot.file);
     if (cached) {
-      if (cached.crossFile) facts?.set(snapshot.file, cached.crossFile);
+      if (cached.crossFile) facts.set(snapshot.file, cached.crossFile);
       // Reuse is bound to the same content hash and revision, and the whole cache
       // was validated against one analysis identity before this loop.
       // Position is derived data: recompute so a cache written before line/column existed still annotates.
@@ -302,10 +305,10 @@ async function analyzeSources(input: ScanInput, quality: QualityAnalysis, parser
       analyzeQualityAst(quality, parser, file, snapshot, sdk, limits, input.targetApi === undefined ? 20 : input.targetApi);
       analyzeDeprecatedApi(quality, parser, file, snapshot, deprecations, sdk.version, input.targetApi === undefined ? 20 : input.targetApi);
       analyzeScanArkUi(quality, parser, file, snapshot, evidenceId, input, sdk);
-      if (facts) {
-        const summary = crossFileFacts(parser, file, snapshot.file);
-        if (summary) facts.set(snapshot.file, summary);
-      }
+      const summary = input.scanScope === 'project' ? crossFileFacts(parser, file, snapshot.file) : undefined;
+      const render = collectRenderFacts(parser, file, sdk, input.targetApi === undefined ? 20 : input.targetApi);
+      if (summary || render) facts.set(snapshot.file, { ...(summary ?? { exports: [], bindings: [], calls: [] }),
+        ...(render ? { render } : {}) });
     }
     run.evidence.push({ id: evidenceId, source: snapshot.file, sourceVersion: snapshot.revision,
       inputHash, contentHash: snapshot.contentHash, createdAt: startedAt, environment: run.environment,
@@ -314,7 +317,7 @@ async function analyzeSources(input: ScanInput, quality: QualityAnalysis, parser
       contentHash: snapshot.contentHash, revision: snapshot.revision,
       names: [...sourceNames(parser, file).used].sort(),
       imports: importSummaries(parser, [file]),
-      crossFile: facts?.get(snapshot.file),
+      crossFile: facts.get(snapshot.file),
       // Keep AST-derived edits with the finding; other plans are derived after the loop.
       findings: structuredClone(run.findings.slice(findingStart)),
       checked: quality.data.qualityDimensions.filter((d, index) =>

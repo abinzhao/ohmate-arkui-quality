@@ -15,7 +15,7 @@ import { ensureStyles } from '../styles.js';
 import { getPluginContext, resolveSessionId, useLang, useTranslate } from '../runtime.js';
 import { useSessionCards } from '../use-cards.js';
 import { fetchProjectContext, hydrateFromCache, hydrateResults, type ProjectContext } from '../results.js';
-import { preferredPreview, prefersBrowserPreview, rememberPreview, reportUrl } from '../report.js';
+import { preferredPreview, prefersBrowserPreview, rememberPreview, reportPreviewTarget, reportUrl, type ReportMedia } from '../report.js';
 import { watchWorkspace, workspaceRootOf } from '../workspace.js';
 import { dispatch, type AppGalleryForm, type AssetsForm, type DeviceForm, type UiDesignForm } from '../dispatch.js';
 import { ROOT } from '../ui.js';
@@ -25,6 +25,7 @@ import { DesignSection } from './design.js';
 import { AssetsSection } from './assets.js';
 import { DeviceSection } from './device.js';
 import { AppGallerySection } from './appgallery.js';
+import { DesktopReport } from './report.js';
 import type { PanelApi } from './context.js';
 import { copyText } from '../receipt.js';
 import { EMPTY } from '../store.js';
@@ -77,6 +78,14 @@ export function QualLensPanel(props: any): ReactNode {
   currentKey.current = key;
   const context = resolved?.key === key ? resolved.context : undefined;
   const [receipt, setReceipt] = useState<{ key: symbol; text: string; manualText?: string }>();
+  const [report, setReport] = useState<{ key: symbol; root: string; path: string; media: ReportMedia }>();
+  const preview = report?.key === key ? report : undefined;
+  const reportTrigger = useRef<HTMLElement | undefined>(undefined);
+  useEffect(() => {
+    if (preview) return;
+    reportTrigger.current?.focus();
+    reportTrigger.current = undefined;
+  }, [preview]);
   const flash = receipt?.key === key ? receipt : undefined;
   const tabsId = useId();
   const confirmedRoot = context?.root ?? root;
@@ -156,15 +165,16 @@ export function QualLensPanel(props: any): ReactNode {
         say(t(outcome), outcome === 'common.copied' ? undefined : path);
       }
     },
-    // The rendered preview: HTML and posters open in a Browser tab served by the
-    // host. A host without that tab, or a report it cannot serve, keeps the file
-    // preview so a click never dead-ends.
+    // 桌面受管报告走应用内隔离预览；网页版仍使用宿主浏览器页签。
     openReport: async path => {
       if (currentKey.current !== key) return;
-      if (!prefersBrowserPreview(path)) { await api.openPath(path); return; }
-      // A host whose Browser tab cannot render (this DSH build) is still one
-      // click away from the file preview: honour the last explicit choice.
-      if (preferredPreview() === 'file') { await api.openPath(path); return; }
+      const target = reportPreviewTarget(path, globalThis.location, preferredPreview());
+      if (target.kind === 'desktop' && context?.root) {
+        reportTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+        setReport({ key, root: context.root, path, media: target.media });
+        return;
+      }
+      if (target.kind !== 'browser') { await api.openPath(path); return; }
       const url = reportUrl(context?.origin, context?.root, path);
       try {
         // `sidebarRight` is not injected, so it is read through `ctx.get`.
@@ -213,7 +223,7 @@ export function QualLensPanel(props: any): ReactNode {
     className: ROOT,
     style: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 },
   },
-  createElement('div', { className: 'ql-head' },
+  createElement('div', { className: 'ql-head', style: preview ? { display: 'none' } : undefined },
     createElement('div', { style: { display: 'flex', alignItems: 'baseline', gap: 8, minWidth: 0 } },
       createElement('span', { className: 'ql-title' }, t('app.title')),
       createElement('span', { className: 'ql-sub' }, t('app.subtitle'))),
@@ -234,7 +244,7 @@ export function QualLensPanel(props: any): ReactNode {
   createElement('div', {
     className: 'ql-scroll',
     ...(context?.harmony ? { role: 'tabpanel', id: `${tabsId}-body`, 'aria-labelledby': `${tabsId}-${tab}`, tabIndex: 0 } : {}),
-    style: { flex: '1 1 auto', minHeight: 0, padding: '8px 12px 16px', display: 'flex', flexDirection: 'column', gap: 10 },
+    style: { flex: '1 1 auto', minHeight: 0, padding: '8px 12px 16px', display: preview ? 'none' : 'flex', flexDirection: 'column', gap: 10 },
   },
   // Outside a HarmonyOS project the panel says so once instead of offering six
   // tabs that can only fail; this is the same gate any install-time entry uses.
@@ -242,5 +252,9 @@ export function QualLensPanel(props: any): ReactNode {
     : context.unavailable ? createElement('div', { className: 'ql-empty', role: 'status' },
       t('app.contextUnavailable'), ' ', createElement('button', { type: 'button', className: 'ql-btn', onClick: () => setRetry(value => value + 1) }, t('app.retry')))
       : !context.harmony ? createElement('div', { className: 'ql-empty' }, t('app.notHarmony'))
-        : createElement('div', { key: JSON.stringify([sessionId, root]), className: 'ql-tab-body' }, body)));
+        : createElement('div', { key: JSON.stringify([sessionId, root]), className: 'ql-tab-body' }, body)),
+  preview ? createElement(DesktopReport, {
+    key: preview.path, root: preview.root, path: preview.path, media: preview.media, t,
+    onClose: () => { setReport(undefined); }, openFile: () => api.openPath(preview.path),
+  }) : null);
 }

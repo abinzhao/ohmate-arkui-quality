@@ -21,6 +21,7 @@ export interface UiBlock {
   pages: { title: string; pageType: string }[];
   assumptions: string[];
   gaps: number;
+  pendingDevice?: number;
   html?: string;
   doc?: string;
   markdown?: string;

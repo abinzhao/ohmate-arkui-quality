@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { isolatedModelVault } from './model-vault-fixture.mjs';
+import { isolatedModelSettings } from './model-settings-fixture.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -455,7 +455,7 @@ test('DeepSeek transport authenticates only in headers, redacts inputs and rejec
   assert.equal(typeof providers.deepseekTextModel, 'function');
   const credential = 'sk-' + 'z'.repeat(32);
   const config = { endpoint: 'https://api.deepseek.com', model: 'deepseek-flash' };
-  await isolatedModelVault(t, { type: 'deepseek', ...config }, credential);
+  await isolatedModelSettings(t, { type: 'deepseek', ...config }, credential);
   let calls = 0;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     calls++; assert.equal(url.toString(), 'https://api.deepseek.com/chat/completions');

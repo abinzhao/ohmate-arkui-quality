@@ -92,6 +92,41 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
     }
     return false;
   };
+  const arrayNameShadowed = local.has('Array') || (source.statements ?? []).some((s: AstNode) =>
+    text(s.name) === 'Array' || s.importClause?.namedBindings?.name?.text === 'Array');
+  const arrayFromLength = (data: AstNode): number | undefined => {
+    const callee = data?.expression, argument = data?.arguments?.[0];
+    if (arrayNameShadowed || data.kind !== k.CallExpression || data.questionDotToken || data.arguments.length !== 1 ||
+      callee?.kind !== k.PropertyAccessExpression || callee.questionDotToken || callee.expression?.kind !== k.Identifier ||
+      callee.expression.text !== 'Array' || callee.name?.text !== 'from' || shadowed('Array', data) ||
+      argument?.kind !== k.ObjectLiteralExpression || argument.properties.length !== 1) return;
+    const property = argument.properties[0];
+    if (property.kind !== k.PropertyAssignment || property.name?.kind !== k.Identifier || property.name.text !== 'length' ||
+      property.initializer?.kind !== k.NumericLiteral) return;
+    const count = Number(property.initializer.text);
+    if (Number.isSafeInteger(count) && count >= 0 && count < 2 ** 32) return count;
+  };
+  const typedArray = (receiver: AstNode, site: AstNode): boolean => {
+    if (receiver?.kind === k.ArrayLiteralExpression) return true;
+    if (receiver?.kind !== k.PropertyAccessExpression || receiver.expression?.kind !== k.ThisKeyword) return false;
+    const field = structOf(site)?.members?.find((m: AstNode) =>
+      m.kind === k.PropertyDeclaration && text(m.name) === text(receiver.name));
+    return field?.type?.kind === k.ArrayType || (!arrayNameShadowed && field?.type?.kind === k.TypeReference &&
+      text(field.type.typeName) === 'Array' && field.type.typeArguments?.length === 1);
+  };
+  const reportedKeys = new Set<AstNode>();
+  const listKey = (site: AstNode): AstNode => {
+    for (let p = site.parent; p; p = p.parent) {
+      if (p.kind === k.ArrowFunction || p.kind === k.FunctionExpression) {
+        const call = p.parent;
+        if (call?.arguments?.[2] !== p || !renders(call)) return undefined;
+        const name = text(call.expression);
+        return (name === 'ForEach' || name === 'LazyForEach') && uiRoot(call) === call &&
+          !shadowed(name, call) ? p : undefined;
+      }
+      if (p.kind === k.MethodDeclaration || p.kind === k.FunctionDeclaration || p.kind === k.ClassDeclaration) return undefined;
+    }
+  };
   const frequentCallback = (node: AstNode): AstNode => {
     for (let p = node.parent; p; p = p.parent) {
       if ([k.ArrowFunction, k.FunctionExpression].includes(p.kind)) {
@@ -127,6 +162,26 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
         !local.has('JSON') && !shadowed('JSON', node);
       const syncIo = fileBindings.has(receiver) && !shadowed(receiver, node) &&
         /^(?:open|close|read|write|readText|stat|access|listFile|mkdir|unlink|rename|copyFile|fsync)Sync$/.test(method);
+      if ((method === 'sort' || method === 'toSorted') && renders(node) && typedArray(node.expression.expression, node))
+        report('page-performance', snapshot, source, node, 'ARKUI-RENDER-ARRAY-SORT', 'structure',
+          method === 'sort' ? '渲染求值原地排序数组' : '渲染求值复制并排序数组',
+          method === 'sort' ? 'Render evaluation sorts an array in place' : 'Render evaluation copies and sorts an array',
+          '在数据变化时更新排序结果；核对原地修改的语义，用 Trace 确认耗时。',
+          'Update the sorted result at the data boundary; check mutation semantics and measure cost with Trace.',
+          'Direct array call; compiler API availability and runtime cost are separate', 0.9);
+      if (((receiver === 'Math' && method === 'random') || (receiver === 'Date' && method === 'now')) &&
+        !local.has(receiver) && !shadowed(receiver, node)) {
+        const key = listKey(node);
+        if (key && !reportedKeys.has(key)) {
+          reportedKeys.add(key);
+          report('page-performance', snapshot, source, node, 'ARKUI-LIST-UNSTABLE-KEY', 'structure',
+            '列表键直接读取随机数或当前时间，刷新之间无法保证稳定',
+            'The list key reads randomness or the current time and may change across updates',
+            '使用数据已有的稳定唯一标识；需要生成标识时，在数据进入列表之前生成并保存。',
+            'Use a stable unique data identifier, or generate and persist it before rendering the list.',
+            'SDK ForEach/LazyForEach key callback; direct built-in calls only', 0.9);
+        }
+      }
       if (jsonWork && method === 'parse' && renders(node))
         report('page-performance', snapshot, source, node, 'ARKUI-RENDER-JSON-PARSE', 'structure',
           '渲染求值直接解析 JSON，重复更新可能放大解析成本', 'Render evaluation parses JSON on repeated updates',
@@ -181,14 +236,24 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
       node.operatorToken?.kind <= k.LastAssignment ? node.left :
       [k.PrefixUnaryExpression, k.PostfixUnaryExpression].includes(node.kind) &&
         [k.PlusPlusToken, k.MinusMinusToken].includes(node.operator) ? node.operand : undefined;
-    if (assigned?.kind === k.PropertyAccessExpression && assigned.expression?.kind === k.ThisKeyword && renders(node)) {
+    if ((assigned?.kind === k.PropertyAccessExpression || assigned?.kind === k.ElementAccessExpression) && renders(node)) {
+      let member = assigned;
+      while ((member.kind === k.PropertyAccessExpression || member.kind === k.ElementAccessExpression) &&
+        member.expression?.kind !== k.ThisKeyword) member = member.expression;
       const struct = structOf(node);
-      const field = struct?.members?.find((m: AstNode) => text(m.name) === text(assigned.name) && decorators(m).some(d => reactive.has(d)));
-      if (field) report('state-granularity', snapshot, source, node, 'ARKUI-STATE-RENDER-WRITE', 'state',
-        'build 求值期间直接修改响应式状态', 'Reactive state is written directly during build evaluation',
+      const direct = member === assigned && member.kind === k.PropertyAccessExpression;
+      const name = member.kind === k.PropertyAccessExpression ? text(member.name) :
+        member.kind === k.ElementAccessExpression && member.argumentExpression?.kind === k.StringLiteral ? member.argumentExpression.text : '';
+      const field = member.expression?.kind === k.ThisKeyword && name && struct?.members?.find((m: AstNode) =>
+        m.kind === k.PropertyDeclaration && text(m.name) === name && decorators(m).some(d => reactive.has(d)));
+      const finding = field && report('state-granularity', snapshot, source, node, 'ARKUI-STATE-RENDER-WRITE', 'state',
+        direct ? 'build 求值期间直接修改响应式状态' : 'build 求值期间修改响应式字段的成员或索引',
+        direct ? 'Reactive state is written directly during build evaluation' : 'Build evaluation writes a member or index rooted in reactive state',
         `将状态更新移至明确的事件或业务流程，检查重复更新；来源：${stateSource}。`,
         `Move updates to an explicit event or business flow and inspect repeated updates. Source: ${stateSource}.`,
-        'ArkUI V1/V2; static render evaluation', 0.95);
+        'ArkUI V1/V2; static render evaluation', direct ? 0.95 : 0.9);
+      // 是否触发深层观测取决于状态模型；保留原规则 ID，但新范围不进入默认门禁。
+      if (finding && !direct) finding.severity = 'low';
     }
     const root = uiRoot(node);
     if (root && node.kind === k.CallExpression && node.expression?.kind === k.PropertyAccessExpression) {
@@ -274,7 +339,7 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
       }
       if (name === 'ForEach' && node.arguments?.[0]) {
         const data = node.arguments[0];
-        const length = literalLength(data) ?? (data.kind === k.Identifier ? fixedLists.get(text(data))?.length : undefined);
+        const length = literalLength(data) ?? (data.kind === k.Identifier ? fixedLists.get(text(data))?.length : arrayFromLength(data));
         for (let p = node.parent; p; p = p.parent) {
           if (uiRoot(p) === p && ['List', 'Grid', 'WaterFlow', 'Swiper'].includes(text(p.expression))) {
             if (length !== undefined && length <= SMALL_EAGER_LIST_LIMIT) break;

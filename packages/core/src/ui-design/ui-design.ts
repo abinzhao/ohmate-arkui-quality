@@ -230,7 +230,7 @@ export async function uiDesign(input: UiDesignInput): Promise<UiDesignData> {
   const contract = designContract(document, options, compliance);
   const contractHash = stableHash(normalizeDesignContract(JSON.parse(JSON.stringify(contract))));
   if (input.evidence !== undefined) applyDeviceEvidence(compliance, (await readEvidence(root, input.evidence)).entries, options.devices, contractHash);
-  const html = renderUiDesignHtml(document, options, tokens);
+  const html = renderUiDesignHtml(document, options, tokens, version);
   const docHtml = renderUiDesignDocHtml(document, options, tokens, compliance);
   const markdown = renderUiDesignMarkdown(document, options, tokens, compliance);
   const assumptions = [...new Set([...(document.assumptions ?? []),
@@ -245,7 +245,7 @@ export async function uiDesign(input: UiDesignInput): Promise<UiDesignData> {
     { name: 'ui-design.md', role: 'markdown', contentType: 'text/markdown', content: markdown },
     { name: 'design-contract.json', role: 'json', contentType: 'application/json', content: JSON.stringify(contract, null, 2) },
     ...(revision ? [{ name: 'ui-design-before.html', role: 'html' as const, contentType: 'text/html',
-      content: renderUiDesignHtml(revision.document, options, tokens) }] : [])
+      content: renderUiDesignHtml(revision.document, options, tokens, parent!.version) }] : [])
   ], input.signal);
   const previous = written.artifacts.find(item => item.name === 'ui-design-before.html');
   return { schemaVersion: 'quallens.ui-design/1.0', designId, version,

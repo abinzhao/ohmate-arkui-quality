@@ -437,6 +437,89 @@ test('fixed build uses real project selection and stops on a failed dependency i
     { product: 'default', buildMode: 'debug', debugKitRequest: 'auto' }), /ENOENT/);
 });
 
+test('build preserves the first actionable multibyte diagnostic after a long stdout and before a long stderr tail', async () => {
+  const runner = new ProcessRunner();
+  const file = 'entry/src/main/ets/components/LabExamples.ets';
+  const script = `process.stdout.write('x'.repeat(270000), () => {
+    process.stderr.write('x'.repeat(94000) + '\\n> hvigor ERROR: 10605008 ArkTS Compiler Error\\nError Message: 类型不匹配 At File: ${file}:42:7\\n' +
+      'x'.repeat(270000) + '\\n> hvigor ERROR: BUILD FAILED in 2 s\\n', () => { process.exitCode = 1; });
+  });`;
+  const resolver = { runner, async verify() {} };
+  const plan = { projectRoot: await fs.realpath(projectRoot), inputs: [], identity: 'fixture', steps: [{
+    label: '构建', executable: process.execPath, args: ['-e', script], cwd: projectRoot, timeoutMs: 10000, outputLimit: 256 * 1024
+  }] };
+  try {
+    const result = await executeBuild(resolver, plan, signal());
+    assert.equal(result.status, 'failed');
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.truncated, true);
+    assert.equal(result.firstDiagnostic?.code, '10605008');
+    assert.equal(result.firstDiagnostic?.message, '类型不匹配');
+    assert.deepEqual(result.firstDiagnostic?.location, { file, line: 42, column: 7 });
+    const step = result.steps[0];
+    assert.ok(!step.stderr.includes('类型不匹配'), 'diagnostic must survive even outside both raw windows');
+    assert.ok(step.stderr.includes('BUILD FAILED in 2 s'));
+    assert.ok(Buffer.byteLength(step.stdout + step.stderr) <= 256 * 1024);
+    assert.equal(result.diagnosticCoverage, 'partial');
+  } finally { await runner.close(); }
+});
+
+test('build separates official terminal status from process status and does not make foreign paths clickable', async () => {
+  const runner = { async run() {
+    return { status: 'completed', exitCode: 0, truncated: false, durationMs: 1, stdout:
+      '> hvigor ERROR: 10605008 ArkTS Compiler Error\nError Message: type mismatch At File: C:\\outside path\\Page.ets:9:2\n' +
+      '> hvigor ERROR: BUILD FAILED in 1 s', stderr: '' };
+  } };
+  const resolver = { runner, async verify() {} };
+  const plan = { projectRoot: await fs.realpath(projectRoot), inputs: [], identity: 'fixture', steps: [{ label: '构建' }] };
+  const result = await executeBuild(resolver, plan, signal());
+  assert.equal(result.steps[0].status, 'completed');
+  assert.equal(result.steps[0].buildOutcome, 'failed');
+  assert.equal(result.status, 'failed');
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.firstDiagnostic?.location, undefined);
+  assert.match(result.firstDiagnostic?.reportedLocation ?? '', /Page\.ets:9:2/);
+  runner.run = async () => ({ status: 'completed', exitCode: 0, truncated: false, durationMs: 1,
+    stdout: '> hvigor WARN: Skip sign because no signingConfigs profile is configured\ncompile note: strings "BUILD FAILED", "RELEASE_GUARD: incomplete"\n> hvigor BUILD SUCCESSFUL in 1 s', stderr: '' });
+  const warnings = await executeBuild(resolver, plan, signal());
+  assert.equal(warnings.status, 'completed');
+  assert.equal(warnings.steps[0].buildOutcome, 'completed');
+  assert.equal(warnings.firstDiagnostic?.severity, 'warning');
+});
+
+test('build explains a recognized ArkTS signature with a retest and does not infer it from a bare code', async () => {
+  const file = 'entry/src/main/ets/pages/Index.ets';
+  const output = (header, message) => ({ status: 'failed', exitCode: 1, truncated: false, durationMs: 1, stdout: '',
+    stderr: `> hvigor ERROR: ${header}\nError Message: ${message} At File: ${file}:1:1\n> hvigor ERROR: BUILD FAILED in 1 s` });
+  const runner = { async run() { return output('10605008 ArkTS Compiler Error', "Type 'string' is not assignable to type 'number'."); } };
+  const resolver = { runner, async verify() {} };
+  const plan = { projectRoot: await fs.realpath(projectRoot), inputs: [], identity: 'fixture', steps: [{ label: '构建' }] };
+  const result = await executeBuild(resolver, plan, signal());
+  assert.equal(result.status, 'failed');
+  assert.equal(result.firstDiagnostic?.guidance?.kind, 'type-mismatch');
+  assert.match(result.firstDiagnostic?.guidance?.verification ?? '', /相同.*构建/);
+  assert.ok(result.firstDiagnostic?.guidance?.source?.includes('bdaa857d'));
+  runner.run = async () => output('10605008 ArkTS Compiler Error', 'Unexpected fixture output');
+  const unknown = await executeBuild(resolver, plan, signal());
+  assert.equal(unknown.firstDiagnostic?.guidance?.kind, 'unknown');
+  runner.run = async () => output('10605008 Custom Diagnostic', "Type 'string' is not assignable to type 'number'.");
+  assert.equal((await executeBuild(resolver, plan, signal())).firstDiagnostic?.guidance?.kind, 'unknown');
+  runner.run = async () => ({ ...output('unused', 'unused'),
+    stderr: `> hvigor ERROR: ArkTS Compiler Error\n\x1b[31m1 ERROR: \x1b[31m10505001 ArkTS Compiler Error\n\x1b[31mError Message: Type 'string' is not assignable to type 'number'. At File: ${file}:1:1\n> hvigor ERROR: BUILD FAILED in 1 s` });
+  const numbered = await executeBuild(resolver, plan, signal());
+  assert.equal(numbered.firstDiagnostic?.code, '10505001');
+  assert.equal(numbered.firstDiagnostic?.guidance?.kind, 'type-mismatch');
+  for (const [message, kind] of [
+    ["Property 'foo' does not exist on type 'MyCard'.", 'missing-property'],
+    ["Cannot find module '@ohos/library' or its corresponding type declarations.", 'module-resolution'],
+    ["Property 'foo' does not exist on disk.", 'unknown'],
+    ["Cannot find module while executing installed code.", 'unknown']
+  ]) {
+    runner.run = async () => output('10505001 ArkTS Compiler Error', message);
+    assert.equal((await executeBuild(resolver, plan, signal())).firstDiagnostic?.guidance?.kind, kind);
+  }
+});
+
 test('uncertain process cleanup preserves the resource lock and prevents blind replay', async () => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-cleanup-')), project = new runtime.ProjectRuntime(temp);
   const identity = { threadId: 'cleanup', turnId: 'turn-1', generation: 0, inputHash: contentHash('cleanup') };

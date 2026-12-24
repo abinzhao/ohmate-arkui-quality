@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { contentHash, stableHash } from '@quallens/contracts';
-import { PATTERNS, type FaultPattern } from './crash-patterns.js';
+import { ASAN_REUSED_IDS, PATTERNS, SANITIZER_SOURCES, type FaultPattern } from './crash-patterns.js';
 import { STATIC_FAULT_RULES } from './fault-static-rules.js';
 import { QualityReader, qualityLimits } from './quality-inputs.js';
 import type { FaultRule } from './fault-rule-types.js';
@@ -12,7 +12,7 @@ import fdsanCases from '../resources/official/best-practices/bpta-stability-fd-i
 export type { FaultRule } from './fault-rule-types.js';
 
 export const FAULT_RULE_SCHEMA = 'quallens.fault-rules/1.0';
-export const FAULT_RULE_VERSION = '1.5.0';
+export const FAULT_RULE_VERSION = '1.6.0';
 const libraryNotes = [
   '机制、信号分类、静态风险和人工定位分别计数；知识条目数不代表诊断准确率。',
   '样例会标注来源类型；没有可公开的真实日志时明确说明。',
@@ -45,13 +45,20 @@ const builtinCrash: FaultRule[] = PATTERNS.map(p => ({
     p.family === 'freeze' ? `Freeze event: ${p.positive.message ?? p.name}` :
     [p.positive.signal, p.positive.signalCode, p.positive.detectorMessage, p.positive.fatalMessage].filter(Boolean).join(' · '),
   triggerConditions: [...Object.entries(p.trigger).map(([key, value]) => `${key}: ${value}`),
+    ...(ASAN_REUSED_IDS.has(p.id) ? ['ASan：格式匹配的检测器头、同类摘要和违规操作栈；堆越界方向另需边界证据。'] : []),
+    ...(p.arkSignature ? [`Ark 备选签名：TypeError / ${p.arkSignature.message}，需要异常调用栈。`] : []),
     `必需字段：${p.required.join(', ')}`, ...p.exclusions.map(e => `排除/限制：${e}`)],
   rootCause: p.cause, locate: [`从故障线程提取 ${p.required.join(', ')}，再定位首个相关应用调用帧`, p.verify],
   fix: [p.fix], reproduce: [],
   impactScope: p.family === 'js' || p.family === 'native' ? ['process'] : [],
   codeFeatures: Object.entries(p.trigger).map(([key, value]) => ({ kind: 'log', pattern: `${key}: ${value}` })),
-  osVersions: p.version, severity: 'high',
-  references: [{ source: p.source.name, section: p.source.section, contentHash: p.source.contentHash }],
+  osVersions: [p.version, ASAN_REUSED_IDS.has(p.id) ? SANITIZER_SOURCES.ASan.version : undefined,
+    p.arkSignature?.source.version].filter(Boolean).join('；'), severity: 'high',
+  references: [{ source: p.source.name, section: p.source.section, contentHash: p.source.contentHash },
+    ...(ASAN_REUSED_IDS.has(p.id) ? [{ source: SANITIZER_SOURCES.ASan.name,
+      section: 'ASan 报告格式与同机制定位', contentHash: SANITIZER_SOURCES.ASan.contentHash }] : []),
+    ...(p.arkSignature ? [{ source: p.arkSignature.source.name, section: p.arkSignature.source.section,
+      contentHash: p.arkSignature.source.contentHash }] : [])],
   examples: [...officialExamples(p), { kind: 'synthetic', text: JSON.stringify(p.positive, null, 2), source: 'pattern positive fixture; 非真实日志',
     sourceHash: stableHash(p.positive) },
     ...(p.id === 'JS-JSON' ? [{ kind: 'observed-log' as const, text: observedJson, source: observedSource,
@@ -513,7 +520,16 @@ export async function queryFaultRules(root: string, args: Record<string, unknown
   const document = renderFaultRulesMarkdown(library), start = document.indexOf(`## ${rule.id} ·`),
     end = document.indexOf('\n## ', start + 1), text = document.slice(start, end < 0 ? undefined : end).trim();
   const lines = text.split('\n').length;
+  const pattern = PATTERNS.find(item => item.id === rule.id);
+  const detector = pattern?.trigger.detector;
+  const detectorEvidence = ASAN_REUSED_IDS.has(rule.id) || detector === 'ASan' || detector === 'UBSan';
   return { rule, text, source: 'QualLens 故障模式知识库', sourceHash: library.contentHash,
+    evidenceCard: { conditions: rule.triggerConditions, exclusions: pattern?.exclusions ?? [],
+      scope: rule.osVersions, sources: rule.references,
+      proves: detectorEvidence ? '匹配的检测器报告支持违规机制；进程终止、故障构建和业务根因需要分别核对。'
+        : rule.classification === 'mechanism' ? '在必要证据齐全时支持直接故障机制，业务根因仍需核验。'
+        : '保留分类、信号或人工排查线索，不单独认定业务根因。',
+      verification: pattern ? [pattern.verify] : rule.locate },
     startLine: 1, endLine: lines, totalLines: lines, versionScope: rule.osVersions };
 }
 
@@ -527,6 +543,10 @@ export async function searchFaultRules(root: string, args: Record<string, unknow
   const library = await loadFaultRuleLibrary(root, signal);
   const terms = knowledgeTerms(query).filter(term => term.length > 1).slice(0, 64);
   const phrase = query.toLowerCase().replace(/\s+/g, '');
+  const exact = query.trim().toLowerCase();
+  const escapedExact = exact.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const exactFeaturePattern = /^[\w.$:/-]{3,120}$/.test(exact)
+    ? new RegExp(`(?:^|[^a-z0-9_])${escapedExact}(?:$|[^a-z0-9_])`, 'i') : undefined;
   const fields = (rule: FaultRule) => [
     ['规则 ID', rule.id], ['标题', rule.title], ['现象', rule.phenomenon], ['触发条件', rule.triggerConditions.join('\n')],
     ['根因', rule.rootCause], ['定位方法', rule.locate.join('\n')], ['修复建议', rule.fix.join('\n')],
@@ -539,21 +559,24 @@ export async function searchFaultRules(root: string, args: Record<string, unknow
     });
     if (!matched.length) return [];
     const title = rule.title.toLowerCase(), id = rule.id.toLowerCase();
+    const exactFeature = exactFeaturePattern && rule.codeFeatures.some(feature => exactFeaturePattern.test(feature.pattern));
+    const matchKind = id === exact ? 'exact-id' : exactFeature ? 'exact-feature' : 'terms';
+    const priority = id === exact ? 2 : exactFeature ? 1 : 0;
     const score = (id.includes(phrase) ? 8 : 0) + (title.includes(phrase) ? 5 : 0) +
       matched.length * 2 + terms.reduce((sum, term) => sum + (title.includes(term) ? 2 : 0), 0);
     const sourceField = matched.find(([label]) => label === '现象') ?? matched[0];
     const raw = sourceField[1].replace(/\s+/g, ' ').trim(), at = raw.toLowerCase().indexOf(phrase);
     const start = Math.max(0, at > 60 ? at - 40 : 0), snippet = raw.slice(start, start + 240) +
       (raw.length > start + 240 ? '…' : '');
-    return [{ rule, score, matchedFields: matched.map(([label]) => label), snippet }];
-  }).sort((a, b) => b.score - a.score || a.rule.id.localeCompare(b.rule.id));
+    return [{ rule, score, priority, matchKind, matchedFields: matched.map(([label]) => label), snippet }];
+  }).sort((a, b) => b.priority - a.priority || b.score - a.score || a.rule.id.localeCompare(b.rule.id));
   return {
     kind: 'fault-rule-search', sourceHash: library.contentHash, total: ranked.length, offset, limit,
-    items: ranked.slice(Number(offset), Number(offset) + Number(limit)).map(({ rule, score, matchedFields, snippet }) => ({
+    items: ranked.slice(Number(offset), Number(offset) + Number(limit)).map(({ rule, score, matchKind, matchedFields, snippet }) => ({
       type: 'fault-rule', id: rule.id, ruleId: rule.id, heading: `${rule.id} · ${rule.title}`,
       source: 'QualLens 故障模式知识库', sourceHash: library.contentHash, faultRule: true,
       classification: rule.classification, detector: rule.detector, domain: rule.domain,
-      severity: rule.severity, snippet, matchedFields, score
+      severity: rule.severity, versionScope: rule.osVersions, snippet, matchedFields, matchKind, score
     }))
   };
 }

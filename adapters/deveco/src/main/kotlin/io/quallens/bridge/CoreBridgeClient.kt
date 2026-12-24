@@ -117,13 +117,16 @@ class CoreBridgeClient(
     }
     fun request(task: String, payload: JsonObject, onEvent: (JsonObject) -> Unit = {}, onProgress: (Double) -> Unit = {}): BridgeRequest {
         val id = UUID.randomUUID().toString()
+        val modelSettings = task == "runtime" &&
+            payload.get("operation")?.takeIf { it.isJsonPrimitive }?.asString?.startsWith("model.") == true
         val identity = JsonObject().apply {
             // Discovery and standalone tools can overlap a conversation or another pending approval.
             // 每次 IDE 请求使用独立临时线程；会话历史由请求 payload 显式携带，
             // 避免所有对话和 Crash/审核共享一个无限增长的 artifacts 目录。
             addProperty("threadId", if (task == "runtime") "ide-tool-$id" else "ide-turn-$id")
             addProperty("turnId", id); addProperty("generation", generation)
-            addProperty("inputHash", Protocol.hash(payload.toString()))
+            // 模型设置的请求身份只关联这次 IPC，不能从包含密钥的表单计算摘要。
+            addProperty("inputHash", Protocol.hash(if (modelSettings) id else payload.toString()))
         }
         val request = BridgeRequest(id, CompletableFuture(), Protocol.EventCursor(id, identity))
         val message = JsonObject().apply {
@@ -141,8 +144,8 @@ class CoreBridgeClient(
         }
         try {
             writer.execute {
-                if (!pending.containsKey(request.id) || closed || generation != expectedGeneration) return@execute
                 try {
+                    if (!pending.containsKey(request.id) || closed || generation != expectedGeneration) return@execute
                     val owned = start(expectedGeneration)
                     if (pending.containsKey(request.id) && !closed && session === owned && generation == expectedGeneration) {
                         val wire = if (task == "scan" && scanPartsSupported(owned) && bytes.size - 2 + SCAN_PARTS_SUFFIX.size <= Protocol.MAX_BYTES) {
@@ -161,9 +164,10 @@ class CoreBridgeClient(
                             pending.clear(); progress.clear(); events.clear()
                         }
                     }
-                }
+                } finally { if (modelSettings) bytes.fill(0) }
             }
         } catch (e: RejectedExecutionException) {
+            if (modelSettings) bytes.fill(0)
             pending.remove(request.id); progress.remove(request.id); events.remove(request.id); request.result.completeExceptionally(e)
         }
         return request

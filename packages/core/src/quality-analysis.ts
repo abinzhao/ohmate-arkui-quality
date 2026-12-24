@@ -2,7 +2,7 @@ import { LineIndex, stableHash, type Finding, type QualityRun, type TextSnapshot
 import type { AstNode } from './parser.js';
 import { type QualityInputFile } from './quality-inputs.js';
 import type { ModuleScope } from './module-scope.js';
-import { qualityRuleMetadata } from './quality-rule-registry.js';
+import { qualityRuleMetadata, scanRuleDetails } from './quality-rule-registry.js';
 
 export type QualityDimensionId = 'arkts-contract' | 'nesting' | 'state-granularity' | 'common-attributes' | 'page-performance' |
   'leak-lifecycle' |
@@ -16,6 +16,7 @@ export interface ScanQualityData {
   timings?: Record<string, number>;
   qualitySchemaVersion: '1.0'; scanScope: 'current-file' | 'project'; qualityDimensions: QualityDimension[];
   qualityInputs: { files: QualityInputFile[]; missing: string[]; missingEn: string[] };
+  ruleDetails?: ReturnType<typeof scanRuleDetails>;
   moduleScope?: ModuleScope;
   /** Findings removed from the product result, split by reason. */
   excluded?: { test: number; configured: number; reasons: { pattern: string; reason: string; count: number }[] };
@@ -108,6 +109,7 @@ export class QualityAnalysis {
       ruleId, category, message, messageEn, suggestion, suggestionEn, applicableVersions, confidence);
   }
   finish() {
+    this.data.ruleDetails = scanRuleDetails(this.run.findings);
     // Exclusion filters can remove findings after `add()` recorded their ids.
     // Rebuild the dimension membership from the findings that survived, so a
     // removed test/fixture finding cannot keep a dimension at `risk` or leak

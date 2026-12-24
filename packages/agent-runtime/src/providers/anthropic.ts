@@ -2,7 +2,7 @@ import type { ModelMessage, ModelStreamEvent, ModelToolSpec, ProviderConfig } fr
 import type { CrashModelTransport } from '@quallens/core';
 import { redactModelContent, StreamKeyFilter, verifyApprovedModelMessages } from './content.js';
 import { providerUrl } from './endpoints.js';
-import { modelHeaders, providerCredential } from './credentials.js';
+import { modelHeaders, modelHttpError, providerCredential } from './credentials.js';
 import { jsonEvents, DEFAULT_TIMEOUTS, type StreamTimeouts } from './sse.js';
 import { toolNames } from './tool-names.js';
 import { estimateInputTokens, outputBudget, type OutputProfile } from './budget.js';
@@ -126,17 +126,17 @@ export async function* anthropicStream(config: ProviderConfig, messages: ModelMe
   yield { type: 'usage', inputTokens, outputTokens };
   yield { type: 'finish', reason: reason === 'tool_use' ? 'tool-calls' : reason === 'max_tokens' ? 'length' : 'stop' };
 }
-export function anthropicTextModel(config: ProviderConfig, profile: OutputProfile = 'chat'): CrashModelTransport {
+export function anthropicTextModel(config: ProviderConfig, profile: OutputProfile = 'chat', revision?: number): CrashModelTransport {
   return { identity: { provider: config.type, endpoint: config.endpoint, model: config.model },
     async complete(messages, outer, expectedMessagesHash) {
       const signal = AbortSignal.any([outer, AbortSignal.timeout(45000)]);
       try {
         signal.throwIfAborted();
-        const key = await providerCredential(config, signal);
+        const key = await providerCredential(config, signal, revision);
         verifyApprovedModelMessages(messages, key, expectedMessagesHash);
         const response = await fetch(providerUrl(config), { method: 'POST', redirect: 'error', signal,
           headers: modelHeaders(config, key), body: body(config, messages, [], false, name => name, key, profile) });
-        if (!response.ok || !response.body) { await response.body?.cancel(); throw Error(`MODEL_HTTP: ${response.status}`); }
+        if (!response.ok || !response.body) { await response.body?.cancel(); throw Error(modelHttpError(response.status)); }
         const reader = response.body.getReader(), parts: Uint8Array[] = [];
         let bytes = 0;
         try {

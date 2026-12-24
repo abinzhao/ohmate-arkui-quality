@@ -47,33 +47,6 @@ private class StatusOrb : JComponent() {
     }
 }
 
-/** 设计结果卡左侧预览占位：统一 12px 卡片语汇，不伪造真实截图内容。 */
-private class DesignPreviewTile : JPanel(BorderLayout()) {
-    init {
-        isOpaque = false; name = "quallens.design-preview-tile"
-        border = WorkbenchMetrics.inset(9, 8, 9, 8)
-        add(JLabel(WorkbenchIcons.get("panel", 26, WorkbenchStyles.accent)).apply {
-            horizontalAlignment = SwingConstants.CENTER
-        }, BorderLayout.CENTER)
-        add(JLabel("HTML", SwingConstants.CENTER).apply {
-            font = WorkbenchStyles.font(-3f); foreground = WorkbenchStyles.tertiary
-        }, BorderLayout.SOUTH)
-    }
-    override fun getPreferredSize() = JBUI.size(84, 112)
-    override fun getMinimumSize() = preferredSize
-    override fun getMaximumSize() = preferredSize
-    override fun paintComponent(g: Graphics) {
-        val copy = g.create() as Graphics2D
-        copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        val arc = WorkbenchMetrics.radiusControl
-        copy.color = WorkbenchStyles.field
-        copy.fillRoundRect(0, 0, width, height, arc, arc)
-        copy.color = WorkbenchStyles.line
-        copy.drawRoundRect(0, 0, width - 1, height - 1, arc, arc)
-        copy.dispose()
-        super.paintComponent(g)
-    }
-}
 
 /** Bounded conversation history shares the result viewport; tool observations remain expandable. */
 class ConversationPanel(private val retry: () -> Unit = {}, private val openModelSettings: () -> Unit = {},
@@ -126,6 +99,9 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
     private val progressLine = WorkbenchProgressLine().apply {
         border = WorkbenchMetrics.inset(0, 0, 9, 0); isVisible = false
     }
+    private val designStages = WorkbenchKit.vertical().apply {
+        name = "quallens.design-execution-stages"; isVisible = false
+    }
     private val errorNotice = WorkbenchStyles.notice("", "", WorkbenchStyles.danger).apply {
         name = "quallens.conversation-error"; isVisible = false
     }
@@ -172,6 +148,12 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
         isOpaque = false; isVisible = false
         add(context, BorderLayout.NORTH); add(observations, BorderLayout.CENTER)
     }
+    private val technical = WorkbenchStyles.quiet(WorkbenchStyles.button(
+        WorkbenchText.text("技术明细", "Technical details"), "quallens.design-technical") {
+        showTechnical = !showTechnical; renderTools()
+    })
+    private val designLog = WorkbenchHtmlPane().apply { isOpaque = false; isEditable = false }
+    private val logHeader = WorkbenchKit.vertical().apply { add(designLog); add(technical) }
     private val toolBox = JPanel(BorderLayout(0, WorkbenchMetrics.px(6))).apply {
         name = "quallens.conversation-tools-box"; isOpaque = false; isVisible = false
         add(toolFoot, BorderLayout.NORTH); add(toolContent, BorderLayout.CENTER)
@@ -196,7 +178,7 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
     }.apply {
         name = "quallens.conversation-turn"; isOpaque = false
         layout = BoxLayout(this, BoxLayout.Y_AXIS)
-        add(statusRow); add(analysisLead); add(progressLine); add(errorBox)
+        add(statusRow); add(analysisLead); add(progressLine); add(designStages); add(errorBox)
         add(response); add(designGallery); add(toolBox)
         components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
         isVisible = false
@@ -208,8 +190,11 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
     private var expanded = false
     private var current: QualityTask? = null
     private var report: JsonObject? = null
-    // 宿主重绘会重建卡片，当前轮的选页应跟随页面身份，而不是下拉框位置。
-    private val designSelection = mutableMapOf<String, String>()
+    private var designRun = false
+    private var showTechnical = false
+    private var showDesignScope = false
+    private var showDesignMore = false
+    private var selectedDesignPage: String? = null
     private var eventCount = -1L
     private var streamCount = -1L
     private var renderedStream = 0
@@ -251,10 +236,14 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
         val renderStartedAt = System.nanoTime()
         if (task !== current) {
             expanded = false
-            designSelection.clear()
+            showTechnical = false
+            showDesignScope = false
+            showDesignMore = false
+            selectedDesignPage = null
         }
         current = task; report = task?.result; eventCount = revision; streamCount = streamRevision; currentStatus = task?.status ?: ""
         val data = report?.getAsJsonObject("data") ?: task?.conversation
+        designRun = data?.get("design")?.isJsonObject == true || data?.getAsJsonArray("designs")?.size()?.let { it > 0 } == true
         val messages = data?.getAsJsonArray("history")
         if (!streamOnly) renderHistory(messages, data)
         if (!streamOnly) renderDesigns(data)
@@ -268,14 +257,15 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
             else -> null
         }
         val answer = rawAnswer ?: fallback
-        response.isVisible = answer != null
-        if (answer != null) response.text = conversationHtml(TaskCommand.markdown(clipped(answer)))
+        response.isVisible = answer != null && !designGallery.isVisible && !(designRun && running)
+        if (response.isVisible && answer != null) response.text = conversationHtml(TaskCommand.markdown(clipped(answer)))
         leadLabel.text = if (currentStatus == "queued") WorkbenchText.text("等待分析问题…", "Waiting to analyze…")
             else WorkbenchText.text("正在分析你的问题…", "Analyzing your question…")
-        analysisLead.isVisible = running && rawAnswer == null
+        analysisLead.isVisible = running && !designRun && rawAnswer == null
         typingDots.setActive(analysisLead.isVisible)
-        progressLine.isVisible = running
-        progressLine.setActive(running)
+        progressLine.isVisible = running && !designRun
+        progressLine.setActive(progressLine.isVisible)
+        if (!streamOnly) renderDesignStages(if (running && designRun) task else null)
         val steps = report?.getAsJsonObject("data")?.getAsJsonArray("steps")
         toolText = steps?.joinToString("\n\n") {
             val step = it.asJsonObject
@@ -331,14 +321,29 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
         if (prompt.isNotBlank()) history.add(messageView(prompt, true))
     }
 
-    private fun designOptionChips(options: JsonObject?, pageCount: Int): List<String> = listOfNotNull(
-        designOptionLabel(options, "palette")?.let { WorkbenchText.text("配色 ", "Palette ") + it },
-        designOptionLabel(options, "theme")?.let { WorkbenchText.text("主题 ", "Theme ") + it },
-        designOptionLabel(options, "style")?.let { WorkbenchText.text("风格 ", "Style ") + it },
-        designDeviceSummary(options)?.let { WorkbenchText.text("设备 ", "Device ") + it },
-        designOptionLabel(options, "scope")?.let { WorkbenchText.text("范围 ", "Scope ") + it },
-        WorkbenchText.text("$pageCount 页", "$pageCount pages")
-    )
+    private fun renderDesignStages(task: QualityTask?) {
+        designStages.removeAll()
+        designStages.isVisible = task != null
+        if (task == null) return
+        val stages = listOf(
+            "parse" to WorkbenchText.text("解析需求", "Understand the brief"),
+            "design" to WorkbenchText.text("设计页面", "Design the pages"),
+            "render" to WorkbenchText.text("渲染预览", "Render the preview"),
+            "check" to WorkbenchText.text("检查产物", "Check the files")
+        )
+        val phase = task.agentEvents.lastOrNull { it.has("designPhase") }?.get("designPhase")?.asString
+        val active = stages.indexOfFirst { it.first == phase }
+        stages.forEachIndexed { index, (id, label) ->
+            val note = when {
+                index < active -> WorkbenchText.text("已完成", "Done")
+                index == active -> WorkbenchText.text("进行中", "In progress")
+                else -> WorkbenchText.text("等待", "Waiting")
+            }
+            designStages.add(WorkbenchKit.label("${index + 1}  $label · $note", 11f, index == active,
+                if (index == active) WorkbenchStyles.accent else WorkbenchStyles.muted).apply { name = "quallens.design-stage-$id" })
+        }
+        designStages.add(WorkbenchKit.gap(10))
+    }
 
     private fun designAction(text: String, icon: String? = null, id: String, primary: Boolean = false,
                              outline: Boolean = false, action: () -> Unit): JButton =
@@ -359,154 +364,122 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
 
     private fun renderDesigns(data: JsonObject?) {
         designGallery.removeAll()
-        val values = data?.getAsJsonArray("designs")?.toList()?.takeLast(6).orEmpty()
-        designSelection.keys.retainAll(values.mapNotNull { it.asJsonObject.get("designId")?.asString }.toSet())
-        designGallery.isVisible = values.isNotEmpty()
-        values.forEach { element ->
-            val design = element.asJsonObject
-            val options = design.getAsJsonObject("options")
-            val assumptions = design.getAsJsonArray("assumptions")?.joinToString("；") { it.asString }.orEmpty()
-            val html = design.getAsJsonObject("htmlArtifact")
-            val previous = design.getAsJsonObject("previousPreview")
-            val doc = design.getAsJsonObject("docArtifact")
-            val markdown = design.getAsJsonObject("markdownArtifact")
-            val contract = design.getAsJsonObject("contractArtifact")
-            val title = design.get("title")?.asString ?: WorkbenchText.text("UI 设计", "UI design")
-            val version = design.get("version")?.asInt ?: 1
-            val designId = design.get("designId")?.asString
-            val designKey = designId ?: version.toString()
-            val pages = design.getAsJsonArray("pages")?.mapNotNull {
-                val page = it.asJsonObject
-                val id = page.get("id")?.takeUnless { value -> value.isJsonNull }?.asString
-                val label = page.get("title")?.takeUnless { value -> value.isJsonNull }?.asString
-                val components = page.getAsJsonArray("componentHints")?.map { value -> value.asString }.orEmpty()
-                if (id.isNullOrBlank() || label.isNullOrBlank()) null else DesignPageChoice(id, label, components)
-            }.orEmpty()
-            val pageCount = pages.size.coerceAtLeast(1)
-            val picker = JComboBox(pages.toTypedArray()).apply {
-                name = "quallens.design-pages-$designKey"
-                accessibleContext.accessibleName = WorkbenchText.text("选择要修订的页面", "Choose a page to revise")
-                font = WorkbenchStyles.font(-1.5f)
-                if (designId != null) {
-                    val selected = pages.firstOrNull { it.id == designSelection[designId] }
-                    if (selected != null) selectedItem = selected
-                    else designSelection.remove(designId)
-                    addActionListener {
-                        (selectedItem as? DesignPageChoice)?.let { designSelection[designId] = it.id }
-                    }
-                }
-            }
-            val compliance = design.getAsJsonArray("compliance")
-            val covered = compliance?.count { it.asJsonObject.get("status")?.asString == "covered" } ?: 0
-            val gaps = compliance?.count { it.asJsonObject.get("status")?.asString == "gap" } ?: 0
-            val pending = compliance?.count { it.asJsonObject.get("status")?.asString == "needs-device-verification" } ?: 0
-            val actions = object : JPanel(WrapLayout().apply { hgap = WorkbenchMetrics.px(5); vgap = WorkbenchMetrics.px(5) }) {
-                override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
-            }.apply {
-                isOpaque = false; border = WorkbenchMetrics.inset(9, 0, 0, 0)
-                add(designAction(WorkbenchText.text("预览完整 UI", "Preview full UI"), "eye",
-                    "quallens.design-preview-$designKey", primary = true) { html?.let(previewDesign) }.apply { isEnabled = html != null })
-                if (previous != null) add(designAction(WorkbenchText.text("查看修改前", "Preview before revision"),
-                    "eye", "quallens.design-before-$designId", outline = true) { previewDesign(previous) })
-                add(designAction(WorkbenchText.text("说明文档", "Spec doc"), "eye",
-                    "quallens.design-doc-$designKey", outline = true) { doc?.let(previewDesign) }.apply { isEnabled = doc != null })
-                add(designAction(WorkbenchText.text("导出 HTML", "Export HTML"), "download",
-                    "quallens.design-export-$designKey", outline = true) { html?.let(exportDesign) }.apply { isEnabled = html != null })
-                add(designAction(WorkbenchText.text("导出 MD", "Export MD"), "download",
-                    "quallens.design-export-md-$designKey", outline = true) { markdown?.let(exportDesign) }.apply { isEnabled = markdown != null })
-                if (contract != null) add(designAction(WorkbenchText.text("按此设计审阅", "Review this design"),
-                    "scan", "quallens.design-review-$designId", outline = true) { reviewDesignContract(contract) })
-                if (pages.isNotEmpty() && designId != null) {
-                    picker.putClientProperty("quallens.compact", Dimension(104, 28))
-                    add(picker)
-                    add(designAction(WorkbenchText.text("修改所选页", "Revise selected page"), "pen",
-                        "quallens.design-continue-$designId", outline = true) {
-                        (picker.selectedItem as? DesignPageChoice)?.let { continueDesign(designId, it.id, it.title) }
-                    })
-                    if (contract != null && pages.any { it.components.isNotEmpty() }) {
-                        val generate = designAction(WorkbenchText.text("生成原生组件", "Generate native component"),
-                            "spark", "quallens.design-component-$designId", outline = true) {
-                            (picker.selectedItem as? DesignPageChoice)?.takeIf { it.components.isNotEmpty() }
-                                ?.let { openNativeComponent(contract, it.title, it.components) }
-                        }
-                        fun update() { generate.isEnabled = (picker.selectedItem as? DesignPageChoice)?.components?.isNotEmpty() == true }
-                        picker.addActionListener { update() }; update(); add(generate)
-                    }
-                }
-            }
-            val titleRow = JPanel(BorderLayout(WorkbenchMetrics.px(6), 0)).apply {
-                isOpaque = false
-                add(JPanel(FlowLayout(FlowLayout.LEFT, WorkbenchMetrics.px(6), 0)).apply {
-                    isOpaque = false
-                    add(JLabel(title).apply {
-                        name = "quallens.design-title"; foreground = WorkbenchStyles.text
-                        font = WorkbenchStyles.font(0.5f, true)
-                    })
-                    add(WorkbenchBadge(WorkbenchText.text("第 $version 版", "Version $version"),
-                        WorkbenchStyles.selection, WorkbenchStyles.line, WorkbenchStyles.accent, 6, 6, 2, true))
-                }, BorderLayout.CENTER)
-                add(JLabel(designId?.take(8).orEmpty()).apply {
-                    font = java.awt.Font(java.awt.Font.MONOSPACED, java.awt.Font.PLAIN, WorkbenchStyles.font(-2.5f).size)
-                    foreground = WorkbenchStyles.tertiary
-                }, BorderLayout.EAST)
-            }
-            val chips = JPanel(WrapLayout().apply { hgap = WorkbenchMetrics.px(4); vgap = WorkbenchMetrics.px(4) }).apply {
-                isOpaque = false; border = WorkbenchMetrics.inset(7, 0, 4, 0)
-                designOptionChips(options, pageCount).forEach { label ->
-                    add(WorkbenchBadge(label, WorkbenchStyles.card, WorkbenchStyles.line, WorkbenchStyles.muted, 5, 6, 2, false))
-                }
-            }
-            val info = JPanel().apply {
-                isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS); alignmentX = 0f
-                add(titleRow); add(chips)
-                if (assumptions.isBlank()) add(WorkbenchKit.gap(2)) else add(WorkbenchKit.description(
-                    WorkbenchText.text("设计假设：", "Assumptions: ") + assumptions).apply { alignmentX = 0f })
-                if (compliance != null && compliance.size() > 0) {
-                    val checks = JPanel(FlowLayout(FlowLayout.LEFT, WorkbenchMetrics.px(10), 0)).apply {
-                        isOpaque = false; alignmentX = 0f
-                        fun item(value: String, color: Color) = JLabel("● $value").apply {
-                            font = WorkbenchStyles.font(-2.5f); foreground = color
-                        }
-                        add(item(WorkbenchText.text("已覆盖 $covered", "Covered $covered"), WorkbenchStyles.success))
-                        add(item(WorkbenchText.text("待补齐 $gaps", "Gaps $gaps"), WorkbenchStyles.warning))
-                        add(item(WorkbenchText.text("待真机 $pending", "Device $pending"), WorkbenchStyles.tertiary))
-                    }
-                    add(WorkbenchKit.gap(6)); add(checks)
-                }
-                add(WorkbenchKit.gap(0))
-                components.filterIsInstance<JComponent>().forEach { it.alignmentX = 0f }
-            }
-            val main = JPanel(BorderLayout(WorkbenchMetrics.px(11), 0)).apply {
-                isOpaque = false
-                add(DesignPreviewTile(), BorderLayout.WEST); add(info, BorderLayout.CENTER)
-            }
-            val card = object : JPanel(BorderLayout()) {
-                override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
-                override fun getMinimumSize() = Dimension(0, preferredSize.height)
-                override fun paintComponent(g: Graphics) {
-                    val copy = g.create() as Graphics2D
-                    copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-                    val arc = WorkbenchMetrics.radiusCard
-                    copy.color = WorkbenchStyles.card
-                    copy.fillRoundRect(0, 0, width, height, arc, arc)
-                    copy.color = WorkbenchStyles.line
-                    copy.drawRoundRect(0, 0, width - 1, height - 1, arc, arc)
-                    copy.dispose(); super.paintComponent(g)
-                }
-            }.apply {
-                name = "quallens.design-card-$designKey"; isOpaque = false
-                border = WorkbenchMetrics.inset(11, 12, 10, 12)
-                add(main, BorderLayout.CENTER)
-                add(object : JPanel(BorderLayout()) {
-                    override fun paintComponent(g: Graphics) {
-                        g.color = WorkbenchStyles.line
-                        g.fillRect(0, 0, width, WorkbenchMetrics.hairline)
-                        super.paintComponent(g)
-                    }
-                }.apply { isOpaque = false; add(actions, BorderLayout.CENTER) }, BorderLayout.SOUTH)
-            }
-            designGallery.add(card); designGallery.add(WorkbenchKit.gap(8))
+        val design = data?.getAsJsonArray("designs")?.lastOrNull()?.asJsonObject
+        designGallery.isVisible = design != null
+        if (design == null) return
+        val designId = design.get("designId")?.asString
+        val version = design.get("version")?.asInt ?: 1
+        val key = designId ?: version.toString()
+        val title = design.get("title")?.asString ?: WorkbenchText.text("UI 设计", "UI design")
+        val html = design.getAsJsonObject("htmlArtifact")
+        val doc = design.getAsJsonObject("docArtifact")
+        val previous = design.getAsJsonObject("previousPreview")
+        val markdown = design.getAsJsonObject("markdownArtifact")
+        val spec = design.getAsJsonObject("specArtifact")
+        val contract = design.getAsJsonObject("contractArtifact")
+        val pages = design.getAsJsonArray("pages")?.mapNotNull { entry ->
+            val page = entry.asJsonObject
+            val id = page.get("id")?.asString ?: return@mapNotNull null
+            val label = page.get("title")?.asString ?: return@mapNotNull null
+            DesignPageChoice(id, label, page.getAsJsonArray("componentHints")?.map { it.asString }.orEmpty())
+        }.orEmpty()
+        val pending = design.getAsJsonArray("compliance")?.count {
+            it.asJsonObject.get("status")?.asString == "needs-device-verification"
+        } ?: 0
+        val gaps = design.getAsJsonArray("compliance")?.count { it.asJsonObject.get("status")?.asString == "gap" } ?: 0
+        val state = when {
+            currentStatus == "incomplete" || gaps > 0 -> WorkbenchText.text("设计稿已生成 · 有待修正项", "Design generated · changes needed")
+            pending > 0 -> WorkbenchText.text("设计稿已生成 · 待设备验证", "Design generated · device verification pending")
+            else -> WorkbenchText.text("设计稿已生成", "Design generated")
         }
+        fun flow() = object : JPanel(WrapLayout().apply { hgap = WorkbenchMetrics.px(4); vgap = WorkbenchMetrics.px(5) }) {
+            init { isOpaque = false; alignmentX = 0f }
+            override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+            override fun getMinimumSize() = Dimension(0, preferredSize.height)
+        }
+        val picker = JComboBox(pages.toTypedArray()).apply {
+            name = "quallens.design-pages-$key"
+            accessibleContext.accessibleName = WorkbenchText.text("选择要修改的页面", "Choose a page to revise")
+            font = WorkbenchStyles.font(-1.5f)
+            prototypeDisplayValue = DesignPageChoice("", WorkbenchText.text("选择页面", "Select page"), emptyList())
+            pages.firstOrNull { it.id == selectedDesignPage }?.let { selectedItem = it }
+            addActionListener { selectedDesignPage = (selectedItem as? DesignPageChoice)?.id }
+        }
+        val nativeChoice = contract != null && pages.size > 1 && pages.any { it.components.isNotEmpty() }
+        val choice = flow().apply {
+            name = "quallens.design-scope-$key"; isVisible = pages.size > 1 && (showDesignScope || showDesignMore && nativeChoice)
+        }
+        val more = flow().apply { name = "quallens.design-more-actions-$key"; isVisible = showDesignMore }
+        fun revise() {
+            val selected = picker.selectedItem as? DesignPageChoice ?: return
+            if (designId != null) continueDesign(designId, selected.id, selected.title)
+        }
+        fun export(reference: JsonObject) {
+            exportDesign(reference.deepCopy().apply { addProperty("designVersion", version) })
+        }
+        val actions = flow().apply {
+            if (html != null) add(designAction(WorkbenchText.text("打开预览", "Open preview"), "eye",
+                "quallens.design-preview-$key", primary = true) { previewDesign(html) })
+            if (pages.isNotEmpty() && designId != null) add(designAction(WorkbenchText.text("修改设计", "Revise design"), "pen",
+                "quallens.design-continue-$key", outline = true) {
+                if (pages.size == 1) revise()
+                else {
+                    showDesignScope = !showDesignScope; choice.isVisible = showDesignScope || showDesignMore && nativeChoice
+                    choice.parent.revalidate(); if (choice.isVisible) picker.requestFocusInWindow()
+                }
+            })
+            add(designAction(WorkbenchText.text("更多", "More"), "chevron", "quallens.design-more-$key") {
+                showDesignMore = !showDesignMore; more.isVisible = showDesignMore
+                choice.isVisible = pages.size > 1 && (showDesignScope || showDesignMore && nativeChoice)
+                more.parent.revalidate(); more.parent.repaint()
+            })
+        }
+        if (pages.size > 1) {
+            choice.add(picker)
+            choice.add(designAction(WorkbenchText.text("修改此页", "Revise this page"), id = "quallens.design-revise-page-$key") { revise() })
+        }
+        if (doc != null) more.add(designAction(WorkbenchText.text("说明文档", "Spec doc"), "eye", "quallens.design-doc-$key") { previewDesign(doc) })
+        if (previous != null) more.add(designAction(WorkbenchText.text("对照前版", "Compare previous"), "eye", "quallens.design-before-$key") { previewDesign(previous) })
+        if (html != null) more.add(designAction(WorkbenchText.text("导出预览", "Export preview"), "download", "quallens.design-export-$key") { export(html) })
+        if (markdown != null) more.add(designAction(WorkbenchText.text("导出说明", "Export Markdown"), "download", "quallens.design-export-md-$key") { export(markdown) })
+        if (spec != null) more.add(designAction(WorkbenchText.text("导出规范", "Export spec"), "download", "quallens.design-export-spec-$key") { export(spec) })
+        if (contract != null) {
+            more.add(designAction(WorkbenchText.text("按此设计审阅", "Review this design"), "scan", "quallens.design-review-$key") {
+                reviewDesignContract(contract)
+            })
+            if (pages.any { it.components.isNotEmpty() }) {
+                val generate = designAction(WorkbenchText.text("生成原生组件", "Generate native component"),
+                    "spark", "quallens.design-component-$key") {
+                    (picker.selectedItem as? DesignPageChoice)?.takeIf { it.components.isNotEmpty() }
+                        ?.let { openNativeComponent(contract, it.title, it.components) }
+                }
+                fun update() { generate.isEnabled = (picker.selectedItem as? DesignPageChoice)?.components?.isNotEmpty() == true }
+                picker.addActionListener { update() }; update(); more.add(generate)
+            }
+        }
+        val content = WorkbenchKit.vertical().apply {
+            add(WorkbenchKit.description(state))
+            add(WorkbenchKit.gap(4))
+            add(WorkbenchKit.label(title, 14f, true).apply { name = "quallens.design-title" })
+            val devices = designDeviceSummary(design.getAsJsonObject("options"))
+            add(WorkbenchKit.description(listOfNotNull(
+                WorkbenchText.text("第 $version 版", "Version $version"), devices,
+                WorkbenchText.text("${pages.size.coerceAtLeast(1)} 页", "${pages.size.coerceAtLeast(1)} page(s)")).joinToString(" · ")))
+            pages.firstOrNull()?.let {
+                val task = design.getAsJsonArray("pages").first().asJsonObject.get("primaryTask")?.asString.orEmpty()
+                if (task.isNotBlank()) add(WorkbenchKit.description(task.take(160)))
+            }
+            add(WorkbenchKit.gap(4)); add(actions); add(choice); add(more)
+        }
+        val card = object : WorkbenchSurface(12, true) {
+            override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+            override fun getMinimumSize() = Dimension(0, preferredSize.height)
+        }.apply {
+            name = "quallens.design-card-$key"; layout = BorderLayout()
+            background = WorkbenchStyles.card; border = WorkbenchMetrics.inset(12, 13)
+            add(content, BorderLayout.CENTER)
+        }
+        designGallery.add(card); designGallery.add(WorkbenchKit.gap(8))
         designGallery.revalidate(); designGallery.repaint()
     }
 
@@ -609,6 +582,7 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
     }
 
     private fun renderStatus() {
+        statusRow.isVisible = !(designRun && designGallery.isVisible)
         if (current == null) {
             status.text = ""; latest.isVisible = false; statusOrb.isVisible = false
             statusChip.isVisible = false; turnSurface.isVisible = false
@@ -622,9 +596,9 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
             ?: WorkbenchText.text("未配置模型", "No model configured")
         val state = when (currentStatus) {
             "queued" -> WorkbenchText.text("等待执行", "Queued")
-            "running" -> WorkbenchText.text("正在分析", "Analyzing")
-            "completed" -> WorkbenchText.text("已完成", "Completed")
-            "cancelled" -> WorkbenchText.text("已停止", "Stopped")
+            "running" -> if (designRun) WorkbenchText.text("生成设计中", "Design in progress") else WorkbenchText.text("正在分析", "Analyzing")
+            "completed" -> if (designRun && !designGallery.isVisible) WorkbenchText.text("待补需求", "Needs details") else WorkbenchText.text("已完成", "Completed")
+            "cancelled" -> if (designRun) WorkbenchText.text("设计已取消", "Design cancelled") else WorkbenchText.text("已停止", "Stopped")
             "failed" -> WorkbenchText.text("失败", "Failed")
             else -> WorkbenchText.text("结果不完整", "Incomplete")
         }
@@ -668,16 +642,23 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
     }
 
     private fun renderError(message: String?) {
-        val visible = currentStatus in setOf("failed", "incomplete") && !message.isNullOrBlank()
+        val visible = currentStatus in setOf("failed", "incomplete") && (designRun && !designGallery.isVisible || !designRun && !message.isNullOrBlank())
         errorBox.isVisible = visible
         errorCallback = null
         if (!visible) return
-        val modelIssue = listOf("模型", "MODEL", "model", "provider").any { message!!.contains(it, true) }
+        val detail = message.orEmpty()
+        val modelIssue = listOf("模型", "MODEL", "model", "provider").any { detail.contains(it, true) }
+        val designFailure = when {
+            modelIssue -> WorkbenchText.text("未能连接所选模型，需求已保留。", "The selected model did not respond. Your brief is retained.")
+            detail.contains("TOOL_ARGUMENTS") -> WorkbenchText.text("模型返回的页面参数未通过检查。可保留需求并重试生成。", "The generated page parameters did not pass validation. Retry with the same brief.")
+            else -> WorkbenchText.text("未生成可打开的预览，需求已保留。", "No preview was available. Your brief is retained.")
+        }
         errorNotice.update(
-            if (currentStatus == "incomplete") WorkbenchText.text("本轮结果不完整", "This turn is incomplete")
+            if (designRun) WorkbenchText.text("设计生成未完成", "Design generation did not finish")
+            else if (currentStatus == "incomplete") WorkbenchText.text("本轮结果不完整", "This turn is incomplete")
             else if (modelIssue) WorkbenchText.text("无法开始对话", "Conversation could not start")
             else WorkbenchText.text("本轮执行失败", "This turn failed"),
-            WorkbenchText.localize(message!!), WorkbenchStyles.danger)
+            if (designRun) designFailure else WorkbenchText.localize(detail), WorkbenchStyles.danger)
         errorAction.text = if (modelIssue) WorkbenchText.text("选择模型", "Select model")
             else WorkbenchText.text("重新执行", "Retry")
         errorCallback = if (modelIssue) openModelSettings else retry
@@ -690,6 +671,7 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
         toggle.isVisible = current != null
         toolBox.isVisible = current != null
         toggle.text = when {
+            designRun -> WorkbenchText.text("验证与执行记录", "Verification and execution")
             expanded && hasSteps -> WorkbenchText.text("收起分析过程", "Hide process")
             expanded -> WorkbenchText.text("收起上下文", "Hide context")
             hasSteps -> WorkbenchText.text("分析过程", "Process")
@@ -702,10 +684,24 @@ class ConversationPanel(private val retry: () -> Unit = {}, private val openMode
             else WorkbenchText.text("，展开过程与上下文", ", expand steps and context")
         stepBadge.isVisible = hasSteps
         if (hasSteps) stepBadge.update(WorkbenchText.text("$stepCount 步", "$stepCount steps"))
-        observations.isVisible = expanded && hasSteps
-        context.isVisible = expanded
+        if (designRun && expanded) {
+            if (logHeader.parent == null) toolContent.add(logHeader, BorderLayout.SOUTH)
+            val attempts = report?.getAsJsonArray("attempts")?.map { it.asString }.orEmpty()
+            val summary = when {
+                attempts.any { it.contains("产物检查通过") } -> WorkbenchText.text(
+                    "首次参数校验失败；同一设计目标修正后，产物已通过检查。", "Initial parameter validation failed; the corrected design passed file checks.")
+                designGallery.isVisible -> WorkbenchText.text("预览和说明文件已通过完整性检查。设备验证以设计说明为准。", "Preview and documentation passed integrity checks. See the specification for device checks.")
+                else -> WorkbenchText.text("当前没有已检查的设计产物。", "There are no verified design files for this turn.")
+            }
+            designLog.text = WorkbenchStyles.html(TaskCommand.markdown(summary))
+            technical.text = if (showTechnical) WorkbenchText.text("收起技术明细", "Hide technical details")
+                else WorkbenchText.text("技术明细", "Technical details")
+        }
+        logHeader.isVisible = designRun && expanded
+        observations.isVisible = expanded && hasSteps && (!designRun || showTechnical)
+        context.isVisible = expanded && (!designRun || showTechnical)
         toolContent.isVisible = expanded && (hasSteps || context.text.isNotBlank())
-        if (expanded) observations.text = WorkbenchStyles.html(TaskCommand.markdown(toolText.take(64000)))
+        if (observations.isVisible) observations.text = WorkbenchStyles.html(TaskCommand.markdown(toolText.take(64000)))
         revalidate(); repaint()
     }
 

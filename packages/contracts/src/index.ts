@@ -12,7 +12,7 @@ export * from './verify.js';
 export * from './fault-stack.js';
 
 export const SCHEMA_VERSION = '1.1';
-export const CORE_VERSION = '0.8.4';
+export const CORE_VERSION = '0.8.5-rc.1';
 export type RunStatus = 'queued' | 'running' | 'completed' | 'incomplete' | 'failed' | 'cancelled';
 export type TaskType = 'scan' | 'context' | 'docs' | 'crash' | 'integration' | 'build' | 'agent' | 'deep' | 'governance' | 'appgallery' | 'design-review' | 'assets' | 'preflight';
 export interface TextSnapshot { file: string; text: string; revision: string; contentHash: string }
@@ -36,6 +36,8 @@ export interface Finding {
   ruleSource?: { skill: string; path: string; section: string; hash?: string };
   /** 发现来源：本地扫描、官方 DevEco CLI，或两者在同一位置同一规则合并。 */
   provenance?: 'local' | 'official' | 'both';
+  /** 同一工作点可由多个已证实的同步入口触达，路径只承载源码位置。 */
+  renderEvidence?: { stage: 'render' | 'list-item' | 'list-key'; path: { file: string; start: number; end: number }[] }[];
 }
 export interface Evidence {
   id: string; source: string; sourceVersion: string; inputHash: string;
@@ -82,6 +84,8 @@ export function applyEdits(text: string, revision: string, plan: FixPlan): strin
   for (const e of edits.reverse()) result = result.slice(0, e.start) + e.newText + result.slice(e.end);
   return result;
 }
+export * from './build-artifacts.js';
+
 export function validateMessage(line: string): BridgeMessage {
   if (Buffer.byteLength(line) > MAX_MESSAGE_BYTES) throw Error('SIZE: 消息超过上限');
   let value: BridgeMessage;

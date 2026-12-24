@@ -2,7 +2,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CORE_VERSION, CRASH_COMPARE_CAPABILITY, CRASH_REVIEW_CAPABILITY, type Finding, type QualityRun, type ToolResult } from '@quallens/contracts';
-import { ConfigStore, probeModel, redactSecretsValue, registerConfigOperation, validateConfig } from '@quallens/agent-runtime';
+import { ConfigStore, ModelSettingsStore, projectSettingsView, projectSettingsCandidate, probeModel,
+  redactSecretsValue, registerConfigOperation, validateConfig } from '@quallens/agent-runtime';
 import { AnalysisInputs, applyBaseline, archiveReport, archiveScan, buildBaseline, compareArchivedReport, compareArchivedScan, crash, finalizeTask, listArchivedReports, mergeOfficialFindings, projectContext, readArchivedReport,
   readBaseline, testGuidance, writeBaseline, type QualityGatePolicy } from '@quallens/core';
 import { parseArguments, commands, commandGroups, commonCommands, commandOptions, commandAbout, commandUsage, required, integer, duration, type Command } from './arguments.js';
@@ -25,14 +26,14 @@ import { memoryCommand } from './memory.js';
 import { skillsCommand } from './skills.js';
 import { evolutionCommand } from './evolution.js';
 import { environmentCommand } from './environment.js';
-import { decorate, findDiagnosis, findRun } from './report.js';
+import { decorate, findDiagnosis, findRun, scanRuleView } from './report.js';
 import { trendCommand } from './trend.js';
 import { renderText } from './render.js';
 import { explainError } from './errors.js';
 import { serveMcp } from './mcp.js';
 import { crashCompareCommand } from './crash-compare.js';
 import { exportReport, reportPath } from './export-report.js';
-import { modelCommand, unlockModelVault } from './model-vault.js';
+import { modelCommand } from './model-settings.js';
 export type { CliResources, CliIO, CliResult };
 export { parseArguments };
 
@@ -302,8 +303,8 @@ async function deterministic(command: Command, host: CliHost, io: CliIO, termina
       endLine: integer(command, 'end', startLine, startLine + 199, startLine + 119) });
   }
   if (command.name === 'probe') {
-    const config = await new ConfigStore(host.root).read();
-    const active = config.models.find(model => model.id === config.activeModelId) ?? config.models[0];
+    const config = await new ModelSettingsStore().read();
+    const active = config.models.find(model => model.id === (o.model ?? config.defaultModelId));
     if (!active) throw Error('MODEL_REQUIRED: 请先配置模型');
     const probe = await probeModel(active.provider, io.signal);
     return outcome(probe, probe.ok ? 'completed' : 'failed', probe.ok ? 'OK' : 'MODEL_PROBE',
@@ -318,6 +319,11 @@ async function deterministic(command: Command, host: CliHost, io: CliIO, termina
     if (!source) throw Error('REPORT_INPUT: 未找到 QualityRun 或 quallens.diagnosis/1 报告');
     const status = typeof source.status === 'string' ? source.status : 'incomplete';
     const missing = Array.isArray(source.missing) ? source.missing.filter((item): item is string => typeof item === 'string') : [];
+    if (o['rule-id'] !== undefined) {
+      const run = findRun(value);
+      if (!run) throw Error('REPORT_INPUT: --rule-id 仅用于已有扫描报告');
+      return outcome(scanRuleView(run, String(o['rule-id'])), status, status === 'completed' ? 'OK' : 'INCOMPLETE', missing);
+    }
     return decorate(outcome(source, status, status === 'completed' ? 'OK' : 'INCOMPLETE', missing));
   }
   if (command.name === 'report list') {
@@ -406,23 +412,23 @@ async function deterministic(command: Command, host: CliHost, io: CliIO, termina
       throw Error('CLI_ARGUMENT: --source-map 需要有效路径，仅用于崩溃符号补证');
     if (nativeLog !== undefined && (textOnly || freezeEvidence))
       throw Error('CLI_ARGUMENT: --native-log 仅用于 Native 故障补证');
-    const archive = !textOnly && input.endsWith('.zip');
+    const structured = !textOnly && (input.endsWith('.zip') || input.endsWith('.json'));
     if (typeof o.model === 'string') {
-      if (o['no-model'] || textOnly || archive || freezeEvidence || nativeLog !== undefined || map !== undefined ||
+      if (o['no-model'] || textOnly || structured || freezeEvidence || nativeLog !== undefined || map !== undefined ||
         hstack !== undefined || deviceRetest !== undefined || staticRescan !== undefined)
         throw Error('CLI_ARGUMENT: --model 仅用于普通崩溃文本；问题包请使用 crash compare');
-      const config = await new ConfigStore(host.root).read();
+      const config = await new ModelSettingsStore().read();
       const selected = config.models.find(item => item.id === o.model);
       if (!selected) throw Error('MODEL_REQUIRED: 未配置所选模型');
       const text = await readInput(input, io, 2 * 1024 * 1024);
       const run = await host.analysis.execute('crash', { projectRoot: host.root, text, provider: selected.provider,
-        modelPolicy: 'required' }, io.signal);
+        modelPolicy: 'required', configRevision: config.revision }, io.signal);
       return outcome(run, run.status, run.status === 'completed' ? 'OK' : 'INCOMPLETE', [...run.missing, ...run.errors]);
     }
-    if (archive || nativeLog !== undefined || map !== undefined || hstack !== undefined || deviceRetest !== undefined || staticRescan !== undefined) {
+    if (structured || nativeLog !== undefined || map !== undefined || hstack !== undefined || deviceRetest !== undefined || staticRescan !== undefined) {
       const hstackOutput = hstack ? await readInput(hstack, io, 8 * 1024 * 1024) : undefined;
       const payload = { projectRoot: host.root, modelPolicy: 'none',
-        ...(archive ? { importPath: path.resolve(input) } : { text: await readInput(input, io, 2 * 1024 * 1024) }),
+        ...(structured ? { importPath: path.resolve(input) } : { text: await readInput(input, io, 2 * 1024 * 1024) }),
         ...(freezeSample ? { freezeSample } : {}), ...(freezeProof ? { freezeProof } : {}),
         ...(nativeLog !== undefined ? { nativeLog } : {}),
         ...(deviceRetest !== undefined ? { deviceRetest } : {}),
@@ -575,15 +581,16 @@ async function deterministic(command: Command, host: CliHost, io: CliIO, termina
   });
   if (command.name === 'config show') {
     const config = await new ConfigStore(host.root).read();
-    return outcome(redactSecretsValue(config));
+    return outcome(redactSecretsValue(projectSettingsView(config)));
   }
   if (command.name === 'config update') {
     const current = await new ConfigStore(host.root).read();
     const candidate = validateConfig(JSON.parse(await readInput(required(command, 'input'), io, 256 * 1024)));
+    projectSettingsCandidate(current, candidate);
     const revision = integer(command, 'revision', 0, Number.MAX_SAFE_INTEGER);
     if (revision === undefined) throw Error('CLI_ARGUMENT: 需要 --revision');
     if (revision !== current.revision) throw Error('CONFIG_CONFLICT');
-    const plan = { operation: 'config.update', expectedRevision: revision, config: candidate, before: current };
+    const plan = { operation: 'config.update', expectedRevision: revision, config: candidate, before: projectSettingsView(current) };
     if (!(o.apply === true && host.approval)) return outcome({ plan }, 'requiresApproval', 'REQUIRES_APPROVAL');
     io.error.write(JSON.stringify(redactSecretsValue({ plan }), null, 2) + '\n');
     const result = await host.runTool('config.update', async registry => {
@@ -638,10 +645,6 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
         ...(command.options.product ? { product: String(command.options.product) } : {}),
         ...(command.options.mode ? { buildMode: command.options.mode as 'debug' | 'release' } : {})
       }, interactive ? terminal.approve : undefined);
-      if (command.options['unlock-models'] === true) {
-        if (command.options['dsh-review'] || command.options['dsh-approval']) throw Error('CLI_ARGUMENT: DSH 不接收加密库口令');
-        await unlockModelVault(io);
-      }
       if (command.name === 'agent') {
         agent = new AgentOutput(host, command, io);
         report = await agentCommand(command, host, io, terminal, agent);

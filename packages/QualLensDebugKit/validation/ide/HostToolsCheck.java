@@ -319,7 +319,7 @@ public class HostToolsCheck {
             return null;
         });
     }
-    /** 只关闭当前文档详情；重新获取真实标题动作，不改变产品的详情保留行为。 */
+    /** 用文档内的返回目录动作关闭详情，保留筛选条件。 */
     private static void ensureDocsCatalog(DocsTransitionTrace trace) throws Exception {
         ui(() -> {
             if (trace != null) trace.record("before-documents");
@@ -335,22 +335,26 @@ public class HostToolsCheck {
         }
         boolean detail = ui(() -> named(root(), "quallens.docs-detail-reader", true) != null);
         if (detail) {
-            // 请求与已有预览相同的真实前台状态，再核对标题控件；不以 showing 代替可操作。
             foregroundWorkbench();
             ui(() -> { activateWorkbench(); return null; });
-            awaitControl("visible document title back", () -> {
-                var button = title(((com.intellij.openapi.wm.ex.ToolWindowEx) window).getDecorator(), "quallens.back");
-                return button != null && button.isEnabled();
-            }, trace, "wait-title-back");
-            ui(() -> {
-                var button = title(((com.intellij.openapi.wm.ex.ToolWindowEx) window).getDecorator(), "quallens.back");
-                check(button != null && button.isEnabled(), "current visible document back action required");
-                mouse(button, new Point(button.getWidth() / 2, button.getHeight() / 2));
-                if (trace != null) trace.record("detail-after-title-back");
-                check("docs".equals(root().getClass().getMethod("getPage").invoke(root())), "document back left the catalog route");
-                passed.add("documents: current visible title back action closes the retained detail once");
-                return null;
-            });
+            if (legacySoakMode) {
+                await("legacy document title back", () -> {
+                    var button = title(((com.intellij.openapi.wm.ex.ToolWindowEx) window).getDecorator(), "quallens.back");
+                    return button != null && button.isEnabled();
+                });
+                ui(() -> {
+                    var button = title(((com.intellij.openapi.wm.ex.ToolWindowEx) window).getDecorator(), "quallens.back");
+                    mouse(button, new Point(button.getWidth() / 2, button.getHeight() / 2));
+                    return null;
+                });
+            } else {
+                awaitControl("visible return to document catalog", () ->
+                    named(root(), "quallens.docs-back-to-catalog", true) instanceof AbstractButton button && button.isEnabled(),
+                    trace, "wait-catalog-back");
+                click("quallens.docs-back-to-catalog");
+            }
+            if (trace != null) ui(() -> { trace.record("detail-after-catalog-back"); return null; });
+            passed.add("documents: return to catalog closes the retained detail");
         }
         awaitControl("enabled generate in document catalog", () ->
             named(root(), "quallens.docs-generate", true) instanceof AbstractButton button && button.isEnabled() &&
@@ -810,10 +814,11 @@ public class HostToolsCheck {
             var panel = visiblePage("quallens.settings-tabs");
             return panel.getClass().getMethod("draft").invoke(panel).equals(initial);
         }), "cancel preserves the saved configuration");
-        EventQueue.invokeLater(() -> ((JButton) named(root(), "quallens.settings-model-url-add", true)).doClick(0));
+        clickAsync("quallens.settings-model-add");
         await("custom model dialog opens", () -> modelDialog() != null);
         ui(() -> {
             var dialog = modelDialog();
+            chooseCustomModel(dialog);
             ((Window) dialog).setSize(420, 440);
             ((JTextField) named(dialog, "quallens.settings-model-name", true)).setText(
                 "zh".equals(com.intellij.DynamicBundle.getLocale().getLanguage()) ? "界面事务测试模型" : "UI transaction fixture");
@@ -1511,7 +1516,7 @@ public class HostToolsCheck {
             check(search == named(panel, "quallens.history-search", true) && search.getText().equals("PERF-01 filter"),
                 "history filter was lost across navigation");
             back.invoke(panel);
-            check(composerCommand(controller).getText().equals(draft), "opening history lost the composer draft");
+            check(composerCommand(controller).getText().isEmpty(), "returning home from history must reset the composer draft");
             controller.getClass().getMethod("homeTask", String.class).invoke(controller, "runtime");
             check(named(panel, "quallens.runtime-build-mode", true) != null, "runtime options were not mounted on first entry");
             back.invoke(panel);
@@ -1540,7 +1545,7 @@ public class HostToolsCheck {
             check(visiblePage("quallens.settings-tabs") == settingsCard, "reopening settings discarded the mounted component");
             return null;
         });
-        passed.add("startup: only home is mounted; background scan resumes; runtime opens; form, history filter and drafts survive navigation");
+        passed.add("startup: only home is mounted; background scan resumes; forms and history filters persist; home starts a fresh draft");
     }
 
     private static int largeReportRound;
@@ -1831,7 +1836,33 @@ public class HostToolsCheck {
             verifyRuleSettings(projectPath);
             return;
         }
-        if (args.length == 4 && args[3].equals("model-vault-live")) {
+        if (args.length == 4 && args[3].equals("build-diagnostics-focus")) {
+            ui(() -> { activateWorkbench(); return null; });
+            awaitWorkbenchControl("quallens.home-check");
+            verifyBuildDiagnostics(projectPath);
+            verifyDetectorEvidence(projectPath);
+            return;
+        }
+        if (args.length == 4 && args[3].equals("governance-docs-focus")) {
+            ui(() -> { activateWorkbench(); return null; });
+            awaitWorkbenchControl("quallens.home-check");
+            verifyGovernanceDocs(projectPath);
+            return;
+        }
+        if (args.length == 4 && args[3].equals("ui-design-focus")) {
+            ui(() -> { activateWorkbench(); return null; });
+            awaitWorkbenchControl("quallens.home-ui-design");
+            verifyUiDesign(projectPath);
+            return;
+        }
+        if (args.length == 4 && args[3].equals("return-focus")) {
+            ui(() -> { activateWorkbench(); return null; });
+            awaitWorkbenchControl("quallens.home-check");
+            workbenchReturn();
+            screenshot("fresh-conversation");
+            return;
+        }
+        if (args.length == 4 && Set.of("model-settings-live", "model-settings-focus").contains(args[3])) {
             var project = Arrays.stream(ProjectManager.getInstance().getOpenProjects())
                 .filter(p -> projectPath.toString().equals(p.getBasePath())).findFirst().orElseThrow();
             awaitFor("DevEco frame and initial indexes ready", 150, () -> {
@@ -2071,13 +2102,16 @@ public class HostToolsCheck {
             var frame = SwingUtilities.getWindowAncestor(root());
             frame.toFront(); frame.requestFocus(); return null;
         });
-        if (args.length > 3 && args[3].equals("model-vault-live")) {
-            modelVaultFlow(projectPath);
+        if (args.length > 3 && Set.of("model-settings-live", "model-settings-focus").contains(args[3])) {
+            if (args[3].equals("model-settings-focus")) {
+                configureModelSettings(projectPath, true);
+                screenshot("model-settings-composer-local");
+            } else liveModelSettingsFlow(projectPath);
             return;
         }
         if (args.length > 3 && Set.of("appgallery", "appgallery-ui").contains(args[3])) {
             if (args.length > 4 && args[4].equals("live-model")) {
-                configureLiveVault(projectPath);
+                configureModelSettings(projectPath, false);
                 liveModelFlow(projectPath);
                 searchableOptions();
                 return;
@@ -2174,6 +2208,251 @@ public class HostToolsCheck {
         ui(() -> { ((JComboBox<?>) named(root(), "quallens.tool-group", true)).setSelectedIndex(0); return null; });
         screenshot("tools");
     }
+    private static void verifyGovernanceDocs(Path projectPath) throws Exception {
+        var fixture = projectPath.resolve("entry/src/main/ets/components/B3HostDocumentDebt.ets");
+        var source = "export function b3UndocumentedNote(): string { return 'B3'; }\n" +
+            "/** 有效的公开用途说明。 */\nexport function b3DocumentedNote(): string { return 'B3'; }\n";
+        Files.writeString(fixture, source, StandardOpenOption.CREATE_NEW);
+        try {
+            check(com.intellij.openapi.vfs.LocalFileSystem.getInstance().refreshAndFindFileByNioFile(fixture) != null,
+                "the B3 doc fixture must be visible");
+            verifyB3Docs(projectPath);
+        } finally {
+            check(Files.readString(fixture).equals(source), "the B3 document fixture changed; preserve it");
+            Files.delete(fixture);
+            com.intellij.openapi.vfs.LocalFileSystem.getInstance().refreshAndFindFileByNioFile(fixture);
+        }
+        verifyB3BuildOutputs(projectPath);
+    }
+
+    private static void verifyB3Docs(Path projectPath) throws Exception {
+        var controller = ui(() -> field(root(), "controller"));
+        var beforeDocs = ui(HostToolsCheck::newest);
+        ui(() -> { controller.getClass().getMethod("showDocuments").invoke(controller); return null; });
+        click("quallens.docs-generate");
+        awaitFor("B3 docs task", 30, () -> newest() != null && newest() != beforeDocs);
+        awaitOnEdt("B3 docs report with missing-description filter", 120, () ->
+            named(root(), "quallens.docs-status-filter", true) != null && named(root(), "quallens.docs-scroll", true) != null &&
+            field(visiblePage("quallens.docs-scroll"), "run") instanceof com.google.gson.JsonObject report &&
+            report.getAsJsonObject("data").has("debt"));
+        var entry = ui(() -> {
+            var view = visiblePage("quallens.docs-scroll");
+            var run = (com.google.gson.JsonObject) field(view, "run");
+            var data = run.getAsJsonObject("data");
+            var debt = data.getAsJsonObject("debt");
+            var manifest = com.google.gson.JsonParser.parseString(data.get("json").getAsString()).getAsJsonObject();
+            check(debt.equals(manifest.getAsJsonObject("debt")) &&
+                data.get("markdown").getAsString().contains("公共 API 欠账") && data.get("html").getAsString().contains("public-api-debt"),
+                "Workbench and offline reports must have the same debt");
+            var filter = (JComboBox<?>) named(root(), "quallens.docs-status-filter", true);
+            filter.setSelectedItem("missing-doc");
+            var rows = debt.getAsJsonArray("rows").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject).toList();
+            var documented = rows.stream().filter(row -> row.get("name").getAsString().equals("b3DocumentedNote")).findFirst().orElseThrow();
+            var missing = rows.stream().filter(row -> row.get("name").getAsString().equals("b3UndocumentedNote")).findFirst().orElseThrow();
+            check(documented.get("documented").getAsBoolean() && !missing.get("documented").getAsBoolean(), "B3 debt truth must match fixture");
+            check(named(root(), "quallens.docs-open-" + documented.get("id").getAsString(), true) == null &&
+                named(root(), "quallens.docs-open-" + missing.get("id").getAsString(), true) != null, "missing-doc filter must exclude documented rows");
+            return missing;
+        });
+        var id = entry.get("id").getAsString();
+        click("quallens.docs-source-" + id);
+        var project = Arrays.stream(ProjectManager.getInstance().getOpenProjects())
+            .filter(p -> projectPath.toString().equals(p.getBasePath())).findFirst().orElseThrow();
+        awaitOnEdt("B3 documentation debt opens the actual declaration file", 25, () -> {
+            var editor = FileEditorManager.getInstance(project).getSelectedTextEditor();
+            var file = editor == null ? null : FileDocumentManager.getInstance().getFile(editor.getDocument());
+            return file != null && Path.of(file.getPath()).equals(projectPath.resolve(entry.get("file").getAsString()));
+        });
+        passed.add("native docs debt filter, export parity and source navigation");
+    }
+
+    private static void verifyB3BuildOutputs(Path projectPath) throws Exception {
+        var controller = ui(() -> field(root(), "controller"));
+        var beforeBuild = ui(HostToolsCheck::newest);
+        ui(() -> { controller.getClass().getMethod("buildProjectAction").invoke(controller); return null; });
+        awaitFor("B3 build task", 30, () -> newest() != null && newest() != beforeBuild);
+        var build = ui(HostToolsCheck::newest);
+        awaitFor("B3 build completed with artifacts", 240, () -> "completed".equals(status(build)) &&
+            named(root(), "quallens.build-artifact-select", true) != null);
+        var data = ((com.google.gson.JsonObject) build.getClass().getMethod("getRuntimeResult").invoke(build)).getAsJsonObject("data");
+        var receipt = data.getAsJsonObject("artifactReceipt");
+        var artifacts = receipt.getAsJsonArray("artifacts");
+        check(artifacts.size() >= 2 && artifacts.asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)
+            .anyMatch(item -> item.get("kind").getAsString().equals("har")), "receipt must list actual HAR and HAP candidates");
+        Files.writeString(outputPath.resolve("b3-artifact-receipt.json"), new com.google.gson.Gson().toJson(receipt));
+        clickAsync("quallens.build-artifact-select");
+        awaitFor("B3 artifact chooser", 15, () -> floatingControl(JOptionPane.class) != null);
+        ui(() -> {
+            var dialog = floatingControl(JOptionPane.class);
+            var choice = Arrays.stream(dialog.getSelectionValues()).filter(value -> value.toString().endsWith("-unsigned.hap"))
+                .findFirst().orElseThrow();
+            dialog.setInputValue(choice); dialog.setValue(JOptionPane.OK_OPTION); return null;
+        });
+        awaitFor("B3 selected archive starts governance", 30, () -> newest() != null && newest() != build);
+        var analysis = ui(HostToolsCheck::newest);
+        awaitFor("B3 selected HAP analysis completes", 75, () -> Set.of("completed", "incomplete").contains(status(analysis)));
+        var run = (com.google.gson.JsonObject) analysis.getClass().getMethod("getResult").invoke(analysis);
+        var details = run.getAsJsonObject("data").getAsJsonObject("details");
+        var hash = details.getAsJsonObject("archive").get("hash").getAsString();
+        check(artifacts.asList().stream().map(com.google.gson.JsonElement::getAsJsonObject).anyMatch(row ->
+            row.get("path").getAsString().endsWith("-unsigned.hap") && hash.equals(row.get("hash").getAsString())),
+            "selected archive must match the offered receipt hash");
+        check(details.has("artifactBinding"), "analysis must retain the build receipt binding");
+        passed.add("real DevEco build lists HAP/HAR, chooses one archive and verifies its receipt hash in governance");
+    }
+
+    private static void verifyBuildDiagnostics(Path projectPath) throws Exception {
+        var project = Arrays.stream(ProjectManager.getInstance().getOpenProjects())
+            .filter(p -> projectPath.toString().equals(p.getBasePath())).findFirst().orElseThrow();
+        var relative = "entry/src/main/ets/pages/Index.ets";
+        var fixture = projectPath.resolve(relative);
+        check(Files.isRegularFile(fixture, LinkOption.NOFOLLOW_LINKS), "build fixture must be an ordinary source file");
+        var original = Files.readString(fixture);
+        var probe = "qualLensBuildDiagnosticProbe";
+        check(!original.contains(probe), "build diagnostic fixture already exists");
+        var invalid = original + "\nexport function " + probe + "(): number { return 'type mismatch'; }\n";
+        var badProperty = original + "\nexport function " + probe + "(value: string): string { return value.qualLensMissingField; }\n";
+        var badImport = "import { missingValue } from './QualLensMissingModule';\n" + original +
+            "\nexport function " + probe + "(): number { return missingValue; }\n";
+        var local = com.intellij.openapi.vfs.LocalFileSystem.getInstance();
+        var sourceFile = local.refreshAndFindFileByNioFile(fixture);
+        check(sourceFile != null, "build diagnostic fixture must be visible");
+        Callable<Object> build = () -> {
+            var previous = newest();
+            ui(() -> {
+                var controller = field(root(), "controller");
+                controller.getClass().getMethod("buildProjectAction").invoke(controller);
+                return null;
+            });
+            awaitFor("new DevEco build task", 25, () -> newest() != null && newest() != previous);
+            var task = newest();
+            awaitFor("real Hvigor build terminal state", 245, () -> !Set.of("queued", "running").contains(status(task)));
+            return task;
+        };
+        try {
+            check(Files.readString(fixture).equals(original), "build fixture was edited before test");
+            Files.writeString(fixture, invalid, StandardOpenOption.TRUNCATE_EXISTING);
+            refreshBuildFixture(sourceFile, invalid);
+            var failed = build.call();
+            var result = (com.google.gson.JsonObject) failed.getClass().getMethod("getRuntimeResult").invoke(failed);
+            var failureMessage = (String) failed.getClass().getMethod("getMessage").invoke(failed);
+            check("failed".equals(status(failed)) && result != null, "invalid type must fail real Hvigor build: " + status(failed) +
+                (result == null ? " · " + failureMessage.substring(0, Math.min(300, failureMessage.length())) : ""));
+            var data = result.getAsJsonObject("data");
+            check(data != null && data.has("firstDiagnostic"), "real Hvigor failure must expose a structured first diagnostic");
+            var first = data.getAsJsonObject("firstDiagnostic");
+            var advice = first.getAsJsonObject("guidance");
+            check(advice != null && "type-mismatch".equals(advice.get("kind").getAsString()) &&
+                !advice.get("verification").getAsString().isBlank(), "real ArkTS type error must expose guidance and a retest");
+            var loc = first.getAsJsonObject("location");
+            check(loc != null && relative.equals(loc.get("file").getAsString()),
+                "real first diagnostic must locate the fixture: " + first);
+            awaitWorkbenchControl("quallens.build-first-diagnostic");
+            var laf = com.intellij.ide.ui.LafManager.getInstance();
+            var originalTheme = ui(laf::getCurrentUIThemeLookAndFeel);
+            int originalWidth = ui(() -> root().getWidth());
+            try {
+                for (var theme : standardThemes(laf).entrySet()) {
+                    ui(() -> { laf.setCurrentUIThemeLookAndFeel(theme.getValue()); laf.updateUI(); return null; });
+                    awaitWorkbenchControl("quallens.build-first-diagnostic");
+                    var widths = new ArrayList<Integer>();
+                    for (int width : new int[]{340, 470, 820}) {
+                        int actual = resizeDocked(width, "first diagnostic");
+                        check(Math.abs(actual - width) <= 20 && ui(() -> fullyVisibleAction(
+                            named(root(), "quallens.build-first-diagnostic", true))), "first diagnostic action clipped at " + actual);
+                        widths.add(actual);
+                    }
+                    passed.add("first diagnostic action visible in " + (theme.getKey() ? "dark" : "light") + " at " + widths + " px");
+                }
+            } finally {
+                ui(() -> { laf.setCurrentUIThemeLookAndFeel(originalTheme); laf.updateUI(); return null; });
+                resizeDocked(originalWidth, "restore diagnostic width");
+            }
+            long actionStarted = System.nanoTime();
+            ui(() -> {
+                ((JButton) named(root(), "quallens.build-first-diagnostic", true)).doClick(0);
+                return null;
+            });
+            awaitOnEdt("editor opened at the real compiler position", 25, () -> {
+                var editor = FileEditorManager.getInstance(project).getSelectedTextEditor();
+                if (editor == null) return false;
+                var file = FileDocumentManager.getInstance().getFile(editor.getDocument());
+                return file != null && file.getPath().equals(fixture.toString()) &&
+                    editor.getCaretModel().getLogicalPosition().line + 1 == loc.get("line").getAsInt();
+            });
+            passed.add("real ArkTS compile failure: first diagnostic and offline guidance; one action to source in " +
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - actionStarted) + " ms (host automation)");
+            var variants = java.util.List.of(Map.entry(badProperty, "missing-property"), Map.entry(badImport, "module-resolution"));
+            var expectedSource = invalid;
+            for (var variant : variants) {
+                check(Files.readString(fixture).equals(expectedSource), "diagnostic fixture changed between builds");
+                Files.writeString(fixture, variant.getKey(), StandardOpenOption.TRUNCATE_EXISTING);
+                expectedSource = variant.getKey();
+                refreshBuildFixture(sourceFile, expectedSource);
+                var task = build.call();
+                var run = (com.google.gson.JsonObject) task.getClass().getMethod("getRuntimeResult").invoke(task);
+                check("failed".equals(status(task)) && run != null, "compiler probe must fail: " + variant.getValue());
+                var diagnostic = run.getAsJsonObject("data").getAsJsonObject("firstDiagnostic");
+                check(diagnostic != null && variant.getValue().equals(diagnostic.getAsJsonObject("guidance").get("kind").getAsString()),
+                    "real ArkTS guidance " + variant.getValue() + ": " + diagnostic);
+                passed.add("real ArkTS diagnostic selected " + variant.getValue());
+            }
+        } finally {
+            var current = Files.readString(fixture);
+            check(java.util.List.of(invalid, badProperty, badImport, original).contains(current),
+                "build fixture was edited by another operation; refusing to overwrite it");
+            if (!current.equals(original)) Files.writeString(fixture, original, StandardOpenOption.TRUNCATE_EXISTING);
+            refreshBuildFixture(sourceFile, original);
+        }
+        var rebuilt = build.call();
+        check("completed".equals(status(rebuilt)), "same build must complete after restoring the source: " + status(rebuilt));
+        passed.add("verified repaired source by rebuilding with the same DevEco workbench action");
+    }
+
+    private static void refreshBuildFixture(com.intellij.openapi.vfs.VirtualFile file, String expected) throws Exception {
+        // 等文件刷新及已打开文档的回读结束再启动构建，否则延迟的源码变化事件会取消刚开始的任务。
+        com.intellij.openapi.vfs.VfsUtil.markDirtyAndRefresh(false, false, false, file);
+        awaitOnEdt("DevEco observes the intended saved build source", 15, () -> {
+            var manager = FileDocumentManager.getInstance();
+            var document = manager.getDocument(file);
+            return document != null && !manager.isDocumentUnsaved(document) && expected.contentEquals(document.getCharsSequence());
+        });
+    }
+
+    private static void verifyDetectorEvidence(Path projectPath) throws Exception {
+        var original = outputPath.resolve("b2-detector-fixture.log");
+        var fixture = "fixture.cpp:8:3: runtime error: store to misaligned address 0x101 for type 'int', which requires 4 byte alignment\n" +
+            "    #0 0x200 in observe fixture.cpp:8:3\nSUMMARY: UndefinedBehaviorSanitizer: undefined-behavior fixture.cpp:8:3\n";
+        Files.writeString(original, fixture);
+        var managed = projectPath.resolve(".quallens/imports").resolve(sha256(Files.readAllBytes(original)));
+        var controller = ui(() -> field(root(), "controller"));
+        var state = ui(() -> controller.getClass().getMethod("getState").invoke(controller));
+        var report = state.getClass().getMethod("getReport");
+        String runId = null;
+        try {
+            ui(() -> { controller.getClass().getMethod("startFault", String.class).invoke(controller, original.toString()); return null; });
+            awaitFor("imported detector output displayed in the native fault result", 60,
+                () -> named(root(), "quallens.fault-detector", true) != null &&
+                    named(root(), "quallens.fault-detector-termination", true) != null);
+            runId = ui(() -> {
+                var run = (com.google.gson.JsonObject) report.invoke(state);
+                var data = run.getAsJsonObject("data");
+                check("native-diagnostic".equals(data.getAsJsonObject("triage").get("type").getAsString()) &&
+                    "not-established".equals(data.getAsJsonObject("facts").getAsJsonObject("sanitizer").get("termination").getAsString()) &&
+                    "NATIVE-UBSAN-ALIGNMENT".equals(data.getAsJsonObject("top1").getAsJsonObject("pattern").get("id").getAsString()),
+                    "standalone detector evidence must not be promoted to a system crash");
+                return run.get("runId").getAsString();
+            });
+            passed.add("native fault result imports a standalone UBSan report, displays detection and preserves unknown process termination");
+        } finally {
+            Files.deleteIfExists(managed.resolve("identity.json"));
+            Files.deleteIfExists(managed.resolve(original.getFileName()));
+            Files.deleteIfExists(managed);
+            if (runId != null && runId.matches("[A-Za-z0-9-]{1,128}"))
+                Files.deleteIfExists(projectPath.resolve(".quallens/runs").resolve(runId + ".json"));
+        }
+    }
+
     private static void workbenchReturn() throws Exception {
         ui(() -> {
             var panel = root();
@@ -2194,43 +2473,55 @@ public class HostToolsCheck {
             select.invoke(controller, other);
             check(selected.invoke(state) == other, "history uses the newly selected scan");
             back.invoke(panel);
-            check(page.invoke(panel).equals("history"), "back returns to history");
-            back.invoke(panel);
-            check(page.invoke(panel).equals("check-result"), "back returns to the first result page");
-            check(selected.invoke(state) == first, "returning to a scan must restore the original task");
-            controller.getClass().getMethod("showHistory").invoke(controller);
-            var archived = constructor.newInstance("Archive scan", false, "scan", true);
-            var replacement = constructor.newInstance("Reloaded archive scan", false, "scan", true);
-            for (var task : java.util.List.of(archived, replacement)) {
-                taskClass.getMethod("setStatus", String.class).invoke(task, "completed");
-                taskClass.getMethod("setRequestId", String.class).invoke(task, "quallens-test-archive");
-            }
+            check(page.invoke(panel).equals("home"), "back from a history result must land directly at home");
+            check(selected.invoke(state) == null, "home must clear the selected report");
+            var agent = constructor.newInstance("Old conversation", false, "agent", false);
+            var setStatus = taskClass.getMethod("setStatus", String.class);
+            setStatus.invoke(agent, "running");
             var service = field(controller, "service");
             @SuppressWarnings("unchecked")
             var tasks = (java.util.List<Object>) service.getClass().getMethod("getTasks").invoke(service);
             try {
-                tasks.add(archived);
-                select.invoke(controller, archived);
+                var runningScan = constructor.newInstance("Background scan", false, "scan", false);
+                setStatus.invoke(runningScan, "running");
+                select.invoke(controller, runningScan);
+                check(page.invoke(panel).equals("check-running"), "the scan opens the running page");
                 controller.getClass().getMethod("showHistory").invoke(controller);
-                tasks.remove(archived);
-                tasks.add(replacement);
                 back.invoke(panel);
-                check(selected.invoke(state) == replacement, "back uses the refreshed archive with the same identity");
+                check(page.invoke(panel).equals("home") && status(runningScan).equals("running"),
+                    "leaving nested history must skip the running page without cancelling the scan");
+                tasks.add(agent);
+                select.invoke(controller, agent);
+                var conversationId = state.getClass().getMethod("conversationId");
+                var oldConversation = conversationId.invoke(state);
+                composerCommand(controller).setText("old conversation draft");
                 controller.getClass().getMethod("showSettings").invoke(controller);
-                check(page.invoke(panel).equals("settings"), "settings opens above the archived report");
-                tasks.remove(replacement);
+                ((JComponent) panel).getActionMap().get("quallens.back").actionPerformed(
+                    new java.awt.event.ActionEvent(panel, 0, "escape"));
+                check(page.invoke(panel).equals("home") && selected.invoke(state) == null, "Escape must clear the task and land at home");
+                check(!conversationId.invoke(state).equals(oldConversation) &&
+                    state.getClass().getMethod("getConversationTask").invoke(state) == null &&
+                    composerCommand(controller).getText().isEmpty(), "return must reset the session and its draft");
+                check(status(agent).equals("running"), "return must leave the old task running");
+                composerCommand(controller).setText("new conversation draft");
+                controller.getClass().getMethod("submit").invoke(controller);
+                check(page.invoke(panel).equals("home") && composerCommand(controller).getText().equals("new conversation draft"),
+                    "a busy Agent must not reopen the old conversation or consume the new draft");
+                setStatus.invoke(agent, "completed");
+                var refresh = controller.getClass().getDeclaredMethod("refresh");
+                refresh.setAccessible(true);
+                refresh.invoke(controller);
+                check(page.invoke(panel).equals("home") && selected.invoke(state) == null &&
+                    composerCommand(controller).getText().equals("new conversation draft") && tasks.contains(agent),
+                    "background completion must retain the new draft and the old task record");
                 back.invoke(panel);
-                var landing = page.invoke(panel);
-                var restored = selected.invoke(state);
-                check(landing.equals("history") && restored == first, "back cannot reopen a removed archive; page="
-                    + landing + ", task=" + restored);
+                check(composerCommand(controller).getText().equals("new conversation draft"), "back on home must leave the draft alone");
             } finally {
-                tasks.remove(archived);
-                tasks.remove(replacement);
+                tasks.remove(agent);
             }
             return null;
         });
-        passed.add("workbench: return restores the original scan and respects refreshed or removed archives");
+        passed.add("workbench: report and Escape return to a fresh session; running and completed background Agent preserve the new draft");
     }
     private static int archivedScanRow(String id) throws Exception {
         if (!(named(root(), "quallens.history", true) instanceof JList<?> list)) return -1;
@@ -2277,9 +2568,16 @@ public class HostToolsCheck {
         String originalId = null;
         try {
             ui(() -> { controller.getClass().getMethod("openFaultForm").invoke(controller); return null; });
-            awaitFor("fault import explains explicit review after local analysis", 10,
-                () -> named(root(), "quallens.fault-review-boundary", true) != null &&
-                    named(root(), "quallens.fault-ai", true) == null);
+            awaitWorkbenchControl("quallens.fault-review-boundary");
+            check(ui(() -> named(root(), "quallens.fault-ai", true) == null),
+                "fault import explains explicit review after local analysis");
+            click("quallens.fault-empty-collect");
+            awaitFor("empty fault form opens device and observation-window fields", 10,
+                () -> named(root(), "quallens.tool-device", true) != null &&
+                    named(root(), "quallens.tool-bundleName", true) != null &&
+                    named(root(), "quallens.tool-fromSeconds", true) != null &&
+                    named(root(), "quallens.tool-toSeconds", true) != null);
+            ui(() -> { controller.getClass().getMethod("openFaultForm").invoke(controller); return null; });
             ui(() -> { controller.getClass().getMethod("startFault", String.class).invoke(controller, original.toString()); return null; });
             awaitFor("current imported fault exposes comparison", 60,
                 () -> named(root(), "quallens.fault-comparison-start", true) != null);
@@ -2294,6 +2592,9 @@ public class HostToolsCheck {
             awaitFor("denied review retains rule result", 15,
                 () -> named(root(), "quallens.fault-comparison-grid", true) != null &&
                     named(root(), "quallens.fault-comparison-start", true) != null);
+            check(ui(() -> named(root(), "quallens.fault-review-selection", true) != null &&
+                named(root(), "quallens.fault-review-scope", true) != null &&
+                named(root(), "quallens.fault-review-delta", true) == null), "denied review shows the planned scope without a difference");
             clickAsync("quallens.fault-comparison-start");
             acceptComparisonModel();
             awaitFor("in-flight comparison exposes approve and cancel", 10,
@@ -2310,7 +2611,8 @@ public class HostToolsCheck {
                 () -> named(root(), "quallens.approval-allow", true) != null);
             click("quallens.approval-allow");
             awaitFor("comparison becomes exportable", 30,
-                () -> named(root(), "quallens.fault-comparison-export", true) != null);
+                () -> named(root(), "quallens.fault-comparison-export", true) != null &&
+                    named(root(), "quallens.fault-review-delta", true) != null);
             int currentWidth = ui(() -> root().getWidth());
             try {
                 resizeDocked(750, "wide crash comparison");
@@ -3033,11 +3335,15 @@ public class HostToolsCheck {
                 check(view != null && view.getClass().getMethod("getReport").invoke(view) == report,
                     "first full report must reuse the already finished scan projection");
                 root().getClass().getMethod("back").invoke(root());
-                check(named(root(), "quallens.check-findings", true) != null, "full report back must restore the original scan");
+                if (!legacyBaseline) {
+                    check(rootPage().equals("home"), "full report back goes directly home");
+                    controller.getClass().getMethod("selectTask", task.getClass()).invoke(controller, task);
+                }
+                check(named(root(), "quallens.check-findings", true) != null, "the original scan can still be opened");
                 return null;
             });
-            passed.add(verifyDeferredReport ? "report: unopened full report uses the finished scan on first entry and returns to the same result"
-                : "report: existing report card uses this round's scan and returns to the same result");
+            passed.add(verifyDeferredReport ? "report: unopened full report uses the finished scan on first entry; the scan remains available"
+                : "report: existing report card uses this round's scan; the scan remains available");
         }
         var finding = verifyUnopened ? findingOf(openProjectFinding(relative, rule, report.getAsJsonArray("findings").size())) : ui(() -> {
             var list = (JList<?>) named(root(), "quallens.check-findings", true);
@@ -3096,11 +3402,18 @@ public class HostToolsCheck {
         if (verifyUnopened) passed.add("report: jump opened the previously closed image source at its reported offset");
         passed.add("check: real project scan and navigation to the reported source offset");
         // A2: the definition/references/callers actions must be wired in the real host.
-        // The jump above opened the finding detail page; return to the result list first.
+        // Open the same scan again after leaving the finding detail.
         // The scan's first entry finding anchors at an ArkUI component whose definition is an
         // SDK declaration. Select a finding anchored at a project-declared state symbol so the
         // definition resolves inside the validation project and the jump is verifiable.
-        ui(() -> { root().getClass().getMethod("back").invoke(root()); return null; });
+        ui(() -> {
+            root().getClass().getMethod("back").invoke(root());
+            if (!legacyBaseline) {
+                check(rootPage().equals("home"), "finding detail back goes directly home");
+                controller.getClass().getMethod("selectTask", task.getClass()).invoke(controller, task);
+            }
+            return null;
+        });
         await("project scan result list restored", () -> named(root(), "quallens.check-findings", true) != null);
         var symbolRow = openProjectFinding("entry/src/main/ets/components/LabExamples.ets", "ARKUI-STATE-FANOUT",
             report.getAsJsonArray("findings").size());
@@ -3531,6 +3844,279 @@ public class HostToolsCheck {
         return null;
     }
 
+    private static void verifyUiDesign(Path project) throws Exception {
+        var controller = ui(() -> field(root(), "controller"));
+        var service = field(controller, "service");
+        var type = service.getClass();
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var entered = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        var cancellationEntered = new CountDownLatch(1);
+        var cancellationDone = new CountDownLatch(1);
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/chat/completions", exchange -> {
+            try {
+                exchange.getRequestBody().readNBytes(1024 * 1024);
+                int call = calls.incrementAndGet();
+                if (call == 1) { entered.countDown(); resume.await(25, TimeUnit.SECONDS); }
+                if (call == 4) {
+                    cancellationEntered.countDown();
+                    cancellationDone.await(30, TimeUnit.SECONDS);
+                    return;
+                }
+                var spec = com.google.gson.JsonParser.parseString("""
+                    {"id":"login","title":"社区登录","primaryTask":"居民使用手机号登录",
+                     "pageType":"form","sections":[{"type":"form","fields":[
+                      {"label":"手机号","type":"tel","required":true},{"label":"密码","type":"password","required":true,"minLength":6}]}],
+                     "primaryAction":{"label":"登录","intent":"submit"}}
+                    """).getAsJsonObject();
+                if (call == 1) spec.addProperty("unknownField", true);
+                if (call == 3) spec.addProperty("title", "居民登录");
+                var payload = new com.google.gson.JsonObject(); payload.add("spec", spec);
+                var decision = new com.google.gson.JsonObject(); decision.addProperty("type", "tool");
+                decision.addProperty("tool", "ui-design.generate"); decision.addProperty("text", "生成登录页");
+                decision.add("arguments", payload); decision.add("citations", new com.google.gson.JsonArray());
+                var message = new com.google.gson.JsonObject(); message.addProperty("content", decision.toString());
+                var choice = new com.google.gson.JsonObject(); choice.add("message", message); choice.addProperty("finish_reason", "stop");
+                var options = new com.google.gson.JsonArray(); options.add(choice);
+                var response = new com.google.gson.JsonObject(); response.add("choices", options);
+                byte[] bytes = response.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, bytes.length); exchange.getResponseBody().write(bytes);
+            } catch (Exception failure) {
+                try { exchange.sendResponseHeaders(500, -1); } catch (java.io.IOException ignored) {}
+            } finally { exchange.close(); }
+        });
+        server.start();
+        try {
+            var options = readDesignHostSettings(service);
+            var modelType = type.getClassLoader().loadClass("io.quallens.service.QualLensPreferences$ModelOptions");
+            var local = modelType.getConstructor(String.class, String.class, String.class, String.class).newInstance(
+                "ui-design-local", "UI design fixture", "http://127.0.0.1:" + server.getAddress().getPort() + "/v1", "fixture");
+            modelType.getMethod("setTools", Boolean.class).invoke(local, false);
+            modelType.getMethod("setContextTokens", Integer.class).invoke(local, 131072);
+            @SuppressWarnings("unchecked")
+            var models = (java.util.List<Object>) options.getClass().getMethod("getModels").invoke(options);
+            models.clear(); models.add(local);
+            options.getClass().getMethod("setActiveModelId", String.class).invoke(options, "ui-design-local");
+            var codec = type.getClassLoader().loadClass("io.quallens.service.AgentConfigCodec");
+            var save = codec.getMethod("modelSettingsSave", options.getClass()).invoke(codec.getField("INSTANCE").get(null), options);
+            ((CompletableFuture<?>) type.getMethod("modelSettings", com.google.gson.JsonObject.class, char[].class)
+                .invoke(service, save, (Object) null)).get(20, TimeUnit.SECONDS);
+            click("quallens.home-ui-design");
+            awaitWorkbenchControl("quallens.design-brief-desc");
+            awaitFor("local UI model visible in chooser", 25, () -> {
+                var combo = (JComboBox<?>) named(root(), "quallens.model-choice", true);
+                return combo != null && combo.getItemCount() >= 2;
+            });
+            ui(() -> {
+                ((JComboBox<?>) named(root(), "quallens.model-choice", true)).setSelectedIndex(1);
+                return null;
+            });
+            click("quallens.design-brief-submit");
+            awaitWorkbenchControl("quallens.design-brief-error");
+            int narrow = resizeDocked(340, "设计需求窄栏");
+            ui(() -> {
+                check(named(root(), "quallens.design-brief-product", true) == null, "advanced brief must start collapsed");
+                ((JTextArea) named(root(), "quallens.design-brief-desc", true)).setText("为社区居民设计一页登录，支持手机号和密码，显示表单错误与重试入口。");
+                return null;
+            });
+            screenshot("brief-narrow");
+            click("quallens.design-brief-submit");
+            if (!entered.await(30, TimeUnit.SECONDS)) {
+                screenshot("design-start-failure");
+                throw new AssertionError("workbench design did not reach local model");
+            }
+            Object first = ui(HostToolsCheck::newest);
+            awaitWorkbenchControl("quallens.design-stage-design");
+            screenshot("design-running");
+            ui(() -> { root().getClass().getMethod("back").invoke(root()); return null; });
+            awaitWorkbenchControl("quallens.home-ui-design");
+            awaitWorkbenchControl("quallens.background-task");
+            click("quallens.background-task");
+            awaitWorkbenchControl("quallens.design-stage-design");
+            resume.countDown();
+            awaitUiDesign(first, 1);
+            var firstRecord = designRecord(first);
+            var firstId = firstRecord.get("designId").getAsString();
+            check(calls.get() == 2, "first turn must stop after a single repaired attempt; model calls=" + calls.get());
+            awaitWorkbenchControl("quallens.design-preview-" + firstId);
+            check(ui(() -> named(root(), "quallens.design-pages-" + firstId, true) == null &&
+                named(root(), "quallens.conversation-error", true) == null), "single-page result leaked chooser or error");
+            screenshot("result-narrow");
+            resizeDocked(470, "设计结果常规栏");
+            screenshot("result-regular");
+            check(resizeDocked(820, "设计结果宽栏") >= narrow + 140, "wide layout not exercised");
+            screenshot("result-wide");
+            click("quallens.conversation-expand");
+            awaitWorkbenchControl("quallens.design-technical");
+            check(ui(() -> named(root(), "quallens.conversation-tools", true) == null), "raw observations were exposed");
+            click("quallens.design-preview-" + firstId);
+            if (com.intellij.ui.jcef.JBCefApp.isSupported()) {
+                awaitFor("managed UI preview window", 18, () -> uiDesignDialog() != null);
+                checkUiDesignCanvas(controller);
+                ui(() -> { uiDesignDialog().dispose(); return null; });
+            }
+            click("quallens.design-continue-" + firstId);
+            awaitWorkbenchControl("quallens.design-brief-revision");
+            ui(() -> {
+                check(named(root(), "quallens.design-brief-kept", true) != null, "revision must show preserved scope");
+                ((JTextArea) named(root(), "quallens.design-brief-revision", true)).setText("标题改成居民登录。");
+                return null;
+            });
+            click("quallens.design-brief-submit");
+            Object second = ui(HostToolsCheck::newest);
+            check(second != first, "revision did not create a new turn");
+            awaitUiDesign(second, 2);
+            var record = designRecord(second);
+            var id = record.get("designId").getAsString();
+            check(calls.get() == 3 && record.get("parentDesignId").getAsString().equals(firstId)
+                && record.getAsJsonObject("previousPreview") != null, "scoped revision must keep the previous design");
+            awaitWorkbenchControl("quallens.design-more-" + id);
+            click("quallens.design-more-" + id);
+            awaitWorkbenchControl("quallens.design-before-" + id);
+            clickAsync("quallens.design-export-" + id);
+            var exported = outputPath.resolve("ui-design-v2.html");
+            awaitFor("exported UI design file", 25, () -> {
+                if (Files.isRegularFile(exported)) return true;
+                for (var candidate : Window.getWindows()) if (candidate.isShowing()) {
+                    var chooser = showingComponent(candidate, JFileChooser.class);
+                    if (chooser != null) {
+                        check(chooser.getSelectedFile().getName().equals("ui-design-v2.html"), "export name missing version");
+                        chooser.setSelectedFile(exported.toFile()); chooser.approveSelection(); return true;
+                    }
+                }
+                return false;
+            });
+            awaitOnEdt("export copied exact bytes", 20, () -> Files.isRegularFile(exported) && Files.size(exported) > 0);
+            check(Files.mismatch(exported, project.resolve(record.getAsJsonObject("htmlArtifact").get("path").getAsString())) == -1,
+                "export did not match the registered artifact");
+            ui(() -> {
+                for (var candidate : Window.getWindows()) if (candidate.isShowing()) {
+                    var pane = showingComponent(candidate, JOptionPane.class);
+                    if (pane != null) pane.setValue(JOptionPane.OK_OPTION);
+                }
+                return null;
+            });
+            Files.writeString(outputPath.resolve("design-evidence.json"), record.toString());
+            ui(() -> {
+                root().getClass().getMethod("back").invoke(root());
+                controller.getClass().getMethod("showHistory").invoke(controller);
+                return null;
+            });
+            awaitOnEdt("history contains the completed design", 20, () -> {
+                var list = (JList<?>) named(root(), "quallens.history", true);
+                if (list == null) return false;
+                for (int i = 0; i < list.getModel().getSize(); i++) {
+                    var item = designRecord(list.getModel().getElementAt(i));
+                    if (item != null && id.equals(item.get("designId").getAsString())) {
+                        list.setSelectedIndex(i); return true;
+                    }
+                }
+                return false;
+            });
+            awaitWorkbenchControl("quallens.design-preview-" + id);
+            ui(() -> { root().getClass().getMethod("back").invoke(root()); return null; });
+            click("quallens.home-ui-design");
+            ui(() -> {
+                ((JTextArea) named(root(), "quallens.design-brief-desc", true)).setText("为店长做一页设备列表，显示状态并能筛选告警。");
+                return null;
+            });
+            click("quallens.design-brief-submit");
+            check(cancellationEntered.await(20, TimeUnit.SECONDS), "cancel test did not reach the model");
+            var cancelled = ui(HostToolsCheck::newest);
+            click("quallens.stop");
+            awaitFor("design cancelled", 20, () -> status(cancelled).equals("cancelled"));
+            check(designRecord(cancelled) == null, "cancelled task exposes a design artifact");
+            passed.add("UI design in isolated DevEco: brief validation, model stage, background return, same-page recovery, three docked widths, managed JCEF interaction, scoped revision, exact export, history and cancellation");
+        } finally { cancellationDone.countDown(); resume.countDown(); server.stop(0); }
+    }
+
+    private static Object readDesignHostSettings(Object service) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(12);
+        while (true) {
+            try {
+                return ((CompletableFuture<?>) service.getClass().getMethod("refreshPreferences").invoke(service)).get(12, TimeUnit.SECONDS);
+            } catch (java.util.concurrent.ExecutionException error) {
+                // 隔离宿主首次启动会并行迁移工程配置；只等待明确的短暂抢锁错误。
+                if (!String.valueOf(error.getCause()).contains("CONFIG_BUSY") || System.nanoTime() >= deadline) throw error;
+                Thread.sleep(250);
+            }
+        }
+    }
+
+    private static void checkUiDesignCanvas(Object controller) throws Exception {
+        var browser = ui(() -> {
+            Object wrapper = field(field(controller, "designHtmlPreview"), "previewWindow");
+            var binding = Arrays.stream(wrapper.getClass().getDeclaredFields())
+                .filter(candidate -> com.intellij.ui.jcef.JBCefBrowser.class.isAssignableFrom(candidate.getType()))
+                .findFirst().orElseThrow();
+            binding.setAccessible(true);
+            return (com.intellij.ui.jcef.JBCefBrowser) binding.get(wrapper);
+        });
+        String ready = "document.querySelector('h1')?.textContent === '社区登录' && document.querySelector('[data-state-select]')?.options.length === 5";
+        awaitJcef(browser, ready);
+        var devtools = browser.getCefBrowser().getDevToolsClient();
+        check("invalid".equals(cefValue(devtools, "document.querySelector('[data-demo-form] button[type=submit]').click(); document.querySelector('.page.active').dataset.previewState")),
+            "JCEF form could not show the invalid state");
+        check(Boolean.TRUE.equals(cefValue(devtools, """
+            (() => {
+              const theme = document.querySelector('[data-theme-select]');
+              theme.value = 'light'; theme.dispatchEvent(new Event('change'));
+              const el = document.querySelector('.page.active .device-content');
+              return document.body.dataset.theme === 'light' && el.clientWidth > 240 && el.clientHeight > 240;
+            })()
+            """)), "JCEF did not lay out the device canvas or switch theme");
+        Files.writeString(outputPath.resolve("jcef-interaction.txt"), "Loaded generated form, state menu works, input error shown, theme switches.\n");
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+        do {
+            String capture = devtools.executeDevToolsMethod("Page.captureScreenshot",
+                "{\"format\":\"png\",\"fromSurface\":true,\"captureBeyondViewport\":false}").get(8, TimeUnit.SECONDS);
+            byte[] bytes = Base64.getDecoder().decode(com.google.gson.JsonParser.parseString(capture).getAsJsonObject().get("data").getAsString());
+            var bitmap = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(bytes));
+            if (bitmap != null) {
+                var colors = new java.util.HashSet<Integer>();
+                for (int x = 0; x < bitmap.getWidth(); x += 5)
+                    for (int y = 0; y < bitmap.getHeight(); y += 5) colors.add(bitmap.getRGB(x, y));
+                if (colors.size() >= 12) {
+                    Files.write(outputPath.resolve("generated-preview.png"), bytes);
+                    return;
+                }
+            }
+            Thread.sleep(200);
+        } while (System.nanoTime() < deadline);
+        Files.writeString(outputPath.resolve("jcef-capture-limitation.txt"), "JCEF reported DOM and interactions but no readable composited frame.");
+    }
+
+    private static Object cefValue(org.cef.browser.CefDevToolsClient devtools, String expression) throws Exception {
+        var request = new com.google.gson.JsonObject();
+        request.addProperty("expression", expression); request.addProperty("returnByValue", true);
+        var value = com.google.gson.JsonParser.parseString(devtools.executeDevToolsMethod("Runtime.evaluate", request.toString())
+            .get(5, TimeUnit.SECONDS)).getAsJsonObject().getAsJsonObject("result").get("value");
+        if (value == null || !value.isJsonPrimitive()) return null;
+        return value.getAsJsonPrimitive().isBoolean() ? value.getAsBoolean() : value.getAsString();
+    }
+
+    private static Dialog uiDesignDialog() {
+        return Arrays.stream(Window.getWindows()).filter(Window::isShowing).filter(Dialog.class::isInstance).map(Dialog.class::cast)
+            .filter(dialog -> Set.of("QualLens · UI 设计预览", "QualLens · UI design preview").contains(dialog.getTitle())).findFirst().orElse(null);
+    }
+
+    private static void awaitUiDesign(Object task, int expectedVersion) throws Exception {
+        // 版本号在历史中可以重复，只等待当前点击启动的任务。
+        awaitFor("design task terminal", 60, () -> !Set.of("queued", "running").contains(status(task)));
+        var record = designRecord(task);
+        check("completed".equals(status(task)) && record != null && record.get("version").getAsInt() == expectedVersion,
+            "current design turn did not produce version " + expectedVersion + ": " + status(task));
+    }
+
+    private static com.google.gson.JsonObject designRecord(Object task) throws Exception {
+        var result = (com.google.gson.JsonObject) task.getClass().getMethod("getResult").invoke(task);
+        var data = result == null ? null : result.getAsJsonObject("data");
+        var designs = data == null ? null : data.getAsJsonArray("designs");
+        return designs == null || designs.isEmpty() ? null : designs.get(0).getAsJsonObject();
+    }
+
     private static void workbenchDesignRevision() throws Exception {
         var controller = ui(() -> field(root(), "controller"));
         ui(() -> {
@@ -3550,6 +4136,8 @@ public class HostToolsCheck {
             controller.getClass().getMethod("selectTask", taskClass).invoke(controller, task);
             return null;
         });
+        click("quallens.design-continue-revision-fixture");
+        click("quallens.design-more-revision-fixture");
         await("displayed design page picker", () -> named(root(), "quallens.design-pages-revision-fixture", true) instanceof JComboBox);
         ui(() -> {
             var picker = (JComboBox<?>) named(root(), "quallens.design-pages-revision-fixture", true);
@@ -3560,7 +4148,7 @@ public class HostToolsCheck {
             composerCommand(controller).setText("改成库存设置");
             return null;
         });
-        click("quallens.design-continue-revision-fixture");
+        click("quallens.design-revise-page-revision-fixture");
         awaitFor("revision brief card", 20, () -> named(root(), "quallens.design-brief", true) != null &&
             named(root(), "quallens.design-brief-revision", true) instanceof JTextArea);
         ui(() -> {
@@ -3583,9 +4171,8 @@ public class HostToolsCheck {
                 "short revision must show the model selection action; message=" + (error == null ? "<unavailable>" : error.getText()));
             return null;
         });
-        click("quallens.design-brief-adjust");
-        check(ui(() -> named(root(), "quallens.design-brief-palette-harmony", true) != null),
-            "revision card can expand inherited visual options");
+        check(ui(() -> named(root(), "quallens.design-brief-kept", true) != null),
+            "revision card states which design parameters stay fixed");
         click("quallens.design-brief-close");
         awaitFor("closing design brief returns to result", 20, () -> named(root(), "quallens.design-brief", true) == null);
         passed.add("workbench: selects a page, pins the revision in an in-conversation card, shows prior preview and preserves drafts without a model");
@@ -3698,7 +4285,7 @@ public class HostToolsCheck {
         await("generate action in the prior catalog", () -> named(root(), "quallens.docs-generate", true) instanceof AbstractButton b &&
             b.isEnabled() && named(root(), "quallens.docs-detail-reader", true) == null);
         workbenchDeepDocs(projectPath, trace);
-        passed.add("docs detail probe: catalog-only wait failed; visible title action restores catalog and real generation succeeds");
+        passed.add("docs detail probe: catalog-only wait failed; in-page return restores catalog and real generation succeeds");
     }
 
     private record DocsTransitionTrace(com.intellij.openapi.project.Project project, int round, long startedNs) {
@@ -3805,6 +4392,7 @@ public class HostToolsCheck {
                 return null;
             });
             var action = "quallens.design-component-" + id;
+            click("quallens.design-more-" + id);
             await("component action", () -> named(root(), action, true) instanceof AbstractButton);
             ui(() -> {
                 check(!named(root(), action, true).isEnabled(), "page without hints cannot generate");
@@ -4485,8 +5073,13 @@ public class HostToolsCheck {
                 .anyMatch(f -> f.getPath().equals(projectPath.resolve(sourcePath).toString()));
         });
         screenshot("appgallery-detail");
-        ui(() -> { root().getClass().getMethod("back").invoke(root()); return null; });
-        await("review detail return", () -> named(root(), "quallens.appgallery-summary", true) != null);
+        ui(() -> {
+            root().getClass().getMethod("back").invoke(root());
+            check(rootPage().equals("home"), "review detail back goes directly home");
+            controller.getClass().getMethod("selectTask", reviewTask.getClass()).invoke(controller, reviewTask);
+            return null;
+        });
+        await("review result reopened", () -> named(root(), "quallens.appgallery-summary", true) != null);
         ui(() -> {
             ((JTextField) named(root(), "quallens.appgallery-search", true)).setText("");
             ((JComboBox<?>) named(root(), "quallens.appgallery-detector", true)).setSelectedIndex(1);
@@ -4818,50 +5411,92 @@ public class HostToolsCheck {
         var label = named(modelDialog(), name, true);
         return label instanceof JTextArea area ? area.getText() : label instanceof JLabel value ? value.getText() : "";
     }
-    /** 仅在隔离宿主中读取本机指定文件，真实密码控件将密钥送入产品的加密通道。 */
-    private static void configureLiveVault(Path projectPath) throws Exception {
+    /** 测试真实宿主的遮罩、单次提交、显式查看和地址切换；本机夹具不读取真实凭据。 */
+    private static void chooseCustomModel(Container dialog) {
+        var providers = (JComboBox<?>) named(dialog, "quallens.settings-model-provider", true);
+        for (int i = 0; i < providers.getItemCount(); i++) {
+            if (Set.of("自定义 URL", "Custom URL").contains(providers.getItemAt(i).toString())) {
+                providers.setSelectedIndex(i);
+                return;
+            }
+        }
+        throw new AssertionError("the shared model editor must support custom URLs");
+    }
+    private static void configureModelSettings(Path projectPath, boolean synthetic) throws Exception {
         settings();
         ui(() -> { ((JTabbedPane) named(root(), "quallens.settings-tabs", true)).setSelectedIndex(1); return null; });
         clickAsync("quallens.settings-model-add");
         await("DeepSeek model editor", () -> modelDialog() != null);
         check(ui(() -> ((JCheckBox) named(modelDialog(), "quallens.settings-active-model", true)).isSelected()),
             "the first model is selected by default");
-        var file = projectPath.getParent().getParent().resolve(".local-model-key");
-        var props = Files.readAttributes(file, java.nio.file.attribute.PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-        check(props.isRegularFile() && props.size() > 0 && props.size() <= 4096 &&
-            props.permissions().stream().allMatch(p -> p.toString().startsWith("OWNER_")), "private verification credential file");
-        var bytes = new byte[(int) props.size()];
-        try (var input = Files.newInputStream(file, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
-            check(input.readNBytes(bytes, 0, bytes.length) == bytes.length && input.read() == -1, "verification credential was read completely");
+        final byte[] bytes;
+        if (synthetic) {
+            var address = Files.readString(outputPath.resolve("model-fixture-address.txt")).strip();
+            ui(() -> {
+                var endpoint = (JTextField) named(modelDialog(), "quallens.settings-endpoint", true);
+                check(endpoint.getText().equals("https://api.deepseek.com"), "the shared entry offers the official preset");
+                chooseCustomModel(modelDialog());
+                ((JComboBox<?>) named(modelDialog(), "quallens.settings-model-protocol", true)).setSelectedItem("local");
+                endpoint.setText(address);
+                ((JTextField) named(modelDialog(), "quallens.settings-model", true)).setText("fixture-model");
+                return null;
+            });
+            bytes = "local-fixture-key-085".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        } else {
+            var file = projectPath.getParent().getParent().resolve(".local-model-key");
+            var props = Files.readAttributes(file, java.nio.file.attribute.PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            check(props.isRegularFile() && props.size() > 0 && props.size() <= 4096 &&
+                props.permissions().stream().allMatch(p -> p.toString().startsWith("OWNER_")), "private verification credential file");
+            bytes = new byte[(int) props.size()];
+            try (var input = Files.newInputStream(file, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
+                check(input.readNBytes(bytes, 0, bytes.length) == bytes.length && input.read() == -1, "verification credential was read completely");
+            }
         }
         try {
             ui(() -> {
                 var keyField = (JPasswordField) named(modelDialog(), "quallens.settings-model-api-key", true);
                 check(keyField.getEchoChar() != 0, "masked API key control");
                 keyField.setText(new String(bytes, java.nio.charset.StandardCharsets.UTF_8).strip());
-                ((JTextField) named(modelDialog(), "quallens.settings-model-name", true)).setText("DeepSeek · deepseek-flash");
+                ((JTextField) named(modelDialog(), "quallens.settings-model-name", true)).setText(synthetic ? "Local model fixture" : "DeepSeek · deepseek-flash");
                 return null;
             });
         } finally { Arrays.fill(bytes, (byte) 0); }
         modelAction("quallens.settings-model-probe");
-        awaitFor("draft key connects to real DeepSeek", 30, () -> modelLabel("quallens.settings-model-probe-status").matches("(?s).*(Connected|连接成功).*"));
-        passed.add("model-vault-draft-probe: masked input and successful unsaved-key DeepSeek request");
-        EventQueue.invokeLater(() -> ((JButton) named(modelDialog(), "quallens.settings-model-vault-unlock", true)).doClick(0));
-        await("vault passphrase dialog", () -> visibleByName("quallens.settings-model-vault-passphrase") instanceof JPasswordField);
+        awaitFor("draft key connects", 30, () -> modelLabel("quallens.settings-model-probe-status").matches("(?s).*(Connected|连接成功).*"));
+        passed.add("model-settings-draft-probe: masked input and successful unsaved-key request");
+        modelAction("quallens.settings-dialog-confirm");
+        await("model configuration saved", () -> modelDialog() == null);
+        var service = ui(() -> field(field(root(), "controller"), "service"));
+        var stored = ((CompletableFuture<?>) service.getClass().getMethod("refreshPreferences").invoke(service)).get(20, TimeUnit.SECONDS);
+        var id = (String) stored.getClass().getMethod("getActiveModelId").invoke(stored);
+        check(!id.isBlank(), "one Save action persisted the model, key and default");
         ui(() -> {
-            var passphrase = (JPasswordField) visibleByName("quallens.settings-model-vault-passphrase");
-            passphrase.setText(java.util.UUID.randomUUID().toString());
-            answerModal(passphrase, JOptionPane.OK_OPTION);
+            check(named(root(), "quallens.settings-model-card-" + id, true) != null &&
+                named(root(), "quallens.settings-provider-add-" + id, true) == null &&
+                named(root(), "quallens.settings-model-url-add", true) == null &&
+                named(root(), "quallens.settings-model-add", true) instanceof JButton,
+                "settings must show the saved model and one shared add entry");
             return null;
         });
-        await("vault unlocked", () -> named(modelDialog(), "quallens.settings-model-key-save", true).isEnabled());
-        modelAction("quallens.settings-model-key-save");
-        await("key encrypted and removed from field", () ->
-            modelLabel("quallens.settings-model-vault-status").matches("(?s).*(Encrypted key saved|已加密保存).*") &&
-            ((JPasswordField) named(modelDialog(), "quallens.settings-model-api-key", true)).getDocument().getLength() == 0);
-        var vault = Path.of(System.getProperty("user.home"), ".quallens", "model-vault", "keys.json");
-        var sealed = com.google.gson.JsonParser.parseString(Files.readString(vault)).getAsJsonObject();
-        check(sealed.keySet().equals(Set.of("version", "salt", "nonce", "data", "tag")), "isolated vault persists ciphertext only");
+        clickAsync("quallens.settings-model-edit-" + id);
+        await("saved model editor", () -> modelDialog() != null);
+        check(ui(() -> {
+            var field = (JPasswordField) named(modelDialog(), "quallens.settings-model-api-key", true);
+            return field.getEchoChar() != 0 && field.getDocument().getLength() == 0;
+        }), "saved key is never shown by default");
+        modelAction("quallens.settings-model-key-reveal");
+        await("saved key revealed after explicit click", () -> {
+            var field = (JPasswordField) named(modelDialog(), "quallens.settings-model-api-key", true);
+            return field.getEchoChar() == 0 && field.getDocument().getLength() > 0;
+        });
+        ui(() -> {
+            var field = (JPasswordField) named(modelDialog(), "quallens.settings-model-api-key", true);
+            var key = field.getPassword();
+            try { if (synthetic) check(Arrays.equals(key, "local-fixture-key-085".toCharArray()), "the exact saved test key is shown"); }
+            finally { Arrays.fill(key, '\0'); }
+            return null;
+        });
+        modelAction("quallens.settings-model-key-reveal");
         modelAction("quallens.settings-model-probe");
         awaitFor("saved key connects to real DeepSeek", 30, () -> modelLabel("quallens.settings-model-probe-status").matches("(?s).*(Connected|连接成功).*"));
         modelAction("quallens.settings-model-list");
@@ -4877,24 +5512,27 @@ public class HostToolsCheck {
             } else passed.add("model-catalog: explicit manual entry fallback was displayed");
             return null;
         });
-        check(ui(() -> ((JCheckBox) named(modelDialog(), "quallens.settings-active-model", true)).isSelected()),
-            "background settings refresh must not reset the first model's active checkbox");
-        modelAction("quallens.settings-dialog-confirm");
-        await("model configuration saved", () -> modelDialog() == null);
-        var service = ui(() -> field(field(root(), "controller"), "service"));
-        var stored = ((CompletableFuture<?>) service.getClass().getMethod("refreshPreferences").invoke(service)).get(20, TimeUnit.SECONDS);
-        check(!((String) stored.getClass().getMethod("getActiveModelId").invoke(stored)).isBlank(),
-            "the displayed Save action persisted an active model");
+        modelAction("quallens.settings-model-key-reveal");
+        await("key revealed before switching address", () -> ((JPasswordField) named(modelDialog(),
+            "quallens.settings-model-api-key", true)).getEchoChar() == 0);
+        ui(() -> {
+            ((JTextField) named(modelDialog(), "quallens.settings-endpoint", true)).setText("http://127.0.0.1:1/v1");
+            var field = (JPasswordField) named(modelDialog(), "quallens.settings-model-api-key", true);
+            check(field.getEchoChar() != 0 && field.getDocument().getLength() == 0, "editing the address clears displayed key");
+            return null;
+        });
+        modelAction("quallens.settings-dialog-cancel");
+        await("model editor closed", () -> modelDialog() == null);
         ui(() -> {
             var controller = field(root(), "controller");
             controller.getClass().getMethod("newTask").invoke(controller);
             activateWorkbench();
             return null;
         });
-        passed.add("model-vault-saved-probe: encrypted provider key resolves after clearing the editor");
+        passed.add("model-settings-saved-probe: one save, show and hide, address isolation and persisted-key test");
     }
-    private static void modelVaultFlow(Path projectPath) throws Exception {
-        configureLiveVault(projectPath);
+    private static void liveModelSettingsFlow(Path projectPath) throws Exception {
+        configureModelSettings(projectPath, false);
         var controller = ui(() -> field(root(), "controller"));
         awaitWorkbenchControl("quallens.model-context");
         check(ui(() -> ((JButton) named(root(), "quallens.model-context", true)).getText().endsWith("/ 1M")), "Flash shows provider window");
@@ -4907,7 +5545,7 @@ public class HostToolsCheck {
         await("DeepSeek high/max reasoning options", () -> visibleByName("quallens.model-reasoning-high") != null &&
             visibleByName("quallens.model-reasoning-max") != null && visibleByName("quallens.model-reasoning-low") == null);
         ui(() -> { ((JMenuItem) visibleByName("quallens.model-reasoning-high")).doClick(0); return null; });
-        var first = liveVaultTurn(controller, "请把本轮代号记为青石-604，并只回复「已记住」。不要读文件或使用工具。");
+        var first = liveSettingsTurn(controller, "请把本轮代号记为青石-604，并只回复「已记住」。不要读文件或使用工具。");
         var firstData = first.getAsJsonObject("data");
         var config = firstData.getAsJsonObject("model").getAsJsonObject("config");
         check("deepseek-flash".equals(config.get("model").getAsString()) && "high".equals(config.get("reasoning").getAsString()),
@@ -4921,15 +5559,15 @@ public class HostToolsCheck {
             var usage = (com.google.gson.JsonObject) state.getClass().getMethod("getCompactUsage").invoke(state);
             return usage != null && usage.get("compactedTurns").getAsInt() == 1;
         });
-        var second = liveVaultTurn(controller, "本会话刚才的代号是什么？只回复代号，不要使用工具。");
+        var second = liveSettingsTurn(controller, "本会话刚才的代号是什么？只回复代号，不要使用工具。");
         var secondData = second.getAsJsonObject("data");
         check(secondData.get("answer").getAsString().contains("青石-604") &&
             secondData.getAsJsonArray("history").get(0).getAsJsonObject().get("content").getAsString().contains("派生摘要"),
             "next live turn answers using the committed summary");
         passed.add("manual compaction: committed summary used in the next real Flash turn");
-        screenshot("model-vault-composer");
+        screenshot("model-settings-composer");
     }
-    private static com.google.gson.JsonObject liveVaultTurn(Object controller, String prompt) throws Exception {
+    private static com.google.gson.JsonObject liveSettingsTurn(Object controller, String prompt) throws Exception {
         var before = ui(HostToolsCheck::newest);
         ui(() -> { composerCommand(controller).setText(prompt); return null; });
         click("quallens.execute");
@@ -4937,7 +5575,7 @@ public class HostToolsCheck {
         var task = ui(HostToolsCheck::newest);
         awaitFor("real DeepSeek turn terminal", 120, () -> !Set.of("queued", "running").contains(status(task)));
         var run = (com.google.gson.JsonObject) task.getClass().getMethod("getResult").invoke(task);
-        if (run != null) Files.writeString(outputPath.resolve("model-vault-run-ids.txt"), run.get("runId").getAsString() + "\n",
+        if (run != null) Files.writeString(outputPath.resolve("model-settings-run-ids.txt"), run.get("runId").getAsString() + "\n",
             StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         if (run == null || !"completed".equals(status(task))) {
             var missing = run == null ? String.valueOf(task.getClass().getMethod("getMessage").invoke(task)) : run.get("missing").toString();
@@ -5014,7 +5652,7 @@ public class HostToolsCheck {
         awaitFor("live UI design home", 30, () -> named(root(), "quallens.home-scroll", true) != null);
         Thread.sleep(500);
         ui(() -> { controller.getClass().getMethod("activateDesignConversation").invoke(controller); return null; });
-        awaitFor("live UI design brief", 30, () -> named(root(), "quallens.design-brief-product", true) instanceof JTextField &&
+        awaitFor("live UI design brief", 30, () -> named(root(), "quallens.design-brief-desc", true) instanceof JTextArea &&
             named(root(), "quallens.design-brief-submit", true) instanceof AbstractButton);
         var beforeDesign = ui(HostToolsCheck::newest);
         ui(() -> {
@@ -5163,7 +5801,7 @@ public class HostToolsCheck {
         ui(() -> { ((JTextArea) named(root(), "quallens.command", true)).setText(""); return null; });
         ui(() -> { controller.getClass().getMethod("activateDesignConversation").invoke(controller); return null; });
         awaitFor("UI design brief card", 30, () -> named(root(), "quallens.design-brief", true) != null &&
-            named(root(), "quallens.design-brief-product", true) instanceof JTextField &&
+            named(root(), "quallens.design-brief-desc", true) instanceof JTextArea &&
             named(root(), "quallens.design-brief-submit", true) instanceof AbstractButton);
         check(ui(() -> ((JTextArea) named(root(), "quallens.command", true)).getText().isBlank()),
             "UI design leaves the composer free-form input blank");

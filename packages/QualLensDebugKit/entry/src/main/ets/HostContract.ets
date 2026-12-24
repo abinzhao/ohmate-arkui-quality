@@ -27,7 +27,10 @@ export interface Request {
 }
 export interface EntryHeader { key: string; value: string }
 export interface Response { status: number; headers: EntryHeader[]; body: string }
-export interface Record { request: Request; response: Response; stale: boolean; source: string }
+export interface Record {
+  request: Request; response: Response; stale: boolean; source: string;
+  configVersion: number; environment: string;
+}
 export interface Adapter {
   id: string; allowedOrigins: string[];
   send(request: Request, id: string): Promise<Response>;
@@ -42,6 +45,7 @@ export interface NetworkPort {
   registerMock(mock: Mock): () => void;
   selectScenario(id: string, scenario: string): void;
   request(request: Request): Promise<Record>;
+  records(): Record[];
 }
 export interface Row { key: string; value: string; type: string }
 export interface Query { offset: number; limit: number; filter: string }

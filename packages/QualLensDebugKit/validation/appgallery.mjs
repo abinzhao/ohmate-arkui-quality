@@ -15,7 +15,7 @@ import * as core from '../../core/src/index.ts';
 import { readAppGallery } from '../../core/src/appgallery/appgallery-reader.ts';
 import { runCli } from '../../cli/src/index.ts';
 import { contentHash, validateRuntimeMessage } from '../../contracts/src/index.ts';
-import { ApplicationTools, ArtifactStore, ConfigStore, createTextModel } from '../../agent-runtime/src/index.ts';
+import { ApplicationTools, ArtifactStore, ConfigStore, ModelSettingsStore, createTextModel } from '../../agent-runtime/src/index.ts';
 import { quallensQuality } from '../../hvigor-plugin/src/index.ts';
 import { visionReply } from './appgallery-audit.mjs';
 
@@ -688,13 +688,14 @@ test('CLI AppGallery consent: loopback receiver observes the exact wire payload 
     res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(answer) } }] }));
   });
   const home = process.env.QUALLENS_HOME;
-  process.env.QUALLENS_HOME = root;
+  const settingsHome = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-review-user-'));
+  process.env.QUALLENS_HOME = settingsHome;
   try {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const endpoint = `http://127.0.0.1:${server.address().port}/v1`;
     const store = new ConfigStore(root), config = await store.read();
-    const configured = await store.update(config.revision, { ...config, activeModelId: 'fixture', models: [{ id: 'fixture', name: 'fixture',
-      provider: { type: 'local', model: 'fixture-vision', endpoint, capabilities: { images: true } } }] });
+    const configured = await new ModelSettingsStore().update(root, 0, [{ id: 'fixture', name: 'fixture',
+      provider: { type: 'local', model: 'fixture-vision', endpoint, capabilities: { images: true } } }], 'fixture');
     for (const f of [...files(), json('build-profile.json5', { app: { products: [{ name: 'default' }] },
       modules: [{ name: 'entry', srcPath: './entry' }] }), json('quallens.config.json5', { appgallery: { screenshots: ['shots'] } })]) {
       await fs.mkdir(path.dirname(path.join(root, f.file)), { recursive: true }); await fs.writeFile(path.join(root, f.file), f.text);
@@ -718,7 +719,8 @@ test('CLI AppGallery consent: loopback receiver observes the exact wire payload 
         try {
           child.stdin.write(JSON.stringify({ schemaVersion: '2.1', messageType: 'request', taskType: 'appgallery',
             requestId: 'ide-review', identity: { threadId: 't', turnId: 'ide-review', generation: 1, inputHash: 'a'.repeat(64) },
-            payload: { projectRoot: root, modelPolicy, ...(modelPolicy === 'required' ? { provider } : {}),
+            payload: { projectRoot: root, modelPolicy, ...(modelPolicy === 'required'
+              ? { provider, activeModelId: 'fixture', configRevision: configured.revision } : {}),
               imageConsent: { provider: provider.type, model: provider.model, endpoint, files: [{ file: names[0],
                 contentHash: createHash('sha256').update(fixtureImage(0)).digest('hex') }] } } }) + '\n');
           let result;
@@ -732,7 +734,7 @@ test('CLI AppGallery consent: loopback receiver observes the exact wire payload 
         } finally { child.stdin.end(); await closed; }
       }
     });
-    await store.update(configured.revision, { ...configured, memoryConfig: { ...configured.memoryConfig, autoExtract: false } });
+    await store.update(config.revision, { ...config, memoryConfig: { ...config.memoryConfig, autoExtract: false } });
     const selected = [3, 1];
     for (const mode of ['off', 'text', 'reject', 'cancel', 'approve', 'pipe']) await t.test(mode, async sub => {
       const choose = !['off', 'text'].includes(mode);
@@ -777,6 +779,7 @@ test('CLI AppGallery consent: loopback receiver observes the exact wire payload 
   } finally {
     await new Promise(resolve => server.close(resolve));
     if (home === undefined) delete process.env.QUALLENS_HOME; else process.env.QUALLENS_HOME = home;
+    await fs.rm(settingsHome, { recursive: true, force: true });
     await fs.rm(root, { recursive: true, force: true });
   }
 });

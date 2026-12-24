@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
-import { ConfigStore, modelSnapshot, type AppGalleryExecutionContext } from '@quallens/agent-runtime';
+import { ModelSettingsStore, modelSnapshot, type AppGalleryExecutionContext } from '@quallens/agent-runtime';
 import { appGalleryPath, appGalleryMarkdown, appGalleryChecklist, appGalleryNotes, previewAppGalleryImages, verifyAppGalleryInputs, sarif, type AppGalleryData } from '@quallens/core';
 import type { QualityRun, ArtifactReference } from '@quallens/contracts';
 import type { CliHost } from './host.js';
@@ -94,8 +94,8 @@ export async function appgalleryCommand(command: Command, host: CliHost, io: Cli
   args.includeDevelopmentModules = o['include-development-modules'] === true;
   const context: AppGalleryExecutionContext = { modelPolicy: o.ai === true ? 'required' : 'none' };
   if (o.ai === true) {
-    const config = await new ConfigStore(host.root).read();
-    const selected = config.models.find(m => m.id === config.activeModelId);
+    const config = await new ModelSettingsStore().read();
+    const selected = config.models.find(m => m.id === config.defaultModelId);
     if (selected) {
       const frozen = modelSnapshot(selected.provider, config.revision);
       context.provider = frozen.config; context.configRevision = frozen.configRevision;

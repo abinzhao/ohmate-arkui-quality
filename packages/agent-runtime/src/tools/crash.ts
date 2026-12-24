@@ -34,14 +34,17 @@ export async function prepareCrashTool(root: string, runner: ProcessRunner, reso
     await verify();
     if (!hdc) throw Error('DEVICE_CAPABILITY_UNAVAILABLE: hdc unavailable');
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const outputDir = path.join(projectRoot, '.quallens', 'crash', stamp);
+    const captureRoot = path.join(projectRoot, '.quallens', 'crash');
+    await fs.mkdir(captureRoot, { recursive: true });
+    const outputDir = await fs.mkdtemp(path.join(captureRoot, stamp + '-'));
     const capture: CrashCaptureManifest = await captureCrash(runner, hdc, {
       device: args.device as string, bundleName: args.bundleName as string, outputDir,
       maxFaultLogs: args.maxFaultLogs as number | undefined, includeHilog: args.includeHilog as boolean | undefined,
       fromSeconds: args.fromSeconds as number | undefined, toSeconds: args.toSeconds as number | undefined,
       signal: callSignal
     });
-    const latest = capture.faultlogs[0];
+    const observed = capture.receipt.records.find(item => item.timing === 'in-window') ?? capture.receipt.records[0];
+    const latest = capture.faultlogs.find(item => item.name === observed?.name && item.sha256 === observed.sha256);
     const missing = [...capture.missing];
     let report: CrashLogReport | undefined;
     if (!latest) return { data: { capture, report: null }, status: 'incomplete' as const,
@@ -55,10 +58,11 @@ export async function prepareCrashTool(root: string, runner: ProcessRunner, reso
     const environment = {
       device: capture.deviceFields['const.product.model'],
       os: capture.deviceFields['const.ohos.apiversion'],
-      build: capture.deviceFields['const.product.software.version']
+      build: observed?.buildId ?? undefined
     };
     const diagnosis = await analyze('crash', { projectRoot, importPath: latest.path, environment }, callSignal);
-    return { data: { capture, report: report ?? null, analysis: diagnosis },
+    return { data: { capture, report: report ?? null, analysis: diagnosis,
+      analysisScope: { sha256: latest.sha256, timing: observed?.timing ?? 'unverified' } },
       status: missing.length ? 'incomplete' : diagnosis.status === 'completed' ? 'completed' : 'incomplete',
       missing: [...missing, ...diagnosis.missing], evidence: diagnosis.evidence };
   } };

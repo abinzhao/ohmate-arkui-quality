@@ -6,6 +6,7 @@ export * from './discovery/resolver.js';
 export * from './capabilities.js';
 export * from './commands/devices.js';
 export * from './commands/build.js';
+export { inspectBuildLog } from './commands/build-diagnostics.js';
 export * from './commands/test.js';
 export * from './commands/docs.js';
 export * from './commands/scaffold.js';
