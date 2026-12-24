@@ -1,10 +1,10 @@
 import type { ModelCapabilities, ModelMessage, ModelStreamEvent, ModelToolSpec, ProviderConfig } from '@quallens/contracts';
 import { redact } from '@quallens/core';
 import { modelHeaders, providerCredential } from './credentials.js';
-import { providerCapabilities, deepseekEffort } from './capabilities.js';
+import { providerCapabilities, deepseekEffort, reasoningEnabled } from './capabilities.js';
 import { providerUrl, outputTokens } from './endpoints.js';
 import { anthropicStream } from './anthropic.js';
-import { redactModelContent } from './content.js';
+import { redactModelContent, StreamKeyFilter } from './content.js';
 import { jsonEvents, DEFAULT_TIMEOUTS, type StreamTimeouts } from './sse.js';
 import { estimateInputTokens, type OutputProfile } from './budget.js';
 import { toolNames } from './tool-names.js';
@@ -51,7 +51,7 @@ export function streamingModel(config: ProviderConfig, overrides: Partial<ModelC
       const key = await providerCredential(config, outer);
       const names = toolNames(config.type, messages, tools);
       const reasoning = deepseek
-        ? (config.reasoning === 'off' ? { thinking: { type: 'disabled' } }
+        ? (!reasoningEnabled(config) ? { thinking: { type: 'disabled' } }
           : { thinking: { type: 'enabled' }, reasoning_effort: deepseekEffort(config) })
         : (config.reasoning && config.reasoning !== 'off' && capabilities.reasoningLevels.length
           ? { reasoning_effort: config.reasoning } : {});
@@ -70,6 +70,7 @@ export function streamingModel(config: ProviderConfig, overrides: Partial<ModelC
         throw new ModelError('MODEL_INPUT_LIMIT');
       yield { type: 'start' } as ModelStreamEvent;
       const calls = new Map<number, PendingCall>();
+      const textFilter = new StreamKeyFilter(key), reasoningFilter = new StreamKeyFilter(key);
       let reasoningText = '', reason = '', usage: { inputTokens: number | null; outputTokens: number | null } | undefined;
       try {
         for await (const chunk of jsonEvents(url, { method: 'POST',
@@ -77,11 +78,14 @@ export function streamingModel(config: ProviderConfig, overrides: Partial<ModelC
         outer, timeouts, true)) {
           const choice = chunk.choices?.[0], delta = choice?.delta ?? {};
           if (typeof delta.reasoning_content === 'string' && delta.reasoning_content) {
-            reasoningText += delta.reasoning_content;
-            yield { type: 'reasoning-delta', text: delta.reasoning_content } as ModelStreamEvent;
+            const text = reasoningFilter.push(delta.reasoning_content);
+            reasoningText += text;
+            if (text) yield { type: 'reasoning-delta', text } as ModelStreamEvent;
           }
-          if (typeof delta.content === 'string' && delta.content)
-            yield { type: 'text-delta', text: delta.content } as ModelStreamEvent;
+          if (typeof delta.content === 'string' && delta.content) {
+            const text = textFilter.push(delta.content);
+            if (text) yield { type: 'text-delta', text } as ModelStreamEvent;
+          }
           for (const call of delta.tool_calls ?? []) {
             if (!Number.isInteger(call?.index) || call.index < 0 || call.index > 63) throw new ModelError('MODEL_TOOL_INDEX');
             const pending = calls.get(call.index) ?? { id: '', name: '', arguments: '' };
@@ -89,7 +93,7 @@ export function streamingModel(config: ProviderConfig, overrides: Partial<ModelC
             if (typeof call.function?.name === 'string' && call.function.name && !pending.name)
               pending.name = call.function.name.slice(0, 200);
             if (typeof call.function?.arguments === 'string') pending.arguments += call.function.arguments;
-            if (pending.arguments.length > 128 * 1024) throw new ModelError(`MODEL_OUTPUT_LIMIT: tool=${pending.name || 'unknown'} args=${pending.arguments.length}`);
+            if (pending.arguments.length > 128 * 1024) throw new ModelError('MODEL_OUTPUT_LIMIT');
             calls.set(call.index, pending);
           }
           if (typeof choice?.finish_reason === 'string' && choice.finish_reason) reason = choice.finish_reason;
@@ -102,10 +106,18 @@ export function streamingModel(config: ProviderConfig, overrides: Partial<ModelC
       }
       const completed = [...calls.entries()].sort((left, right) => left[0] - right[0]).map(([index, pending]) =>
         ({ ...pending, id: pending.id || `call-${index}`, name: names.decode(pending.name || `tool-${index}`) }));
+      if (key && completed.some(call => call.id.includes(key) || call.name.includes(key))) throw new ModelError('MODEL_TOOL_ID');
+      const tail = textFilter.finish(), reasoningTail = reasoningFilter.finish();
+      if (tail) yield { type: 'text-delta', text: tail } as ModelStreamEvent;
+      if (reasoningTail) {
+        reasoningText += reasoningTail;
+        yield { type: 'reasoning-delta', text: reasoningTail } as ModelStreamEvent;
+      }
       for (const { id, name, arguments: args } of completed) {
+        const safe = key && args.includes(key) ? redactModelContent(args, key) : args;
         yield { type: 'tool-call-start', id, name } as ModelStreamEvent;
-        yield { type: 'tool-call-delta', id, arguments: args } as ModelStreamEvent;
-        yield { type: 'tool-call-end', id, name, arguments: args } as ModelStreamEvent;
+        yield { type: 'tool-call-delta', id, arguments: safe } as ModelStreamEvent;
+        yield { type: 'tool-call-end', id, name, arguments: safe } as ModelStreamEvent;
       }
       if (reasoningText) yield { type: 'reasoning-state', state: reasoningText } as ModelStreamEvent;
       if (usage) yield { type: 'usage', ...usage } as ModelStreamEvent;

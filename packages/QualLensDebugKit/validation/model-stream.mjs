@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
+import os from 'node:os';
+import { constants, createHash, createCipheriv, createPublicKey, publicEncrypt, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { ApprovalPolicy, createAgentModel, executeToolDag, runAgent, modelSnapshot, ResourceLocks, probeModel,
   ToolRegistry } from '../../agent-runtime/src/index.ts';
@@ -11,7 +12,10 @@ import { streamingModel, wireMessage } from '../../agent-runtime/src/providers/s
 import { providerCapabilities } from '../../agent-runtime/src/providers/capabilities.ts';
 import { toolNames } from '../../agent-runtime/src/providers/tool-names.ts';
 import { providerCredential } from '../../agent-runtime/src/providers/credentials.ts';
-import { officialProviderHost } from '../../agent-runtime/src/providers/endpoints.ts';
+import { providerVaultId } from '../../agent-runtime/src/providers/credentials.ts';
+import { ModelSecretChannel, ModelVault, modelVault } from '../../agent-runtime/src/providers/vault.ts';
+import { ConversationContext } from '../../agent-runtime/src/context/conversation.ts';
+import { isolatedModelVault } from './model-vault-fixture.mjs';
 
 const project = path.resolve('packages/QualLensDebugKit');
 const packageVersion = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8')).version;
@@ -111,31 +115,101 @@ test('provider capability table and reasoning replay stay explicit', () => {
   assert.equal(wireMessage(assistant, 'deepseek').tool_calls[0].id, 'c');
 });
 
-test('default provider credentials stay bound to official origins', async () => {
+test('remote model calls do not consult legacy environment credentials', async () => {
   const signal = new AbortController().signal;
-  const previous = Object.fromEntries(['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'QUALLENS_TEST_CUSTOM_KEY']
-    .map(key => [key, process.env[key]]));
-  process.env.OPENAI_API_KEY = 'official-openai-key';
-  process.env.ANTHROPIC_API_KEY = 'official-anthropic-key';
-  process.env.QUALLENS_TEST_CUSTOM_KEY = 'custom-key';
+  const name = 'QUALLENS_LEGACY_TEST_KEY';
+  const before = process.env[name];
+  process.env[name] = 'synthetic-legacy-key';
   try {
-    assert.equal(officialProviderHost({ type: 'openai', endpoint: 'https://api.openai.com/v1' }), 'api.openai.com');
-    assert.equal(officialProviderHost({ type: 'anthropic', endpoint: 'https://api.anthropic.com' }), 'api.anthropic.com');
-    assert.equal(officialProviderHost({ type: 'openai', endpoint: 'https://proxy.example/v1' }), undefined);
-    assert.equal(officialProviderHost({ type: 'openai', endpoint: 'https://api.openai.com:8443/v1' }), undefined);
-    assert.equal(await providerCredential({ type: 'openai', endpoint: 'https://api.openai.com/v1', model: 'm' }, signal),
-      'official-openai-key');
-    assert.equal(await providerCredential({ type: 'anthropic', endpoint: 'https://api.anthropic.com', model: 'm' }, signal),
-      'official-anthropic-key');
-    await assert.rejects(providerCredential({ type: 'openai', endpoint: 'https://proxy.example/v1', model: 'm' }, signal),
-      /MODEL_CREDENTIAL: 自定义端点 proxy\.example/);
-    assert.equal(await providerCredential({ type: 'openai', endpoint: 'https://proxy.example/v1', model: 'm',
-      credential: { source: 'env', name: 'QUALLENS_TEST_CUSTOM_KEY' } }, signal), 'custom-key');
+    await assert.rejects(providerCredential({ type: 'deepseek', endpoint: 'https://api.deepseek.com', model: 'deepseek-flash',
+      credential: { source: 'env', name } }, signal), /MODEL_CREDENTIAL/);
   } finally {
-    for (const [key, value] of Object.entries(previous)) {
-      if (value === undefined) delete process.env[key]; else process.env[key] = value;
-    }
+    if (before === undefined) delete process.env[name]; else process.env[name] = before;
   }
+});
+
+test('DeepSeek Flash exposes its documented window without assuming limits for unknown models', () => {
+  const endpoint = 'https://api.deepseek.com';
+  const flash = providerCapabilities({ type: 'deepseek', endpoint, model: 'deepseek-flash' });
+  assert.equal(flash.contextTokens, 1_000_000);
+  assert.deepEqual(flash.reasoningLevels, ['high', 'max']);
+  assert.equal(providerCapabilities({ type: 'deepseek', endpoint, model: 'unknown-fixture' }).contextTokens, null);
+  assert.equal(providerCapabilities({ type: 'openai', endpoint: 'https://gateway.example/v1',
+    model: 'deepseek-flash' }).contextTokens, null);
+});
+
+test('vault binds credentials to protocol and endpoint, reopens encrypted, rotates and clears', async t => {
+  const provider = { type: 'openai', endpoint: 'https://api.openai.com/v1', model: 'fixture' };
+  const credential = 'fixture-key-that-must-not-be-stored-in-plaintext';
+  const { home, passphrase } = await isolatedModelVault(t, provider, credential);
+  const id = providerVaultId(provider), signal = new AbortController().signal;
+  const stored = path.join(home, '.quallens/model-vault/keys.json');
+  assert.equal(fs.statSync(stored).mode & 0o077, 0);
+  const encrypted = fs.readFileSync(stored, 'utf8');
+  assert.ok(!encrypted.includes(credential));
+  assert.ok(!encrypted.includes(passphrase));
+  assert.equal(await providerCredential({ ...provider, model: 'another' }, signal), credential);
+  await assert.rejects(providerCredential({ ...provider, endpoint: 'https://proxy.example/v1' }, signal), /MODEL_CREDENTIAL/);
+  await assert.rejects(providerCredential({ ...provider, endpoint: 'https://api.openai.com/v2' }, signal), /MODEL_CREDENTIAL/);
+  const session = modelVault.session();
+  const other = new ModelVault(() => home);
+  other.attach(session);
+  modelVault.lock();
+  await assert.rejects(other.credential(id), /MODEL_VAULT_LOCKED/);
+  await assert.rejects(modelVault.unlock(Buffer.from('incorrect-example-passphrase')), /MODEL_VAULT_UNLOCK/);
+  await modelVault.unlock(Buffer.from(passphrase));
+  assert.equal(await providerCredential(provider, signal), credential);
+  await modelVault.update(id, Buffer.from('replacement-fixture-only'));
+  assert.equal(await providerCredential(provider, signal), 'replacement-fixture-only');
+  await modelVault.update(id);
+  await assert.rejects(providerCredential(provider, signal), /MODEL_CREDENTIAL/);
+});
+
+test('sealed credentials bind action and destination and cannot be replayed', () => {
+  const channel = new ModelSecretChannel(), id = '1'.repeat(64), different = '2'.repeat(64);
+  const secret = 'synthetic-api-value';
+  const pack = ({ publicKey, aad, token }) => {
+    const key = randomBytes(32), nonce = randomBytes(12);
+    const aes = createCipheriv('aes-256-gcm', key, nonce).setAAD(Buffer.from(aad));
+    const data = Buffer.concat([aes.update(secret), aes.final()]).toString('base64');
+    const wrapped = publicEncrypt({ key: createPublicKey({ key: Buffer.from(publicKey, 'base64'), type: 'spki', format: 'der' }),
+      padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, key).toString('base64');
+    return { token, key: wrapped, nonce: nonce.toString('base64'), data, tag: aes.getAuthTag().toString('base64') };
+  };
+  const envelope = pack(channel.issue('probe', id));
+  assert.ok(!JSON.stringify(envelope).includes(secret));
+  assert.throws(() => channel.open('save', id, envelope), /MODEL_VAULT_SCOPE/);
+  assert.throws(() => channel.open('probe', id, envelope), /MODEL_VAULT_SCOPE/);
+  assert.throws(() => channel.open('save', different, pack(channel.issue('save', id))), /MODEL_VAULT_SCOPE/);
+  const accepted = pack(channel.issue('save', id));
+  assert.equal(channel.open('save', id, accepted).toString(), secret);
+  assert.throws(() => channel.open('save', id, accepted), /MODEL_VAULT_SCOPE/);
+});
+
+test('compaction saves a bounded derived summary and retains stable turn traceability', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quallens-context-test-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const context = new ConversationContext(root, randomUUID());
+  const incoming = await context.read();
+  const first = { id: randomUUID(), question: '约束：只读，不修改工程', answer: '决定：沿用现有规则',
+    evidence: ['evidence-abc'] };
+  const second = { id: randomUUID(), question: '下一轮目标', answer: '保留即将执行的任务', evidence: [] };
+  context.add(incoming, first); context.add(incoming, second);
+  assert.equal(context.project(incoming, { contextTokens: 1_000_000 }).compacted, 0);
+  await context.save(incoming);
+  const cancelled = new AbortController(); cancelled.abort();
+  await assert.rejects(context.compact({ contextTokens: 1_000_000 }, cancelled.signal));
+  assert.equal((await context.read()).revision, 1);
+  const usage = await context.compact({ contextTokens: 1_000_000 }, new AbortController().signal);
+  assert.equal(usage.compacted, 1);
+  const history = context.history(await context.read());
+  assert.match(history[0].content, /派生摘要/);
+  assert.ok(history[0].content.includes(first.id) && history[0].content.includes('evidence-abc'));
+  assert.deepEqual(history.slice(1).map(item => item.content), ['下一轮目标', '保留即将执行的任务']);
+  const pressured = await context.read();
+  for (let index = 0; index < 8; index++) context.add(pressured, { ...second, id: randomUUID(), question: '预算'.repeat(2500) });
+  assert.ok(context.project(pressured, { contextTokens: 24_000 }).compacted > 0);
+  assert.ok(JSON.stringify(context.history(pressured)).length <= 28000);
 });
 
 const crashLog = [
@@ -331,8 +405,8 @@ test('capability overrides select the transport and reject unsupported combinati
   assert.equal(native.capabilities.toolCalling, true);
   assert.equal(native.capabilities.contextTokens, 32000);
   assert.equal(typeof native.stream, 'function');
-  assert.throws(() => modelSnapshot({ type: 'deepseek', endpoint: 'https://api.deepseek.com', model: 'm',
-    reasoning: 'medium' }, 0), /MODEL_REASONING/);
+  assert.deepEqual(modelSnapshot({ type: 'deepseek', endpoint: 'https://api.deepseek.com', model: 'deepseek-flash',
+    reasoning: 'medium' }, 0).capabilities.reasoningLevels, ['high', 'max']);
   assert.throws(() => modelSnapshot({ type: 'local', endpoint: 'http://127.0.0.1:1/v1', model: 'm',
     reasoning: 'high' }, 0), /MODEL_REASONING/);
   assert.throws(() => createAgentModel({ type: 'local', endpoint: 'http://127.0.0.1:1/v1', model: 'm',
@@ -732,21 +806,18 @@ async function liveRun(provider, body) {
   }
 }
 
-if (process.argv.includes('--credential-file')) {
+const liveDeepseek = process.argv.includes('--credential-file');
+test('live DeepSeek replays reasoning across a tool turn', { skip: !liveDeepseek && '未显式提供 --credential-file' }, async t => {
+  const provider = { type: 'deepseek', endpoint: 'https://api.deepseek.com',
+    model: process.env.QUALLENS_LIVE_MODEL || 'deepseek-flash', reasoning: 'high' };
   const fd = fs.openSync(path.resolve('.local-model-key'), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
   try {
     const stat = fs.fstatSync(fd);
     if (!stat.isFile() || stat.size > 4096 || (stat.mode & 0o077)) throw Error('MODEL_CREDENTIAL_FILE_PERMISSIONS');
-    const key = fs.readFileSync(fd, 'utf8').trim();
-    if (!key || /[\s\0]/.test(key)) throw Error('MODEL_CREDENTIAL_FILE_FORMAT');
-    process.env.DEEPSEEK_API_KEY = key;
+    await isolatedModelVault(t, provider, fs.readFileSync(fd, 'utf8').trim());
   } finally { fs.closeSync(fd); }
-}
-const liveDeepseek = process.env.QUALLENS_LIVE_DEEPSEEK === '1' && Boolean(process.env.DEEPSEEK_API_KEY);
-test('live DeepSeek replays reasoning across a tool turn', { skip: !liveDeepseek && '未设置 QUALLENS_LIVE_DEEPSEEK=1 与 DEEPSEEK_API_KEY' }, async () => {
   await liveRun('deepseek', async () => {
-    const model = streamingModel({ type: 'deepseek', endpoint: 'https://api.deepseek.com',
-      model: process.env.QUALLENS_LIVE_MODEL || 'deepseek-flash', reasoning: 'low' });
+    const model = streamingModel(provider);
     const tools = [{ name: 'project.context', description: '工程上下文', parameters: { type: 'object', properties: {} } }];
     const alias = toolNames('deepseek', [], tools).encode(tools[0].name);
     const request = [{ role: 'system', content: `必须调用已注册的 ${alias} 工具，不要直接回答。` },

@@ -18,15 +18,21 @@ private data class Suggestion(val label: String, val value: String, val file: Bo
     override fun toString() = label
 }
 
-class ComposerPanel(private val submit: () -> Unit, private val files: (String, (List<String>) -> Unit) -> Unit,
+class ComposerPanel @JvmOverloads constructor(private val submit: () -> Unit, private val files: (String, (List<String>) -> Unit) -> Unit,
                     private val referenceFile: (String) -> Unit, private val removeReference: () -> Unit,
                     selectModel: (String) -> Unit,
                     private val cancel: () -> Unit = {},
                     projectMenu: (JComponent) -> Unit = {},
                     moreMenu: (JComponent) -> Unit = {},
-                    importAttachment: () -> Unit = {}) : JPanel(BorderLayout(0, JBUI.scale(8))) {
+                    importAttachment: () -> Unit = {},
+                    private val compactContext: () -> Unit = {}) : JPanel(BorderLayout(0, JBUI.scale(8))) {
     private val draft = ComposerDraft()
     private var modelDuplicates: Set<String> = emptySet()
+    private var configuredModels = emptyList<QualLensPreferences.ModelOptions>()
+    private var reasoningModelId = ""
+    var reasoningOverride: String? = null; private set
+    private var contextModel: QualLensPreferences.ModelOptions? = null
+    private var contextUsage: com.google.gson.JsonObject? = null
     private var focusWithin = false
     private val contextIcon = JLabel(WorkbenchIcons.get("panel", 12, WorkbenchStyles.tertiary)).apply {
         name = "quallens.context-icon"
@@ -142,7 +148,8 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             font = WorkbenchStyles.font(12f, !noModel)
             foreground = if (noModel) WorkbenchStyles.muted else WorkbenchStyles.text
         }
-        val details = listOfNotNull(id, item?.takeUnless { noModel }?.let(ModelDisplay::provider)).joinToString(" · ")
+        val details = listOfNotNull(id, item?.takeUnless { noModel }?.let(ModelDisplay::provider),
+            item?.takeUnless { noModel }?.let { ModelDisplay.distinction(it, configuredModels) }).joinToString(" · ")
         val line = JPanel(BorderLayout(0, JBUI.scale(3))).apply {
             isOpaque = false
             add(label, BorderLayout.NORTH)
@@ -289,6 +296,54 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
     private var completionGeneration = 0L
     private var composingText = false
     private var committedAt = 0L
+    private val modelOptions = WorkbenchStyles.quiet(WorkbenchStyles.button(
+        WorkbenchText.text("上下文", "Context"), "quallens.model-context") { })
+    fun resetReasoning() { reasoningOverride = null; updateModelOptions() }
+    private fun updateModelOptions() {
+        val selected = contextModel
+        modelOptions.isVisible = selected != null
+        if (selected == null) return
+        val maximum = ModelDisplay.contextWindow(selected)
+        val prior = contextUsage?.get("estimatedTokens")?.takeUnless { it.isJsonNull }?.asInt ?: 0
+        val input = prior + command.text.sumOf { c -> if (c.code in 0x2e80..0x9fff) 4 else 1 } / 4
+        val readable = if (input >= 1000) "${(input + 500) / 1000}K" else input.toString()
+        val capacity = maximum?.let { if (it == 1_000_000) "1M" else if (it >= 1000) "${it / 1000}K" else it.toString() } ?: "?"
+        modelOptions.text = "$readable / $capacity"
+        val effort = reasoningOverride ?: selected.reasoning.ifEmpty { WorkbenchText.text("默认", "Default") }
+        modelOptions.toolTipText = WorkbenchText.text(
+            "预估会话与草稿：$input tokens · 模型窗口：${maximum ?: "未知"} · 思考：$effort",
+            "Estimated conversation and draft: $input tokens · Model window: ${maximum ?: "unknown"} · Reasoning: $effort")
+        modelOptions.accessibleContext.accessibleName = modelOptions.toolTipText
+    }
+    private fun showModelOptions() {
+        val selected = contextModel ?: return
+        val type = QualLensPreferences.providerType(selected.endpoint, selected.type)
+        val levels = ModelDisplay.reasoningLevels(type, selected.reasoningCapability)
+        JPopupMenu().apply {
+            name = "quallens.model-context-menu"
+            if (levels.isNotEmpty()) {
+                val group = ButtonGroup()
+                (listOf("", "off") + levels).forEach { level ->
+                    val label = when (level) {
+                        "" -> WorkbenchText.text("使用模型默认思考档位", "Use model reasoning default")
+                        "off" -> WorkbenchText.text("关闭思考", "Thinking off")
+                        else -> level
+                    }
+                    add(JRadioButtonMenuItem(label, reasoningOverride.orEmpty() == level).apply {
+                        name = "quallens.model-reasoning-${level.ifEmpty { "default" }}"
+                        group.add(this)
+                        addActionListener { reasoningOverride = level.ifEmpty { null }; updateModelOptions() }
+                    })
+                }
+                addSeparator()
+            }
+            add(JMenuItem(WorkbenchText.text("压缩上下文", "Compact context")).apply {
+                name = "quallens.model-context-compact"
+                isEnabled = !active
+                addActionListener { compactContext() }
+            })
+        }.show(modelOptions, 0, modelOptions.height)
+    }
     init {
         name = "quallens.composer"; isOpaque = false; background = WorkbenchStyles.canvas
         val contextGroup = JPanel(BorderLayout(JBUI.scale(5), 0)).apply {
@@ -306,7 +361,10 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             name = "quallens.composer-meta"; isOpaque = false
             border = JBUI.Borders.empty(0, 2, 0, 2)
             add(metaLeft, BorderLayout.WEST)
+            add(modelOptions, BorderLayout.EAST)
         }
+        modelOptions.isVisible = false
+        modelOptions.addActionListener { showModelOptions() }
         add(metaRow, BorderLayout.NORTH)
 
         val tagAndDesign = JPanel(BorderLayout()).apply {
@@ -401,7 +459,7 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             override fun changedUpdate(e: DocumentEvent) = changed()
             private fun changed() {
                 draftRevision++
-                resizeInput(); updatePlaceholder(); updateSend()
+                resizeInput(); updatePlaceholder(); updateSend(); updateModelOptions()
                 SwingUtilities.invokeLater { if (!completing) complete() }
             }
         })
@@ -727,20 +785,29 @@ class ComposerPanel(private val submit: () -> Unit, private val files: (String, 
             else WorkbenchText.text("Enter 发送；Shift+Enter 换行", "Enter sends; Shift+Enter for a new line")
         send.accessibleContext.accessibleName = if (stopping) WorkbenchText.text("停止当前任务", "Stop current task") else WorkbenchText.text("发送", "Send")
     }
-    fun update(active: Boolean, contextText: String, options: QualLensPreferences.Options, agent: Boolean = false, pending: Boolean = false) {
+    @JvmOverloads fun update(active: Boolean, contextText: String, options: QualLensPreferences.Options, agent: Boolean = false,
+                             pending: Boolean = false, usage: com.google.gson.JsonObject? = null) {
         this.active = active; activeAgent = agent; sending = pending
         lastActive = active; lastContextText = contextText
         applyContext()
         refreshing = true
+        configuredModels = options.models
         modelDuplicates = ModelDisplay.duplicateNames(options.models)
         val models = listOf(QualLensPreferences.ModelOptions("", WorkbenchText.text("不使用模型", "No model"))) + options.models
         if ((0 until model.itemCount).map { model.getItemAt(it) } != models) {
             model.removeAllItems(); models.forEach(model::addItem)
         }
         model.selectedItem = models.firstOrNull { it.id == options.activeModelId }
+        contextModel = options.activeModel()
+        contextUsage = usage
+        if (reasoningModelId != options.activeModelId) {
+            reasoningModelId = options.activeModelId; reasoningOverride = null
+        }
+        updateModelOptions()
         model.toolTipText = options.activeModel()?.let { ModelDisplay.full(it) + " · " + WorkbenchText.text("当前仅支持文本输入", "Text input only") }
             ?: WorkbenchText.text("本地规则；在设置中添加模型", "Local rules; add models in Settings")
-        model.isEnabled = !sending
+        model.isEnabled = !sending && !active
+        modelOptions.isEnabled = !sending && !active
         scope.toolTipText = WorkbenchText.text("分析范围：当前工程", "Scope: this project") +
             (options.product.takeIf { it.isNotBlank() }?.let { " · $it" } ?: WorkbenchText.text(" · 产品未选择", " · No product"))
         scope.accessibleContext.accessibleName = scope.toolTipText

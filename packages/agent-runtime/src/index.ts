@@ -1,4 +1,6 @@
 export * from './providers/index.js';
+export { modelVault, ModelSecretChannel } from './providers/vault.js';
+export { providerVaultId } from './providers/credentials.js';
 export * from './providers/decision.js';
 export * from './storage/config.js';
 export * from './config-service.js';
@@ -12,6 +14,7 @@ export * from './storage/artifacts.js';
 export * from './storage/journal.js';
 export * from './context/window.js';
 export * from './context/tokens.js';
+export { ConversationContext } from './context/conversation.js';
 export * from './prompts/registry.js';
 export * from './loop/stages.js';
 export * from './session/state.js';

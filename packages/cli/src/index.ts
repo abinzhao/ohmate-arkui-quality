@@ -32,6 +32,7 @@ import { explainError } from './errors.js';
 import { serveMcp } from './mcp.js';
 import { crashCompareCommand } from './crash-compare.js';
 import { exportReport, reportPath } from './export-report.js';
+import { modelCommand, unlockModelVault } from './model-vault.js';
 export type { CliResources, CliIO, CliResult };
 export { parseArguments };
 
@@ -406,6 +407,18 @@ async function deterministic(command: Command, host: CliHost, io: CliIO, termina
     if (nativeLog !== undefined && (textOnly || freezeEvidence))
       throw Error('CLI_ARGUMENT: --native-log 仅用于 Native 故障补证');
     const archive = !textOnly && input.endsWith('.zip');
+    if (typeof o.model === 'string') {
+      if (o['no-model'] || textOnly || archive || freezeEvidence || nativeLog !== undefined || map !== undefined ||
+        hstack !== undefined || deviceRetest !== undefined || staticRescan !== undefined)
+        throw Error('CLI_ARGUMENT: --model 仅用于普通崩溃文本；问题包请使用 crash compare');
+      const config = await new ConfigStore(host.root).read();
+      const selected = config.models.find(item => item.id === o.model);
+      if (!selected) throw Error('MODEL_REQUIRED: 未配置所选模型');
+      const text = await readInput(input, io, 2 * 1024 * 1024);
+      const run = await host.analysis.execute('crash', { projectRoot: host.root, text, provider: selected.provider,
+        modelPolicy: 'required' }, io.signal);
+      return outcome(run, run.status, run.status === 'completed' ? 'OK' : 'INCOMPLETE', [...run.missing, ...run.errors]);
+    }
     if (archive || nativeLog !== undefined || map !== undefined || hstack !== undefined || deviceRetest !== undefined || staticRescan !== undefined) {
       const hstackOutput = hstack ? await readInput(hstack, io, 8 * 1024 * 1024) : undefined;
       const payload = { projectRoot: host.root, modelPolicy: 'none',
@@ -625,6 +638,10 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
         ...(command.options.product ? { product: String(command.options.product) } : {}),
         ...(command.options.mode ? { buildMode: command.options.mode as 'debug' | 'release' } : {})
       }, interactive ? terminal.approve : undefined);
+      if (command.options['unlock-models'] === true) {
+        if (command.options['dsh-review'] || command.options['dsh-approval']) throw Error('CLI_ARGUMENT: DSH 不接收加密库口令');
+        await unlockModelVault(io);
+      }
       if (command.name === 'agent') {
         agent = new AgentOutput(host, command, io);
         report = await agentCommand(command, host, io, terminal, agent);
@@ -632,6 +649,8 @@ export async function runCli(argv: string[], io: CliIO, resources: CliResources 
       } else if (command.name.startsWith('fix ')) result = await fixCommand(command, host, terminal, io);
       else if (command.name === 'init') result = await initCommand(command, host, terminal);
       else if (command.name.startsWith('threads ')) result = await threadsCommand(command, host, terminal);
+      else if (command.name.startsWith('model ') || command.name === 'context compact')
+        result = await modelCommand(command, root, io);
       else {
         const output = commandOptions[command.name]?.values.includes('report-format') && typeof command.options.output === 'string'
           ? command.options.output : undefined;

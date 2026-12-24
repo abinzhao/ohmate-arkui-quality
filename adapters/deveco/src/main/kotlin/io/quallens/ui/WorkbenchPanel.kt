@@ -19,7 +19,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     private val deferredPages = LinkedHashMap<String, Lazy<JComponent>>()
     val composer: ComposerPanel = ComposerPanel(controller::submit, controller::findFiles, controller::referenceFile,
         controller::clearReference, controller::selectModel, controller::cancelTask,
-        controller::projectMenu, controller::moreMenu, controller::importAttachment)
+        controller::projectMenu, controller::moreMenu, controller::importAttachment, controller::compactComposerContext)
     val home = TaskHomePanel(controller::homeTask, controller::selectTask, controller::reconnectCore, controller::showHistory,
         controller::openDiagnostics, controller::installCliLatest, controller::dismissCliNotice, controller::switchToManagedCli,
         controller::recheckCli)
@@ -89,7 +89,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     val preferences: PreferencesPanel by deferredPage("settings") {
         PreferencesPanel(controller::saveSettings, controller::settingsTool, controller::probeModel,
             controller::updateSetting, controller::setDefaultScope, controller::setReportRetention, controller::clearLocalRecords,
-            controller::resetUiSettings, controller::skills, controller::applySkills, controller::undoMemory).apply {
+            controller::resetUiSettings, controller::skills, controller::applySkills, controller::undoMemory, controller::modelSettings).apply {
             onViewDefaultRules = controller::viewDefaultRules
         }
     }

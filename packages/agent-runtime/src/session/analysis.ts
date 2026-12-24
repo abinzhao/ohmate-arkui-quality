@@ -6,10 +6,11 @@ import { SourceReader } from '../tools/source.js';
 import { ProjectMemory } from '../memory/project.js';
 import { recordProjectLearnings } from '../memory/learnings.js';
 import { extractProjectMemory } from '../memory/extract.js';
+import { modelVault } from '../providers/vault.js';
 
 export type AnalysisTask = Exclude<TaskType, 'agent'>;
 export type AnalysisExecutor = (task: AnalysisTask, payload: Record<string, unknown>, signal: AbortSignal) => Promise<QualityRun>;
-interface Work { task: AnalysisTask; payload: Record<string, unknown>; knowledgePath: string }
+interface Work { task: AnalysisTask; payload: Record<string, unknown>; knowledgePath: string; vault?: SharedArrayBuffer }
 /** Bounded CPU workers do not own a thread, approval authority, connection, or persistent resource. */
 export class AnalysisPool {
   private readonly workers = new Map<Worker, Promise<QualityRun>>();
@@ -19,7 +20,9 @@ export class AnalysisPool {
     if (this.closed) return Promise.reject(Error('RUNTIME_CLOSED'));
     if (signal.aborted) return Promise.reject(signal.reason ?? Error('CANCELLED'));
     if (this.workers.size >= this.limit) return Promise.reject(Error('WORKER_LIMIT'));
-    const worker = new Worker(this.entry, { workerData: { task, payload, knowledgePath: this.knowledgePath } satisfies Work });
+    const vault = (task === 'crash' || task === 'appgallery') && payload.modelPolicy !== 'none' && payload.provider
+      ? modelVault.session() : undefined;
+    const worker = new Worker(this.entry, { workerData: { task, payload, knowledgePath: this.knowledgePath, vault } satisfies Work });
     const promise = new Promise<QualityRun>((resolve, reject) => {
       let result: QualityRun | undefined, failure: Error | undefined, timer: NodeJS.Timeout | undefined;
       const stop = () => {
@@ -54,6 +57,7 @@ export class AnalysisPool {
 }
 /** Entrypoints delegate their worker branch here so bundled IDE and CLI use the same implementation. */
 export async function runAnalysisWorker(work: Work): Promise<void> {
+  if (work.vault) modelVault.attach(work.vault);
   const controller = new AbortController();
   parentPort!.on('message', message => { if (message === 'cancel') controller.abort(Error('CANCELLED')); });
   try {

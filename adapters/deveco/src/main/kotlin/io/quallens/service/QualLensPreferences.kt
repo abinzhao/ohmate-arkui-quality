@@ -125,7 +125,7 @@ class QualLensPreferences {
                 require(reasoning.isEmpty() || reasoning in setOf("off", "low", "medium", "high", "max")) { "推理档位无效" }
                 val levels = when {
                     reasoningCapability == false || protocol == "anthropic" -> emptySet()
-                    protocol == "deepseek" -> setOf("low", "high", "max")
+                    protocol == "deepseek" -> setOf("low", "medium", "high", "max")
                     reasoningCapability == true -> setOf("low", "medium", "high")
                     else -> emptySet()
                 }
@@ -133,10 +133,10 @@ class QualLensPreferences {
                 require(protocol != "anthropic" || reasoningCapability != true) { "Anthropic 签名推理续接尚未支持" }
                 require(contextTokens == null || contextTokens in 1..10_000_000) { "上下文上限无效" }
                 require(maxOutputTokens == null || maxOutputTokens in 1..1_000_000) { "最大输出 token 数需在 1–1000000" }
-                require(credentialSource.isEmpty() && credentialName.isEmpty() ||
+                require(credentialSource in setOf("", "vault") && credentialName.isEmpty() ||
                     credentialSource in setOf("env", "keychain") &&
                     credentialName.matches(if (credentialSource == "env") Regex("[A-Za-z_][A-Za-z0-9_]{0,127}")
-                        else Regex("[A-Za-z0-9_.:-]{1,128}"))) { "凭据引用无效；仅填写环境变量名或钥匙串服务名" }
+                        else Regex("[A-Za-z0-9_.:-]{1,128}"))) { "模型凭据配置无效" }
                 require(model.isNotBlank() && model.length <= 200 && model.none { it.isISOControl() || it.isWhitespace() }) { "请填写有效模型 ID" }
             }
         }

@@ -21,6 +21,7 @@ export interface RuntimeMessage {
 export interface ModelCapabilities {
   structuredOutput: boolean; toolCalling: boolean; streaming: boolean; inputModalities: ('text' | 'image' | 'audio' | 'video')[];
   reasoningLevels: ('auto' | 'low' | 'medium' | 'high' | 'max')[]; contextTokens: number | null;
+  maxOutputTokens?: number;
   verification: { method: string; verifiedAt: string | null };
 }
 /** 工具结果的回传身份；一次响应可包含多个工具调用，按 id 独立累积。 */
@@ -56,8 +57,8 @@ export type ProviderKind = 'local' | 'deepseek' | 'openai' | 'anthropic';
 export type ReasoningLevel = 'off' | 'low' | 'medium' | 'high' | 'max';
 /** 用户显式覆盖适配器默认能力；未声明时沿用适配器表。 */
 export interface ProviderCapabilityOverrides { tools?: boolean; reasoning?: boolean; contextTokens?: number | null; images?: boolean }
-/** 只保存凭据引用；keychain 的 name 为服务名，账号固定为 default。 */
-export interface ModelCredentialReference { source: 'env' | 'keychain'; name: string }
+/** 旧引用仅用于提示重新录入，不用于读取凭据。 */
+export type ModelCredentialReference = { source: 'vault'; name?: never } | { source: 'env' | 'keychain'; name: string };
 export interface ProviderConfig {
   type: ProviderKind; endpoint: string; model: string;
   reasoning?: ReasoningLevel; capabilities?: ProviderCapabilityOverrides;

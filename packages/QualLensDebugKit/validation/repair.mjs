@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { isolatedModelVault } from './model-vault-fixture.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -453,10 +454,8 @@ test('DeepSeek is explicit, canonical and never expands local endpoint permissio
 test('DeepSeek transport authenticates only in headers, redacts inputs and rejects redirects/partial responses', async t => {
   assert.equal(typeof providers.deepseekTextModel, 'function');
   const credential = 'sk-' + 'z'.repeat(32);
-  const previous = process.env.DEEPSEEK_API_KEY;
-  process.env.DEEPSEEK_API_KEY = credential;
-  t.after(() => { if (previous === undefined) delete process.env.DEEPSEEK_API_KEY; else process.env.DEEPSEEK_API_KEY = previous; });
   const config = { endpoint: 'https://api.deepseek.com', model: 'deepseek-flash' };
+  await isolatedModelVault(t, { type: 'deepseek', ...config }, credential);
   let calls = 0;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     calls++; assert.equal(url.toString(), 'https://api.deepseek.com/chat/completions');

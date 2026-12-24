@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { isolatedModelVault } from './model-vault-fixture.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -115,11 +116,10 @@ test('成绩区分改对、改错、错改及规则兜底，失败样本留在�
   assert.deepEqual(result.timing.enhanced, { samples: 6, p50Ms: 35, p95Ms: 65 });
 });
 
-const keyEnv = 'QUALLENS_FIXTURE_MODEL_KEY';
 const modelEntry = {
   id: 'chosen', name: '选择的测试模型',
   provider: { type: 'openai', endpoint: 'https://fixture.invalid/v1', model: 'fixture',
-    credential: { source: 'env', name: keyEnv } }
+    credential: { source: 'vault' } }
 };
 
 async function reviewFixture(t, reply) {
@@ -131,9 +131,8 @@ async function reviewFixture(t, reply) {
     ...modelEntry, id: 'other', provider: { ...modelEntry.provider, endpoint: 'https://other.invalid/v1' }
   }], activeModelId: 'other' });
   await fs.writeFile(path.join(root, 'fault.log'), fixture);
-  const requests = [], original = process.env[keyEnv];
-  process.env[keyEnv] = 'fixture-only';
-  t.after(() => { if (original === undefined) delete process.env[keyEnv]; else process.env[keyEnv] = original; });
+  const requests = [];
+  await isolatedModelVault(t, modelEntry.provider, 'fixture-only');
   t.mock.method(globalThis, 'fetch', async (url, request) => {
     requests.push({ url: String(url), redirect: request.redirect, body: JSON.parse(request.body) });
     const messages = requests.at(-1).body.messages;
@@ -245,12 +244,27 @@ test('模型未配置、服务失败或主动弃权不冒充命中', async t => 
 test('批准后凭据脱敏会改变待发摘要时拒绝发送', async t => {
   const { options, requests } = await reviewFixture(t);
   const report = await runtime.runCrashComparison({ ...options, review: {
-    modelId: 'chosen', authorize: async plan => { process.env[keyEnv] = 'frame'; return plan.planHash; }
+    modelId: 'chosen', authorize: async plan => {
+      await runtime.modelVault.update(runtime.providerVaultId(modelEntry.provider), Buffer.from('frame'));
+      return plan.planHash;
+    }
   } });
   assert.equal(requests.length, 0);
   assert.equal(report.review.status, 'stale');
   assert.equal(report.cases[0].model.reason, 'approval-stale');
   assert.equal(report.cases[0].rule.answer.patternId, specific);
+});
+
+test('凭据锁定时保留规则结果，不向 DSH 请求审批或发送样本', async t => {
+  const { options, requests } = await reviewFixture(t);
+  runtime.modelVault.lock();
+  const report = await runtime.runCrashComparison({ ...options, host: 'dsh', review: {
+    modelId: 'chosen', authorize: async () => assert.fail('locked vault must not request host approval')
+  } });
+  assert.equal(report.review.status, 'credential-unavailable');
+  assert.equal(report.cases[0].model.reason, 'credential-unavailable');
+  assert.equal(report.cases[0].rule.answer.patternId, specific);
+  assert.equal(requests.length, 0);
 });
 
 test('在途取消保留真实尝试记录，但迟到响应不能覆盖规则基线', async t => {
@@ -309,10 +323,12 @@ test('DeepSeek 和 Anthropic 的协议转换也只发送获准正文', async t =
       : Response.json({ stop_reason: 'end_turn', content: [{ type: 'text', text }] });
   });
   const current = await store.readSnapshot();
-  await store.update(current.revision, { ...current, models: [...current.models,
+  const alternate = [
     { ...modelEntry, id: 'ds', provider: { ...modelEntry.provider, type: 'deepseek', endpoint: 'https://api.deepseek.com' } },
     { ...modelEntry, id: 'anth', provider: { ...modelEntry.provider, type: 'anthropic', endpoint: 'https://anth.invalid/v1' } }
-  ] });
+  ];
+  await store.update(current.revision, { ...current, models: [...current.models, ...alternate] });
+  for (const entry of alternate) await runtime.modelVault.update(runtime.providerVaultId(entry.provider), Buffer.from('fixture-only'));
   for (const [modelId, url] of [
     ['ds', 'https://api.deepseek.com/chat/completions'], ['anth', 'https://anth.invalid/v1/messages']
   ]) {

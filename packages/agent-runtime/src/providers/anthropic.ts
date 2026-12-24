@@ -1,6 +1,6 @@
 import type { ModelMessage, ModelStreamEvent, ModelToolSpec, ProviderConfig } from '@quallens/contracts';
 import type { CrashModelTransport } from '@quallens/core';
-import { redactModelContent, verifyApprovedModelMessages } from './content.js';
+import { redactModelContent, StreamKeyFilter, verifyApprovedModelMessages } from './content.js';
 import { providerUrl } from './endpoints.js';
 import { modelHeaders, providerCredential } from './credentials.js';
 import { jsonEvents, DEFAULT_TIMEOUTS, type StreamTimeouts } from './sse.js';
@@ -63,6 +63,7 @@ export async function* anthropicStream(config: ProviderConfig, messages: ModelMe
   const encoded = body(config, messages, tools, true, names.encode, key, profile);
   yield { type: 'start' };
   const calls = new Map<number, { id: string; name: string; arguments: string; input: unknown; stopped: boolean }>();
+  const textFilter = new StreamKeyFilter(key);
   let stopped = false, reason = '', inputTokens: number | null = null, outputTokens: number | null = null;
   for await (const event of jsonEvents(providerUrl(config),
     { method: 'POST', headers: modelHeaders(config, key), body: encoded }, outer, timeouts)) {
@@ -79,12 +80,15 @@ export async function* anthropicStream(config: ProviderConfig, messages: ModelMe
         calls.set(event.index, { id: block.id, name: block.name, arguments: '', input: block.input, stopped: false });
       } else if (block?.type === 'text') {
         if (typeof block.text !== 'string') throw Error('MODEL_INCOMPLETE');
-        if (block.text) yield { type: 'text-delta', text: block.text };
+        const text = textFilter.push(block.text);
+        if (text) yield { type: 'text-delta', text };
       }
       else if (block?.type === 'thinking' || block?.type === 'redacted_thinking') throw Error('MODEL_REASONING');
     } else if (event.type === 'content_block_delta') {
-      if (event.delta?.type === 'text_delta' && typeof event.delta.text === 'string')
-        yield { type: 'text-delta', text: event.delta.text };
+      if (event.delta?.type === 'text_delta' && typeof event.delta.text === 'string') {
+        const text = textFilter.push(event.delta.text);
+        if (text) yield { type: 'text-delta', text };
+      }
       else if (event.delta?.type === 'input_json_delta') {
         const call = calls.get(event.index);
         if (!call || call.stopped || typeof event.delta.partial_json !== 'string') throw Error('MODEL_TOOL_INPUT');
@@ -100,6 +104,8 @@ export async function* anthropicStream(config: ProviderConfig, messages: ModelMe
     } else if (event.type === 'message_stop') { stopped = true; break; }
   }
   if (!stopped || !['end_turn', 'stop_sequence', 'tool_use', 'max_tokens'].includes(reason)) throw Error('MODEL_INCOMPLETE');
+  const tail = textFilter.finish();
+  if (tail) yield { type: 'text-delta', text: tail };
   if (reason === 'tool_use') {
     if (!calls.size) throw Error('MODEL_INCOMPLETE');
     // Validate all calls before yielding any executable result.
@@ -107,7 +113,9 @@ export async function* anthropicStream(config: ProviderConfig, messages: ModelMe
       if (!call.stopped) throw Error('MODEL_INCOMPLETE');
       const argumentsText = call.arguments || JSON.stringify(call.input);
       toolInput(argumentsText);
-      return { ...call, name: names.decode(call.name), arguments: argumentsText };
+      const name = names.decode(call.name);
+      if (key && (call.id.includes(key) || name.includes(key))) throw Error('MODEL_TOOL_ID');
+      return { ...call, name, arguments: key && argumentsText.includes(key) ? redactModelContent(argumentsText, key) : argumentsText };
     });
     for (const call of completed) {
       yield { type: 'tool-call-start', id: call.id, name: call.name };

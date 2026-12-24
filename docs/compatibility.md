@@ -55,7 +55,7 @@ JetBrains Marketplace 的二进制检查与 DevEco 实机走查分别记录。�
 | OpenAI | `openai` | 远端对话与复核 |
 | Anthropic | `anthropic` | 远端对话与复核 |
 
-凭据只从环境变量或系统钥匙串读取，不写入工程配置、报告或日志。
+请在设置中录入 API Key，由 QualLens 本机加密库管理。旧环境变量和钥匙串引用须补录。
 
 ## 鸿蒙生态版本核对台账
 

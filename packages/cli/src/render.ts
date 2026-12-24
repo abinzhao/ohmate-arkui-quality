@@ -230,6 +230,7 @@ function crashComparison(lines: string[], value: unknown): boolean {
   const { samples, accuracy, changes, modelStatuses, timing } = report.summary;
   const elapsed = (time: number | null) => time === null ? '—' : time.toFixed(2);
   const reviewStates = { 'not-requested': '未请求', 'not-configured': '所选模型未配置', 'config-unavailable': '配置不可读',
+    'credential-unavailable': '模型加密库未解锁或缺少 Key',
     'no-eligible-input': '无可发送样本', 'approval-required': '待批准', rejected: '已拒绝', stale: '计划已变化',
     cancelled: '已取消', 'budget-exhausted': '已达到时限', approved: '已批准' };
   const reviewStatus = report.schemaVersion === CRASH_REVIEW_REPORT_SCHEMA

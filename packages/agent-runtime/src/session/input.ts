@@ -20,6 +20,7 @@ export interface AgentKnowledgeHit {
 export interface AgentSkillSelection { id: string; name: string; score: number; reasons: string[] }
 export interface AgentInput {
   projectRoot: string; prompt: string; history?: AgentMessage[]; snapshots?: TextSnapshot[]; images?: ModelImage[];
+  conversationId?: string;
   userContext?: { memory?: string; rules?: string }; product?: string;
   memorySnapshot?: MemorySnapshot;
   /** 可选任务 profile；不提供时由 Prompt Registry 按输入推断。 */

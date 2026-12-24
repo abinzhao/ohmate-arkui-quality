@@ -1,6 +1,6 @@
 # QualLens CLI 使用指南
 
-适用于 QualLens 0.8.3。
+适用于 QualLens 0.8.4。
 
 ## 目录
 
@@ -32,10 +32,10 @@ npm install --global --ignore-scripts @quallens/cli
 quallens --version
 ```
 
-也可以在发行后从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载 `quallens-cli-0.8.3.tgz`，在下载目录执行：
+也可以在发行后从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载 `quallens-cli-0.8.4.tgz`，在下载目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.8.3.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.8.4.tgz
 quallens --version
 quallens --help
 ```
@@ -47,7 +47,7 @@ quallens --help
 ```sh
 ql_prefix=$(mktemp -d)
 npm install --offline --ignore-scripts --no-audit --no-fund \
-  --global --prefix "$ql_prefix" ./quallens-cli-0.8.3.tgz
+  --global --prefix "$ql_prefix" ./quallens-cli-0.8.4.tgz
 "$ql_prefix/bin/quallens" --version
 ```
 
@@ -627,8 +627,6 @@ QualLens 不提供任意 Shell 执行，不自动写业务源码（安全修复�
 | `QUALLENS_DEVECO_CLI` | 显式 DevEco CLI |
 | `DEVECO_HOME` | DevEco 宿主目录 |
 | `DEVECO_SDK_HOME` | HarmonyOS SDK |
-| `DEEPSEEK_API_KEY` | 可选 DeepSeek 凭据，仅在调用时读取 |
-| `QUALLENS_AI_DEFAULT` | 设置 `on` / `off` 覆盖默认模型策略 |
 
 模型配置示例：
 
@@ -647,7 +645,17 @@ QualLens 不提供任意 Shell 执行，不自动写业务源码（安全修复�
 }
 ```
 
-远端模型可显式选择 `deepseek`（官方 HTTPS）、`openai`（Chat Completions）或 `anthropic`（Messages）；后两者接受自定义 HTTPS 基础地址。本地 `local` 使用数字回环地址。Provider 可配置 `maxOutputTokens`（1–1000000；留空按任务分配：普通对话 4096、Agent 8192、UI 设计单页或自动 8192 / 整套 12288，思考模式至少 32768）及 `credential: { "source": "env", "name": "MY_MODEL_API_KEY" }`；`source=keychain` 时 `name` 为 macOS 钥匙串服务名，账号固定 `default`。未配置引用时，只有官方主机（`api.openai.com`、`api.anthropic.com`）使用默认环境变量；自定义基础地址必须显式配置 `credential` 引用，避免把官方 Key 发送到代理或误配地址。DeepSeek 保留既有钥匙串回退。配置保存引用，实际密钥不进入配置、报告、Bridge 协议或日志。Anthropic 签名推理续接尚未开放。
+远端支持 DeepSeek 官方 HTTPS、OpenAI Chat 与 Anthropic Messages，后二者支持自定义 HTTPS 基础地址。本地使用数字回环。需要认证的本地模型声明 `credential.source=vault`；远端按 API 地址使用加密库。旧环境变量和钥匙串引用须迁移。
+
+```sh
+quallens model vault set --model deepseek-flash --apply
+quallens probe --unlock-models
+quallens model list --model deepseek-flash --unlock-models
+quallens agent --prompt '检查当前工程' --reasoning high --conversation <会话UUID> --unlock-models
+quallens context compact <会话UUID>
+```
+
+口令仅在真实终端中无回显输入，每个进程单独解锁。没有显式选择模型时，崩溃分析只运行规则。DSH 遇到加密库锁定或缺 Key 时保留规则结果，不发送样本。
 
 ### 7.1 全局记忆、项目记忆与候选
 

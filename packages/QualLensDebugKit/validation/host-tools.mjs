@@ -24,7 +24,7 @@ if (explicitPlugin && (!(await fs.stat(explicitPlugin)).isFile() || !explicitPlu
 if (process.argv.includes('--ui-refinement') && !process.argv.includes('--appgallery'))
   throw Error('--ui-refinement requires --appgallery; native rendering remains a separate strict check');
 const root = path.resolve(import.meta.dirname, '../../..'), project = path.join(root, 'packages/QualLensDebugKit');
-const liveModel = process.env.QUALLENS_LIVE_MODEL || 'deepseek-flash';
+const vaultLive = process.argv.includes('--model-vault-live');
 const releaseHost = await validationHostLease(root);
 process.once('beforeExit', () => { void releaseHost().catch(error => { if (error.code !== 'ENOENT') console.error('HOST_LEASE_RELEASE'); }); });
 const studio = process.env.DEVECO_HOME || '/Applications/DevEco-Studio.app/Contents';
@@ -51,7 +51,8 @@ const docsGenerateFocus = process.argv.includes('--docs-generate-focus');
 const docsTitleInspect = process.argv.includes('--docs-title-inspect');
 const crashCompareFocus = process.argv.includes('--crash-compare-focus');
 const knowledgeFocus = process.argv.includes('--knowledge-focus');
-if ((docsExportFocus || designReviewFocus || docsGenerateFocus || docsTitleInspect || crashCompareFocus || knowledgeFocus) &&
+const rulesFocus = process.argv.includes('--rules-focus');
+if ((docsExportFocus || designReviewFocus || docsGenerateFocus || docsTitleInspect || crashCompareFocus || knowledgeFocus || rulesFocus) &&
     process.argv.length !== 4 + Number(Boolean(explicitPlugin)))
   throw Error('Focus regressions are standalone offline workflows');
 const soakAt = process.argv.indexOf('--soak-ms');
@@ -174,16 +175,6 @@ const hostReportIdentity = async () => ({...startupConditions, fixtureSha256: aw
 const reportIdentityBefore = reportPerf ? await hostReportIdentity() : undefined;
 const legacyReportPerf = reportIdentityBefore?.pluginSha256 === 'f44a6ff84c1db5ef0db19b04dff3b3f126a4bdbf4795803d176714fa6e6f7dfb';
 const legacySoakWorkbench = await sha256(plugin) === 'f44a6ff84c1db5ef0db19b04dff3b3f126a4bdbf4795803d176714fa6e6f7dfb';
-let liveKey = process.argv.includes('--live-model') ? process.env.DEEPSEEK_API_KEY : undefined;
-if (process.argv.includes('--live-model') && !liveKey) {
-  const handle = await fs.open(path.join(root, '.local-model-key'), constants.O_RDONLY | constants.O_NOFOLLOW);
-  try {
-    const stat = await handle.stat();
-    if (!stat.isFile() || stat.size > 4096 || (stat.mode & 0o077)) throw Error('HOST_LIVE_CREDENTIAL');
-    liveKey = (await handle.readFile('utf8')).trim();
-    if (!liveKey || /[\s\0]/.test(liveKey)) throw Error('HOST_LIVE_CREDENTIAL');
-  } finally { await handle.close(); }
-}
 await fs.writeFile(path.join(paths.output, 'package.json'), JSON.stringify({
   schemaVersion: 'quallens.host-package/1', generatedAt: new Date().toISOString(),
   plugin: { path: plugin, sha256: await sha256(plugin) }, validation: { path: jar, sha256: await sha256(jar) },
@@ -209,6 +200,10 @@ const output = await fs.open(path.join(paths.log, 'launcher.log'), 'w');
 const projectConfig = path.join(project, '.quallens/agent/config.json');
 const exposureFile = path.join(project, '.quallens/agent/development-exposure.json');
 let configBackup, configOwned = false, exposureBackup, exposureOwned = false, host, exited;
+const conversationDir = path.join(project, '.quallens/agent/conversations');
+const previousConversations = new Set(vaultLive ? await fs.readdir(conversationDir).catch(error => {
+  if (error.code !== 'ENOENT') throw error; return [];
+}) : []);
 let comparisonModel;
 const dockedExamples = new Map();
 const dockedExampleDir = path.join(project, 'entry/src/main/ets/quallens_examples');
@@ -234,7 +229,7 @@ hostRun: try {
         dockedExamples.set(file.name, await fs.readFile(path.join(dockedExampleDir, file.name)));
     }
   }
-  if (issue || workbenchOnly || docsExportFocus || designReviewFocus || docsGenerateFocus || docsTitleInspect || crashCompareFocus || knowledgeFocus || perf || previewOnly || dockedOutputOnly || startupCatalogOnly || concurrencyMode || reopenScan || process.argv.includes('--appgallery') || process.argv.includes('--live-model')) {
+  if (vaultLive || issue || workbenchOnly || docsExportFocus || designReviewFocus || docsGenerateFocus || docsTitleInspect || crashCompareFocus || knowledgeFocus || rulesFocus || perf || previewOnly || dockedOutputOnly || startupCatalogOnly || concurrencyMode || reopenScan || process.argv.includes('--appgallery') || process.argv.includes('--live-model')) {
     // 新能力验收使用临时有效配置；工程历史配置可能仍带旧产品迁移标记。
     // 原字节仅留在内存，并在宿主退出后恢复，不放进日志或截图证据。
     const stat = await fs.lstat(projectConfig).catch(error => { if (error.code !== 'ENOENT') throw error; });
@@ -252,8 +247,7 @@ hostRun: try {
     }
     exposureOwned = true;
     configOwned = true;
-    const liveModels = process.argv.includes('--live-model') ? [{ id: 'deepseek-flash', name: `DeepSeek · ${liveModel}`,
-      provider: { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: liveModel, reasoning: 'high' } }] : [];
+    const liveModels = [];
     if (crashCompareFocus) {
       // HTTP 夹具只验证真实宿主、Bridge 传输和取消；不冒充本机模型质效验收。
       comparisonModel = createServer(async (request, response) => {
@@ -284,7 +278,7 @@ hostRun: try {
   }
   host = spawn(java, vmArgs, { cwd: project,
     env: { PATH: process.env.PATH, HOME: paths.home, SHELL: process.env.SHELL || '/bin/zsh',
-      ...(liveKey ? { DEEPSEEK_API_KEY: liveKey } : {}),
+      QUALLENS_HOME: paths.home,
       LANG: locale === 'zh' ? 'zh_CN.UTF-8' : 'en_US.UTF-8', QUALLENS_MEMORY_EXTRACTION: 'off',
       ...(edtDiagnostics ? { QUALLENS_EDT_DIAGNOSTICS: '1' } : {}),
       DEVECO_CLI_DISABLE_TELEMETRY: '1', DEVECO_CLI_DISABLE_UPDATE: 'all' },
@@ -298,8 +292,9 @@ hostRun: try {
   }
   const agent = spawn(java, ['-cp', `${jar}${path.delimiter}${path.join(studio, 'lib/*')}`,
     issue ? 'HostUiCheck' : 'HostToolsCheck', String(host.pid), await fs.realpath(paths.output), paths.config, project,
+    ...(vaultLive ? ['model-vault-live'] : []),
     ...(issue ? [`--issue=${issue}`] : []),
-    ...(crashCompareFocus ? ['crash-compare-focus'] : knowledgeFocus ? ['knowledge-focus'] : freezeOnly ? ['freeze-supplement'] : quickFixOnly ? ['quickfix'] :
+    ...(crashCompareFocus ? ['crash-compare-focus'] : knowledgeFocus ? ['knowledge-focus'] : rulesFocus ? ['rules-focus'] : freezeOnly ? ['freeze-supplement'] : quickFixOnly ? ['quickfix'] :
       preflightOnly ? ['preflight'] : appAnalyzerErrorOnly ? ['appanalyzer-error'] :
       dockedOutputOnly ? ['docked-output'] : startupCatalogOnly ? ['startup-catalog'] : concurrencyMode ? [concurrencyMode] :
       docsExportFocus ? ['docs-export-focus'] : designReviewFocus ? ['design-review-focus'] :
@@ -310,7 +305,11 @@ hostRun: try {
     ...(process.argv.includes('--live-model') ? ['live-model'] : [])], { stdio: 'inherit' });
   const code = await new Promise((resolve, reject) => { agent.once('error', reject); agent.once('exit', resolve); });
   if (code !== 0) throw Error(`HOST_TOOLS_FAILED: ${stage}`);
-  if (docsExportFocus || designReviewFocus || docsGenerateFocus || docsTitleInspect || knowledgeFocus) {
+  if (vaultLive) {
+    console.log(`Isolated model vault checks passed; scoped evidence ${paths.output}`);
+    break hostRun;
+  }
+  if (docsExportFocus || designReviewFocus || docsGenerateFocus || docsTitleInspect || knowledgeFocus || rulesFocus) {
     console.log(`Workbench focus check passed; scoped evidence ${paths.output}`);
     break hostRun;
   }
@@ -564,6 +563,15 @@ hostRun: try {
     if (!previousThreads.has(name) && /^ide-turn-[a-f0-9-]{36}$/.test(name)) {
       await fs.rm(path.join(threads, name), { recursive: true, force: true });
     }
+  }
+  if (vaultLive) {
+    for (const name of await fs.readdir(conversationDir).catch(() => [])) {
+      if (!previousConversations.has(name) && /^[a-f0-9-]{36}\.json$/.test(name))
+        await fs.rm(path.join(conversationDir, name));
+    }
+    const runIds = await fs.readFile(path.join(paths.output, 'model-vault-run-ids.txt'), 'utf8').catch(() => '');
+for (const id of runIds.trim().split('\n').filter(id => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)))
+      await fs.rm(path.join(project, '.quallens/runs', `${id}.json`), { force: true });
   }
   if (soakIdentity && host) {
     const hostExited = host.exitCode !== null || host.signalCode !== null;

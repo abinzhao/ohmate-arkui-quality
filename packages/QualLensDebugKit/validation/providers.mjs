@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { isolatedModelVault } from './model-vault-fixture.mjs';
 import assert from 'node:assert/strict';
 import * as runtime from '../../agent-runtime/src/index.ts';
 import * as providers from '../../agent-runtime/src/index.ts';
@@ -77,10 +78,10 @@ test('model snapshot freezes config and reports adapter capabilities', () => {
   const snapshot = runtime.modelSnapshot(config, 3);
   config.model = 'changed';
   assert.equal(snapshot.config.model, 'deepseek-chat');
-  assert.deepEqual(snapshot.capabilities.inputModalities, ['text', 'image']);
+  assert.deepEqual(snapshot.capabilities.inputModalities, ['text']);
   assert.equal(snapshot.capabilities.streaming, true);
   assert.equal(snapshot.capabilities.toolCalling, true);
-  assert.deepEqual(snapshot.capabilities.reasoningLevels, ['low', 'high', 'max']);
+  assert.deepEqual(snapshot.capabilities.reasoningLevels, ['high', 'max']);
   assert.equal(snapshot.configRevision, 3);
   const local = runtime.modelSnapshot({ type: 'local', endpoint: 'http://127.0.0.1:11434/v1', model: 'local' }, 0);
   assert.equal(local.capabilities.toolCalling, false, 'unknown local endpoints keep the JSON decision adapter');
@@ -117,16 +118,14 @@ test('configured output tokens apply to existing local transport and stream', as
 });
 
 test('OpenAI remote uses the referenced credential, refuses HTTP errors without retry, and probes without tools', async t => {
-  const previous = process.env.QUALLENS_FIXTURE_MODEL_KEY;
-  process.env.QUALLENS_FIXTURE_MODEL_KEY = 'fixture-key-only-in-memory';
   const config = { type: 'openai', endpoint: 'https://models.example.org/v1', model: 'fixture',
-    credential: { source: 'env', name: 'QUALLENS_FIXTURE_MODEL_KEY' }, maxOutputTokens: 3000 };
+    credential: { source: 'vault' }, maxOutputTokens: 3000 };
+  await isolatedModelVault(t, config, 'fixture-key-only-in-memory');
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     calls.push({ url: String(url), options });
     return new Response('ignored', { status: 401 });
   });
-  try {
     await assert.rejects(runtime.createTextModel(config).complete([{ role: 'user', content: 'hello' }],
       new AbortController().signal), /MODEL_HTTP/);
     assert.equal(calls.length, 1);
@@ -139,17 +138,12 @@ test('OpenAI remote uses the referenced credential, refuses HTTP errors without 
     assert.equal(calls.length, 2);
     assert.equal(JSON.parse(calls[1].options.body).tools, undefined);
     assert.ok(!JSON.stringify(probe).includes('fixture-key-only-in-memory'));
-  } finally {
-    if (previous === undefined) delete process.env.QUALLENS_FIXTURE_MODEL_KEY;
-    else process.env.QUALLENS_FIXTURE_MODEL_KEY = previous;
-  }
 });
 
 test('Anthropic stream projects system and tool results, completes tools only after message_stop, and rejects truncation', async t => {
-  const previous = process.env.QUALLENS_FIXTURE_MODEL_KEY;
-  process.env.QUALLENS_FIXTURE_MODEL_KEY = 'fixture-key-only-in-memory';
   const config = { type: 'anthropic', endpoint: 'https://models.example.org/v1', model: 'fixture',
-    credential: { source: 'env', name: 'QUALLENS_FIXTURE_MODEL_KEY' }, maxOutputTokens: 3000 };
+    credential: { source: 'vault' }, maxOutputTokens: 3000 };
+  await isolatedModelVault(t, config, 'fixture-key-only-in-memory');
   let events = [
     { type: 'message_start', message: { usage: { input_tokens: 20, output_tokens: 0 } } },
     { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'call-1', name: 'source.read', input: {} } },
@@ -166,7 +160,6 @@ test('Anthropic stream projects system and tool results, completes tools only af
       event.content_block?.type === 'tool_use' ? { ...event, content_block: { ...event.content_block, name: toolName } } : event
     )}\n\n`).join(''));
   });
-  try {
     const driver = runtime.createAgentModel(config);
     const messages = [{ role: 'system', content: 'developer rules' },
       { role: 'user', content: 'read source' }, { role: 'assistant', content: '', toolCalls: [
@@ -194,19 +187,14 @@ test('Anthropic stream projects system and tool results, completes tools only af
     const truncated = [];
     await assert.rejects(async () => { for await (const event of stream()) truncated.push(event); }, /MODEL_INCOMPLETE/);
     assert.ok(!truncated.some(event => event.type === 'tool-call-end'));
-  } finally {
-    if (previous === undefined) delete process.env.QUALLENS_FIXTURE_MODEL_KEY;
-    else process.env.QUALLENS_FIXTURE_MODEL_KEY = previous;
-  }
 });
 
 test('remote tool aliases avoid collisions and preserve identity across the next turn', async t => {
-  let previous = process.env.QUALLENS_FIXTURE_MODEL_KEY;
-  process.env.QUALLENS_FIXTURE_MODEL_KEY = 'fixture-key-only-in-memory';
-  try {
     for (const type of ['openai', 'deepseek']) {
       const config = { type, endpoint: type === 'deepseek' ? 'https://api.deepseek.com' : 'https://api.openai.com/v1',
-        model: 'fixture', credential: { source: 'env', name: 'QUALLENS_FIXTURE_MODEL_KEY' } };
+        model: 'fixture', credential: { source: 'vault' } };
+      const { dispose } = await isolatedModelVault(undefined, config, 'fixture-key-only-in-memory');
+          try {
       const bodies = [];
       t.mock.method(globalThis, 'fetch', async (_url, options) => {
         const body = JSON.parse(options.body); bodies.push(body);
@@ -232,19 +220,14 @@ test('remote tool aliases avoid collisions and preserve identity across the next
       assert.equal(bodies[1].messages[1].tool_calls[0].function.name, aliases[0]);
       assert.equal(bodies[1].messages[2].tool_call_id, call.id);
       if (type === 'openai') assert.equal(bodies[0].temperature, undefined);
+      } finally { await dispose(); }
     }
-  } finally {
-    if (previous === undefined) delete process.env.QUALLENS_FIXTURE_MODEL_KEY;
-    else process.env.QUALLENS_FIXTURE_MODEL_KEY = previous;
-  }
 });
 
 test('Anthropic rejects malformed text blocks and tool JSON using safe error codes', async t => {
-  const previous = process.env.QUALLENS_FIXTURE_MODEL_KEY;
-  process.env.QUALLENS_FIXTURE_MODEL_KEY = 'fixture-key-only-in-memory';
   const config = { type: 'anthropic', endpoint: 'https://models.example.org/v1', model: 'fixture',
-    credential: { source: 'env', name: 'QUALLENS_FIXTURE_MODEL_KEY' } };
-  try {
+    credential: { source: 'vault' } };
+  await isolatedModelVault(t, config, 'fixture-key-only-in-memory');
     t.mock.method(globalThis, 'fetch', async () => Response.json({ stop_reason: 'end_turn',
       content: [{ type: 'text', text: 123 }] }));
     await assert.rejects(runtime.createTextModel(config).complete([{ role: 'user', content: 'hi' }],
@@ -265,10 +248,6 @@ test('Anthropic rejects malformed text blocks and tool JSON using safe error cod
         new AbortController().signal)) received.push(event);
     }, error => error.message === 'MODEL_TOOL_INPUT');
     assert.ok(!received.some(event => event.type === 'tool-call-end'));
-  } finally {
-    if (previous === undefined) delete process.env.QUALLENS_FIXTURE_MODEL_KEY;
-    else process.env.QUALLENS_FIXTURE_MODEL_KEY = previous;
-  }
 });
 
 test('task profiles replace the single global 4096 output cap', () => {
@@ -286,6 +265,28 @@ test('task profiles replace the single global 4096 output cap', () => {
   assert.equal(runtime.outputBudget({ profile: 'agent', contextTokens: 9000, estimatedInputTokens: 4000 }), 3976);
   assert.throws(() => runtime.outputBudget({ profile: 'agent', contextTokens: 4000, estimatedInputTokens: 3500 }),
     /MODEL_CONTEXT_EXCEEDED/);
+});
+
+test('streamed provider text never returns a configured key split across chunks', async t => {
+  const secret = 'fixture-secret-divided-into-chunks';
+  for (const type of ['openai', 'anthropic']) {
+    const config = { type, endpoint: 'https://models.example.org/v1', model: 'fixture' };
+    const { dispose } = await isolatedModelVault(undefined, config, secret);
+    try {
+      const chunks = ['start ', secret.slice(0, 11), secret.slice(11), ' end'];
+      const events = type === 'openai'
+        ? [...chunks.map(content => ({ choices: [{ delta: { content } }] })),
+          { choices: [{ delta: {}, finish_reason: 'stop' }] }]
+        : [...chunks.map(text => ({ type: 'content_block_delta', delta: { type: 'text_delta', text } })),
+          { type: 'message_delta', delta: { stop_reason: 'end_turn' } }, { type: 'message_stop' }];
+      t.mock.method(globalThis, 'fetch', async () => new Response(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('') +
+        (type === 'openai' ? 'data: [DONE]\n\n' : '')));
+      let received = '';
+      for await (const event of runtime.createAgentModel(config).stream([{ role: 'user', content: 'hello' }], [],
+        new AbortController().signal)) if (event.type === 'text-delta') received += event.text;
+      assert.equal(received, 'start [redacted-key] end');
+    } finally { await dispose(); }
+  }
 });
 
 test('chat, agent and design transports send their own default max_tokens', async t => {

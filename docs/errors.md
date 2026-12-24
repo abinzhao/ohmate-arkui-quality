@@ -22,7 +22,8 @@
 | `APPROVAL_ID` | 批准的请求 ID 不匹配 | 复制终端显示的请求 ID 原样输入 | — |
 | `CANCELLED` | 任务被取消 | 重新执行；已写入的产物不会回滚，必要时用 fix revert 撤销 | — |
 | `MODEL_REQUIRED` | 未选择活动模型 | 在设置→模型中选择模型，或先执行 config update | `config show`、`probe` |
-| `MODEL_CREDENTIAL` | 模型凭据缺失或无效 | 设置环境变量或系统钥匙串；凭据不会写入工程配置 | `probe` |
+| `MODEL_CREDENTIAL` | 模型凭据缺失或无效 | 在设置的模型加密库录入 Key；旧引用须重新录入 | `probe`、`model vault` |
+| `MODEL_VAULT_LOCKED` | 当前进程的模型加密库未解锁 | 在 IDE 模型设置解锁，或在真实终端使用 --unlock-models | `agent`、`probe` |
 | `MODEL_ENDPOINT` | 模型端点不可达或返回错误 | 检查网络、URL 与代理；本地模型确认服务已启动 | `probe` |
 | `MODEL_TIMEOUT` | 模型请求超时 | 缩小上下文或重试；长任务可先 --no-model 取确定性结果 | — |
 | `MODEL_OUTPUT_LIMIT` | 模型输出超出预算被截断 | 缩小问题范围，或使用 --compact 获取有界结果 | — |

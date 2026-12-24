@@ -164,7 +164,8 @@ export function normalizeCrashCompare(envelope: CliEnvelope): DshResult {
     status = rejected ? 'requiresApproval' : data.status;
     code = rejected ? 'APPROVAL_REJECTED' : status === 'completed' ? 'OK' : status === 'cancelled' ? 'TASK_CANCELLED' : 'INCOMPLETE';
     const reviewStates = { 'not-requested': '仅运行本地规则', 'not-configured': '所选模型未配置',
-      'config-unavailable': '模型配置不可读', 'no-eligible-input': '没有可发送的样本', stale: '输入或配置已变化',
+      'config-unavailable': '模型配置不可读', 'credential-unavailable': '模型加密库未解锁或缺少 Key；已保留规则结果',
+      'no-eligible-input': '没有可发送的样本', stale: '输入或配置已变化',
       rejected: '本次未批准发送，保留规则摘要', 'budget-exhausted': '批次已达到时间上限' } as const;
     const state = typeof data.reviewStatus === 'string' && Object.hasOwn(reviewStates, data.reviewStatus)
       ? reviewStates[data.reviewStatus as keyof typeof reviewStates] : undefined;

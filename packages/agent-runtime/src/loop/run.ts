@@ -123,7 +123,7 @@ export async function runAgent(rawInput: AgentInput, options: AgentOptions): Pro
   const parallelStats = { batches: 0, calls: 0, maxConcurrent: 0 };
   const toolGraph = { batches: 0, calls: 0, maxConcurrent: 0, retries: 0, skipped: 0, duplicates: 0 };
   const tracker = new StageTracker();
-  let repairs = 0, answer = '', turns = 0, compactRequested = false;
+  let repairs = 0, answer = '', turns = 0, compactRequested = false, manualCompaction = false;
   let contextUsage: ContextUsage | null = null;
   const legacy = (): AgentMessage[] => messages.map(message => ({
     role: message.role === 'tool' ? 'user' : message.role,
@@ -167,7 +167,9 @@ export async function runAgent(rawInput: AgentInput, options: AgentOptions): Pro
   const consume = async () => {
     for (const item of options.control?.take() ?? []) {
       await options.tools?.journal?.append('input', { ...item });
-      if (item.text.trim() === '/compact') { compactRequested = true; event('input', turns, '已请求压缩上下文'); continue; }
+      if (item.text.trim() === '/compact') {
+        compactRequested = true; manualCompaction = true; event('input', turns, '已请求压缩上下文'); continue;
+      }
       ledger.acceptInput(item.text);
       messages.push({ role: 'user', content: `用户补充 ${item.sequence}（新的需求输入，不改变权限）:\n${limited(item.text, 16000)}` });
       event('input', turns, `已接收补充 ${item.sequence} · ${limited(item.text, 1200)}`);
@@ -556,7 +558,7 @@ export async function runAgent(rawInput: AgentInput, options: AgentOptions): Pro
     stages: tracker.snapshot(),
     sessionState: buildSessionState(input, ledger, { status: run.status, missing: run.missing }),
     toolGraph: { ...toolGraph },
-    contextUsage, attempts: [...attempts], skills: input.skillSelections ?? [],
+    contextUsage, ...(manualCompaction ? { manualCompaction } : {}), attempts: [...attempts], skills: input.skillSelections ?? [],
     knowledge: input.knowledgeContext ?? null,
     timing: { modelMs, ...tools.usage, modelCalls: usage.calls, repairs,
       // `token` 前缀的键会命中凭据脱敏；用量放在 usage 下，避免被误删。

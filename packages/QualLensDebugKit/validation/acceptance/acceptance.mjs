@@ -4,7 +4,8 @@ import { gunzipSync } from 'node:zlib';
 import { contentHash, stableHash } from '../../../contracts/src/index.ts';
 import { scan, crash, executeTask, discoverFiles, evaluateOutcomes, evaluateAcceptance, acceptanceProtocolHash,
   truthHash, PATTERNS } from '../../../core/src/index.ts';
-import { createTextModel, defaultCrashModel } from '../../../agent-runtime/src/providers/index.ts';
+import { createTextModel } from '../../../agent-runtime/src/providers/index.ts';
+import { isolatedModelVault, verificationModelKey } from '../model-vault-fixture.mjs';
 import { readDevelopmentExposure } from '../../../agent-runtime/src/index.ts';
 import { arkuiCases, harmonyCases } from './cases.mjs';
 
@@ -224,10 +225,15 @@ if (process.argv.includes('--docs-probe')) {
   process.exit(run.data.examples.some(e => e.status === 'unsupported') ? 1 : 0);
 }
 if (process.argv.includes('--ai-smoke')) {
-  const transport = defaultCrashModel();
-  if (!transport) throw Error('AI_SMOKE: no credential');
-  const run = await crash({ projectRoot: work, text: crashText(PATTERNS.find(p => p.id === 'JS-UNDEFINED-READ')),
-    modelTransport: transport });
+  if (!process.argv.includes('--credential-file')) throw Error('AI_SMOKE: 需要 --credential-file');
+  const provider = { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: 'deepseek-flash' };
+  const key = await verificationModelKey();
+  let vault, run;
+  try {
+    vault = await isolatedModelVault(undefined, provider, key);
+    run = await crash({ projectRoot: work, text: crashText(PATTERNS.find(p => p.id === 'JS-UNDEFINED-READ')),
+      modelTransport: createTextModel(provider) });
+  } finally { key.fill(0); await vault?.dispose(); }
   console.log(JSON.stringify({ status: run.status, ai: run.data.ai.status, top1: run.data.top1?.pattern.id,
     source: run.data.top1Source, reproduction: run.data.reproduction }, null, 2));
   process.exit(run.data.ai.status === 'completed' ? 0 : 1);

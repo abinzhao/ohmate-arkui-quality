@@ -9,7 +9,8 @@ import { contentHash, stableHash, validateRuntimeMessage, MAX_MESSAGE_BYTES, RUN
 import { KnowledgeIndex, LazyKnowledgeIndex, SKILL_CATALOG, redact, appGalleryMarkdown, appGalleryChecklist, appGalleryNotes, queryAppGalleryRules, sarif, verifyAppGalleryInputs,
   compareArchivedScan, resolveQualityScope, trendReport, previewNativeComponent, stageNativeComponent, readManagedArtifact,
   discoverFiles, executeTask, type DocsData, type AppGalleryCheckInput, type ManagedArtifact, type NativeComponentTemplate } from '@quallens/core';
-import { createAgentModel, configurationRequest, modelSnapshot, probeModel, ProjectRuntime, AnalysisPool, runAnalysisWorker,
+import { createAgentModel, configurationRequest, modelSnapshot, probeModel, listProviderModels, validateProvider,
+  modelVault, ModelSecretChannel, providerVaultId, providerCapabilities, ConversationContext, ProjectRuntime, AnalysisPool, runAnalysisWorker,
   type AgentInput, type AnalysisTask } from '@quallens/agent-runtime';
 import { ToolchainService, WorkbenchQueries, ProjectMemory, EvolutionService, projectLearnings, ConfigStore,
   DEFAULT_GLOBAL_MEMORY, readGlobalStyle, writeGlobalStyle, projectStore, globalExtendedStore, readAudit, appendAudit,
@@ -24,6 +25,7 @@ else {
   interface Active { request: RuntimeMessage; controller: AbortController; sequence: number; terminal: boolean;
     crashApproval?: ApprovalPolicy }
   const runtime = new ProjectRuntime(process.cwd());
+  const modelSecrets = new ModelSecretChannel();
   const knowledgePath = fileURLToPath(new URL('./knowledge.json.gz', import.meta.url));
   const analysis = new AnalysisPool(new URL(import.meta.url), knowledgePath);
   runtime.attach('analysis-workers', analysis);
@@ -347,10 +349,59 @@ else {
         const report = await trendReport(process.cwd(), payload.limit as number | undefined);
         finish(task, { payload: { toolResult: { status: report.runs ? 'completed' : 'incomplete', data: report, missing: report.missing } } },
           report.runs ? 'completed' : 'incomplete');
-      } else if (payload.operation === 'model.probe') {
-        if (Object.keys(payload).some(key => !['operation', 'provider'].includes(key))) throw Error('RUNTIME_ARGUMENT');
-        // 连接测试只回传一次结果，不写报告、历史、证据或日志。
-        finish(task, { payload: { probe: await probeModel(payload.provider, signal) } });
+      } else if (payload.operation === 'conversation.compact' || payload.operation === 'conversation.context') {
+        if (typeof payload.conversationId !== 'string' ||
+          Object.keys(payload).some(key => !['operation', 'conversationId', 'provider'].includes(key))) throw Error('RUNTIME_ARGUMENT');
+        const conversation = new ConversationContext(process.cwd(), payload.conversationId);
+        const capabilities = payload.provider ? providerCapabilities(validateProvider(payload.provider)) : { contextTokens: null };
+        const usage = payload.operation === 'conversation.compact' ? await conversation.compact(capabilities, signal)
+          : conversation.usage(await conversation.read(), capabilities.contextTokens);
+        finish(task, { payload: { context: usage } });
+      } else if (typeof payload.operation === 'string' && /^model\./.test(payload.operation)) {
+        const operation = payload.operation;
+        const only = (...keys: string[]) => {
+          if (Object.keys(payload).some(key => key !== 'operation' && !keys.includes(key))) throw Error('RUNTIME_ARGUMENT');
+        };
+        if (operation === 'model.secret.challenge') {
+          only('action', 'provider');
+          const action = payload.action;
+          if (action !== 'unlock' && action !== 'save' && action !== 'probe') throw Error('RUNTIME_ARGUMENT');
+          if (action === 'unlock' && payload.provider !== undefined) throw Error('RUNTIME_ARGUMENT');
+          const id = action === 'unlock' ? '' : providerVaultId(validateProvider(payload.provider));
+          finish(task, { payload: modelSecrets.issue(action, id) });
+        } else if (operation === 'model.vault.unlock' || operation === 'model.vault.save') {
+          const action = operation === 'model.vault.unlock' ? 'unlock' : 'save';
+          only('envelope', ...(action === 'save' ? ['provider'] : []));
+          const id = action === 'unlock' ? '' : providerVaultId(validateProvider(payload.provider));
+          const secret = modelSecrets.open(action, id, payload.envelope);
+          try {
+            signal.throwIfAborted();
+            if (action === 'unlock') await modelVault.unlock(secret);
+            else await modelVault.update(id, secret);
+            finish(task, { payload: await modelVault.status(id || undefined) });
+          } finally { secret.fill(0); }
+        } else if (operation === 'model.vault.clear' || operation === 'model.vault.status') {
+          only('provider');
+          const id = payload.provider === undefined ? undefined : providerVaultId(validateProvider(payload.provider));
+          if (operation === 'model.vault.clear') {
+            if (!id) throw Error('RUNTIME_ARGUMENT');
+            await modelVault.update(id);
+          }
+          finish(task, { payload: await modelVault.status(id) });
+        } else if (operation === 'model.vault.lock') {
+          only(); modelVault.lock(); finish(task, { payload: await modelVault.status() });
+        } else if (operation === 'model.probe') {
+          only('provider', 'envelope');
+          const provider = validateProvider(payload.provider);
+          const secret = payload.envelope === undefined ? undefined : modelSecrets.open('probe', providerVaultId(provider), payload.envelope);
+          try { finish(task, { payload: { probe: await probeModel(provider, signal, secret) } }); }
+          finally { secret?.fill(0); }
+        } else if (operation === 'model.list' || operation === 'model.capabilities') {
+          only('provider');
+          const provider = validateProvider(payload.provider);
+          finish(task, { payload: operation === 'model.list' ? await listProviderModels(provider, signal)
+            : { capabilities: providerCapabilities(provider) } });
+        } else throw Error('RUNTIME_ARGUMENT');
       } else if (payload.operation === 'native-component.preview' || payload.operation === 'native-component.stage') {
         const stage = payload.operation === 'native-component.stage';
         if (Object.keys(payload).some(key => !['operation', 'projectRoot', 'product', 'template', 'name',

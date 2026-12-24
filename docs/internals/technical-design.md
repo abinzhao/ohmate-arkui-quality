@@ -48,11 +48,11 @@ Debug Kit 七项优化后的运行时契约：配置快照升级为 schemaVersio
 
 Debug Kit 的 `SystemFaultCollector` 监听 HiAppEvent `APP_CRASH`，采集崩溃类型、时间、bundle、构建与会话标识；会话/构建/时间不匹配时只记录缺失，不推断关联。`SessionJournal` 持久化崩溃前事件，问题包导出只含 schema1 字段和脱敏内容，不在致命崩溃后依赖原进程继续写盘。
 
-IDE/CLI 的 Crash 链路先解析日志事实和 Freeze/JsError/NativeCrash 分类，再用确定性规则匹配候选；配置模型时模型只能在候选和证据内选择 Top1，`top1Source` 区分规则与模型。报告输出日志事实、崩溃前时间线、知识候选、Top1/备选、修复建议和验证方法，缺失项不由模型补造。AI 根因分析在无凭据时按规则完成；检测到 `DEEPSEEK_API_KEY` 或钥匙串凭据时默认启用 `deepseek-flash`，也可用 `QUALLENS_AI_DEFAULT` 显式开关。
+IDE/CLI 的 Crash 链路先解析日志事实和 Freeze/JsError/NativeCrash 分类，再用确定性规则匹配候选；配置模型时模型只能在候选和证据内选择 Top1，`top1Source` 区分规则与模型。报告输出日志事实、崩溃前时间线、知识候选、Top1/备选、修复建议和验证方法，缺失项不由模型补造。未显式选择模型时只运行规则；模型辅助使用已解锁的加密库。
 
 故障知识库 schema 为 `quallens.fault-rules/1.0`，版本 1.2.0。当前共 144 条：54 条直接机制、30 条信号分类、2 条故障分类、35 条静态风险和 23 条人工定位；每条含触发条件（崩溃机制规则额外列出必要字段与排除限制）、根因、定位、修复、复现步骤、影响范围、代码或日志特征、适用版本、严重级别、参考来源和样例。复现步骤与影响范围只收录官方原文明确给出的内容，空数组表示官方未提供。Hvigor 任务 `quallensFaultRules` 导出 `.quallens/reports/fault-rules.json` 与同源 `fault-rules.md`；IDE、CLI、Agent 通过 `knowledge.rules` 读取同一目录 hash。工程根 `quallens.fault-rules.json` 可追加最多 100 条 `TEAM-*` 人工定位规则，不能覆盖内置规则。
 
-`crash.analyze` 已输出结构化“复现报告”，固定包含环境、构建、会话、触发路径、预期、实际、证据、下一步八字段，并补充前置条件、步骤、置信度、采集来源、证据引用和缺失项；`reproduction` 与 `environment` 进入输入身份。CLI/Agent 新增 `crash collect`，使用固定 hdc 命令采集 faultlog、hilog、设备与构建信息，输出 `capture.json` 后再进入同一分析链路。Debug Kit 问题包新增 `context.json`，记录页面/导航栈、配置版本、最近操作和内存样本；Debug 构建可选启用 `jsLeakWatcher`，API21+ 可用 `FaultLogExtensionAbility` 延迟接收崩溃/冻屏事件。存在 `DEEPSEEK_API_KEY` 或钥匙串凭据时默认使用 `deepseek-flash`，无凭据保持规则首选；模型失败不得把规则备用项计为模型完成。剩余差距：知识库真实日志样例覆盖不足；API20 运行与外部人工独立复核未完成。上述差距在验收报告中逐项标记，不因实现存在而视为通过。
+`crash.analyze` 已输出结构化“复现报告”，固定包含环境、构建、会话、触发路径、预期、实际、证据、下一步八字段，并补充前置条件、步骤、置信度、采集来源、证据引用和缺失项；`reproduction` 与 `environment` 进入输入身份。CLI/Agent 新增 `crash collect`，使用固定 hdc 命令采集 faultlog、hilog、设备与构建信息，输出 `capture.json` 后再进入同一分析链路。Debug Kit 问题包新增 `context.json`，记录页面/导航栈、配置版本、最近操作和内存样本；Debug 构建可选启用 `jsLeakWatcher`，API21+ 可用 `FaultLogExtensionAbility` 延迟接收崩溃/冻屏事件。显式选择模型才运行复核，凭据不可用时保留规则结果；模型失败不得把规则备用项计为模型完成。剩余差距：知识库真实日志样例覆盖不足；API20 运行与外部人工独立复核未完成。上述差距在验收报告中逐项标记，不因实现存在而视为通过。
 
 ## 模块与依赖
 
@@ -175,7 +175,7 @@ ETS原有字段配对区分对象与词法变量；配对只是候选释放位�
 | `.quallens/runs/` | 质量报告与工具终态历史，不直接恢复为当前门禁缓存 |
 | `.quallens/analysis/` | 重型分析结果、输入/工具 hash 和收据 |
 
-凭据在调用时从环境或钥匙串读取，不进入配置、协议或历史；不保存隐藏思维链。默认无模型，启用远端模型时发送脱敏上下文。记忆默认开启：全局个人风格写入 `~/.agents/AGENTS.md`，项目团队法则来自 `AGENTS.md`/嵌套覆盖/项目规则，项目知识写入 `.quallens/agent/memory/project.md`；任务完成后由当前模型静默提取项目知识，写入 auto 区并默认注入，保留审计与撤销，没有模型时跳过。标准预算 32 KiB（团队法则 12 + 个人风格 4 + 项目知识 12 + 经验 2 + 候选 2），紧凑 16 KiB，最小 8 KiB；来源变化、隐私内容或未确认候选不注入，均不改变确定性扫描结论。
+API Key 在工程之外通过 scrypt 派生密钥和 AES-256-GCM 加密；原生端用 RSA-OAEP 封装临时 AES 密钥，Core 校验一次性挑战、操作和地址。明文不进入项目配置、普通 Bridge 请求或历史；隐藏思维链不持久化。派生会话摘要原子保存，原输入和证据仍保留在任务记录中。默认无模型，启用远端模型时发送脱敏上下文。记忆默认开启：全局个人风格写入 `~/.agents/AGENTS.md`，项目团队法则来自 `AGENTS.md`/嵌套覆盖/项目规则，项目知识写入 `.quallens/agent/memory/project.md`；任务完成后由当前模型静默提取项目知识，写入 auto 区并默认注入，保留审计与撤销，没有模型时跳过。标准预算 32 KiB（团队法则 12 + 个人风格 4 + 项目知识 12 + 经验 2 + 候选 2），紧凑 16 KiB，最小 8 KiB；来源变化、隐私内容或未确认候选不注入，均不改变确定性扫描结论。
 
 IDE 使用宿主组件、语义颜色与统一图标，固定输入区，窄窗口使用历史抽屉。状态明确区分成功、不完整、失败、取消及恢复。Debug Kit 使用 ArkUI V2 / HDS，最低 API20、目标 API26；界面验证分别覆盖几何、实际宿主操作与设备行为。
 

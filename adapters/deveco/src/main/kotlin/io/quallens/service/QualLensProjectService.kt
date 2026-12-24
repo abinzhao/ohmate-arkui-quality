@@ -578,6 +578,28 @@ class QualLensProjectService(private val project: Project) : Disposable {
     })
     fun updatePreferences(options: QualLensPreferences.Options): CompletableFuture<QualLensPreferences.Options> =
         configuration(AgentConfigCodec.settingsSave(options))
+    fun modelSettings(payload: JsonObject, secret: CharArray?): CompletableFuture<JsonObject> {
+        val request = payload.deepCopy()
+        if (secret == null) return bridge.request("runtime", request).result
+        return try {
+            val action = when (request.get("operation").asString) {
+                "model.vault.unlock" -> "unlock"
+                "model.vault.save" -> "save"
+                "model.probe" -> "probe"
+                else -> error("MODEL_VAULT_SCOPE")
+            }
+            bridge.request("runtime", JsonObject().apply {
+                addProperty("operation", "model.secret.challenge"); addProperty("action", action)
+                request.get("provider")?.let { add("provider", it.deepCopy()) }
+            }).result.thenCompose { challenge ->
+                request.add("envelope", ModelSecretEnvelope.seal(challenge, secret))
+                bridge.request("runtime", request).result
+            }.whenComplete { _, _ -> secret.fill('\u0000') }
+        } catch (failure: Exception) {
+            secret.fill('\u0000')
+            CompletableFuture.failedFuture(failure)
+        }
+    }
     /** 连接测试只发一次最小请求；结果不进入报告、历史或日志。 */
     fun probeModel(provider: JsonObject): CompletableFuture<JsonObject> {
         val future = CompletableFuture<JsonObject>()
@@ -980,6 +1002,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
         if (type == "crash") task.crashInput = input.deepCopy()
         if (type == "agent") task.conversation = JsonObject().apply {
             addProperty("prompt", input.get("prompt")?.asString ?: "")
+            input.get("conversationId")?.let { add("conversationId", it.deepCopy()) }
             add("history", input.getAsJsonArray("history")?.deepCopy() ?: JsonArray())
             input.get("design")?.takeIf { it.isJsonObject }?.let { add("design", it.deepCopy()) }
         }
@@ -1057,17 +1080,20 @@ class QualLensProjectService(private val project: Project) : Disposable {
                         remove("aiReview")
                         if (aiAllowed && model != null) {
                             val provider = AgentConfigCodec.provider(model)
+                            val reasoningOverride = frozenInput.get("reasoningOverride")?.asString
+                            if (type == "agent") remove("reasoningOverride")
                             // UI 设计只需要结构化规格；关闭长推理并按单页/整套分配输出预算，
                             // 避免模型把 HTML 正文塞进回复或产生超大工具参数。
                             // 用户显式配置更大值时保留用户值，不反向压低。
                             val design = frozenInput.get("design")?.takeIf { it.isJsonObject }?.asJsonObject
                             if (type == "agent" && design != null) {
-                                provider.addProperty("reasoning", "off")
+                                if (reasoningOverride == null) provider.addProperty("reasoning", "off")
                                 val scope = design.getAsJsonObject("options")?.get("scope")
                                     ?.takeIf { it.isJsonPrimitive }?.asString
                                 val floor = if (scope == "suite") 12288 else 8192
                                 provider.addProperty("maxOutputTokens", maxOf(model.maxOutputTokens ?: 0, floor))
                             }
+                            if (type == "agent" && reasoningOverride != null) provider.addProperty("reasoning", reasoningOverride)
                             add("provider", provider)
                         }
                         // 关闭 AI 辅助时必须显式声明 none，Runtime 不得回退到环境变量或钥匙串默认模型。

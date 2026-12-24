@@ -1,6 +1,6 @@
 # QualLens IDE 插件使用指南
 
-适用于 DevEco Studio 261.* / 262.*（262 已声明兼容，实机验证待补）和 QualLens 0.8.3。
+适用于 DevEco Studio 261.* / 262.*（262 已声明兼容，实机验证待补）和 QualLens 0.8.4。
 
 ## 目录
 
@@ -21,7 +21,7 @@
 
 ## 1. 安装与升级
 
-发行后从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载 `quallens-deveco-plugin-0.8.3.zip` 并按下面的本地 ZIP 步骤安装。
+发行后从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载 `quallens-deveco-plugin-0.8.4.zip` 并按下面的本地 ZIP 步骤安装。
 
 插件市场审核通过并上架后，可在 **Settings → Plugins → Marketplace** 搜索 **QualLens** 并安装，然后重启 DevEco Studio；若暂时搜索不到，请使用本地 ZIP。
 
@@ -29,7 +29,7 @@
 
 1. 打开 DevEco Studio。
 2. 进入 **Settings → Plugins → Install Plugin from Disk**。
-3. 选择发行文件 `quallens-deveco-plugin-0.8.3.zip`。
+3. 选择发行文件 `quallens-deveco-plugin-0.8.4.zip`。
 4. 重启 DevEco Studio。
 5. 打开一个 HarmonyOS 工程，在右侧或底部工具窗口中找到 **QualLens**。
 
@@ -292,15 +292,17 @@ CLI 使用 `scan --archive` 或 `ci --archive` 写入的扫描报告可从同一
 | 常规 | 检查与提醒、AI 与模型、数据、版本页脚 |
 | 模型 | 本地接口、DeepSeek、OpenAI Chat、Anthropic Messages，认证引用和能力参数 |
 | 记忆 | 手写工程记忆、工程约定摘要；经验与候选入口指向“改进候选” |
-| 规则 | 规则长度、全局默认规则、工程规则 |
+| 规则 | 对话规则预算、工程规则、个人规则、内置默认规则 |
 
 设置页未保存草稿在离开前会确认。模型、记忆和规则保存在 `.quallens/agent/config.json`，使用原子写入；配置损坏或冲突时不会自动覆盖。运行环境（Node/DevEco CLI、依赖诊断）从首页“配置诊断环境”弹窗进入；DevEco CLI 默认安装 QualLens 推荐的稳定版，已有旧版只提示升级；构建模式与 Debug Kit 请求在“运行与调试”页。
 
 ### 9.1 模型
 
-“新增模型”统一管理 DeepSeek、OpenAI、Anthropic、Ollama、LM Studio 和 vLLM，提供商使用下拉目录；“按 URL 添加”进入自定义 API 表单。弹窗采用提供商 / 自定义 API 两段入口，正文可滚动，保存与取消固定在弹窗底部。选择接口协议并填写 API 基础地址、模型 ID 和显示名称，在“自定义设置”中调整上下文窗口、最大输出 token 数、工具调用与推理档位。
+“新增模型”支持 DeepSeek、OpenAI、Anthropic、Ollama、LM Studio 和 vLLM；“按 URL 添加”用于自定义接口。模型按协议和规范化 API 地址分组，同组可添加多个模型，共用一个 Key。可获取目录的服务支持直接选用模型 ID，其余服务可手动填写。
 
-本地协议使用数字回环地址，DeepSeek 协议使用官方 HTTPS，OpenAI Chat 和 Anthropic Messages 支持自定义 HTTPS 基础地址（如 `/v1`）。地址不得包含认证、查询参数或片段。认证来源可选择默认、环境变量或 macOS 钥匙串；只填写变量名或服务名，钥匙串账号固定为 `default`，打开弹窗不读取密钥。默认认证来源只在官方主机（`api.openai.com`、`api.anthropic.com`）读取对应环境变量；自定义地址必须显式选择环境变量或钥匙串凭据。最大输出 token 数留空使用任务默认值（对话 4096、Agent 8192、UI 设计单页或自动 8192 / 整套 12288，思考模式至少 32768），配置范围为 1–1000000，实际上限由服务和模型决定。输入类型默认为文本；DeepSeek/OpenAI/Anthropic 在模型声明支持图片时可接收 PNG/JPEG/WebP（单张≤3MiB、最多2张）。Anthropic 的签名推理续接尚未开放。
+本地接口使用数字回环地址，可选择无认证。DeepSeek 使用官方 HTTPS；OpenAI Chat 与 Anthropic Messages 支持自定义 HTTPS 基础地址。API Key 使用遮罩输入，保存前可以测试。保存时须先创建或解锁加密库；替换或清除 Key 会影响同组模型。旧环境变量和钥匙串引用需要重新录入。
+
+输入区的上下文按钮展示会话和草稿预估用量，可选择受支持的思考等级或执行“压缩上下文”。也可以输入 `/compact`。DeepSeek Flash 支持 1M 上下文、384K 最大输出和 high/max 思考；实际请求另受插件工作预算约束。未知窗口显示 `?`，可按服务规格手动声明。思考档位随本轮请求冻结；压缩会保留原始对话和证据。
 
 ### 9.2 运行时技能
 
@@ -325,14 +327,16 @@ quallens skills disable <技能ID>
 
 候选方案默认关闭，提取、回放与启用分别确认。启用版本按名称、触发条件与来源文件匹配当前问题；来源变化或超预算时不采用。手写记忆、工程约定、经验与候选合计不超过 16 KiB，优先保留手写内容。匹配使用本地词项和文件身份，不依赖云端向量服务。
 
-普通对话与 Agent 使用同一套开发规则：全局默认规则和有效工程规则进入系统开发约定，参考记忆保持数据语义。工程规则优先保留预算；未编辑的旧内置默认规则升级时保留开关，自定义正文不覆盖。规则和记忆不改变工具权限，也不能作为当前检查或修复通过的证据。
+在「设置 → 规则」新增、编辑、启停或排序自定义规则。工程规则与当前工程的个人规则分别管理，同组越靠前越优先使用预算。导入 .md 或 .txt 文件时先预览和编辑，默认停用；取消不会写入。跨工程个人风格在「记忆」管理。工程规则绑定的来源或 SDK 等条件变化后，会暂停采用，核对后可从同页发起复核。
+
+普通对话与 Agent 使用同一套开发规则。效果优先最多使用 16 KiB，精简优先最多使用 8 KiB；模型窗口较小或记忆预算较紧时可进一步缩减。工程规则优先保留预算，内置默认规则使用剩余预算。未编辑的旧内置默认规则升级时保留开关，自定义正文不覆盖。参考记忆的预算单独计算；规则和记忆不改变工具权限，也不能作为当前检查或修复通过的证据。
 
 ## 11. 数据与隐私
 
 - 工程配置、会话和工程经验保存在工程 `.quallens/agent/`。
 - 质量报告保存在 `.quallens/runs/`，最多 100 份。
 - 默认不上传源码、日志或报告。
-- 模型凭据在调用时按引用从环境变量或 macOS 钥匙串读取。默认变量为 `DEEPSEEK_API_KEY`、`OPENAI_API_KEY`、`ANTHROPIC_API_KEY`，其中后两者只用于官方主机；自定义端点必须显式配置凭据引用。DeepSeek 也可回退钥匙串 `io.quallens.deepseek/default`。配置只保存引用，不保存密钥；密钥不进入报告、Bridge 消息或日志。
+- 模型凭据保存在私有加密库，项目只保存模型元数据。原生设置向 Core 提交一次性密文，报告、普通 Bridge 请求及日志不存明文。
 - 配置远程模型后，脱敏后的上下文会发送到所选服务；只需要本地处理时使用无模型模式或本地回环端点。
 
 ## 12. 常见问题

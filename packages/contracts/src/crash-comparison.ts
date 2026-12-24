@@ -22,7 +22,7 @@ export interface CrashReviewSendPlan {
 }
 
 export interface CrashReviewDisclosure {
-  status: 'not-requested' | 'not-configured' | 'config-unavailable' | 'no-eligible-input' |
+  status: 'not-requested' | 'not-configured' | 'config-unavailable' | 'credential-unavailable' | 'no-eligible-input' |
     'approval-required' | 'rejected' | 'stale' | 'cancelled' | 'budget-exhausted' | 'approved';
   plan: Readonly<CrashReviewSendPlan> | null;
 }
@@ -57,7 +57,7 @@ export interface CrashComparisonModel {
   inputHash: string | null;
   status: CrashComparisonModelStatus;
   reason: 'deadline' | 'transport' | 'invalid-output' | 'policy' | 'insufficient-evidence' | 'cancelled' | 'batch-budget' | 'input' |
-    'not-requested' | 'not-configured' | 'config-unavailable' | 'approval-required' | 'approval-denied' | 'approval-stale' | 'abstained' | null;
+    'not-requested' | 'not-configured' | 'config-unavailable' | 'credential-unavailable' | 'approval-required' | 'approval-denied' | 'approval-stale' | 'abstained' | null;
   location: CrashComparisonLocation | null;
   answer: CrashComparisonAnswer | null;
   elapsedMs: number | null;

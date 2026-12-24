@@ -44,4 +44,26 @@ object ModelDisplay {
 
     fun duplicateNames(models: List<QualLensPreferences.ModelOptions>): Set<String> =
         models.groupBy { primary(it).lowercase() }.filterValues { it.size > 1 }.keys
+
+    fun reasoningLevels(type: String, capability: Boolean?): List<String> = when {
+        capability == false || type == "anthropic" -> emptyList()
+        type == "deepseek" -> listOf("high", "max")
+        capability == true -> listOf("low", "medium", "high")
+        else -> emptyList()
+    }
+    fun contextWindow(item: QualLensPreferences.ModelOptions): Int? =
+        if (item.model == "deepseek-flash" && QualLensPreferences.providerType(item.endpoint, item.type) == "deepseek" &&
+            QualLensPreferences.isDeepSeek(item.endpoint)) 1_000_000 else item.contextTokens
+    fun group(item: QualLensPreferences.ModelOptions): Pair<String, String> {
+        val type = QualLensPreferences.providerType(item.endpoint, item.type)
+        val address = if (type == "deepseek") "https://api.deepseek.com" else item.endpoint.trimEnd('/').replace(":443/", "/").removeSuffix(":443")
+        return type to address
+    }
+    fun distinction(item: QualLensPreferences.ModelOptions, models: List<QualLensPreferences.ModelOptions>): String? {
+        val matches = models.filter { primary(it).equals(primary(item), ignoreCase = true) }
+        if (matches.size < 2) return null
+        val same = matches.filter { it.model == item.model && group(it) == group(item) }
+        val serial = if (same.size > 1) " · #${same.indexOfFirst { it.id == item.id } + 1}" else ""
+        return "${group(item).second}$serial"
+    }
 }

@@ -45,10 +45,10 @@ pnpm run test repair.mjs
 
 ## 4. CLI 快速体验
 
-从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 获取可用版本并核对 SHA-256。以下以 0.8.3 为例；自行构建时使用 `dist/quallens-0.8.3/` 中的同名文件：
+从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 获取可用版本并核对 SHA-256。以下以 0.8.4 为例；自行构建时使用 `dist/quallens-0.8.4/` 中的同名文件：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.8.3.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.8.4.tgz
 quallens --version
 quallens doctor --project "/path/to/harmony-project"
 quallens project --project "/path/to/harmony-project"
@@ -124,7 +124,7 @@ node packages/QualLensDebugKit/validation/device-switch.mjs \
 ## 8. 已知未完成项
 
 - 非实现作者独立复核与真实开发曝光。
-- 本版验证范围见 [0.8.3 增量验收](acceptance/0.8.3.md)；系统选择器保存和 CLI 导入的历史模拟器验证见 [RC2 记录](acceptance/0.8.2-rc.2.md)。
+- 本版验证范围见 [0.8.4 增量验收](acceptance/0.8.4.md)；系统选择器保存和 CLI 导入的历史模拟器验证见 [RC2 记录](acceptance/0.8.2-rc.2.md)。
 - 完整设备走查和故障采集需要真实运行环境；`runtime-faults.mjs --live-device --output <唯一工程内空目录>` 只采开发者触发的真实日志，不计独立准确率。
 - 可归因功耗读数、FD 申请栈、服务卡片系统渲染。
 

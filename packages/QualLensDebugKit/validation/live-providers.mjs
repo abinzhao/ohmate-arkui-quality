@@ -1,9 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { constants } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { streamingModel } from '../../agent-runtime/src/providers/streaming.ts';
-import { deepseekCredential } from '../../agent-runtime/src/providers/deepseek.ts';
+import { providerCredential } from '../../agent-runtime/src/providers/credentials.ts';
+import { isolatedModelVault, verificationModelKey } from './model-vault-fixture.mjs';
 
 // Live evidence is opt-in and never writes prompts, responses, credentials or endpoints.
 const evidenceFile = path.resolve(process.cwd(),
@@ -49,22 +49,17 @@ async function probe(provider, config, credential) {
 }
 
 const signal = new AbortController().signal;
-// 测试专用文件只在显式 opt-in 下读取；不进入 Runtime 配置或分发包。
+const config = { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: liveModel };
+let isolated;
 if (process.argv.includes('--credential-file')) {
-  const file = path.join(process.cwd(), '.local-model-key');
-  const handle = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
-  try {
-    const stat = await handle.stat();
-    if (!stat.isFile() || stat.size > 4096 || (stat.mode & 0o077)) throw Error('MODEL_CREDENTIAL_FILE_PERMISSIONS');
-    const key = (await handle.readFile('utf8')).trim();
-    if (!key || /[\s\0]/.test(key)) throw Error('MODEL_CREDENTIAL_FILE_FORMAT');
-    process.env.DEEPSEEK_API_KEY = key;
-  } finally { await handle.close(); }
+  const key = await verificationModelKey();
+  try { isolated = await isolatedModelVault(undefined, config, key); }
+  finally { key.fill(0); }
 }
-const runs = [
-  await probe('deepseek', { type: 'deepseek', endpoint: 'https://api.deepseek.com', model: liveModel },
-    () => deepseekCredential(signal))
-];
+let runs;
+try {
+  runs = [await probe('deepseek', config, () => providerCredential(config, signal))];
+} finally { await isolated?.dispose(); }
 const plugin = path.resolve(process.cwd(), `adapters/deveco/build/distributions/quallens-deveco-plugin-${packageVersion}.zip`);
 const pluginSha256 = await fs.readFile(plugin).then(bytes => createHash('sha256').update(bytes).digest('hex'), () => null);
 await fs.mkdir(path.dirname(evidenceFile), { recursive: true });

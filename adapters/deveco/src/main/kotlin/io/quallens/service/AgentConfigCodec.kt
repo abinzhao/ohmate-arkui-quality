@@ -126,7 +126,8 @@ object AgentConfigCodec {
         if (model.reasoning.isNotBlank()) addProperty("reasoning", model.reasoning)
         model.maxOutputTokens?.let { addProperty("maxOutputTokens", it) }
         if (model.credentialSource.isNotEmpty()) add("credential", JsonObject().apply {
-            addProperty("source", model.credentialSource); addProperty("name", model.credentialName)
+            addProperty("source", model.credentialSource)
+            if (model.credentialSource != "vault") addProperty("name", model.credentialName)
         })
         if (model.tools != null || model.reasoningCapability != null || model.contextTokens != null)
             add("capabilities", JsonObject().apply {

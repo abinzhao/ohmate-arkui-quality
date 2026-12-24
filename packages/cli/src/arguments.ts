@@ -27,7 +27,7 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
     values: 'output' },
   'appgallery check': { about: '上架审核自查；默认不使用模型，--ai 仅授权文本；--ai-images <图1,图2> 另选最多3张图片，须在终端核对用途、接收端与文件并批准；completed不代表审核通过；--appanalyzer 导入官方 AppAnalyzer JSON 报告',
     values: 'metadata privacy-policy screenshots ai-images portfolio artifact output product device labels appanalyzer',
-    flags: 'ai include-development-modules capture launch no-launch reinstall' },
+    flags: 'ai include-development-modules capture launch no-launch reinstall unlock-models' },
   'appgallery rules': { about: '列出本地预检规则、主政策定位线索与论坛辅证；不是审核全章覆盖', values: 'offset limit' },
   'appgallery rule': { about: '读取单条上架审核规则', min: 1, max: 1, arg: '规则ID' },
   'design preview': { about: '审阅当前工程的 UI；--evidence/--contract 合并证据与合同，--baseline 抑制已接受发现，--previous 对比同范围的完整审阅',
@@ -59,9 +59,15 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   'report archive': { about: '归档一份终态质量报告（检查/设计审阅/上架/发布前体检）；不写入检查缓存', values: 'input' },
   'rules catalog': { about: '列出内置故障规则', values: 'offset limit' },
   'rules read': { about: '读取单条内置故障规则', values: 'hash', min: 1, max: 1, arg: '规则ID' },
-  analyze: { about: '分析崩溃日志、问题包、诊断文本或构建输出（--kind）；--hstack 读取官方 hstack 6.x 还原结果，--hstack-mapping 指定同构建 mapping/symbol', values: 'input kind freeze-sample freeze-proof native-log source-map symbol-identity name-cache device-retest static-rescan hstack hstack-mapping', flags: 'no-model' },
-  probe: { about: '校验当前模型端点、凭据与能力声明' },
-  agent: { about: '运行一次 Agent 任务；--events 输出 Bridge2.1 NDJSON', flags: 'events', values: 'prompt model thread image' },
+  analyze: { about: '分析崩溃日志、问题包、诊断文本或构建输出（--kind）；纯文本崩溃日志可显式选择 --model',
+    values: 'input kind freeze-sample freeze-proof native-log source-map symbol-identity name-cache device-retest static-rescan hstack hstack-mapping model', flags: 'no-model unlock-models' },
+  probe: { about: '校验当前模型端点、凭据与能力声明', flags: 'unlock-models' },
+  'model vault': { about: '查看、录入或清除模型 Key；修改需 --apply 和真实终端', min: 1, max: 1,
+    arg: 'status|set|clear', values: 'model', flags: 'apply unlock-models' },
+  'model list': { about: '读取所选提供方的模型目录', values: 'model', flags: 'unlock-models' },
+  'context compact': { about: '压缩指定会话，保留原始记录', min: 1, max: 1, arg: '会话 UUID', values: 'model' },
+  agent: { about: '运行一次 Agent 任务；--events 输出 Bridge2.1 NDJSON', flags: 'events unlock-models',
+    values: 'prompt model thread image reasoning conversation' },
   build: { about: '预览并审批构建', values: 'product mode', flags: 'apply' },
   'test run': { about: '执行 Local/Instrument Test 并生成 quallens.tests/1 报告；--apply 需真实 TTY 批准',
     values: 'module type coverage scope', flags: 'apply asan' },
@@ -87,7 +93,8 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
     values: 'device bundle max-faultlogs from to', flags: 'apply' },
   'crash analyze': { about: '用官方 devecocli log 分析工程内 faultlog 或采样栈文件，输出可定位的崩溃栈', values: 'path mode limit' },
   'crash compare': { about: '默认只跑规则；--model 在终端批准后复核，无终端用 --plan 预览和 --confirm-plan <哈希> 确认；show <报告ID> 读取摘要',
-    arg: 'show 报告ID', min: 0, max: 2, values: 'input manifest model output report-format confirm-plan', flags: 'save compact plan dsh-approval dsh-review' },
+    arg: 'show 报告ID', min: 0, max: 2, values: 'input manifest model output report-format confirm-plan',
+    flags: 'save compact plan dsh-approval dsh-review unlock-models' },
   'scaffold preview': { about: '预览新工程脚手架参数，不创建工程', values: 'name target api bundle device-type' },
   'config show': { about: '显示当前工程 Agent 配置（脱敏）' },
   'config update': { about: '预览并审批配置更新', values: 'input revision', flags: 'apply' },
@@ -165,7 +172,8 @@ const groupRules: [string, (name: string) => boolean][] = [
   ['工程与设备', name => ['init', 'build', 'sync', 'test run', 'test service', 'scaffold preview', 'device list', 'device displays', 'device capture',
     'verify run', 'emulator list', 'emulator start', 'emulator stop', 'emulator create',
     'device network', 'device location', 'logs', 'threads list', 'threads prune'].includes(name)],
-  ['Agent 与记忆', name => name === 'agent' || name === 'serve mcp' || name.startsWith('memory ') ||
+  ['Agent 与记忆', name => name === 'agent' || name === 'serve mcp' || name === 'context compact' ||
+    name.startsWith('model ') || name.startsWith('memory ') ||
     name.startsWith('skills ') || name.startsWith('evolution ')],
   ['运行时', name => name.startsWith('runtime ') || name.startsWith('environment ')]
 ];

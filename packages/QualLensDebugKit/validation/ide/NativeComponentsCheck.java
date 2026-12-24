@@ -1045,7 +1045,7 @@ public class NativeComponentsCheck {
                     "project rule reflects its own enabled switch");
                 check(!((JToggleButton) named(preferences, "quallens.settings-rule-toggle-global-default")).isSelected(),
                     "global default rule reflects the saved switch");
-                check(((JComboBox<?>) named(preferences, "quallens.settings-rules-length")).getSelectedIndex() == 1,
+                check(((JToggleButton) named(preferences, "quallens.settings-rules-compact")).isSelected(),
                     "rules length reflects the saved compact mode");
                 var rulesSummary = ((JTextArea) named(preferences, "quallens.settings-rules-summary")).getText();
                 check(rulesSummary.contains("1 条规则") || rulesSummary.contains("1 rules"),

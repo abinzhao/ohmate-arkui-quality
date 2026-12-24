@@ -9,7 +9,7 @@ QualLens 不随发行包分发任何模型权重、推理引擎或模型缓存�
 ## 2. 默认模型与调用方式
 
 - 产品内置规则优先：无模型凭据时，扫描与 Crash 分析仍返回规则结果，报告明确标注 `top1Source=rule`。
-- AI 辅助默认关闭。关闭时请求携带 `modelPolicy=none`，不读取 `DEEPSEEK_API_KEY` 或钥匙串，不发起远端请求。
+- AI 辅助默认关闭。关闭时使用 `modelPolicy=none`，不读取模型凭据，也不发起远端请求。
 - 用户显式开启并配置凭据后，可调用 DeepSeek 等 OpenAI 兼容 endpoint。凭据由用户自备。
 - 模型名称、版本与 endpoint 由用户配置；默认示例为 `deepseek-flash`，实际可用性取决于用户账户与服务状态。
 
@@ -26,7 +26,7 @@ QualLens 不授予任何模型许可，也不对模型输出的准确性、合�
 
 ## 4. 数据与隐私
 
-模型调用只发送完成当前任务所需的片段，不发送凭据、钥匙串内容或无关文件。详见 `PRIVACY.md` 与 `DATA-PROCESSING.md`。
+模型只接收完成当前任务所需的片段，API Key 仅用于认证头，不进入模型上下文。详见 [隐私说明](../../PRIVACY.md)与[数据处理说明](DATA-PROCESSING.md)。
 
 ## 5. 待确认
 

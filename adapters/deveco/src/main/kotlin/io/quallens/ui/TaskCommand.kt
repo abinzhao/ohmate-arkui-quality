@@ -7,7 +7,7 @@ data class TaskCommand(val action: String, val file: String? = null, val prompt:
         val choices = linkedMapOf("工程扫描" to "/scan project", "当前文件" to "/scan current",
             "组件/方法文档" to "/docs", "分析故障" to "/crash", "发布前体检" to "/preflight", "工程配置" to "/context",
             "设计审阅" to "/design-preview", "UI 设计" to "/design", "质量接入" to "/integration", "构建检查" to "/build", "上架审核" to "/appgallery",
-            "取消任务" to "/cancel", "重新执行" to "/retry")
+            "压缩上下文" to "/compact", "取消任务" to "/cancel", "重新执行" to "/retry")
         fun completion(text: String, caret: Int): CompletionToken? {
             val end = caret.coerceIn(0, text.length)
             val prefix = text.substring(0, end)
@@ -51,6 +51,7 @@ data class TaskCommand(val action: String, val file: String? = null, val prompt:
                 normalized.startsWith("/design ") || normalized.startsWith("/ui-design ") ->
                     return TaskCommand("design", file, normalized.substringAfter(' ').trim())
                 normalized == "/cancel" -> "cancel"
+                normalized == "/compact" -> "compact"
                 normalized == "/retry" -> "retry"
                 else -> error("未知命令；输入 / 选择任务，或直接输入问题进行分析")
             }

@@ -634,6 +634,124 @@ public class HostToolsCheck {
             named(candidate, "quallens.settings-model-dialog", true) != null) return candidate;
         return null;
     }
+
+    private static Container ruleDialog() {
+        for (var candidate : Window.getWindows()) if (candidate.isShowing() &&
+            named(candidate, "quallens.settings-rule-dialog", true) != null) return candidate;
+        return null;
+    }
+
+    private static JFileChooser ruleChooser(Component component) {
+        if (component instanceof JFileChooser chooser && chooser.isShowing()) return chooser;
+        if (component instanceof Container container) for (var child : container.getComponents()) {
+            var chooser = ruleChooser(child);
+            if (chooser != null) return chooser;
+        }
+        return null;
+    }
+
+    private static JFileChooser ruleChooser() {
+        for (var candidate : Window.getWindows()) if (candidate.isShowing()) {
+            var chooser = ruleChooser(candidate);
+            if (chooser != null) return chooser;
+        }
+        return null;
+    }
+
+    private static com.google.gson.JsonArray savedRules(Path config) throws Exception {
+        return com.google.gson.JsonParser.parseString(Files.readString(config)).getAsJsonObject()
+            .getAsJsonObject("rules").getAsJsonArray("entries");
+    }
+
+    private static void verifyRuleSettings(Path projectPath) throws Exception {
+        var panel = displayedSettings(window);
+        var controller = ui(() -> field(root(), "controller"));
+        var service = ui(() -> field(controller, "service"));
+        var config = projectPath.resolve(".quallens/agent/config.json");
+        ui(() -> { panel.getClass().getMethod("showSection", String.class).invoke(panel, "rules"); return null; });
+        var docked = new CompletableFuture<Void>();
+        ui(() -> {
+            var frame = SwingUtilities.getWindowAncestor(root());
+            var bounds = frame.getGraphicsConfiguration().getBounds();
+            frame.setBounds(bounds.x + 12, bounds.y + 32, bounds.width - 24, bounds.height - 64);
+            frame.toFront();
+            window.setAutoHide(false);
+            if (window.getType() == com.intellij.openapi.wm.ToolWindowType.DOCKED) docked.complete(null);
+            else window.setType(com.intellij.openapi.wm.ToolWindowType.DOCKED, () -> docked.complete(null));
+            return null;
+        });
+        docked.get(15, TimeUnit.SECONDS);
+        int narrow = resizeDocked(320, "rules narrow");
+        check(ui(() -> fullyVisibleAction(named(root(), "quallens.settings-rules-create", true)) &&
+            fullyVisibleAction(named(root(), "quallens.settings-rules-import", true))), "rules actions fit the narrow viewport");
+        screenshot("rules-empty-narrow");
+        int wide = resizeDocked(920, "rules wide");
+        check(wide >= narrow + 140, "rules must render at two different docked widths");
+        screenshot("rules-empty-wide");
+
+        EventQueue.invokeLater(() -> ((JButton) named(root(), "quallens.settings-rules-create", true)).doClick(0));
+        await("new rule editor", () -> ruleDialog() != null);
+        ui(() -> {
+            var dialog = ruleDialog();
+            ((JTextField) named(dialog, "quallens.settings-rule-title", true)).setText("走查工程约定");
+            ((JTextArea) named(dialog, "quallens.settings-rule-text", true)).setText("本轮先读工程配置");
+            check(((JTextArea) named(dialog, "quallens.settings-rule-bytes", true)).getText().startsWith("24 /"),
+                "byte counter counts UTF-8, not code units");
+            ((JButton) named(dialog, "quallens.settings-dialog-confirm", true)).doClick(0);
+            return null;
+        });
+        await("new rule persisted", () -> ruleDialog() == null &&
+            ((JTextArea) named(root(), "quallens.settings-rules-summary", true)).getText().contains("1"));
+        var firstId = savedRules(config).get(0).getAsJsonObject().get("id").getAsString();
+
+        var file = outputPath.resolve("host-rule-fixture.md");
+        Files.writeString(file, "# 导入规则\n先确认规则适用范围");
+        for (boolean save : new boolean[]{false, true}) {
+            EventQueue.invokeLater(() -> ((JButton) named(root(), "quallens.settings-rules-import", true)).doClick(0));
+            await("rule file chooser", () -> ruleChooser() != null);
+            ui(() -> { var chooser = ruleChooser(); chooser.setSelectedFile(file.toFile()); chooser.approveSelection(); return null; });
+            await("rule import preview", () -> ruleDialog() != null);
+            ui(() -> {
+                var dialog = ruleDialog();
+                check(((JTextArea) named(dialog, "quallens.settings-rule-text", true)).getText().startsWith("# 导入规则"),
+                    "import preview shows selected content");
+                check(!((JToggleButton) named(dialog, "quallens.settings-rule-editor-enabled", true)).isSelected(),
+                    "import starts disabled");
+                return null;
+            });
+            if (!save) screenshot(ruleDialog(), "rules-import-preview");
+            ui(() -> { ((JButton) named(ruleDialog(), "quallens.settings-dialog-" + (save ? "confirm" : "cancel"), true)).doClick(0); return null; });
+            await("import dialog closed", () -> ruleDialog() == null);
+            if (!save) check(savedRules(config).size() == 1, "cancel leaves settings intact");
+        }
+        var imported = savedRules(config).get(1).getAsJsonObject();
+        var importedId = imported.get("id").getAsString();
+        check(!imported.get("enabled").getAsBoolean(), "import is stored as disabled");
+        click("quallens.settings-rule-toggle-" + importedId);
+        await("import enabled", () -> {
+            var toggle = (JToggleButton) named(root(), "quallens.settings-rule-toggle-" + importedId, true);
+            return toggle != null && toggle.isSelected() && named(root(), "quallens.settings-loading", true) == null;
+        });
+        check(savedRules(config).get(1).getAsJsonObject().get("enabled").getAsBoolean(),
+            "the toggle must write through to shared project configuration");
+        click("quallens.settings-rule-up-" + importedId);
+        await("rule ordering saved", () -> {
+            var button = named(root(), "quallens.settings-rule-up-" + importedId, true);
+            return button != null && !button.isEnabled();
+        });
+        check(savedRules(config).get(0).getAsJsonObject().get("id").getAsString().equals(importedId), "new order persisted");
+        check(savedRules(config).get(0).getAsJsonObject().get("enabled").getAsBoolean(), "reordering retains enabled state");
+        check(savedRules(config).get(1).getAsJsonObject().get("id").getAsString().equals(firstId), "unchanged rule retained");
+        click("quallens.settings-rules-compact");
+        await("compact budget saved", () -> named(root(), "quallens.settings-loading", true) == null);
+        var loaded = ((CompletableFuture<?>) service.getClass().getMethod("refreshPreferences").invoke(service)).get(20, TimeUnit.SECONDS);
+        var snapshot = (com.google.gson.JsonObject) loaded.getClass().getMethod("getContextStatus").invoke(loaded);
+        check(snapshot.getAsJsonObject("rulesUsage").get("limitBytes").getAsInt() == 8192,
+            "real Bridge reports the newly applied compact limit");
+        screenshot("rules-configured-wide");
+        passed.add("rule settings: real DevEco docked windows " + narrow + "/" + wide +
+            "px, create, import cancel and disabled draft, enable, priority, and compact budget persisted");
+    }
     /** Displayed modal checks exercise scrolling and the actual transactional save, without a provider call. */
     private static void memoryModelUi() throws Exception {
         var controllerForModels = ui(() -> field(root(), "controller"));
@@ -677,7 +795,8 @@ public class HostToolsCheck {
             check(advanced.getText().contains("收起") || advanced.getText().contains("Hide"),
                 "expanded model settings offer an explicit collapse action");
             var auth = (JTextArea) named(dialog, "quallens.settings-model-auth", true);
-            check(auth.getText().contains("DEEPSEEK_API_KEY"), "authentication sources are explained without reading a key");
+            check(auth.getText().contains("API"), "provider authentication scope is explained");
+            check(named(dialog, "quallens.settings-model-api-key", true) instanceof JPasswordField, "masked key field");
             ((JScrollPane) named(dialog, "quallens.settings-model-scroll", true)).getVerticalScrollBar().setValue(0);
             return null;
         });
@@ -1708,6 +1827,26 @@ public class HostToolsCheck {
             var project = Arrays.stream(ProjectManager.getInstance().getOpenProjects()).filter(p -> projectPath.toString().equals(p.getBasePath())).findFirst().orElseThrow();
             return ToolWindowManager.getInstance(project).getToolWindow("QualLens");
         });
+        if (args.length == 4 && args[3].equals("rules-focus")) {
+            verifyRuleSettings(projectPath);
+            return;
+        }
+        if (args.length == 4 && args[3].equals("model-vault-live")) {
+            var project = Arrays.stream(ProjectManager.getInstance().getOpenProjects())
+                .filter(p -> projectPath.toString().equals(p.getBasePath())).findFirst().orElseThrow();
+            awaitFor("DevEco frame and initial indexes ready", 150, () -> {
+                var frame = com.intellij.openapi.wm.WindowManager.getInstance().getFrame(project);
+                return frame != null && frame.isShowing() && !com.intellij.openapi.project.DumbService.isDumb(project);
+            });
+            ui(() -> {
+                var frame = com.intellij.openapi.wm.WindowManager.getInstance().getFrame(project);
+                if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.APP_REQUEST_FOREGROUND))
+                    Desktop.getDesktop().requestForeground(true);
+                frame.toFront();
+                activateWorkbench();
+                return null;
+            });
+        }
         if (args.length == 4 && Set.of("startup-perf", "startup-lazy").contains(args[3])) {
             var project = Arrays.stream(ProjectManager.getInstance().getOpenProjects())
                 .filter(p -> projectPath.toString().equals(p.getBasePath())).findFirst().orElseThrow();
@@ -1932,8 +2071,13 @@ public class HostToolsCheck {
             var frame = SwingUtilities.getWindowAncestor(root());
             frame.toFront(); frame.requestFocus(); return null;
         });
+        if (args.length > 3 && args[3].equals("model-vault-live")) {
+            modelVaultFlow(projectPath);
+            return;
+        }
         if (args.length > 3 && Set.of("appgallery", "appgallery-ui").contains(args[3])) {
             if (args.length > 4 && args[4].equals("live-model")) {
+                configureLiveVault(projectPath);
                 liveModelFlow(projectPath);
                 searchableOptions();
                 return;
@@ -4650,7 +4794,158 @@ public class HostToolsCheck {
             ui(() -> { controller.getClass().getMethod("updateSetting", String.class, boolean.class).invoke(controller, "aiAssist", previousAi); return null; });
         }
     }
-    /** 使用隔离宿主预置的活动 DeepSeek 模型验证真实对话与 AppGallery AI，不记录密钥或提示词正文。 */
+    private static Component visibleByName(String name) {
+        for (var window : Window.getWindows()) if (window.isShowing()) {
+            var control = named(window, name, true);
+            if (control != null) return control;
+        }
+        return null;
+    }
+    private static void answerModal(Component control, int option) {
+        var pane = (JOptionPane) SwingUtilities.getAncestorOfClass(JOptionPane.class, control);
+        check(pane != null, "expected confirmation dialog");
+        pane.setValue(option);
+    }
+    private static void modelAction(String name) throws Exception {
+        ui(() -> {
+            var target = named(modelDialog(), name, true);
+            check(target instanceof JButton && target.isEnabled(), name + " enabled");
+            ((JButton) target).doClick(0);
+            return null;
+        });
+    }
+    private static String modelLabel(String name) {
+        var label = named(modelDialog(), name, true);
+        return label instanceof JTextArea area ? area.getText() : label instanceof JLabel value ? value.getText() : "";
+    }
+    /** 仅在隔离宿主中读取本机指定文件，真实密码控件将密钥送入产品的加密通道。 */
+    private static void configureLiveVault(Path projectPath) throws Exception {
+        settings();
+        ui(() -> { ((JTabbedPane) named(root(), "quallens.settings-tabs", true)).setSelectedIndex(1); return null; });
+        clickAsync("quallens.settings-model-add");
+        await("DeepSeek model editor", () -> modelDialog() != null);
+        check(ui(() -> ((JCheckBox) named(modelDialog(), "quallens.settings-active-model", true)).isSelected()),
+            "the first model is selected by default");
+        var file = projectPath.getParent().getParent().resolve(".local-model-key");
+        var props = Files.readAttributes(file, java.nio.file.attribute.PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        check(props.isRegularFile() && props.size() > 0 && props.size() <= 4096 &&
+            props.permissions().stream().allMatch(p -> p.toString().startsWith("OWNER_")), "private verification credential file");
+        var bytes = new byte[(int) props.size()];
+        try (var input = Files.newInputStream(file, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
+            check(input.readNBytes(bytes, 0, bytes.length) == bytes.length && input.read() == -1, "verification credential was read completely");
+        }
+        try {
+            ui(() -> {
+                var keyField = (JPasswordField) named(modelDialog(), "quallens.settings-model-api-key", true);
+                check(keyField.getEchoChar() != 0, "masked API key control");
+                keyField.setText(new String(bytes, java.nio.charset.StandardCharsets.UTF_8).strip());
+                ((JTextField) named(modelDialog(), "quallens.settings-model-name", true)).setText("DeepSeek · deepseek-flash");
+                return null;
+            });
+        } finally { Arrays.fill(bytes, (byte) 0); }
+        modelAction("quallens.settings-model-probe");
+        awaitFor("draft key connects to real DeepSeek", 30, () -> modelLabel("quallens.settings-model-probe-status").matches("(?s).*(Connected|连接成功).*"));
+        passed.add("model-vault-draft-probe: masked input and successful unsaved-key DeepSeek request");
+        EventQueue.invokeLater(() -> ((JButton) named(modelDialog(), "quallens.settings-model-vault-unlock", true)).doClick(0));
+        await("vault passphrase dialog", () -> visibleByName("quallens.settings-model-vault-passphrase") instanceof JPasswordField);
+        ui(() -> {
+            var passphrase = (JPasswordField) visibleByName("quallens.settings-model-vault-passphrase");
+            passphrase.setText(java.util.UUID.randomUUID().toString());
+            answerModal(passphrase, JOptionPane.OK_OPTION);
+            return null;
+        });
+        await("vault unlocked", () -> named(modelDialog(), "quallens.settings-model-key-save", true).isEnabled());
+        modelAction("quallens.settings-model-key-save");
+        await("key encrypted and removed from field", () ->
+            modelLabel("quallens.settings-model-vault-status").matches("(?s).*(Encrypted key saved|已加密保存).*") &&
+            ((JPasswordField) named(modelDialog(), "quallens.settings-model-api-key", true)).getDocument().getLength() == 0);
+        var vault = Path.of(System.getProperty("user.home"), ".quallens", "model-vault", "keys.json");
+        var sealed = com.google.gson.JsonParser.parseString(Files.readString(vault)).getAsJsonObject();
+        check(sealed.keySet().equals(Set.of("version", "salt", "nonce", "data", "tag")), "isolated vault persists ciphertext only");
+        modelAction("quallens.settings-model-probe");
+        awaitFor("saved key connects to real DeepSeek", 30, () -> modelLabel("quallens.settings-model-probe-status").matches("(?s).*(Connected|连接成功).*"));
+        modelAction("quallens.settings-model-list");
+        awaitFor("real provider catalog or manual fallback", 30, () ->
+            visibleByName("quallens.settings-model-catalog") instanceof JComboBox<?> ||
+            modelLabel("quallens.settings-model-probe-status").matches("(?s).*(catalog unavailable|无法获取模型目录).*"));
+        ui(() -> {
+            var catalog = visibleByName("quallens.settings-model-catalog");
+            if (catalog instanceof JComboBox<?> select) {
+                check(select.getItemCount() > 0, "provider catalog contains model IDs");
+                answerModal(select, JOptionPane.CANCEL_OPTION);
+                passed.add("model-catalog: real model IDs shown in the displayed settings dialog");
+            } else passed.add("model-catalog: explicit manual entry fallback was displayed");
+            return null;
+        });
+        check(ui(() -> ((JCheckBox) named(modelDialog(), "quallens.settings-active-model", true)).isSelected()),
+            "background settings refresh must not reset the first model's active checkbox");
+        modelAction("quallens.settings-dialog-confirm");
+        await("model configuration saved", () -> modelDialog() == null);
+        var service = ui(() -> field(field(root(), "controller"), "service"));
+        var stored = ((CompletableFuture<?>) service.getClass().getMethod("refreshPreferences").invoke(service)).get(20, TimeUnit.SECONDS);
+        check(!((String) stored.getClass().getMethod("getActiveModelId").invoke(stored)).isBlank(),
+            "the displayed Save action persisted an active model");
+        ui(() -> {
+            var controller = field(root(), "controller");
+            controller.getClass().getMethod("newTask").invoke(controller);
+            activateWorkbench();
+            return null;
+        });
+        passed.add("model-vault-saved-probe: encrypted provider key resolves after clearing the editor");
+    }
+    private static void modelVaultFlow(Path projectPath) throws Exception {
+        configureLiveVault(projectPath);
+        var controller = ui(() -> field(root(), "controller"));
+        awaitWorkbenchControl("quallens.model-context");
+        check(ui(() -> ((JButton) named(root(), "quallens.model-context", true)).getText().endsWith("/ 1M")), "Flash shows provider window");
+        ui(() -> {
+            var button = (JButton) named(root(), "quallens.model-context", true);
+            check(button != null && button.isEnabled(), "workspace context controls");
+            button.doClick(0);
+            return null;
+        });
+        await("DeepSeek high/max reasoning options", () -> visibleByName("quallens.model-reasoning-high") != null &&
+            visibleByName("quallens.model-reasoning-max") != null && visibleByName("quallens.model-reasoning-low") == null);
+        ui(() -> { ((JMenuItem) visibleByName("quallens.model-reasoning-high")).doClick(0); return null; });
+        var first = liveVaultTurn(controller, "请把本轮代号记为青石-604，并只回复「已记住」。不要读文件或使用工具。");
+        var firstData = first.getAsJsonObject("data");
+        var config = firstData.getAsJsonObject("model").getAsJsonObject("config");
+        check("deepseek-flash".equals(config.get("model").getAsString()) && "high".equals(config.get("reasoning").getAsString()),
+            "accepted request frozen on Flash/high");
+        check(firstData.getAsJsonObject("timing").getAsJsonObject("usage").get("input").getAsInt() > 0, "real provider supplied input usage");
+        passed.add("composer: documented 1M window, supported high/max menu, real Flash/high response and usage");
+        ui(() -> { composerCommand(controller).setText("/compact"); return null; });
+        click("quallens.execute");
+        var state = ui(() -> field(controller, "state"));
+        awaitOnEdt("manual compaction completed", 30, () -> {
+            var usage = (com.google.gson.JsonObject) state.getClass().getMethod("getCompactUsage").invoke(state);
+            return usage != null && usage.get("compactedTurns").getAsInt() == 1;
+        });
+        var second = liveVaultTurn(controller, "本会话刚才的代号是什么？只回复代号，不要使用工具。");
+        var secondData = second.getAsJsonObject("data");
+        check(secondData.get("answer").getAsString().contains("青石-604") &&
+            secondData.getAsJsonArray("history").get(0).getAsJsonObject().get("content").getAsString().contains("派生摘要"),
+            "next live turn answers using the committed summary");
+        passed.add("manual compaction: committed summary used in the next real Flash turn");
+        screenshot("model-vault-composer");
+    }
+    private static com.google.gson.JsonObject liveVaultTurn(Object controller, String prompt) throws Exception {
+        var before = ui(HostToolsCheck::newest);
+        ui(() -> { composerCommand(controller).setText(prompt); return null; });
+        click("quallens.execute");
+        awaitFor("real DeepSeek turn starts", 30, () -> newest() != before);
+        var task = ui(HostToolsCheck::newest);
+        awaitFor("real DeepSeek turn terminal", 120, () -> !Set.of("queued", "running").contains(status(task)));
+        var run = (com.google.gson.JsonObject) task.getClass().getMethod("getResult").invoke(task);
+        if (run != null) Files.writeString(outputPath.resolve("model-vault-run-ids.txt"), run.get("runId").getAsString() + "\n",
+            StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        if (run == null || !"completed".equals(status(task))) {
+            var missing = run == null ? String.valueOf(task.getClass().getMethod("getMessage").invoke(task)) : run.get("missing").toString();
+            throw new AssertionError("live Flash request failed: " + status(task) + " " + missing);
+        }
+        return run;
+    }
+    /** 使用隔离宿主已通过表单配置的 DeepSeek 模型验证真实对话与 AppGallery AI。 */
     private static void liveModelFlow(Path projectPath) throws Exception {
         var controller = ui(() -> field(root(), "controller"));
         var state = ui(() -> field(controller, "state"));

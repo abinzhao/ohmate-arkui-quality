@@ -74,6 +74,9 @@ const lastCitation = messages => /工具观察 ([^\s]+) /.exec(messages.at(-1).c
 const snapshot = runtime.modelSnapshot({ type: 'local', endpoint: 'http://127.0.0.1:11434/v1', model: 'fixture' }, 7);
 test('Runtime acknowledges only validated, locked and journaled turns before calling model', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-accept-'));
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-accept-home-'));
+  const previousHome = process.env.QUALLENS_HOME;
+  process.env.QUALLENS_HOME = home;
   const host = new runtime.ProjectRuntime(root);
   const identity = { threadId: 'chat', turnId: 'first', generation: 0, inputHash: contentHash('input') };
   let accepted = 0;
@@ -98,7 +101,12 @@ test('Runtime acknowledges only validated, locked and journaled turns before cal
         { knowledge, onAccepted: () => accepted++, model: { complete: async () => final() } }), /RESOURCE_BUSY/);
       assert.equal(accepted, 1, 'locked input never acknowledged');
     } finally { await lease.release(); }
-  } finally { await host.close(); await fs.rm(root, { recursive: true, force: true }); }
+  } finally {
+    await host.close();
+    if (previousHome === undefined) delete process.env.QUALLENS_HOME; else process.env.QUALLENS_HOME = previousHome;
+    await fs.rm(root, { recursive: true, force: true });
+    await fs.rm(home, { recursive: true, force: true });
+  }
 });
 async function run(decisions, input = {}, options = {}) {
   assert.equal(typeof runtime.runAgent, 'function', 'Agent execution must be available from the shared Runtime');

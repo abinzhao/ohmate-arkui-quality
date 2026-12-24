@@ -63,11 +63,13 @@ export async function agentCommand(command: Command, host: CliHost, io: CliIO, t
   const images = await readImages(command.options.image);
   const model = config.models.find(item => item.id === (command.options.model ?? config.activeModelId));
   if (!model) throw Error('MODEL_REQUIRED: 请先在IDE配置模型，或审阅后使用config update');
-  const snapshot = modelSnapshot(model.provider, config.revision), knowledge = host.agentKnowledge();
+  const reasoning = command.options.reasoning;
+  const snapshot = modelSnapshot({ ...model.provider, ...(reasoning ? { reasoning } : {}) }, config.revision), knowledge = host.agentKnowledge();
   const driver = createAgentModel(snapshot.config);
   io.signal.throwIfAborted();
   output.event('running', 'context', { preparing: true });
   const run = host.app.runtime.run(output.identity, { projectRoot: host.root, prompt,
+    ...(typeof command.options.conversation === 'string' ? { conversationId: command.options.conversation } : {}),
     product: config.selection.product || undefined, ...(images.length ? { images } : {}) }, {
     model: driver, modelSnapshot: snapshot, knowledge, signal: io.signal, awaitMemoryExtraction: true,
     onAccepted: identity => output.event('running', 'context',

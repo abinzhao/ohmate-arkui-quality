@@ -1,6 +1,5 @@
 import { stableHash, type ModelCapabilities, type ModelMessage, type ModelSnapshot, type ModelStreamEvent,
   type ModelToolSpec, type ProviderConfig } from '@quallens/contracts';
-import { execFileSync } from 'node:child_process';
 import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { validateLocalEndpoint, type CrashModelTransport } from '@quallens/core';
@@ -10,7 +9,7 @@ import { streamingModel, type StreamingModel } from './streaming.js';
 import { decisionModel, type AgentDecision, type AgentMessage } from './decision.js';
 import { DEEPSEEK_ENDPOINT, remoteBase, providerUrl, outputTokens } from './endpoints.js';
 import { estimateInputTokens, type OutputProfile } from './budget.js';
-import { modelHeaders, providerCredential, validateCredential } from './credentials.js';
+import { modelHeaders, modelRequestKey, providerCredential, validateCredential } from './credentials.js';
 import { anthropicTextModel } from './anthropic.js';
 import type { StreamTimeouts } from './sse.js';
 import { redactModelContent, verifyApprovedModelMessages } from './content.js';
@@ -173,47 +172,16 @@ export function createTextModel(value: unknown, profile: OutputProfile = 'chat')
   if (config.type === 'anthropic') return anthropicTextModel(config, profile);
   return chatTextModel(config, profile);
 }
-/** Crash 默认 AI：仅在用户显式提供凭据或 QUALLENS_AI_DEFAULT=on 时启用；否则保持规则首选。 */
-function hasKeychainCredential(): boolean {
-  if (process.platform === 'win32') {
-    try {
-      execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-        `$ErrorActionPreference='Stop'; ` +
-        `[Windows.Security.Credentials.PasswordVault,Windows.Security.Credentials,ContentType=WindowsRuntime] | Out-Null; ` +
-        `$v=New-Object Windows.Security.Credentials.PasswordVault; $null=$v.Retrieve('io.quallens.deepseek','default')`],
-      { stdio: 'ignore', timeout: 3000, windowsHide: true });
-      return true;
-    } catch { return false; }
-  }
-  if (process.platform !== 'darwin') return false;
-  try {
-    execFileSync('/usr/bin/security',
-      ['find-generic-password', '-s', 'io.quallens.deepseek', '-a', 'default'],
-      { stdio: 'ignore', timeout: 3000 });
-    return true;
-  } catch { return false; }
-}
-export function defaultCrashModel(): CrashModelTransport | undefined {
-  if (process.env.QUALLENS_AI_DEFAULT === 'off') return undefined;
-  if (!process.env.DEEPSEEK_API_KEY && process.env.QUALLENS_AI_DEFAULT !== 'on' && !hasKeychainCredential()) return undefined;
-  return deepseekTextModel({ endpoint: 'https://api.deepseek.com',
-    model: process.env.QUALLENS_AI_MODEL || 'deepseek-flash' });
-}
-/**
- * 显式 none 时不读取环境凭据、钥匙串或默认远端配置；显式 Provider 优先于默认模型。
- * 编排层与工具共用此入口，避免“未选择模型仍自动调用”的分叉。
- */
+/** 未明确选择模型时只运行本地规则。 */
 export function resolveCrashModel(policy: unknown, selected?: unknown): CrashModelTransport | undefined {
-  if (policy === 'none') return undefined;
-  if (selected !== undefined) return createTextModel(selected);
-  return defaultCrashModel();
+  return policy === 'none' || selected === undefined ? undefined : createTextModel(selected);
 }
 export interface ModelProbe {
   ok: boolean; protocol: ProviderConfig['type']; model: string;
   tools: boolean; reasoning: string[]; status: number | null; latencyMs: number; error?: string;
 }
 /** 测试连接只发一次最小请求；不写报告、历史、日志或证据。 */
-export async function probeModel(value: unknown, signal?: AbortSignal): Promise<ModelProbe> {
+export async function probeModel(value: unknown, signal?: AbortSignal, draftKey?: Buffer): Promise<ModelProbe> {
   const config = validateProvider(value), started = performance.now(), capabilities = providerCapabilities(config);
   const controller = new AbortController();
   const bounded = AbortSignal.any([signal ?? new AbortController().signal, AbortSignal.timeout(15000)]);
@@ -226,9 +194,10 @@ export async function probeModel(value: unknown, signal?: AbortSignal): Promise<
     let url: URL, body: string;
     bounded.throwIfAborted();
     url = providerUrl(config);
-    const key = await providerCredential(config, bounded);
+    const key = draftKey ? modelRequestKey(draftKey) : await providerCredential(config, bounded);
     const headers = modelHeaders(config, key);
-    body = JSON.stringify({ model: config.model, messages: [{ role: 'user', content: 'ping' }], ...outputTokens(config, 'probe'), stream: false });
+    body = JSON.stringify({ model: config.model, messages: [{ role: 'user', content: 'ping' }], ...outputTokens(config, 'probe'),
+      ...(config.type === 'deepseek' ? { thinking: { type: 'disabled' } } : {}), stream: false });
     const response = await fetch(url, { method: 'POST', redirect: 'error', signal: controller.signal, headers, body });
     await response.body?.cancel();
     if (!response.ok) return { ...base, ok: false, status: response.status, latencyMs: latency(),
@@ -243,6 +212,42 @@ export async function probeModel(value: unknown, signal?: AbortSignal): Promise<
     bounded.removeEventListener('abort', abort);
     if (!controller.signal.aborted) controller.abort(Error('CANCELLED'));
   }
+}
+/** 只读取兼容协议的模型 ID；端点未提供目录时由用户手动录入。 */
+export async function listProviderModels(value: unknown, signal: AbortSignal) {
+  const config = validateProvider(value);
+  const url = providerUrl(config);
+  url.pathname = url.pathname.replace(/\/(?:chat\/completions|messages)$/, '/models');
+  const bounded = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
+  const key = await providerCredential(config, bounded);
+  let response: Response;
+  try { response = await fetch(url, { redirect: 'error', signal: bounded, headers: modelHeaders(config, key) }); }
+  catch { throw new ModelError('MODEL_TRANSPORT'); }
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    if ([404, 405, 501].includes(response.status)) return { supported: false, models: [], partial: false };
+    throw new ModelError(`MODEL_HTTP: ${response.status}`);
+  }
+  const reader = response.body.getReader(), parts: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const next = await reader.read();
+      if (next.done) break;
+      if ((size += next.value.length) > 512 * 1024) throw new ModelError('MODEL_LIST_LIMIT');
+      parts.push(next.value);
+    }
+    const data = JSON.parse(Buffer.concat(parts).toString('utf8'));
+    if (!Array.isArray(data?.data)) return { supported: false, models: [], partial: false };
+    const ids = [...new Set<string>(data.data.flatMap((item: { id?: unknown } | null) => {
+      const id = item?.id;
+      return typeof id === 'string' && /^[!-~]{1,200}$/.test(id) && redactModelContent(id, key) === id ? [id] : [];
+    }))].sort();
+    return { supported: true, models: ids.slice(0, 200), partial: data.has_more === true || ids.length > 200 };
+  } catch (error) {
+    if (error instanceof ModelError) throw error;
+    throw new ModelError('MODEL_LIST_RESPONSE');
+  } finally { await reader.cancel(); }
 }
 /** 原生工具调用驱动；能力不支持时保留 JSON 决策适配器。 */
 export interface AgentModelDriver {

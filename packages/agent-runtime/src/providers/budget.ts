@@ -33,6 +33,7 @@ export interface OutputBudgetInput {
   profile: OutputProfile;
   /** 用户在模型设置中显式配置的 maxOutputTokens；优先级高于任务默认值。 */
   requested?: number;
+  maxOutputTokens?: number;
   /** 是否启用推理；启用时输出预算至少提升到 REASONING_OUTPUT_FLOOR。 */
   reasoning?: boolean;
   /** 用户配置的上下文窗口；未知时不做窗口裁剪。 */
@@ -56,6 +57,7 @@ export function outputBudget(input: OutputBudgetInput): number {
   let value = input.profile === 'probe' ? OUTPUT_BUDGETS.probe
     : input.requested ?? OUTPUT_BUDGETS[input.profile];
   if (input.reasoning && input.profile !== 'probe') value = Math.max(value, REASONING_OUTPUT_FLOOR);
+  if (input.maxOutputTokens != null) value = Math.min(value, input.maxOutputTokens);
   if (input.contextTokens != null && input.estimatedInputTokens != null) {
     const available = input.contextTokens - input.estimatedInputTokens - CONTEXT_RESERVE_TOKENS;
     if (available < MIN_OUTPUT_TOKENS)

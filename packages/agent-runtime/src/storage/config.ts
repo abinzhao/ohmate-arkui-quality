@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { stableHash, type ProviderConfig } from '@quallens/contracts';
 import { validateProvider } from '../providers/index.js';
 import { legacyXmlOptions } from './legacy-xml.js';
-import { validateContextMetadata, contextMetadata, privateContext, type ContextSetting, type ContextKind } from '../memory/metadata.js';
+import { validateContextMetadata, contextMetadata, contextReasons, privateContext, type ContextSetting, type ContextKind } from '../memory/metadata.js';
 import { memoryEnvironment } from '../memory/environment.js';
 import { DEFAULT_GLOBAL_RULES, LEGACY_DEFAULT_GLOBAL_RULES, PREVIOUS_DEFAULT_GLOBAL_RULES } from '../memory/default-rules.js';
 export type { ContextSetting } from '../memory/metadata.js';
@@ -30,6 +30,15 @@ export interface ProjectAgentConfig {
 /** 合并启用条目；停用条目保留原文但不进入模型上下文。 */
 export function composeRulesText(group: RuleGroup): string {
   return group.entries.filter(entry => entry.enabled && entry.text).map(entry => entry.text).join('\n\n');
+}
+function validateChangedRules(previous: RuleGroup, next: RuleGroup) {
+  const old = new Map(previous.entries.map(entry => [entry.id, entry]));
+  for (const entry of next.entries) {
+    const before = old.get(entry.id);
+    if ((entry.title !== before?.title && privateContext(entry.title)) ||
+        (entry.text !== before?.text && privateContext(entry.text)))
+      throw Error('CONTEXT_PRIVATE: 请移除凭据、联系方式或设备标识后保存');
+  }
 }
 export function defaultGlobalEntry(): RuleEntry {
   return { id: 'global-default', title: 'HarmonyOS 默认规则', text: DEFAULT_GLOBAL_RULES, enabled: true, builtin: true };
@@ -308,6 +317,8 @@ export class ConfigStore {
       const beforeRules = composeRulesText(current.rules), afterRules = composeRulesText(next.rules);
       if (next.memory.metadata && stableHash(next.memory.metadata) !== stableHash(current.memory.metadata ?? null)) throw Error('CONTEXT_PROVENANCE');
       if (next.rules.metadata && stableHash(next.rules.metadata) !== stableHash(current.rules.metadata ?? null)) throw Error('CONTEXT_PROVENANCE');
+      validateChangedRules(current.rules, next.rules);
+      validateChangedRules(current.globalRules, next.globalRules);
       if (next.memory.text !== current.memory.text) {
         if (privateContext(next.memory.text)) throw Error('CONTEXT_PRIVATE: 请移除凭据、联系方式或设备标识后保存');
         environment ??= await memoryEnvironment(this.projectRoot, next);
@@ -316,7 +327,16 @@ export class ConfigStore {
       if (afterRules !== beforeRules) {
         if (privateContext(afterRules)) throw Error('CONTEXT_PRIVATE: 请移除凭据、联系方式或设备标识后保存');
         environment ??= await memoryEnvironment(this.projectRoot, next);
-        next.rules.metadata = contextMetadata({ text: afterRules, enabled: true }, environment, 'user', current.rules.metadata);
+        const previous = current.rules.metadata;
+        const metadata = contextMetadata({ text: afterRules, enabled: true }, environment, 'user', previous);
+        // 编辑和排序不替代显式复核；绑定来源仍保留上次确认的哈希。
+        if (previous) {
+          const prior = await memoryEnvironment(this.projectRoot, current, Object.keys(previous.sourceHashes));
+          metadata.sourceHashes = previous.sourceHashes;
+          if (contextReasons({ text: beforeRules, enabled: true, metadata: previous }, prior).length)
+            metadata.status = 'needs-review';
+        }
+        next.rules.metadata = metadata;
       } else if (current.rules.metadata) next.rules.metadata = structuredClone(current.rules.metadata);
       else delete next.rules.metadata;
       const beforeGlobal = composeRulesText(current.globalRules), afterGlobal = composeRulesText(next.globalRules);

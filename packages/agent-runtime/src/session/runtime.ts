@@ -14,6 +14,9 @@ import { ProjectMemory } from '../memory/project.js';
 import { extractProjectMemory } from '../memory/extract.js';
 import { SkillStore } from '../skills/store.js';
 import { developmentHashes, markDevelopmentExposure } from '../evolution/exposure.js';
+import { ConversationContext } from '../context/conversation.js';
+import { outputBudget } from '../providers/budget.js';
+import { reasoningEnabled } from '../providers/capabilities.js';
 
 export interface RuntimeResource { close(): Promise<void> }
 interface Active { control: AgentControl; policy: ApprovalPolicy; done: Promise<QualityRun> }
@@ -55,11 +58,19 @@ export class ProjectRuntime {
       // A saved-context adapter passes no text. Direct callers may still supply explicit per-request context.
       input.userContext = { ...userContext, ...input.userContext };
       input.memorySnapshot = memorySnapshot;
-      const prepared = await prepareInput(input);
       options.signal?.throwIfAborted(); control.signal.throwIfAborted();
       const lease = await new ResourceLocks(root).acquire(['agent-turn'], control.signal);
       let journal: ThreadJournal | undefined;
       try {
+        const conversation = input.conversationId ? new ConversationContext(root, input.conversationId) : undefined;
+        const context = await conversation?.read();
+        const window = options.modelSnapshot?.capabilities.contextTokens ?? null;
+        const reserve = outputBudget({ profile: 'agent', requested: options.modelSnapshot?.config.maxOutputTokens,
+          maxOutputTokens: options.modelSnapshot?.capabilities.maxOutputTokens,
+          reasoning: options.modelSnapshot ? reasoningEnabled(options.modelSnapshot.config) : false });
+        const preparedContext = context && conversation?.project(context, { contextTokens: window }, false, input.prompt, reserve);
+        if (context && context.revision > 0) input.history = conversation!.history(context);
+        const prepared = await prepareInput(input);
         try {
           const previous = await this.recover(identity.threadId);
           if (previous.uncertainActions.length) throw Error('RECOVERY_REQUIRED: 上次副作用结果待核验，不能直接重放');
@@ -79,12 +90,32 @@ export class ProjectRuntime {
         const skills = await new SkillStore(root).read();
         const result = await runAgent(prepared, { ...options, control, skills,
           tools: { ...options.tools, artifacts, journal, policy, developmentRoot: root, locks: new ResourceLocks(root) } });
+        const data = result.data as Record<string, unknown> | undefined;
+        let saveContext = false;
+        if (conversation && context && data) {
+          data.conversationId = conversation.id;
+          if (['completed', 'incomplete'].includes(result.status) && typeof data.answer === 'string' && data.answer.trim()) {
+            const supplements = Array.isArray(data.supplements) ? data.supplements.flatMap(item =>
+              typeof item?.text === 'string' ? [item.text] : []) : [];
+            conversation.add(context, { id: identity.turnId, threadId: identity.threadId, question: [prepared.prompt, ...supplements].join('\n'),
+              answer: data.answer, evidence: result.evidence.map(item => item.id) });
+            const usage = conversation.project(context, { contextTokens: window }, data.manualCompaction === true, '', reserve);
+            data.conversationContext = { ...usage, compacted: usage.compacted + (preparedContext?.compacted ?? 0) };
+            saveContext = true;
+          } else data.conversationContext = preparedContext;
+        }
         await markDevelopmentExposure(root, developmentHashes(result));
         await journal.checkpoint({ status: result.status, phase: 'idle', inputHash: result.inputHash,
           sourceHashes: (result.data as Record<string, unknown>)?.sourceHashes ?? {},
           sessionState: (result.data as Record<string, unknown>)?.sessionState ?? null });
         await journal.append('turn-end', { status: result.status, runId: result.runId, inputHash: result.inputHash,
           missing: result.missing, report: await artifacts.put(JSON.stringify(redactValue(result))) });
+        if (saveContext && !options.signal?.aborted && !control.signal.aborted) {
+          try { await conversation!.save(context!); }
+          catch {
+            if (data) data.conversationContext = { ...preparedContext, saveError: 'CONVERSATION_CONTEXT_WRITE' };
+          }
+        }
         if (process.env.QUALLENS_MEMORY_EXTRACTION !== 'off' && options.modelSnapshot && ['completed', 'incomplete'].includes(result.status)) {
           const extraction = extractProjectMemory(root, result, { model: options.modelSnapshot.config,
             signal: AbortSignal.timeout(15000), threadId: identity.threadId, turnId: identity.turnId })

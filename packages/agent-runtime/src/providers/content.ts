@@ -10,6 +10,25 @@ export function verifyApprovedModelMessages(messages: { role: string; content: s
     throw Error('MODEL_APPROVED_PAYLOAD_CHANGED');
 }
 
+/** 仅暂存可能是完整 Key 的后缀，防止服务把认证值分片回显给界面或报告。 */
+export class StreamKeyFilter {
+  private prefix = '';
+  constructor(private readonly key?: string) {}
+  push(chunk: string): string {
+    if (!this.key) return chunk;
+    const safe = (this.prefix + chunk).split(this.key).join('[redacted-key]');
+    let length = Math.min(this.key.length - 1, safe.length);
+    while (length > 0 && !this.key.startsWith(safe.slice(-length))) length--;
+    this.prefix = length ? safe.slice(-length) : '';
+    return length ? safe.slice(0, -length) : safe;
+  }
+  finish(): string {
+    const prefix = this.prefix;
+    this.prefix = '';
+    return prefix;
+  }
+}
+
 /** 结构化证据与评估在字段内脱敏，避免修改 JSON 的反斜杠、引号和布尔值。 */
 export function redactModelContent(text: string, credential?: string): string {
   const safeText = (value: string) => redact(credential ? value.split(credential).join('[redacted-key]') : value);

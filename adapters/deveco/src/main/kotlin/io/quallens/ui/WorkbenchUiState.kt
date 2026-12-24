@@ -6,6 +6,12 @@ import io.quallens.service.QualityTask
 
 /** 页面选择独立于后台任务队列；没有报告的任务不能回退到另一任务的报告。 */
 class WorkbenchUiState {
+    private var newConversationId = java.util.UUID.randomUUID().toString()
+    var compactUsage: JsonObject? = null
+    fun conversationId(): String = (conversationTask?.result?.getAsJsonObject("data") ?: conversationTask?.conversation)
+        ?.get("conversationId")?.asString ?: newConversationId
+    fun conversationUsage(): JsonObject? = compactUsage
+        ?: conversationTask?.result?.getAsJsonObject("data")?.getAsJsonObject("conversationContext")
     var conversationTask: QualityTask? = null
         private set
     var selectedTask: QualityTask? = null
@@ -33,7 +39,11 @@ class WorkbenchUiState {
     }
     // Returning to a report must not replace the current chat or its draft.
     internal fun restoreReportSelection(task: QualityTask?) { selectedTask = task }
-    fun selectConversation(task: QualityTask?) { conversationTask = task }
+    fun selectConversation(task: QualityTask?) {
+        if (conversationTask !== task || task == null) compactUsage = null
+        if (task == null) newConversationId = java.util.UUID.randomUUID().toString()
+        conversationTask = task
+    }
     fun conversationHistory(): JsonArray {
         val data = conversationTask?.result?.getAsJsonObject("data") ?: conversationTask?.conversation ?: return JsonArray()
         val history = data.getAsJsonArray("history")?.deepCopy() ?: JsonArray()

@@ -10,6 +10,7 @@ import { AnalysisInputs, analysisInputName, compareCrash, CRASH_COMPARISON_RULES
   MAX_LOG_BYTES, PATTERNS, prepareCrashComparison, redact, type CrashInput, type KnowledgeAccess } from '@quallens/core';
 import { createTextModel, localCrashComparisonModel } from '../providers/index.js';
 import { ConfigStore } from '../storage/config.js';
+import { providerCredential } from '../providers/credentials.js';
 
 export const CRASH_COMPARE_MAX_CASES = 100;
 export const CRASH_COMPARE_MAX_MANIFEST_BYTES = 256 * 1024;
@@ -207,6 +208,11 @@ async function runPlannedReview(projectRoot: string, selection: CrashReviewSelec
   const { credential: _reference, ...provider } = entry.provider;
   const configHash = stableHash({ id: entry.id, revision: config.revision, provider, credentialReference: _reference });
   model = modelRecord(entry.id, configHash, provider.model);
+  // 先确认凭据可用，再发起宿主审批。加密库锁定时仍返回已完成的规则分析。
+  if (authorize) {
+    try { await providerCredential(entry.provider, signal); }
+    catch { return signal.aborted ? interrupted() : finish('credential-unavailable', 'credential-unavailable'); }
+  }
   const scope = {
     schemaVersion: CRASH_REVIEW_SEND_SCHEMA, payloadSchema: CRASH_REVIEW_EVIDENCE_SCHEMA,
     projectId: contentHash(projectRoot),

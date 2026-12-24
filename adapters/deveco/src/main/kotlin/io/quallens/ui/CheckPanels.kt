@@ -9,7 +9,33 @@ import java.awt.*
 import java.awt.event.KeyEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
+import java.awt.geom.Ellipse2D
 import javax.swing.*
+
+private fun findingHeading(title: String, severity: String?, size: Float, bold: Boolean, gap: Int,
+                           metadata: JComponent): JPanel {
+    val text = QualityText(title, size, bold).apply { foreground = WorkbenchStyles.text }
+    val dot = object : JComponent() {
+        override fun getPreferredSize() = JBUI.size(6, 6)
+        override fun paintComponent(g: Graphics) {
+            // 标题可能换行，圆点始终以首行字框为准，不随标签或总高度移动。
+            val diameter = WorkbenchMetrics.px(6).toFloat()
+            val firstLineCenter = text.y + text.insets.top + text.getFontMetrics(text.font).height / 2f
+            val copy = g.create() as Graphics2D
+            copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            copy.color = WorkbenchKit.severityColor(severity)
+            copy.fill(Ellipse2D.Float(0f, firstLineCenter - diameter / 2f, diameter, diameter))
+            copy.dispose()
+        }
+    }
+    return object : JPanel(BorderLayout(WorkbenchMetrics.px(8), 0)) {
+        override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+    }.apply {
+        isOpaque = false
+        add(dot, BorderLayout.WEST)
+        add(WorkbenchKit.vertical(text, WorkbenchKit.gap(gap), metadata), BorderLayout.CENTER)
+    }
+}
 
 /** 检查代码：先选范围，再运行；未保存内容不会进入磁盘快照。 */
 class CheckFormPanel(private val start: (String) -> Unit, private val back: () -> Unit) :
@@ -618,24 +644,12 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
     private fun findingRow(row: FindingRow, selected: Boolean) = object : JPanel(BorderLayout(WorkbenchMetrics.px(8), 0)) {
         init {
             isOpaque = false; border = WorkbenchMetrics.inset(8, 7)
-            add(object : JComponent() {
-                override fun getPreferredSize() = JBUI.size(6, 6)
-                override fun paintComponent(g: Graphics) {
-                    val copy = g.create() as Graphics2D
-                    copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-                    copy.color = WorkbenchKit.severityColor(row.finding.get("severity")?.asString)
-                    copy.fillOval(0, 0, WorkbenchMetrics.px(6), WorkbenchMetrics.px(6)); copy.dispose()
-                }
-            }.apply { alignmentY = 0f }, BorderLayout.WEST)
-            add(WorkbenchKit.vertical().apply {
-                add(QualityText(WorkbenchText.finding(row.finding, "message"), 11f).apply { foreground = WorkbenchStyles.text })
-                add(WorkbenchKit.gap(3))
-                add(WorkbenchKit.horizontal(
-                    WorkbenchKit.tag(WorkbenchKit.severity(row.finding.get("severity")?.asString),
-                        WorkbenchKit.severityColor(row.finding.get("severity")?.asString)),
+            val severity = row.finding.get("severity")?.asString
+            add(findingHeading(WorkbenchText.finding(row.finding, "message"), severity, 11f, false, 3,
+                WorkbenchKit.horizontal(
+                    WorkbenchKit.tag(WorkbenchKit.severity(severity), WorkbenchKit.severityColor(severity)),
                     WorkbenchKit.tag(WorkbenchKit.category(row.category), WorkbenchStyles.muted),
-                    WorkbenchKit.label("${row.location}", 9f, false, WorkbenchStyles.tertiary)))
-            }, BorderLayout.CENTER)
+                    WorkbenchKit.label("${row.location}", 9f, false, WorkbenchStyles.tertiary))), BorderLayout.CENTER)
             add(JLabel(WorkbenchIcons.get("chevron-right", 12, WorkbenchStyles.tertiary)), BorderLayout.EAST)
         }
         override fun paintComponent(g: Graphics) {
@@ -695,27 +709,10 @@ class FindingDetailPanel @JvmOverloads constructor(private val back: () -> Unit,
             add(WorkbenchKit.breadcrumb(if (compliance != null) WorkbenchKit.text("上架审核", "AppGallery review") else WorkbenchKit.text("检查代码", "Check code"),
                 WorkbenchKit.shortId(runId), next.id))
             add(WorkbenchKit.gap(6))
-            add(object : JPanel(BorderLayout(WorkbenchMetrics.px(7), 0)) {
-                override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
-            }.apply {
-                isOpaque = false
-                add(object : JComponent() {
-                    override fun getPreferredSize() = JBUI.size(6, 6)
-                    override fun paintComponent(g: Graphics) {
-                        val copy = g.create() as Graphics2D
-                        copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-                        copy.color = WorkbenchKit.severityColor(severity); copy.fillOval(0, 0, WorkbenchMetrics.px(6), WorkbenchMetrics.px(6))
-                        copy.dispose()
-                    }
-                }, BorderLayout.WEST)
-                add(WorkbenchKit.vertical().apply {
-                    add(QualityText(WorkbenchText.finding(finding, "message"), 12.5f, true).apply { foreground = WorkbenchStyles.text })
-                    add(WorkbenchKit.gap(4))
-                    add(WorkbenchKit.horizontal(
-                        WorkbenchKit.tag(WorkbenchKit.severity(severity), WorkbenchKit.severityColor(severity)),
-                        WorkbenchKit.tag(WorkbenchKit.category(next.category), WorkbenchStyles.muted)))
-                }, BorderLayout.CENTER)
-            })
+            add(findingHeading(WorkbenchText.finding(finding, "message"), severity, 12.5f, true, 4,
+                WorkbenchKit.horizontal(
+                    WorkbenchKit.tag(WorkbenchKit.severity(severity), WorkbenchKit.severityColor(severity)),
+                    WorkbenchKit.tag(WorkbenchKit.category(next.category), WorkbenchStyles.muted))))
             add(WorkbenchKit.gap(10))
             add(section(WorkbenchKit.text("位置", "Location"), code(next.location)))
             add(section(WorkbenchKit.text("规则依据与适用", "Rule basis and applicability"), basis(finding, next)))

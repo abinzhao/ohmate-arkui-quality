@@ -1,8 +1,10 @@
 import { validateLocalEndpoint } from '@quallens/core';
 import { outputBudget, type OutputProfile } from './budget.js';
+import type { ProviderConfig } from '@quallens/contracts';
+import { providerCapabilities, reasoningEnabled } from './capabilities.js';
 
 export const DEEPSEEK_ENDPOINT = /^https:\/\/api\.deepseek\.com(?::443)?(?:\/v1)?\/?$/;
-/** 只有这些官方主机允许隐式使用默认环境凭据；自定义 Origin 必须显式配置凭据引用。 */
+/** 用于区分官方协议入口和兼容网关。 */
 const OFFICIAL_HOSTS: Record<string, string> = { openai: 'api.openai.com', anthropic: 'api.anthropic.com' };
 export function officialProviderHost(config: { type: string; endpoint: string }): string | undefined {
   const expected = OFFICIAL_HOSTS[config.type];
@@ -34,12 +36,12 @@ export function providerUrl(config: { type: string; endpoint: string }): URL {
   return url;
 }
 /** 官方 OpenAI 使用新参数名；兼容协议保持常见 max_tokens。 */
-export function outputTokens(config: { type: string; endpoint: string; maxOutputTokens?: number;
-  reasoning?: string; capabilities?: { contextTokens?: number | null } },
+export function outputTokens(config: ProviderConfig,
   profile: OutputProfile = 'chat', estimatedInputTokens?: number) {
+  const capabilities = providerCapabilities(config);
   const count = outputBudget({ profile, requested: config.maxOutputTokens,
-    reasoning: config.reasoning !== undefined && config.reasoning !== 'off',
-    contextTokens: config.capabilities?.contextTokens, estimatedInputTokens });
+    reasoning: reasoningEnabled(config), maxOutputTokens: capabilities.maxOutputTokens,
+    contextTokens: capabilities.contextTokens, estimatedInputTokens });
   return config.type === 'openai' && remoteBase(config.endpoint).hostname === 'api.openai.com'
     ? { max_completion_tokens: count } : { max_tokens: count };
 }

@@ -114,6 +114,62 @@ test('global default rules and rules length shape the injected context', async (
   assert.equal(resolved.contexts.rules.status, 'active');
 }));
 
+test('rules mode changes the request budget and preserves the configured priority', async () => fixture(async (root, store) => {
+  const rule = (id, text) => ({ id, title: id, text, enabled: true });
+  const first = rule('first', '甲'.repeat(2400)), second = rule('second', '第二条必须靠前才会采用');
+  const config = await store.update(0, { ...runtime.defaultConfig(),
+    rules: { entries: [first, second] },
+    globalRules: { entries: [...runtime.defaultConfig().globalRules.entries, rule('personal', '个人约定放在默认指导之前')] } });
+  const manager = new runtime.ProjectMemory(root);
+  const full = await manager.resolve();
+  assert.equal(full.rulesUsage.limitBytes, 16 * 1024);
+  assert.ok(full.userContext.rules.includes(second.text));
+  assert.ok(full.userContext.rules.indexOf('个人约定放在默认指导之前') < full.userContext.rules.indexOf('# QualLens · 默认开发规则'));
+  const compact = await store.update(config.revision, { ...config, rulesLength: 'compact' });
+  const reduced = await manager.resolve();
+  assert.equal(reduced.rulesUsage.limitBytes, 8 * 1024);
+  assert.equal(reduced.budget.limitBytes, full.budget.limitBytes, 'the rule switch must not shrink reference memory');
+  assert.ok(!reduced.userContext.rules.includes(second.text));
+  assert.ok(reduced.rulesUsage.project.truncated);
+  compact.rules.entries.reverse();
+  await store.update(compact.revision, compact);
+  assert.ok((await manager.resolve()).userContext.rules.startsWith(second.text));
+  assert.equal((await manager.resolve([], undefined, { contextTokens: 8192 })).rulesUsage.limitBytes, 5 * 1024);
+}));
+
+test('stale project rules stay excluded after reordering until their bound source is reviewed', async () => fixture(async (root, store) => {
+  await fs.writeFile(path.join(root, 'source.ts'), 'export const before = 1;');
+  await fs.writeFile(path.join(root, 'AGENTS.md'), '# 工程来源\n保留工作区约定');
+  const manager = new runtime.ProjectMemory(root);
+  let config = await store.update(0, { ...runtime.defaultConfig(), rules: { entries: [
+    { id: 'old', title: '旧约定', text: '人工登记的甲约定', enabled: true },
+    { id: 'new', title: '另一个约定', text: '人工登记的乙约定', enabled: true }
+  ] } });
+  config = await manager.review('rules', config.revision, ['source.ts']);
+  await fs.writeFile(path.join(root, 'source.ts'), 'export const after = 2;');
+  let resolved = await manager.resolve();
+  assert.equal(resolved.contexts.rules.status, 'needs-review');
+  assert.ok(!resolved.userContext.rules.includes('人工登记的'));
+  assert.ok(resolved.userContext.rules.includes('保留工作区约定'));
+  assert.equal(resolved.rulesUsage.project.bytes, 0);
+  config.rules.entries.reverse();
+  config = await store.update(config.revision, config);
+  assert.ok((await manager.resolve()).contexts.rules.reasons.includes('source:source.ts'));
+  config = await manager.review('rules', config.revision, ['source.ts']);
+  resolved = await manager.resolve();
+  assert.equal(resolved.contexts.rules.status, 'active');
+  assert.ok(resolved.userContext.rules.startsWith('人工登记的乙约定'));
+}));
+
+test('a new disabled rule cannot store private text or a private title', async () => fixture(async (_root, store) => {
+  const config = runtime.defaultConfig();
+  config.rules.entries.push({ id: 'disabled', title: '普通规则', text: 'token=synthetic-fixture-only', enabled: false });
+  await assert.rejects(store.update(0, config), /CONTEXT_PRIVATE/);
+  config.rules.entries[0].text = '普通正文';
+  config.rules.entries[0].title = 'token=synthetic-fixture-only';
+  await assert.rejects(store.update(0, config), /CONTEXT_PRIVATE/);
+}));
+
 test('Runtime loads saved context once and archives the actual metadata; later turns honor disabling', async () => fixture(async (root, store) => {
   let config = await store.update(0, { ...runtime.defaultConfig(), memory: { text: '工程采用约束甲', enabled: true } });
   const app = new runtime.ProjectRuntime(root);

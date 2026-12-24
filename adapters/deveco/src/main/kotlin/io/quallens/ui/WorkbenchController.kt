@@ -126,6 +126,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun newTask() {
         if (!leaveSettings()) return
         state.select(null); state.selectConversation(null); reference = null; evidenceReference = null
+        panel.composer.resetReasoning()
         fileLoadGeneration++; fileLoad?.cancel(true)
         panel.composer.clearDraft()
         panel.showError("")
@@ -572,6 +573,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     }
     fun saveSettings(options: QualLensPreferences.Options): CompletableFuture<QualLensPreferences.Options> = service.updatePreferences(options)
     fun probeModel(provider: com.google.gson.JsonObject): CompletableFuture<com.google.gson.JsonObject> = service.probeModel(provider)
+    fun modelSettings(payload: JsonObject, secret: CharArray?): CompletableFuture<JsonObject> = service.modelSettings(payload, secret)
     fun skills(): CompletableFuture<com.google.gson.JsonObject> = service.skills()
     fun applySkills(payload: com.google.gson.JsonObject): CompletableFuture<com.google.gson.JsonObject> = service.applySkills(payload)
     fun undoMemory(): CompletableFuture<com.google.gson.JsonObject> = service.undoLastAutoMemory()
@@ -939,7 +941,8 @@ class WorkbenchController(private val project: Project) : Disposable {
             require(task.type == "agent") { "当前任务仍在执行，可停止后重新发送" }
             require(task.acceptedInput.isDone && !task.acceptedInput.isCompletedExceptionally) { "正在准备输入，请等待接收确认；草稿已保留" }
             require(panel.composer.selectedFile == null && evidenceReference == null &&
-                panel.composer.attachment == null && !panel.composer.submissionText().startsWith('/')) {
+                panel.composer.attachment == null && panel.composer.imageAttachment == null &&
+                (!panel.composer.submissionText().startsWith('/') || panel.composer.submissionText() == "/compact")) {
                 "运行中支持文字补充；文件、命令与证据请在下一轮发送"
             }
             val revision = panel.composer.draftRevision
@@ -966,6 +969,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         when (val action = if (parsed.file != null && parsed.action == "scan-project") "scan-current" else parsed.action) {
             "cancel" -> state.selectedTask?.let(service::cancel) ?: error("请选择需要取消的任务")
             "retry" -> retryTask()
+            "compact" -> compactConversation()
             "agent" -> {
                 sendConversation(parsed.prompt)
             }
@@ -973,6 +977,28 @@ class WorkbenchController(private val project: Project) : Disposable {
             "design" -> sendDesignConversation(parsed.prompt)
             else -> dispatch(action)
         }
+    }
+    fun compactComposerContext() = safe { compactConversation() }
+    private fun compactConversation() {
+        val id = state.conversationId()
+        val draft = panel.composer.draftRevision
+        service.modelSettings(JsonObject().apply {
+            addProperty("operation", "conversation.compact"); addProperty("conversationId", id)
+            QualLensPreferences.get(project).state.activeModel()?.let { add("provider", AgentConfigCodec.provider(it)) }
+        }, null).whenComplete { result, failure -> ApplicationManager.getApplication().invokeLater({
+            if (disposed || state.conversationId() != id) return@invokeLater
+            if (failure != null) panel.composer.showError(WorkbenchText.text("压缩失败，原对话已保留。", "Compaction failed. The conversation was preserved."))
+            else {
+                val usage = result.getAsJsonObject("context")
+                state.compactUsage = usage
+                if (panel.composer.draftRevision == draft && panel.composer.submissionText() == "/compact") panel.composer.clearDraftText()
+                val count = usage.get("compacted").asInt
+                panel.composer.showError(if (count > 0) WorkbenchText.text(
+                    "已压缩 $count 轮，原始记录仍保留。", "Compacted $count turn(s). Original records are preserved.")
+                    else WorkbenchText.text("暂无可压缩的对话。", "No conversation turns to compact."))
+                refresh()
+            }
+        }, ModalityState.any()) }
     }
     fun cancelTask() = safe { state.selectedTask?.let(service::cancel) }
     fun showsTaskCompletion(task: QualityTask): Boolean =
@@ -1422,6 +1448,8 @@ class WorkbenchController(private val project: Project) : Disposable {
         val history = state.conversationHistory()
         val input = JsonObject().apply {
             addProperty("prompt", completePrompt); add("history", history)
+            addProperty("conversationId", state.conversationId())
+            panel.composer.reasoningOverride?.let { addProperty("reasoningOverride", it) }
             design?.let {
                 add("design", JsonObject().apply {
                     add("options", it.json())
@@ -2034,7 +2062,8 @@ class WorkbenchController(private val project: Project) : Disposable {
         val file = state.selectedTask?.label?.takeIf { state.active } ?: reference?.file?.name ?: project.name
         panel.composer.update(state.active, WorkbenchText.localize(file), options,
             state.selectedTask?.type == "agent", service.modelSelectionPending() || state.selectedTask?.interaction?.sending == true ||
-                state.active && state.selectedTask?.type == "agent" && state.selectedTask?.acceptedInput?.isDone == false)
+                state.active && state.selectedTask?.type == "agent" && state.selectedTask?.acceptedInput?.isDone == false,
+            state.conversationUsage())
         if (panel.hasPage("runtime-tools")) refreshRuntimeToolsCard()
         diagnosticsDialog?.updateTools(WorkbenchText.localize(service.tools))
         runtimePages.reloadIfPending()

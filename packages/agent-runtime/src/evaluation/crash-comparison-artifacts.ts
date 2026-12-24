@@ -97,7 +97,8 @@ export function renderCrashComparisonMarkdown(report: CrashComparisonReport): st
   const { accuracy, changes, timing, modelStatuses } = report.summary;
   const abstained = report.cases.filter(row => row.model.reason === 'abstained').length;
   const reviewStates = { 'not-requested': '未请求模型复核', 'not-configured': '所选模型未配置',
-    'config-unavailable': '模型配置不可读', 'no-eligible-input': '没有可发送的样本', 'approval-required': '待批准',
+    'config-unavailable': '模型配置不可读', 'credential-unavailable': '模型加密库未解锁或缺少 Key',
+    'no-eligible-input': '没有可发送的样本', 'approval-required': '待批准',
     rejected: '未批准发送', stale: '确认计划或输入已变化', cancelled: '已取消',
     'budget-exhausted': '批次已达到时间上限', approved: '已批准复核' };
   const lines = [report.schemaVersion === CRASH_COMPARE_SCHEMA ? '# 崩溃规则 / 本机模型对照' : '# 崩溃规则 / 大模型复核', '',
