@@ -2,7 +2,7 @@ import path from 'node:path';
 import type { Finding, TextSnapshot } from '@quallens/contracts';
 import type { ArkParser, AstNode } from './parser.js';
 import type { QualityAnalysis } from './quality-analysis.js';
-import { type QualitySdk, sourceNames } from './quality-sdk.js';
+import type { QualitySdk } from './quality-sdk.js';
 import { parseApiLevel } from './api-version.js';
 
 const MAX_SITES = 256;
@@ -23,11 +23,11 @@ type Location = Range & { file: string };
 export interface RenderEvidence { stage: Stage; path: Location[] }
 
 /** 只保留已读文件中的可定位事实；不保存 AST、实参或源码。 */
-export function collectRenderFacts(parser: ArkParser, source: AstNode, sdk: QualitySdk, targetApi: number | null): RenderFacts | undefined {
+export function collectRenderFacts(parser: ArkParser, source: AstNode, sdk: QualitySdk, targetApi: number | null,
+  local: ReadonlySet<string>, preorder: readonly AstNode[]): RenderFacts | undefined {
   const k = parser.SyntaxKind, text = source.text as string;
   if (!/\b(?:build|Builder|LocalBuilder|JSON|setInterval|setTimeout|for|while|do|function)\b/.test(text) || !sdk.declarations.size) return;
   const fact: RenderFacts = { sites: [], exports: [], limited: false };
-  const { local } = sourceNames(parser, source);
   const declarationMap = new Map<AstNode, Map<string, AstNode | null>>();
   const scopeKinds = new Set([k.Block, k.CaseBlock, k.CatchClause, k.ForStatement, k.ForOfStatement, k.ForInStatement, k.ModuleBlock]);
   const functions = new Set([k.FunctionDeclaration, k.MethodDeclaration, k.ArrowFunction, k.FunctionExpression,
@@ -51,21 +51,29 @@ export function collectRenderFacts(parser: ArkParser, source: AstNode, sdk: Qual
       entries.set(name.text, entries.has(name.text) ? null : value);
     } else for (const member of name?.elements ?? []) bind(container, member.name, value);
   }
-  function collectDeclarations(n: AstNode) {
-    if (n.kind === k.Parameter) bind(n.parent, n.name, n);
-    else if (n.kind === k.VariableDeclaration) bind(scope(n, n.parent.getFirstToken(source)?.kind !== k.VarKeyword), n.name, n);
-    else if ([k.FunctionDeclaration, k.ClassDeclaration, k.StructDeclaration, k.EnumDeclaration, k.ModuleDeclaration].includes(n.kind))
-      bind(scope(n, true), n.name, n);
-    else if ([k.FunctionExpression, k.ClassExpression].includes(n.kind)) bind(n, n.name, n);
-    else if (n.kind === k.ImportDeclaration) {
-      const clause = n.importClause;
-      if (clause?.name) bind(source, clause.name, clause);
-      if (clause?.namedBindings?.name) bind(source, clause.namedBindings.name, clause.namedBindings);
-      for (const item of clause?.namedBindings?.elements ?? []) bind(source, item.name, item);
+  // 使用本轮已经收集的访问顺序。先登记全部声明，再查写入，保留后置声明遮蔽的语义。
+  const assignments: AstNode[] = [];
+  for (const n of preorder) {
+    switch (n.kind) {
+      case k.Parameter: bind(n.parent, n.name, n); break;
+      case k.VariableDeclaration: bind(scope(n, n.parent.getFirstToken(source)?.kind !== k.VarKeyword), n.name, n); break;
+      case k.FunctionDeclaration: case k.ClassDeclaration: case k.StructDeclaration:
+      case k.EnumDeclaration: case k.ModuleDeclaration: bind(scope(n, true), n.name, n); break;
+      case k.FunctionExpression: case k.ClassExpression: bind(n, n.name, n); break;
+      case k.ImportDeclaration: {
+        const clause = n.importClause;
+        if (clause?.name) bind(source, clause.name, clause);
+        if (clause?.namedBindings?.name) bind(source, clause.namedBindings.name, clause.namedBindings);
+        for (const item of clause?.namedBindings?.elements ?? []) bind(source, item.name, item);
+        break;
+      }
+      case k.BinaryExpression: {
+        const op = n.operatorToken?.kind;
+        if (op >= k.FirstAssignment && op <= k.LastAssignment) assignments.push(n.left);
+        break;
+      }
     }
-    parser.forEachChild(n, collectDeclarations);
   }
-  collectDeclarations(source);
   function binding(name: string, use: AstNode): AstNode | null | undefined {
     for (let p = use; p; p = p.parent) {
       const entries = declarationMap.get(p);
@@ -118,21 +126,16 @@ export function collectRenderFacts(parser: ArkParser, source: AstNode, sdk: Qual
     if (args?.[2] === n) return 'list-key';
   }
   const changedSymbols = new Set<AstNode>();
-  function trackWrites(n: AstNode) {
-    const op = n.operatorToken?.kind;
-    if (n.kind === k.BinaryExpression && op >= k.FirstAssignment && op <= k.LastAssignment) {
-      const e = unwrap(n.left);
-      if (e?.kind === k.Identifier) {
-        const target = binding(e.text, e);
-        if (target?.kind === k.FunctionDeclaration) changedSymbols.add(target);
-      } else if (e?.kind === k.PropertyAccessExpression && e.expression?.kind === k.ThisKeyword) {
-        const region = enclosingMethod(e);
-        for (const m of region?.parent?.members ?? []) if (m.name?.text === e.name.text) changedSymbols.add(m);
-      }
+  for (const left of assignments) {
+    const e = unwrap(left);
+    if (e?.kind === k.Identifier) {
+      const target = binding(e.text, e);
+      if (target?.kind === k.FunctionDeclaration) changedSymbols.add(target);
+    } else if (e?.kind === k.PropertyAccessExpression && e.expression?.kind === k.ThisKeyword) {
+      const region = enclosingMethod(e);
+      for (const m of region?.parent?.members ?? []) if (m.name?.text === e.name.text) changedSymbols.add(m);
     }
-    parser.forEachChild(n, trackWrites);
   }
-  trackWrites(source);
   function context(node: AstNode): Pick<Site, 'owner' | 'stage'> & { loops: number } | undefined {
     let stage: Stage = 'render', count = 0;
     for (let child = node, p = node.parent; p; child = p, p = p.parent) {
@@ -163,29 +166,29 @@ export function collectRenderFacts(parser: ArkParser, source: AstNode, sdk: Qual
       fact.exports.push([n.modifiers.some((m: AstNode) => m.kind === k.DefaultKeyword) ? 'default' : n.name.text, owner(n)]);
     }
   }
-  function walk(n: AstNode) {
-    if (fact.sites.length >= MAX_SITES) { fact.limited = true; return; }
-    if (n.kind === k.CallExpression && !n.questionDotToken || safeSdk && loops.has(n.kind)) {
-      const region = context(n);
-      if (region) {
-        const { owner, stage } = region;
-        const location = { owner, stage, start: n.getStart(source), end: n.end };
-        let work: Work | undefined;
-        let target: SymbolRef | 'json' | undefined;
-        if (loops.has(n.kind)) { if (region.loops > 0) work = 'loop'; }
-        else if (n.expression?.kind === k.PropertyAccessExpression && !n.expression.questionDotToken &&
-          ['parse', 'stringify'].includes(n.expression.name.text) && resolve(n.expression.expression, n, MAX_DEPTH) === 'json')
-          work = n.expression.name.text;
-        else if (safeSdk && n.expression?.kind === k.Identifier && ['setTimeout', 'setInterval'].includes(n.expression.text) &&
-          binding(n.expression.text, n) === undefined) work = 'timer';
-        else target = resolve(n.expression, n, MAX_DEPTH);
-        if (work || target && target !== 'json')
-          fact.sites.push({ ...location, ...(work ? { work } : { target: target as SymbolRef }) });
-      }
+  for (const n of preorder) {
+    if (fact.sites.length >= MAX_SITES) { fact.limited = true; break; }
+    const loop = safeSdk && loops.has(n.kind);
+    if (!loop && (n.kind !== k.CallExpression || n.questionDotToken)) continue;
+    let work: Work | undefined;
+    let target: SymbolRef | 'json' | undefined;
+    if (!loop) {
+      const call = n.expression;
+      if (call?.kind === k.PropertyAccessExpression && !call.questionDotToken &&
+        (call.name.text === 'parse' || call.name.text === 'stringify') && resolve(call.expression, n, MAX_DEPTH) === 'json')
+        work = call.name.text;
+      else if (safeSdk && call?.kind === k.Identifier && (call.text === 'setTimeout' || call.text === 'setInterval') &&
+        binding(call.text, n) === undefined) work = 'timer';
+      else target = resolve(call, n, MAX_DEPTH);
+      if (!work && (!target || target === 'json')) continue;
     }
-    parser.forEachChild(n, walk);
+    // 普通组件属性、未解析到本地/跨文件目标的调用，不构造渲染位置或向上查找上下文。
+    const region = context(n);
+    if (!region || loop && region.loops === 0) continue;
+    if (loop) work = 'loop';
+    fact.sites.push({ owner: region.owner, stage: region.stage, start: n.getStart(source), end: n.end,
+      ...(work ? { work } : { target: target as SymbolRef }) });
   }
-  walk(source);
   return fact.sites.length || fact.exports.length || fact.limited ? fact : undefined;
 }
 

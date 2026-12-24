@@ -61,6 +61,16 @@ public class BundleResourcesCheck {
         if (bean.isThreadAllocatedMemorySupported()) {
             bean.setThreadAllocatedMemoryEnabled(true);
             long totalBytes = embedded.values().stream().mapToLong(value -> value.length).sum();
+            long[] coldAllocated = new long[5];
+            for (int i = 0; i < coldAllocated.length; i++) {
+                long before = bean.getCurrentThreadAllocatedBytes();
+                BundledCore.INSTANCE.directory(cache.resolveSibling("cold-" + i));
+                coldAllocated[i] = bean.getCurrentThreadAllocatedBytes() - before;
+            }
+            Arrays.sort(coldAllocated);
+            System.out.printf("冷缓存 5 次：P50 分配 %d 字节，资源 %d 字节%n", coldAllocated[2], totalBytes);
+            check(coldAllocated[2] < totalBytes / 2, "冷释放不应在堆中复制随附资源：" + coldAllocated[2]);
+
             long[] allocated = new long[10], elapsed = new long[10];
             for (int i = 0; i < allocated.length; i++) {
                 long bytesBefore = bean.getCurrentThreadAllocatedBytes(), started = System.nanoTime();

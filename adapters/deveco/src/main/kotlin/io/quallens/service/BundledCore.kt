@@ -13,10 +13,13 @@ import java.util.HexFormat
 object BundledCore {
     private fun limit(name: String) = if (name == "manifest.json") 65535 else BundleExporter.limit(name)
 
+    private fun resource(name: String) = requireNotNull(javaClass.getResourceAsStream("/core/$name")) {
+        "随附 Core 资源缺失，请重新安装完整插件"
+    }
+
     private fun embedded(name: String): ByteArray {
         val limit = limit(name)
-        val bytes = requireNotNull(javaClass.getResourceAsStream("/core/$name")) { "随附 Core 资源缺失，请重新安装完整插件" }
-            .use { it.readNBytes(limit + 1) }
+        val bytes = resource(name).use { it.readNBytes(limit + 1) }
         require(bytes.isNotEmpty() && bytes.size <= limit) { "PACKAGE_SIZE" }
         return bytes
     }
@@ -52,11 +55,10 @@ object BundledCore {
             val limit = limit(name)
             // 内嵌清单是唯一校验依据。缓存每次核对字节，仅在缺失或损坏时读取对应的内嵌资源。
             if (!matches(target, limit, expected, buffer)) {
-                val bytes = if (name == "manifest.json") manifestBytes else embedded(name)
-                require(Protocol.hash(bytes) == expected) { "PACKAGE_HASH" }
                 val temp = Files.createTempFile(root, ".$name-", ".pending")
                 try {
-                    Files.write(temp, bytes)
+                    if (name == "manifest.json") Files.write(temp, manifestBytes, NOFOLLOW_LINKS)
+                    else copyVerified(name, temp, limit, expected, buffer)
                     require(!Files.isSymbolicLink(target)) { "PACKAGE_PATH" }
                     Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
                 } finally { Files.deleteIfExists(temp) }
@@ -64,6 +66,26 @@ object BundledCore {
             }
         }
         return root
+    }
+
+    private fun copyVerified(name: String, temp: Path, limit: Int, expected: String, buffer: ByteArray) {
+        val digest = MessageDigest.getInstance("SHA-256")
+        var length = 0
+        // 边写暂存文件边校验，避免冷启动把整份资源复制进 JVM 堆。
+        resource(name).use { input ->
+            Files.newOutputStream(temp, NOFOLLOW_LINKS).use { output ->
+                while (true) {
+                    val count = input.read(buffer, 0, minOf(buffer.size, limit - length + 1))
+                    if (count < 0) break
+                    length += count
+                    require(length <= limit) { "PACKAGE_SIZE" }
+                    digest.update(buffer, 0, count)
+                    output.write(buffer, 0, count)
+                }
+            }
+        }
+        require(length > 0) { "PACKAGE_SIZE" }
+        require(HexFormat.of().formatHex(digest.digest()) == expected) { "PACKAGE_HASH" }
     }
 
     private fun matches(file: Path, limit: Int, expected: String, buffer: ByteArray): Boolean {

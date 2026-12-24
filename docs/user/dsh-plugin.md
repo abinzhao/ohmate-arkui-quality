@@ -13,8 +13,8 @@ QualLens 提供一个可选的 DeepSeek Harness（DSH）组合包，把确定性
 ## 产物
 
 - npm 包名：`@quallens/dsh-plugin`
-- 候选附件：`quallens-dsh-plugin-0.8.5-rc.1.tgz`（可用版本见 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases)）
-- 源码构建：`dist/dsh/quallens-dsh-plugin-0.8.5-rc.1.tgz`；默认发行目录 `dist/quallens-0.8.5-rc.1/` 也包含同名文件
+- 候选附件：`quallens-dsh-plugin-0.8.5-rc.2.tgz`（可用版本见 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases)）
+- 源码构建：`dist/dsh/quallens-dsh-plugin-0.8.5-rc.2.tgz`；默认发行目录 `dist/quallens-0.8.5-rc.2/` 也包含同名文件
 - 市场索引：`docs/dsh-market-index.json`，每个发行目录也附带 `dsh-market-index.json`
 - `pnpm build:dist` 会与 IDE、CLI、Debug Kit 一起构建。
 
@@ -24,7 +24,7 @@ QualLens 提供一个可选的 DeepSeek Harness（DSH）组合包，把确定性
 pnpm build:dsh
 ```
 
-该命令先构建 `build/node` 的 CLI 运行资源，再生成 `dist/dsh/quallens-dsh-plugin-0.8.5-rc.1.tgz`。插件包内置 `quallens.mjs`、知识索引和重型分析资源，不要求全局安装 `quallens`。
+该命令先构建 `build/node` 的 CLI 运行资源，再生成 `dist/dsh/quallens-dsh-plugin-0.8.5-rc.2.tgz`。插件包内置 `quallens.mjs`、知识索引和重型分析资源，不要求全局安装 `quallens`。
 
 ## 安装
 
@@ -43,10 +43,10 @@ https://api.atomgit.com/api/v5/repos/qq_44924880/ohmate-arkui-quality/raw/docs/d
 离线安装时，使用同版本本地 TGZ，或从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 获取已公开附件，在 DSH Desktop 的 **插件** 页面选择“从文件安装”。使用 DSH CLI 时，先打开一次桌面应用初始化 `desktop` 配置，再完全退出应用，然后在 TGZ 所在目录执行：
 
 ```sh
-dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.5-rc.1.tgz
+dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.5-rc.2.tgz
 ```
 
-四件套构建产物位于 `dist/quallens-0.8.5-rc.1/`，命令中替换为对应路径即可。
+四件套构建产物位于 `dist/quallens-0.8.5-rc.2/`，命令中替换为对应路径即可。
 
 安装后重启或重载插件。可用 `dsh --profile desktop --dump-config` 检查 `@quallens/dsh-plugin/service`、`/tools`、`/skill` 三行；`quallens-client` 行（裸包名 `@quallens/dsh-plugin`）负责把 `./client` 提供给 Web 渲染器，缺这一行时工具卡片和右侧栏面板都不会出现。
 

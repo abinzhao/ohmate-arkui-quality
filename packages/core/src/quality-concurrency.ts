@@ -27,19 +27,23 @@ export function analyzeConcurrencyAst(analysis: QualityAnalysis, parser: ArkPars
   // Worker construction and termination in the same file. A missing terminate()
   // is a candidate because teardown may live in another module.
   const workers: { node: AstNode; binding?: AstNode }[] = [];
-  const terminated = new Set<AstNode>();
-  const scopes = new Set([k.Block, k.SourceFile, k.ModuleBlock, k.CaseBlock, k.ForStatement, k.ForInStatement, k.ForOfStatement]);
-  const locals = new Map<AstNode, Map<string, AstNode>>();
-  for (const node of all) {
-    if (![k.VariableDeclaration, k.Parameter, k.BindingElement].includes(node.kind) || node.name?.kind !== k.Identifier) continue;
-    let scope = node.parent;
-    // 参数属于函数而非函数外的块；其余局部声明使用最近的词法作用域。
-    if (node.kind !== k.Parameter) while (scope && !scopes.has(scope.kind) && scope.kind !== k.Parameter) scope = scope.parent;
-    if (scope?.kind === k.Parameter) scope = scope.parent;
-    if (!scope) continue;
-    const declarations = locals.get(scope) ?? new Map<string, AstNode>();
-    declarations.set(text(node.name), node);
-    locals.set(scope, declarations);
+  let locals: Map<AstNode, Map<string, AstNode>> | undefined;
+  function indexLocals() {
+    const scopes = new Set([k.Block, k.SourceFile, k.ModuleBlock, k.CaseBlock, k.ForStatement, k.ForInStatement, k.ForOfStatement]);
+    const index = new Map<AstNode, Map<string, AstNode>>();
+    for (const node of all) {
+      if ((node.kind !== k.VariableDeclaration && node.kind !== k.Parameter && node.kind !== k.BindingElement) ||
+        node.name?.kind !== k.Identifier) continue;
+      let scope = node.parent;
+      // 参数属于函数而非函数外的块；其余局部声明使用最近的词法作用域。
+      if (node.kind !== k.Parameter) while (scope && !scopes.has(scope.kind) && scope.kind !== k.Parameter) scope = scope.parent;
+      if (scope?.kind === k.Parameter) scope = scope.parent;
+      if (!scope) continue;
+      const declarations = index.get(scope) ?? new Map<string, AstNode>();
+      declarations.set(text(node.name), node);
+      index.set(scope, declarations);
+    }
+    return index;
   }
   const fieldOf = (receiver: AstNode): AstNode => {
     for (let owner = receiver.parent; owner; owner = owner.parent) {
@@ -52,8 +56,10 @@ export function analyzeConcurrencyAst(analysis: QualityAnalysis, parser: ArkPars
   const bindingOf = (receiver: AstNode): AstNode => {
     if (receiver?.kind === k.PropertyAccessExpression && receiver.expression?.kind === k.ThisKeyword) return fieldOf(receiver);
     if (receiver?.kind !== k.Identifier) return;
+    const declarations = locals ??= indexLocals();
+    const name = text(receiver);
     for (let scope = receiver.parent; scope; scope = scope.parent) {
-      const declaration = locals.get(scope)?.get(text(receiver));
+      const declaration = declarations.get(scope)?.get(name);
       if (declaration) return declaration;
     }
   };
@@ -68,6 +74,10 @@ export function analyzeConcurrencyAst(analysis: QualityAnalysis, parser: ArkPars
           bindingOf(parent.left) : undefined;
       workers.push({ node, binding });
     }
+  }
+  // 只有当前文件创建过 Worker，终止调用及其局部绑定才影响诊断。
+  const terminated = workers.length ? new Set<AstNode>() : undefined;
+  if (terminated) for (const node of all) {
     if (node.kind === k.CallExpression && node.expression?.kind === k.PropertyAccessExpression &&
       text(node.expression.name) === 'terminate') {
       const binding = bindingOf(node.expression.expression);
@@ -75,7 +85,7 @@ export function analyzeConcurrencyAst(analysis: QualityAnalysis, parser: ArkPars
     }
   }
   for (const worker of workers) {
-    if (worker.binding && terminated.has(worker.binding)) continue;
+    if (worker.binding && terminated?.has(worker.binding)) continue;
     report(worker.node, 'ARKUI-WORKER-NOT-TERMINATED',
       '创建 Worker 后未见 terminate() 调用', 'Worker is created without a visible terminate() call',
       '在页面销毁或任务结束时终止 Worker；静态扫描不能证明所有分支都会执行清理',
@@ -86,9 +96,9 @@ export function analyzeConcurrencyAst(analysis: QualityAnalysis, parser: ArkPars
   // A worker entry file must not import or declare UI state. The marker is
   // workerPort / postMessage together with a component or build() in the file.
   const workerPort = all.find(node => node.kind === k.Identifier && text(node) === 'workerPort');
-  const component = all.find(node => node.kind === k.StructDeclaration && decorators(node).some(d => d === 'Component' || d === 'ComponentV2'));
-  const build = all.find(node => node.kind === k.MethodDeclaration && text(node.name) === 'build');
-  if (workerPort && (component || build))
+  if (workerPort && all.some(node => (node.kind === k.StructDeclaration &&
+    decorators(node).some(d => d === 'Component' || d === 'ComponentV2')) ||
+    (node.kind === k.MethodDeclaration && text(node.name) === 'build')))
     report(workerPort, 'ARKUI-WORKER-UI-CODE',
       'Worker 文件同时包含 workerPort 与 UI 组件/状态代码', 'A worker file also declares workerPort and UI component code',
       '将 Worker 入口拆成纯并发文件，避免间接引入 UI 状态装饰器或状态变量',
@@ -138,7 +148,7 @@ export function analyzeConcurrencyAst(analysis: QualityAnalysis, parser: ArkPars
     }
     return false;
   };
-  for (const node of all) {
+  if (taskpoolBindings.size) for (const node of all) {
     if (node.kind !== k.CallExpression || node.expression?.kind !== k.PropertyAccessExpression) continue;
     const receiver = node.expression.expression, method = text(node.expression.name);
     if (method !== 'execute' || receiver?.kind !== k.Identifier || !taskpoolBindings.has(text(receiver))) continue;

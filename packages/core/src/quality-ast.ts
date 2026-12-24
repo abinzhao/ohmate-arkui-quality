@@ -1,8 +1,8 @@
 import type { TextSnapshot } from '@quallens/contracts';
-import { type ArkParser, type AstNode } from './parser.js';
+import { scanChildWalker, type ArkParser, type AstNode } from './parser.js';
 import { QualityAnalysis } from './quality-analysis.js';
 import { type QualityLimits } from './quality-inputs.js';
-import { type QualitySdk, rootUiCall, sourceNames } from './quality-sdk.js';
+import { type QualitySdk, isLocalSourceName, rootUiCall } from './quality-sdk.js';
 import { analyzePerformanceAst } from './quality-performance.js';
 import { analyzeLifecycleAst } from './quality-lifecycle.js';
 import { analyzeLeakAst } from './quality-leaks.js';
@@ -19,9 +19,23 @@ const SMALL_EAGER_LIST_LIMIT = 8;
 const frequentCallbacks = new Set(['onScroll', 'onDidScroll', 'onWillScroll', 'onScrollIndex', 'onScrollFrameBegin',
   'onTouch', 'onAreaChange', 'onSizeChange']);
 export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, source: AstNode, snapshot: TextSnapshot,
-  sdk: QualitySdk, limits: QualityLimits, targetApi: number | null) {
+  sdk: QualitySdk, limits: QualityLimits, targetApi: number | null, linkParents: boolean) {
   const k = parser.SyntaxKind, text = (node: AstNode) => node?.getText(source) ?? '';
-  const { local } = sourceNames(parser, source);
+  const local = new Set<string>(), preorder: AstNode[] = [source];
+  // 共享本文件的访问顺序与局部声明；大工程的无文档注释 AST 同时建立父节点关系。
+  let parent = source, componentCandidates = 0;
+  const children = scanChildWalker(parser, collect);
+  function collect(node: AstNode) {
+    preorder.push(node);
+    if (linkParents) node.parent = parent;
+    if (node.kind === k.CallExpression || node.kind === k.EtsComponentExpression) componentCandidates++;
+    if (isLocalSourceName(node.kind, k) && node.name) local.add(text(node.name));
+    const owner = parent;
+    parent = node;
+    children(node);
+    parent = owner;
+  }
+  children(source);
   const fileBindings = new Set<string>();
   for (const statement of source.statements ?? []) {
     if (statement.kind !== k.ImportDeclaration) continue;
@@ -152,10 +166,7 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
     'Target API is unknown; version compatibility was not evaluated');
   analysis.missing('state-granularity', '仅统计直接 SDK 组件构造消费；自定义组件、跨文件依赖及生成器回调未展开',
     'Only direct SDK component constructor consumers were counted; custom components, cross-file dependencies and generator callbacks were not expanded');
-  // 多组规则需要相同的整文件访问顺序；只记录当前 AST，不跨文件保留任何节点。
-  const preorder: AstNode[] = [];
   function visit(node: AstNode) {
-    preorder.push(node);
     if (node.kind === k.CallExpression && node.expression?.kind === k.PropertyAccessExpression) {
       const receiver = text(node.expression.expression), method = text(node.expression.name);
       const jsonWork = receiver === 'JSON' && ['parse', 'stringify'].includes(method) &&
@@ -370,9 +381,8 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
         'Wrap the children in a supported container. Source: SDK with_theme.d.ts / tab_content.d.ts and local component guides.',
         `SDK ${sdk.version ?? 'unknown'}; ${text(node.expression)} declaration contract`);
     }
-    parser.forEachChild(node, visit);
   }
-  visit(source);
+  for (const node of preorder) visit(node);
   analyzePerformanceAst(analysis, parser, source, snapshot, sdk, uiRoot, renders, structOf, local, preorder);
   analyzeLifecycleAst(analysis, parser, source, snapshot, sdk, uiRoot, structOf, local, preorder);
   analyzeLeakAst(analysis, parser, source, snapshot, sdk, structOf, local, preorder);
@@ -393,4 +403,5 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
   }
   analysis.dimension('state-granularity').metrics.maxObservedConsumers = maximum;
   analyzeConcurrencyAst(analysis, parser, source, snapshot, preorder);
+  return { local, preorder, componentCandidates };
 }

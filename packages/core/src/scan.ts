@@ -101,12 +101,15 @@ export async function scan(input: ScanInput, captureBuildInputs?: (inputs: ScanB
   const parsed = new Map<string, AstNode>();
   let yieldAfter = 0;
   // 短文件共享同一时间片；仍在文件之间检查取消，避免大量空调度吞掉扫描预算。
-  const yieldToEvents = async () => {
-    if (performance.now() >= yieldAfter) {
-      await new Promise<void>(resolve => setImmediate(resolve));
-      yieldAfter = performance.now() + 8;
+  const yieldToEvents = (): Promise<void> | undefined => {
+    if (performance.now() < yieldAfter) {
+      checkCancelled(input.signal);
+      return;
     }
-    checkCancelled(input.signal);
+    return new Promise<void>(resolve => setImmediate(resolve)).then(() => {
+      yieldAfter = performance.now() + 8;
+      checkCancelled(input.signal);
+    });
   };
   const canRetain = (files: TextSnapshot[]) => files.length <= MAX_RETAINED_SOURCE_ASTS &&
     files.reduce((bytes, snapshot) => bytes + Buffer.byteLength(snapshot.text), 0) <= MAX_RETAINED_SOURCE_BYTES;
@@ -115,7 +118,8 @@ export async function scan(input: ScanInput, captureBuildInputs?: (inputs: ScanB
     // 先按全部快照确定声明范围。大工程只保留摘要，等 SDK 就绪后逐文件解析分析。
     // 摘要不需要父节点；诊断不完整的源码仍保留能识别的导入，与单次解析一致。
     for (const snapshot of files) {
-      await yieldToEvents();
+      const pause = yieldToEvents();
+      if (pause) await pause;
       const file = parser.parse(snapshot.file, snapshot.text, retain);
       if (retain) parsed.set(snapshot.file, file);
       if (!file.parseDiagnostics.length)
@@ -255,14 +259,15 @@ export async function scan(input: ScanInput, captureBuildInputs?: (inputs: ScanB
 // 将第二遍文件循环和报告收尾从入口独立，缩小重复优化时的异步帧与编译状态。
 async function analyzeSources(input: ScanInput, quality: QualityAnalysis, parser: ArkParser, sdk: QualitySdk,
   deprecations: ApiDeprecationCatalog, limits: QualityLimits, parsed: Map<string, AstNode>,
-  reusable: Map<string, CachedFileAnalysis>, cacheEnabled: boolean, yieldToEvents: () => Promise<void>) {
+  reusable: Map<string, CachedFileAnalysis>, cacheEnabled: boolean, yieldToEvents: () => Promise<void> | undefined) {
   const run = quality.run, inputHash = run.inputHash, startedAt = run.startedAt;
   const fresh = new Map<string, CachedFileAnalysis>();
   const facts = new Map<string, CrossFileFacts>();
   let reparseMs = 0;
   for (const snapshot of input.files) {
     // Bridge 中单个大文件的解析仍由可终止的 worker 兜底。
-    await yieldToEvents();
+    const pause = yieldToEvents();
+    if (pause) await pause;
     const evidenceId = `source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`;
     const cached = reusable.get(snapshot.file);
     if (cached) {
@@ -287,9 +292,12 @@ async function analyzeSources(input: ScanInput, quality: QualityAnalysis, parser
     }
     let file = parsed.get(snapshot.file);
     parsed.delete(snapshot.file);
+    let linkParents = false;
     if (!file) {
       const started = performance.now();
-      file = parser.parse(snapshot.file, snapshot.text);
+      // JSDoc 含额外的父节点遍历，仍交给 SDK；普通源码在规则访问准备时一次建立。
+      linkParents = !snapshot.text.includes('/**');
+      file = parser.parse(snapshot.file, snapshot.text, !linkParents);
       reparseMs += performance.now() - started;
     }
     const findingStart = run.findings.length;
@@ -302,11 +310,12 @@ async function analyzeSources(input: ScanInput, quality: QualityAnalysis, parser
         quality.missing(id, `${snapshot.file}: 语法无效，未完成 AST 分析`, `${snapshot.file}: Invalid syntax prevented AST analysis`);
       for (const diagnostic of file.parseDiagnostics) run.errors.push(`${snapshot.file}:${diagnostic.start}: ${typeof diagnostic.messageText === 'string' ? diagnostic.messageText : JSON.stringify(diagnostic.messageText)}`);
     } else {
-      analyzeQualityAst(quality, parser, file, snapshot, sdk, limits, input.targetApi === undefined ? 20 : input.targetApi);
+      const { local, preorder, componentCandidates } = analyzeQualityAst(quality, parser, file, snapshot, sdk, limits,
+        input.targetApi === undefined ? 20 : input.targetApi, linkParents);
       analyzeDeprecatedApi(quality, parser, file, snapshot, deprecations, sdk.version, input.targetApi === undefined ? 20 : input.targetApi);
-      analyzeScanArkUi(quality, parser, file, snapshot, evidenceId, input, sdk);
+      analyzeScanArkUi(quality, parser, file, snapshot, evidenceId, input, sdk, componentCandidates);
       const summary = input.scanScope === 'project' ? crossFileFacts(parser, file, snapshot.file) : undefined;
-      const render = collectRenderFacts(parser, file, sdk, input.targetApi === undefined ? 20 : input.targetApi);
+      const render = collectRenderFacts(parser, file, sdk, input.targetApi === undefined ? 20 : input.targetApi, local, preorder);
       if (summary || render) facts.set(snapshot.file, { ...(summary ?? { exports: [], bindings: [], calls: [] }),
         ...(render ? { render } : {}) });
     }

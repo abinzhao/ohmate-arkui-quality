@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import { channel } from 'node:diagnostics_channel';
 import path from 'node:path';
 import { stableHash, type TextSnapshot } from '@quallens/contracts';
-import { type ArkParser, type AstNode } from './parser.js';
+import { scanChildWalker, type ArkParser, type AstNode } from './parser.js';
 import { QualityReader, qualityLimits, checkCancelled } from './quality-inputs.js';
 import { firstStudioRoot } from './studio.js';
 import { meetsPlatformVersion, parseApiLevel } from './api-version.js';
@@ -32,25 +32,31 @@ export function observedSdkFiles(reader: QualityReader): ScanSdkFile[] {
   return reader.attemptedFiles.map(file => [file, hashes.get(file) ?? null]);
 }
 export function since(node: AstNode): string | undefined {
-  const versions: string[] = [];
+  let earliest: string | undefined, level = Number.MAX_SAFE_INTEGER;
   for (const doc of node.jsDoc ?? []) for (const tag of doc.tags ?? []) {
-    if (tag.tagName?.text === 'since' && typeof tag.comment === 'string' && /^\d+(?:\.\d+)*$/.test(tag.comment.trim()))
-      versions.push(tag.comment.trim());
+    if (tag.tagName?.text !== 'since' || typeof tag.comment !== 'string') continue;
+    const version = tag.comment.trim();
+    if (!/^\d+(?:\.\d+)*$/.test(version)) continue;
+    const api = parseApiLevel(version) ?? Number.MAX_SAFE_INTEGER;
+    if (earliest === undefined || api < level) { earliest = version; level = api; }
   }
-  return versions.sort((a, b) => (parseApiLevel(a) ?? Number.MAX_SAFE_INTEGER) - (parseApiLevel(b) ?? Number.MAX_SAFE_INTEGER))[0];
+  return earliest;
 }
 export function rootUiCall(node: AstNode, parser: ArkParser): AstNode {
   const k = parser.SyntaxKind;
   while (node?.kind === k.CallExpression && node.expression?.kind === k.PropertyAccessExpression) node = node.expression.expression;
   return node;
 }
+export function isLocalSourceName(kind: number, k: ArkParser['SyntaxKind']): boolean {
+  return kind === k.StructDeclaration || kind === k.ClassDeclaration || kind === k.FunctionDeclaration ||
+    kind === k.ImportSpecifier || kind === k.ImportClause;
+}
 export function sourceNames(parser: ArkParser, source: AstNode): { used: Set<string>; local: Set<string> } {
   const k = parser.SyntaxKind, used = new Set<string>(), local = new Set<string>();
+  const children = scanChildWalker(parser, visit);
   function visit(node: AstNode) {
     const kind = node.kind;
-    if ((kind === k.StructDeclaration || kind === k.ClassDeclaration || kind === k.FunctionDeclaration ||
-      kind === k.ImportSpecifier || kind === k.ImportClause) && node.name)
-      local.add(node.name.getText(source));
+    if (isLocalSourceName(kind, k) && node.name) local.add(node.name.getText(source));
     if (kind === k.EtsComponentExpression && node.expression?.kind === k.Identifier) used.add(node.expression.getText(source));
     // ETS leaf components remain CallExpression nodes.
     if (kind === k.CallExpression && node.expression?.kind === k.Identifier) {
@@ -58,7 +64,7 @@ export function sourceNames(parser: ArkParser, source: AstNode): { used: Set<str
       const first = name.charCodeAt(0);
       if (first >= 65 && first <= 90) used.add(name);
     }
-    parser.forEachChild(node, visit);
+    children(node);
   }
   visit(source);
   for (const name of local) used.delete(name);
@@ -131,13 +137,15 @@ export async function qualitySdk(parser: ArkParser, names: Set<string>, explicit
     }
     for (const snapshot of reader.files.filter(f => f.file.endsWith('.d.ts'))) {
       checkCancelled(signal);
-      const source = parser.parse(snapshot.file, snapshot.text);
+      // 声明投影只读取节点、文档标签与显式源码位置，不需要反向父节点。
+      const source = parser.parse(snapshot.file, snapshot.text, false);
       if (source.parseDiagnostics.length) { reader.missingInput(snapshot.file, 'SDK 声明无法解析', 'SDK declaration could not be parsed'); continue; }
       for (const node of source.statements ?? []) {
         if (node.kind !== parser.SyntaxKind.ClassDeclaration || !node.name) continue;
-        const methodSince = new Map<string, string>();
+        const methodSince = new Map<string, string>(), methods = new Set<string>();
         for (const member of node.members ?? []) if (member.kind === parser.SyntaxKind.MethodDeclaration && member.name) {
           const version = since(member), name = declarationText(member.name.getText(source));
+          methods.add(name);
           if (version && (!methodSince.has(name) ||
             (parseApiLevel(version) ?? Number.MAX_SAFE_INTEGER) <
             (parseApiLevel(methodSince.get(name)!) ?? Number.MAX_SAFE_INTEGER)))
@@ -145,32 +153,33 @@ export async function qualitySdk(parser: ArkParser, names: Set<string>, explicit
         }
         const name = declarationText(node.name.text), version = since(node);
         declarations.set(name, { name, file: snapshot.file,
-          since: version === undefined ? undefined : declarationText(version), methodSince,
-          methods: new Set((node.members ?? []).flatMap((member: AstNode) =>
-            member.kind === parser.SyntaxKind.MethodDeclaration && member.name ? [declarationText(member.name.getText(source))] : [])),
+          since: version === undefined ? undefined : declarationText(version), methodSince, methods,
           bases: (node.heritageClauses ?? []).flatMap((clause: AstNode) =>
             clause.types.map((base: AstNode) => declarationText(base.expression.getText(source)))) });
       }
     }
   }
-  function memberVersion(name: string, property: string, visited = new Set<string>()): { since: string; file: string } | undefined {
-    if (visited.has(name)) return;
-    visited.add(name);
+  function memberVersion(name: string, property: string, visited?: Set<string>): { since: string; file: string } | undefined {
+    if (visited?.has(name)) return;
     const declaration = declarations.get(name);
     if (!declaration) return;
     const version = declaration.methodSince.get(property);
     if (version) return { since: version, file: declaration.file };
+    if (!visited && !declaration.bases.length) return;
+    (visited ??= new Set()).add(name);
     for (const base of declaration.bases) {
       const inherited = memberVersion(base, property, visited);
       if (inherited) return inherited;
     }
   }
-  function has(name: string, property: string, visited = new Set<string>()): boolean | undefined {
-    if (visited.has(name)) return undefined;
-    visited.add(name);
+  function has(name: string, property: string, visited?: Set<string>): boolean | undefined {
+    if (visited?.has(name)) return undefined;
+    visited?.add(name);
     const declaration = declarations.get(name);
     if (!declaration) return undefined;
     if (declaration.methods.has(property)) return true;
+    if (!declaration.bases.length) return false;
+    if (!visited) visited = new Set([name]);
     let unknown = false;
     for (const base of declaration.bases) {
       const inherited = has(base, property, visited);

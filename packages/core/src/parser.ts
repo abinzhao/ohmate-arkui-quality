@@ -15,8 +15,12 @@ export interface ArkParser {
   configWarnings: readonly string[];
   SyntaxKind: Record<string, number>;
   forEachChild(node: AstNode, visitor: (node: AstNode) => void): void;
+  childWalker?(visitor: (node: AstNode) => void): (node: AstNode) => void;
   parse(file: string, text: string, setParentNodes?: boolean): AstNode;
   cacheFingerprint?(): Promise<string | undefined>;
+}
+export function scanChildWalker(parser: ArkParser, visitor: (node: AstNode) => void): (node: AstNode) => void {
+  return parser.childWalker?.(visitor) ?? (node => parser.forEachChild(node, visitor));
 }
 /** 读取工具链实际解析器；不复制 SDK，也不以普通 TS 解析降级成成功。 */
 export function discoverParser(explicit?: string): ArkParser {
@@ -91,6 +95,11 @@ export function discoverParser(explicit?: string): ArkParser {
         } catch { return undefined; }
       },
       forEachChild: (node, fn) => { t.forEachChild(node, (child: AstNode) => { fn(child); }); },
+      childWalker(fn) {
+        // SDK 遍历会因回调的真值返回而提前结束；每次遍历只封装一次。
+        const visit = (child: AstNode) => { fn(child); };
+        return node => { t.forEachChild(node, visit); };
+      },
       parse: (file, text, setParentNodes = true) => t.createSourceFile(file, text, t.ScriptTarget.Latest, setParentNodes,
         file.endsWith('.ets') ? t.ScriptKind.ETS : t.ScriptKind.TS,
         options)

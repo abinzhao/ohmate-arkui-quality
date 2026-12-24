@@ -1,7 +1,14 @@
 import type { TextSnapshot } from '@quallens/contracts';
-import type { ArkParser, AstNode } from './parser.js';
+import { scanChildWalker, type ArkParser, type AstNode } from './parser.js';
 import type { QualityAnalysis } from './quality-analysis.js';
 import { rootUiCall, type QualitySdk } from './quality-sdk.js';
+
+const checkedComponents = new Set(['Row', 'Stack', 'GridItem', 'WaterFlow', 'List', 'Grid', 'Tabs', 'Swiper']);
+const noAttributes: ReadonlyMap<string, AstNode> = new Map();
+const widthStyle = new Set(['width']);
+const imageStyle = new Set(['objectFit', 'width', 'height']);
+const textStyle = new Set(['fontSize', 'fontColor', 'fontWeight', 'fontFamily', 'textAlign', 'maxLines', 'textOverflow']);
+const colorStyle = new Set(['width', 'height', 'backgroundColor', 'borderRadius', 'alignItems', 'justifyContent']);
 
 /** Conservative local structure checks. Every suggestion requires visual/Trace validation, never an automatic rewrite. */
 export function analyzePerformanceAst(analysis: QualityAnalysis, parser: ArkParser, source: AstNode,
@@ -14,14 +21,14 @@ export function analyzePerformanceAst(analysis: QualityAnalysis, parser: ArkPars
   const components = new Set<string>((source.statements ?? [])
     .filter((n: AstNode) => n.kind === k.StructDeclaration && decorators(n).some(d => ['Component', 'ComponentV2'].includes(d)))
     .map((n: AstNode) => text(n.name)));
-  const chain = (root: AstNode): Map<string, AstNode> => {
-    const result = new Map<string, AstNode>();
+  const chain = (root: AstNode): ReadonlyMap<string, AstNode> => {
+    let result: Map<string, AstNode> | undefined;
     let n = root;
     while (n?.parent?.kind === k.PropertyAccessExpression && n.parent.expression === n && n.parent.parent?.kind === k.CallExpression) {
       n = n.parent.parent;
-      result.set(text(n.expression.name), n);
+      (result ??= new Map()).set(text(n.expression.name), n);
     }
-    return result;
+    return result ?? noAttributes;
   };
   const children = (n: AstNode): AstNode[] => (n?.body?.statements ?? n?.statements ?? [])
     .filter((s: AstNode) => s.kind !== k.EmptyStatement)
@@ -29,7 +36,8 @@ export function analyzePerformanceAst(analysis: QualityAnalysis, parser: ArkPars
   const all = (n: AstNode, inspect: (n: AstNode) => void) => {
     if (!n) return;
     // 同一次深度遍历复用回调，避免在每个节点为同一个检查再分配闭包。
-    const visit = (child: AstNode) => { inspect(child); parser.forEachChild(child, visit); };
+    const walk = scanChildWalker(parser, visit);
+    function visit(child: AstNode) { inspect(child); walk(child); }
     visit(n);
   };
   const ancestor = (n: AstNode, name: string): AstNode => {
@@ -71,10 +79,14 @@ export function analyzePerformanceAst(analysis: QualityAnalysis, parser: ArkPars
       set.add(text(node.arguments?.[0])); pans.set(owner, set);
     }
   });
-  const harmless = (root: AstNode, allowed: Set<string>) => [...chain(root).keys()].every(name => allowed.has(name));
-  const textStyle = new Set(['fontSize', 'fontColor', 'fontWeight', 'fontFamily', 'textAlign', 'maxLines', 'textOverflow']);
-  const colorStyle = new Set(['width', 'height', 'backgroundColor', 'borderRadius', 'alignItems', 'justifyContent']);
-  const hasHeight = (n: AstNode) => ['height', 'size', 'constraintSize', 'aspectRatio'].some(p => chain(n).has(p));
+  const harmless = (attributes: ReadonlyMap<string, AstNode>, allowed: Set<string>) => {
+    for (const name of attributes.keys()) if (!allowed.has(name)) return false;
+    return true;
+  };
+  const hasHeight = (n: AstNode) => {
+    const attrs = chain(n);
+    return attrs.has('height') || attrs.has('size') || attrs.has('constraintSize') || attrs.has('aspectRatio');
+  };
   const heightStatus = (n: AstNode, seen = new Set<AstNode>()): boolean | undefined => {
     if (seen.has(n) || seen.size >= 16) return undefined;
     const next = new Set(seen).add(n);
@@ -94,7 +106,6 @@ export function analyzePerformanceAst(analysis: QualityAnalysis, parser: ArkPars
     // ETS inserts an empty synthetic constructor even when the source has only build().
     const members = node.members?.filter((m: AstNode) => m.kind !== k.Constructor || m.pos >= 0 && m.end > m.pos);
     if (node.kind === k.StructDeclaration && components.has(text(node.name))) {
-      const calls = teardownCalls(node);
       for (const member of node.members ?? []) {
         if (member.kind !== k.PropertyDeclaration) continue;
         const names = decorators(member), typeText = text(member.type).replace(/\s+/g, '');
@@ -116,7 +127,7 @@ export function analyzePerformanceAst(analysis: QualityAnalysis, parser: ArkPars
       }
       let builderNode: AstNode | undefined;
       all(node, child => { if (!builderNode && child.kind === k.NewExpression && text(child.expression) === 'BuilderNode') builderNode = child; });
-      if (builderNode && !hasCall(calls, 'dispose'))
+      if (builderNode && !hasCall(teardownCalls(node), 'dispose'))
         report(builderNode, 'ARKUI-BUILDERNODE-NOT-DISPOSED', 'BuilderNode 创建后未见销毁路径',
           'A BuilderNode has no dispose() on teardown',
           '持有 BuilderNode 的组件应在销毁时调用 dispose，并核对 disposeTree 与异步回调；当前只核对本地直接调用。',
@@ -156,25 +167,27 @@ export function analyzePerformanceAst(analysis: QualityAnalysis, parser: ArkPars
           'Consider passing attributes to the internal root; preserve layout, events and visibility.', nesting);
     }
     const root = uiRoot(node);
-    if (root === node) {
-      const name = text(root.expression), attrs = chain(root), direct = children(root);
-      if (name === 'Row' && !root.arguments?.length && direct.length === 1 && uiRoot(direct[0]) === direct[0] &&
-        harmless(root, new Set(['width'])))
+    const name = root === node ? text(root.expression) : '';
+    if (checkedComponents.has(name)) {
+      const attrs = chain(root), direct = name === 'Row' || name === 'Stack' ? children(root) : undefined;
+      if (name === 'Row' && !root.arguments?.length && direct?.length === 1 && uiRoot(direct[0]) === direct[0] &&
+        harmless(attrs, widthStyle))
         report(root.expression, 'ARKUI-REDUNDANT-CONTAINER', '单子项 Row 可检查是否承担必要布局职责',
           'Review whether a single-child Row owns necessary layout behavior',
           '无额外对齐、事件或尺寸职责时可减少一层容器；移除前核对宽度、焦点与无障碍。',
           'Reduce a container only after checking width, alignment, focus and accessibility.', nesting);
-      if (name === 'Stack' && !root.arguments?.length && attrs.size === 0 && direct.length === 2 && direct.every(c => uiRoot(c) === c)) {
+      if (name === 'Stack' && !root.arguments?.length && attrs.size === 0 && direct?.length === 2 && direct.every(c => uiRoot(c) === c)) {
+        const front = chain(direct[0]), back = chain(direct[1]);
         if (text(direct[0].expression) === 'Image' && text(direct[1].expression) === 'Text' &&
-          harmless(direct[0], new Set(['objectFit', 'width', 'height'])) && harmless(direct[1], textStyle))
+          harmless(front, imageStyle) && harmless(back, textStyle))
           report(root.expression, 'ARKUI-TEXT-OVERLAY-CONTAINER', '纯文本叠层可评估 overlay 减少容器',
             'A text overlay may avoid a Stack container',
             '核对叠层尺寸、对齐、触摸和读屏语义后评估 overlay；这不是自动等价替换。',
             'Evaluate overlay after checking sizing, alignment, hit testing and accessibility.', nesting);
-        if (direct.every(c => ['Column', 'Row'].includes(text(c.expression)) && !children(c).length &&
-          !c.arguments?.length && harmless(c, colorStyle) && chain(c).has('backgroundColor')) &&
+        if (direct.every(c => ['Column', 'Row'].includes(text(c.expression)) && !children(c).length && !c.arguments?.length) &&
+          harmless(front, colorStyle) && harmless(back, colorStyle) && front.has('backgroundColor') && back.has('backgroundColor') &&
           ['width', 'height', 'borderRadius'].every(p =>
-            text(chain(direct[0]).get(p)?.arguments?.[0]) === text(chain(direct[1]).get(p)?.arguments?.[0])))
+            text(front.get(p)?.arguments?.[0]) === text(back.get(p)?.arguments?.[0])))
           report(root.expression, 'ARKUI-COLOR-LAYER-NODES', '同尺寸空容器仅用于颜色叠加，可减少绘制节点',
             'Same-size empty color layers may be combined',
             '评估 ColorMetrics.blendColor，保持透明度、颜色模式、圆角和层叠顺序一致。',
@@ -210,7 +223,7 @@ export function analyzePerformanceAst(analysis: QualityAnalysis, parser: ArkPars
             'If this loads the next page, prefetch by visible index and deduplicate; external prefetch or telemetry may be intentional.',
             'bpta-waterflow-performance-optimization');
       }
-      if (['List', 'Grid', 'WaterFlow'].includes(name) && sdk.supports(name, 'cachedCount') !== false) {
+      if (attrs.has('cachedCount') && ['List', 'Grid', 'WaterFlow'].includes(name) && sdk.supports(name, 'cachedCount') !== false) {
         const cached = attrs.get('cachedCount')?.arguments?.[0];
         if (cached?.kind === k.NumericLiteral && Number(cached.text) > 10)
           report(attrs.get('cachedCount'), 'ARKUI-CACHED-COUNT-HIGH', '滚动容器缓存条数超过 10 项审查阈值',
@@ -219,7 +232,7 @@ export function analyzePerformanceAst(analysis: QualityAnalysis, parser: ArkPars
             '10 is a review policy, not an SDK limit; check item memory, viewport and device scroll traces.',
             'hmos-arkui-performance-analysis/references/scroll/component-reuse.md');
       }
-      if (['Tabs', 'Swiper'].includes(name) && sdk.supports(name, 'animationDuration') === true) {
+      if (attrs.has('animationDuration') && ['Tabs', 'Swiper'].includes(name) && sdk.supports(name, 'animationDuration') === true) {
         const duration = attrs.get('animationDuration')?.arguments?.[0];
         if (duration?.kind === k.NumericLiteral && Number(duration.text) > 500)
           report(attrs.get('animationDuration'), 'ARKUI-LONG-TRANSITION', '切换动画超过 500ms 审查阈值，可能增加完成时延',

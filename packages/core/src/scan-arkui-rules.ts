@@ -45,8 +45,12 @@ const englishRules: Record<string, [string, string]> = {
 
 /** 扫描只消费原始快照并返回结果/编辑计划，不写用户源码。 */
 export function analyzeScanArkUi(quality: QualityAnalysis, parser: ArkParser, file: AstNode, snapshot: TextSnapshot,
-  evidenceId: string, input: Pick<ScanInput, 'targetApi' | 'maxDepth' | 'maxBuildComponents'>, sdk?: QualitySdk): void {
+  evidenceId: string, input: Pick<ScanInput, 'targetApi' | 'maxDepth' | 'maxBuildComponents'>, sdk?: QualitySdk,
+  componentCandidates = Infinity): void {
   const { run } = quality, k = parser.SyntaxKind;
+  const maxBuildComponents = input.maxBuildComponents ?? 80;
+  const childWalker = (visitor: (node: AstNode) => void) =>
+    parser.childWalker?.(visitor) ?? ((node: AstNode) => parser.forEachChild(node, visitor));
   let lines: LineIndex | undefined;
   const text = (n: AstNode) => n?.getText(file) ?? '';
   const decorators = (n: AstNode): string[] => (n.modifiers ?? n.decorators ?? [])
@@ -76,10 +80,12 @@ export function analyzeScanArkUi(quality: QualityAnalysis, parser: ArkParser, fi
   };
   const consumed = (struct: AstNode, property: string): boolean => {
     let found = false;
+    const children = childWalker(inspect);
     function inspect(n: AstNode) {
+      if (found) return;
       if (n.kind === k.PropertyAccessExpression && n.expression?.kind === k.ThisKeyword &&
         text(n.name) === property && renderScope(n)) found = true;
-      parser.forEachChild(n, inspect);
+      if (!found) children(n);
     }
     if (struct) inspect(struct);
     return found;
@@ -179,16 +185,18 @@ export function analyzeScanArkUi(quality: QualityAnalysis, parser: ArkParser, fi
         }
       }
     }
-    if (n.kind === k.MethodDeclaration && text(n.name) === 'build' && enclosingStruct(n)) {
+    // 全文件的调用节点是任何 build 内组件数的上界。
+    if (componentCandidates > maxBuildComponents && n.kind === k.MethodDeclaration && text(n.name) === 'build' && enclosingStruct(n)) {
       let count = 0;
+      const children = childWalker(countComponents);
       function countComponents(child: AstNode) {
         if (child.kind === k.EtsComponentExpression || child.kind === k.CallExpression && uiRoot(child) &&
           child.expression?.kind === k.Identifier) count++;
-        parser.forEachChild(child, countComponents);
+        children(child);
       }
       countComponents(n);
-      if (count > (input.maxBuildComponents ?? 80))
-        finding('ARKUI-BUILD-COMPLEXITY', 'structure', n.name, `build 包含 ${count} 个组件构造，超过配置 ${input.maxBuildComponents ?? 80}`,
+      if (count > maxBuildComponents)
+        finding('ARKUI-BUILD-COMPLEXITY', 'structure', n.name, `build 包含 ${count} 个组件构造，超过配置 ${maxBuildComponents}`,
           '检查 build 职责与可复用组件边界；该静态计数用于审查，不直接证明帧率或运行性能。');
     }
     if (n.kind === k.BinaryExpression && n.operatorToken?.kind === k.EqualsToken &&
@@ -229,7 +237,7 @@ export function analyzeScanArkUi(quality: QualityAnalysis, parser: ArkParser, fi
     }
     // 同步按原顺序走子树；每次返回只向父层上报当前分支最深值。
     depth = deepest = nextDepth;
-    parser.forEachChild(n, visit);
+    visitChildren(n);
     if (component && nextDepth === maxDepth + 1) {
       const f = finding('ARKUI-NESTING-DEPTH', 'structure', n.expression,
         `此分支组件嵌套最深 ${deepest} 层，超过配置 ${maxDepth} 层`, '检查布局职责与可复用组件边界；此项是静态结构线索，不代表已发生卡顿。');
@@ -241,5 +249,6 @@ export function analyzeScanArkUi(quality: QualityAnalysis, parser: ArkParser, fi
     depth = parentDepth;
     deepest = Math.max(siblingDeepest, deepest);
   };
+  const visitChildren = childWalker(visit);
   visit(file);
 }

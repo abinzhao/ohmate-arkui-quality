@@ -3,6 +3,10 @@ import type { ArkParser, AstNode } from './parser.js';
 import type { QualityAnalysis } from './quality-analysis.js';
 import type { QualitySdk } from './quality-sdk.js';
 
+const reactive = new Set(['Local', 'Param', 'Provider', 'Consumer', 'State', 'Prop', 'Link', 'ObjectLink',
+  'StorageLink', 'StorageProp', 'Provide', 'Consume']);
+const animationMethods = new Set(['animateTo', 'animateToImmediately', 'keyframeAnimateTo']);
+
 /** Local ownership evidence only: no inferred call graph, heap retention or frame duration. */
 export function analyzeLifecycleAst(analysis: QualityAnalysis, parser: ArkParser, source: AstNode,
   snapshot: TextSnapshot, sdk: QualitySdk, uiRoot: (n: AstNode) => AstNode, structOf: (n: AstNode) => AstNode,
@@ -10,8 +14,6 @@ export function analyzeLifecycleAst(analysis: QualityAnalysis, parser: ArkParser
   const k = parser.SyntaxKind, text = (n: AstNode): string => n?.getText(source) ?? '';
   const decorators = (n: AstNode): string[] => [...(n?.modifiers ?? []), ...(n?.decorators ?? []), ...(n?.illegalDecorators ?? [])]
     .filter(m => m.kind === k.Decorator).map(m => text(m.expression).split('(')[0]);
-  const reactive = new Set(['Local', 'Param', 'Provider', 'Consumer', 'State', 'Prop', 'Link', 'ObjectLink',
-    'StorageLink', 'StorageProp', 'Provide', 'Consume']);
   const walk = (n: AstNode, fn: (n: AstNode) => void) => {
     const visit = (child: AstNode) => { if (child) { fn(child); parser.forEachChild(child, visit); } };
     visit(n);
@@ -48,10 +50,13 @@ export function analyzeLifecycleAst(analysis: QualityAnalysis, parser: ArkParser
   const lifecycleSource = 'hmos-arkui-knowledge-retriever/references/knowledges/01-basics/arkts-page-custom-components-lifecycle.md';
   const animation = (n: AstNode): boolean => {
     if (n.kind !== k.CallExpression) return false;
-    const e = n.expression, methods = ['animateTo', 'animateToImmediately', 'keyframeAnimateTo'];
-    if (e.kind === k.Identifier) return methods.includes(text(e)) && !local.has(text(e)) && !shadowed(text(e), n);
+    const e = n.expression;
+    if (e.kind === k.Identifier) {
+      const name = text(e);
+      return animationMethods.has(name) && !local.has(name) && !shadowed(name, n);
+    }
     const receiver = e.expression;
-    return e.kind === k.PropertyAccessExpression && methods.includes(text(e.name)) &&
+    return e.kind === k.PropertyAccessExpression && animationMethods.has(text(e.name)) &&
       receiver?.kind === k.CallExpression && text(receiver.expression) === 'this.getUIContext' && !receiver.arguments.length;
   };
   const emitter = new Set<string>();
@@ -82,6 +87,13 @@ export function analyzeLifecycleAst(analysis: QualityAnalysis, parser: ArkParser
     return calls;
   };
   const teardown = new Map<AstNode, AstNode[]>(), layoutFields = new Map<AstNode, Set<string>>();
+  const teardownCalls = (owner: AstNode): AstNode[] => {
+    const existing = teardown.get(owner);
+    if (existing) return existing;
+    const calls = cleanup(owner);
+    teardown.set(owner, calls);
+    return calls;
+  };
   preorder.forEach(n => {
     if (n.kind === k.CallExpression && n.expression?.kind === k.PropertyAccessExpression &&
       ['width', 'height', 'size', 'padding', 'margin', 'position', 'offset'].includes(text(n.expression.name)) && uiRoot(n)) {
@@ -90,7 +102,6 @@ export function analyzeLifecycleAst(analysis: QualityAnalysis, parser: ArkParser
       for (const arg of n.arguments) walk(arg, child => { const name = thisField(child); if (name) fields.add(name); });
       layoutFields.set(owner, fields);
     }
-    if (n.kind === k.StructDeclaration && component(n)) teardown.set(n, cleanup(n));
   });
   const eventKey = (n: AstNode, owner: AstNode): string => {
     const initial = thisField(n) ? field(owner, thisField(n)!)?.initializer : undefined;
@@ -110,8 +121,8 @@ export function analyzeLifecycleAst(analysis: QualityAnalysis, parser: ArkParser
         'Async teardown may extend component lifetime', '将异步业务移到有明确取消和所有权的服务，销毁时同步解除引用。',
         'Move async work to an owner with cancellation and synchronously release references at teardown.', lifecycleSource);
     const assigned = n.kind === k.BinaryExpression && n.operatorToken.kind >= k.FirstAssignment &&
-      n.operatorToken.kind <= k.LastAssignment ? n.left : [k.PrefixUnaryExpression, k.PostfixUnaryExpression].includes(n.kind) &&
-      [k.PlusPlusToken, k.MinusMinusToken].includes(n.operator) ? n.operand : undefined;
+      n.operatorToken.kind <= k.LastAssignment ? n.left : (n.kind === k.PrefixUnaryExpression || n.kind === k.PostfixUnaryExpression) &&
+      (n.operator === k.PlusPlusToken || n.operator === k.MinusMinusToken) ? n.operand : undefined;
     const property = thisField(assigned), state = property && decorators(field(owner, property)).some(d => reactive.has(d));
     if (state && component(owner)) {
       let method: AstNode, animated = false, callbackDepth = 0;
@@ -141,22 +152,23 @@ export function analyzeLifecycleAst(analysis: QualityAnalysis, parser: ArkParser
           'Animation is called during appearance or teardown', '在组件已经创建且仍有效的事件中调用动画。',
           'Animate from an event after component creation and before teardown.', apiSource);
     }
-    if (n.kind === k.CallExpression && component(owner)) {
-      const calls = teardown.get(owner) ?? [], callback = n.arguments?.[0];
-      if (text(n.expression) === 'setInterval' && !local.has('setInterval') && !shadowed('setInterval', n) && capturesThis(callback)) {
+    if (n.kind === k.CallExpression) {
+      const callee = n.expression;
+      if (callee?.kind === k.Identifier && text(callee) === 'setInterval' && component(owner) &&
+        !local.has('setInterval') && !shadowed('setInterval', n) && capturesThis(n.arguments?.[0])) {
         const handle = n.parent?.kind === k.BinaryExpression ? thisField(n.parent.left) :
           n.parent?.kind === k.PropertyDeclaration ? text(n.parent.name) : undefined;
-        if (!handle || !calls.some(call => text(call.expression) === 'clearInterval' &&
+        if (!handle || !teardownCalls(owner).some(call => text(call.expression) === 'clearInterval' &&
           !local.has('clearInterval') && !shadowed('clearInterval', call) && thisField(call.arguments?.[0]) === handle))
           report(n, 'ARKUI-INTERVAL-NOT-CLEARED', '周期定时器捕获组件，销毁路径未见同句柄清理',
             'A timer captures the component without matching teardown cleanup',
             '保存句柄并在 aboutToDisappear 配对 clearInterval；核对异常分支和重复注册。', 'Retain the handle and clear it at teardown; review exceptions and repeated registration.',
             memorySource, 'page-performance');
       }
-      if (n.expression?.kind === k.PropertyAccessExpression && text(n.expression.name) === 'on' &&
-        emitter.has(text(n.expression.expression)) && !shadowed(text(n.expression.expression), n)) {
+      if (emitter.size && callee?.kind === k.PropertyAccessExpression && text(callee.name) === 'on' &&
+        emitter.has(text(callee.expression)) && component(owner) && !shadowed(text(callee.expression), n)) {
         const cb = n.arguments?.[1], cbField = thisField(cb), key = eventKey(n.arguments?.[0], owner);
-        if (key && capturesThis(cbField ? field(owner, cbField)?.initializer : cb) && !calls.some(call =>
+        if (key && capturesThis(cbField ? field(owner, cbField)?.initializer : cb) && !teardownCalls(owner).some(call =>
           text(call.expression) === `${text(n.expression.expression)}.off` && !shadowed(text(n.expression.expression), call) &&
           eventKey(call.arguments?.[0], owner) === key &&
           (call.arguments.length === 1 || !!cbField && thisField(call.arguments[1]) === cbField)))

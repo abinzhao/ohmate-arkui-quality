@@ -7,6 +7,7 @@ import com.intellij.util.ui.JBUI
 import java.awt.*
 import java.awt.event.*
 import javax.swing.*
+import javax.swing.text.DefaultCaret
 
 data class FindingRow(val finding: JsonObject, val ordinal: Int, val location: String) {
     val id: String get() = finding.get("id").asString
@@ -212,6 +213,10 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     }
     init {
         name = "quallens.result"; isOpaque = false; border = WorkbenchMetrics.inset()
+        // 这些只读说明的文本刷新不应移动光标，否则延迟的光标定位会把视口从首条发现拉到页尾。
+        listOf(request, title, status, summary, evidenceInput, integrity).forEach {
+            (it.caret as? DefaultCaret)?.updatePolicy = DefaultCaret.NEVER_UPDATE
+        }
         resultCard.add(taskHeader, BorderLayout.NORTH)
         actions.add(applyButton); actions.add(crashButton); actions.add(associateButton); actions.add(buildDiagnosticButton); actions.add(buildArtifactsButton)
         actions.add(retryButton); actions.add(exportButton)
