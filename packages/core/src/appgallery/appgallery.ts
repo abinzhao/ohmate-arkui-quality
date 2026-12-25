@@ -34,9 +34,13 @@ export function appGalleryBlockers(run: Pick<QualityRun, 'findings'>) {
 /** 导出前只重新读取确定性输入，不再次调用模型；包含新增与删除的文件身份。 */
 export async function verifyAppGalleryInputs(run: QualityRun, input: AppGalleryCheckInput): Promise<void> {
   const read = await readAppGallery({ ...input, modelPolicy: 'none', modelTransport: undefined });
+  const data = run.data as AppGalleryData;
   const identities = read.reader.identities.map(f => ({ path: f.file, contentHash: f.contentHash, bytes: f.bytes, origin: f.origin, kind: f.kind }));
-  if (stableHash(identities) !== stableHash((run.data as AppGalleryData).inputs) ||
-    read.context.inputHash !== run.environment.configurationHash || (read.permissionHash ?? null) !== (run.environment.permissionHash ?? null))
+  const official = input.appanalyzer ? await importAppAnalyzerReport({ projectRoot: input.projectRoot, reportPath: input.appanalyzer })
+    .then(result => result.data.report, () => undefined) : undefined;
+  if (stableHash(identities) !== stableHash(data.inputs) ||
+    read.context.inputHash !== run.environment.configurationHash || (read.permissionHash ?? null) !== (run.environment.permissionHash ?? null) ||
+    official?.path !== data.officialAnalyzer?.report.path || official?.contentHash !== data.officialAnalyzer?.report.contentHash)
     throw Error('APPGALLERY_INPUT_CHANGED: 审核输入已变化，请重新检查后导出');
 }
 export async function appGallery(input: AppGalleryCheckInput): Promise<QualityRun> {
@@ -47,12 +51,17 @@ export async function appGallery(input: AppGalleryCheckInput): Promise<QualityRu
   const read = await readAppGallery(input);
   let imported: Awaited<ReturnType<typeof importAppAnalyzerReport>> | undefined;
   let importFailure: string | undefined;
+  let importError: AppGalleryData['officialImportError'];
   if (input.appanalyzer) {
     try { imported = await importAppAnalyzerReport({ projectRoot: input.projectRoot, reportPath: input.appanalyzer, localFindings: [] }); }
     catch (error) {
       // 官方报告不可读、不合法或越界时保留本地检查结果，缺口可恢复，不把整次审核变成无结果失败。
       const message = error instanceof Error ? error.message : String(error);
       importFailure = `AppAnalyzer 报告导入失败（已保留本地检查结果）：${message}`;
+      const ioCode = (error as NodeJS.ErrnoException | undefined)?.code;
+      importError = ioCode === 'ENOENT' ? 'not-found' : message.startsWith('APPANALYZER_PATH') ? 'invalid-path' :
+        message.startsWith('APPANALYZER_SCHEMA') ? 'invalid-format' :
+        message.startsWith('APPANALYZER_SIZE') ? 'size-limit' : 'unreadable';
     }
   }
   const data = await analyzeAppGallery({ ...input, files: read.reader.files, metadata: read.metadata, portfolio: read.portfolio,
@@ -65,13 +74,16 @@ export async function appGallery(input: AppGalleryCheckInput): Promise<QualityRu
     data.summary.officialImported = imported.data.summary.total;
     data.summary.officialDeduped = imported.data.summary.deduped;
     data.missing.push(...imported.data.missing);
-    if (imported.data.status !== 'completed' && data.status !== 'cancelled') data.status = 'incomplete';
-  } else if (importFailure) data.missing.push(importFailure);
+  } else if (importFailure) {
+    data.missing.push(importFailure);
+    data.officialImportError = importError;
+  }
   data.inputs = read.reader.identities.map(f => ({ path: f.file, contentHash: f.contentHash, bytes: f.bytes, origin: f.origin, kind: f.kind }));
   // IDE 复用已有导航守卫，必须保留原始 revision/kind/origin，不能只用审核目录的路径摘要。
   data.qualityInputs = { files: read.reader.identities.map(f => ({ ...f })) };
   data.scanScope = read.scanScope;
   data.scanGaps = [...(data.scanGaps ?? []), ...(importFailure ? [importFailure] : []),
+    ...(imported && imported.data.status !== 'completed' ? imported.data.missing : []),
     ...read.reader.missing, ...read.context.missing, ...read.context.errors];
   data.missing.push(...read.reader.missing, ...read.context.missing, ...read.context.errors);
   if (!input.signal?.aborted) {
@@ -89,6 +101,7 @@ export async function appGallery(input: AppGalleryCheckInput): Promise<QualityRu
   data.summary.scanGaps = data.scanGaps.length;
   if (data.status !== 'cancelled') data.status = data.scanGaps.length ? 'incomplete' : 'completed';
   const inputHash = stableHash({ inputs: data.inputs, context: read.context.inputHash, product: read.product,
+    ...(input.appanalyzer ? { appanalyzer: [input.appanalyzer, data.officialAnalyzer?.report.contentHash ?? null] } : {}),
     sourceVersion: APPGALLERY_RULES.map(r => r.source.textHash), rulesVersion: APPGALLERY_RULE_VERSION,
     policyIndex: APPGALLERY_POLICY_COVERAGE.indexVersion,
     parser: data.parserVersion, permissionHash: read.permissionHash, limits: input.limits, policy, referenceDate,

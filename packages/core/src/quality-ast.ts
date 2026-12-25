@@ -387,7 +387,7 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
   analyzeLifecycleAst(analysis, parser, source, snapshot, sdk, uiRoot, structOf, local, preorder);
   analyzeLeakAst(analysis, parser, source, snapshot, sdk, structOf, local, preorder);
   analyzeArktsContract(analysis, parser, source, snapshot, targetApi, preorder);
-  analyzeArkuiExtraAst(analysis, parser, source, snapshot, sdk, uiRoot, renders, structOf, preorder);
+  analyzeArkuiExtraAst(analysis, parser, source, snapshot, sdk, uiRoot, renders, structOf, preorder, shadowed);
   let maximum = analysis.dimension('state-granularity').metrics.maxObservedConsumers as number ?? 0;
   for (const [struct, fields] of consumers) for (const [name, sites] of fields) {
     maximum = Math.max(maximum, sites.size);

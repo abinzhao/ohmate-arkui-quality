@@ -86,7 +86,7 @@ class CoreBridgeClient(
             readers.submit {
                 try {
                     created.process.inputStream.use { stream ->
-                        readBridgeFrames(stream) { receive(created, Protocol.parse(it)) }
+                        readBridgeFrames(stream) { receive(created, Protocol.parseFrame(it)) }
                     }
                     fail(created, "Bridge 已退出")
                 } catch (e: Exception) { fail(created, "Bridge 协议异常：${e.message ?: e.javaClass.simpleName}") }

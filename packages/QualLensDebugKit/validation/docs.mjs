@@ -22,6 +22,21 @@ if (projectAt >= 0 && (!process.argv[projectAt + 1] || !process.argv.includes('-
 const cacheDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-docs-suite-'));
 after(() => fs.rm(cacheDirectory, { recursive: true, force: true }));
 
+test('单文件文档不把未选择的页面或卡片当作缺失', async () => {
+  const file = 'entry/src/main/ets/components/LabExamples.ets';
+  const text = await fs.readFile(path.join(project, file), 'utf8');
+  const input = { projectRoot: project, files: [{ file, text, revision: 'single', contentHash: contentHash(text) }],
+    cacheDirectory };
+  const single = await executeTask('docs', { ...input, scanScope: 'current-file' });
+  assert.equal(single.status, 'completed', single.missing.join('; '));
+  assert.ok(single.data.symbols.length > 0);
+  assert.deepEqual(single.data.pages, []);
+  assert.deepEqual(single.data.cards, []);
+  const projectReport = await executeTask('docs', input);
+  assert.equal(projectReport.status, 'incomplete');
+  assert.ok(projectReport.missing.some(item => item.includes('pages/Index')));
+});
+
 test('公共欠账独立计算说明和可编译示例，保留受控重导出、合法必选 slot 与过期回执', async () => {
   const snapshot = (file, text) => ({ file, text, revision: 'fixture', contentHash: contentHash(text) });
   const file = 'entry/src/main/ets/components/Public.ets';

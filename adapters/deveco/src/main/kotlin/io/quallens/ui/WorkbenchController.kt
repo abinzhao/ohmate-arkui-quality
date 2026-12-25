@@ -73,6 +73,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     private var kitContextTask: QualityTask? = null
     private var diagnosticsDialog: DiagnosticsDialog? = null
     private var cliNoticeDismissed = false
+    private var returnToDesignBrief = false
     private var checkScope = "project"
     /** 会话内保留用户上次选择的范围；仅首次进入或修改默认值时回到偏好。 */
     private var checkScopeExplicit = false
@@ -436,8 +437,23 @@ class WorkbenchController(private val project: Project) : Disposable {
     }
     /** 对话前置校验失败时就近打开模型页；草稿由输入区持有，不创建失败任务。 */
     fun showModelSettings() = safe {
+        val fromDesignBrief = panel.page == "design-brief"
         showSettings()
-        if (panel.page == "settings") panel.preferences.showSection("models")
+        if (panel.page == "settings") {
+            if (fromDesignBrief) returnToDesignBrief = true
+            panel.preferences.showSection("models")
+        }
+    }
+    /** 仅从设计草稿进入模型设置时恢复原卡片；仍遵守设置页的未保存确认。 */
+    internal fun resumeDesignBriefFromSettings(): Boolean {
+        if (panel.page != "settings" || !returnToDesignBrief) return false
+        if (leaveSettings()) {
+            if (QualLensPreferences.get(project).state.activeModel() != null) panel.composer.showError(null)
+            panel.showPage("design-brief")
+            refresh()
+            panel.designBrief.focusFirst()
+        }
+        return true
     }
     /** 兼容旧入口：不再存在独立的“完整设置”页面。 */
     fun openFullSettings() = showSettings()
@@ -577,6 +593,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun pageChanging(page: String) {
         runtimePages.cancelRead()
         if (page == "docs") previews.cancel()
+        if (page == "settings") returnToDesignBrief = false
     }
     fun showDocuments() {
         if (!leaveSettings()) return
@@ -1148,8 +1165,10 @@ class WorkbenchController(private val project: Project) : Disposable {
     }
     /** 完整报告保留 Evidence、审批、阅读版与技术详情，供高级核对。 */
     fun showFullReport() {
+        val alreadyOpen = panel.page == "result"
         panel.showPage("result")
-        refresh()
+        // 页面切换会回填当前报告；只有报告刚变化或全文已打开时才再刷新。
+        if (alreadyOpen || projected !== state.report) refresh()
     }
     fun copyFinding(row: FindingRow) {
         val finding = row.finding
@@ -1488,7 +1507,22 @@ class WorkbenchController(private val project: Project) : Disposable {
         }
         sendConversation(text, options)
     }
+    private fun showModelSelectionRequired() = panel.composer.showError(
+        WorkbenchText.text("请先选择模型；草稿已保留", "Select a model first; your draft is retained"),
+        WorkbenchText.text("选择模型", "Select model")) { showModelSettings() }
+
     private fun sendConversation(prompt: String, design: DesignComposerOptions? = null) {
+        // 已知未选模型时留在当前草稿页；后台仍重核最新设置，防止发送期间配置变化。
+        if (service.modelSelectionPending()) {
+            panel.composer.showError(WorkbenchText.text("模型选择正在保存，请稍后发送；草稿已保留",
+                "Model selection is being saved. Try again shortly; your draft is retained."))
+            return
+        }
+        val preferences = QualLensPreferences.get(project).state
+        if (preferences.modelSettingsError.isEmpty() && preferences.activeModel() == null) {
+            showModelSelectionRequired()
+            return
+        }
         val referencedEvidence = evidenceReference?.let { (runId, id) ->
             val run = state.report ?: error("证据报告已关闭")
             require(state.selectedTask?.archived == false && run.get("runId").asString == runId && reportEligible(run)) {
@@ -1542,9 +1576,7 @@ class WorkbenchController(private val project: Project) : Disposable {
                         "MODEL_CREDENTIAL" in message -> panel.composer.showError(
                             WorkbenchText.text("当前模型缺少 API Key；草稿已保留", "The current model needs an API key; your draft is retained"),
                             WorkbenchText.text("配置 API Key", "Configure API key")) { showModelSettings() }
-                        "MODEL_REQUIRED" in message -> panel.composer.showError(
-                            WorkbenchText.text("请先选择模型；草稿已保留", "Select a model first; your draft is retained"),
-                            WorkbenchText.text("选择模型", "Select model")) { showModelSettings() }
+                        "MODEL_REQUIRED" in message -> showModelSelectionRequired()
                         else -> panel.composer.showError(message.ifBlank { "输入未接收，草稿已保留" })
                     }
                 }
@@ -1601,7 +1633,7 @@ class WorkbenchController(private val project: Project) : Disposable {
                 null, ids.toTypedArray(), ids.first()) as? String ?: return@item
             evidenceReference = run.get("runId").asString to id; reference = null
             panel.composer.showReference(null, "@ $id")
-            if (panel.hasPage("result")) panel.result.showEvidence() else pendingEvidenceFor = run
+            if (panel.page == "result" && preparedReport?.report === run) panel.result.showEvidence() else pendingEvidenceFor = run
         }
         item(WorkbenchText.text("导入文本/图片附件…", "Import text or image…")) { importAttachment() }
         menu.add(JMenuItem(WorkbenchText.text("图片支持 PNG/JPEG/WebP，单张≤3 MiB", "Images: PNG/JPEG/WebP, up to 3 MiB")).apply { isEnabled = false })
@@ -2087,13 +2119,14 @@ class WorkbenchController(private val project: Project) : Disposable {
             }
         })
     }
-    internal fun pageCreated(route: String) {
+    internal fun pageShown(route: String, firstEntry: Boolean) {
         when (route) {
             "result" -> updateFullResult()
-            "docs" -> refreshDocsCard()
-            "runtime-tools" -> refreshRuntimeToolsCard()
+            "docs" -> if (firstEntry) refreshDocsCard()
+            "runtime-tools" -> if (firstEntry) refreshRuntimeToolsCard()
         }
-        // 首次进入可能晚于投影完成；只回填当前报告，不重置已打开页面的筛选或阅读位置。
+        if (!firstEntry && route != "result" && route != "check-result") return
+        // 检查摘要和全文只在可见时接收投影；切回时按报告身份回填，保留当前筛选和阅读位置。
         val prepared = preparedReport?.takeIf { it.report === state.report }
         if (prepared == null) renderTaskReport(state.selectedTask, null, route)
         else renderProjectedReport(state.selectedTask, prepared, route)
@@ -2108,7 +2141,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         service.tasks.any { it.type == "runtime" && it.status in setOf("queued", "running") })
 
     private fun renderProjectedReport(task: QualityTask?, view: ReportView, receivingPage: String? = null) {
-        if ((receivingPage == null || receivingPage == "result") && panel.hasPage("result")) {
+        if (panel.page == "result" && (receivingPage == null || receivingPage == "result")) {
             panel.result.setReport(view)
             if (pendingEvidenceFor === view.report) {
                 pendingEvidenceFor = null
@@ -2122,7 +2155,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         // 终态可以先于后台投影；首次进入先初始化占位和按钮状态，避免把待载入视作可操作。
         fun mounted(route: String) = (receivingPage == null || receivingPage == route) && panel.hasPage(route)
         when (view?.report?.get("taskType")?.asString ?: task?.type) {
-            "scan" -> if (mounted("check-result")) panel.updateCheckReport(task, view)
+            "scan" -> if (panel.page == "check-result" && mounted("check-result")) panel.updateCheckReport(task, view)
             "crash" -> if (mounted("fault-result")) panel.updateFaultReport(task, view, faultWarnings[task].orEmpty())
             "docs" -> if (mounted("docs")) panel.updateDocsReport(task, view)
             "appgallery" -> if (mounted("appgallery-result")) panel.appGalleryResult.setReport(task, view)
@@ -2188,7 +2221,8 @@ class WorkbenchController(private val project: Project) : Disposable {
         val visibleTasks = service.tasks.asReversed().filter { it.type != "crash-compare" }
         panel.historyTasks(visibleTasks)
         panel.historyWarning(service.archiveWarning)
-        panel.updateHome(project.name, moduleLabel(), sdkLabel(), service.bridge.state, visibleTasks,
+        // 返回首页会立即 refresh，不在报告渲染时重建不可见的最近任务列表。
+        if (panel.page == "home") panel.updateHome(project.name, moduleLabel(), sdkLabel(), service.bridge.state, visibleTasks,
             if (service.bridge.state in setOf("failed", "unavailable")) service.tools else "",
             if (cliNoticeDismissed) null else service.environmentStatus, service.archiveReady)
         if (panel.page == "check-form") panel.updateCheckForm(checkScope, unsavedCount(), changedFiles().size)
@@ -2216,7 +2250,7 @@ class WorkbenchController(private val project: Project) : Disposable {
                 }
             }
         }
-        if (panel.hasPage("result")) updateFullResult()
+        if (panel.page == "result") updateFullResult()
         if (panel.hasPage("fault-result")) {
             val owner = state.selectedTask?.takeIf { it.type == "crash" }
             val comparison = owner?.let(::currentFaultComparison)

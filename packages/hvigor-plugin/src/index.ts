@@ -5,7 +5,7 @@ import { channel } from 'node:diagnostics_channel';
 import { qualityGate, qualityJunit, executeTask, discoverFiles, projectContext, resolveQualityScope, sarif, markdownReport, RULE_VERSION, renderDocsOutputs, attachTaskReport, DOCS_MANIFEST_SCHEMA, withinRoot, type DocsData } from '@quallens/core';
 import { CORE_VERSION, SCHEMA_VERSION, stableHash, contentHash, type QualityRun } from '@quallens/contracts';
 import { SCAN_AST_SEMANTICS, discoverParser, qualityTaskContext, loadFaultRuleLibrary, renderFaultRulesMarkdown,
-  readScanBuildInputs, matchScanBuildSdk, type ScanBuildInputs } from '@quallens/core';
+  readScanBuildInputs, matchScanBuildSdk, requireProductScanSelection, type ScanBuildInputs } from '@quallens/core';
 import { verifyExamples, type recordExampleCompilation } from './examples.js';
 import { registerKitPolicy } from './kit-policy.js';
 import { registerAppGallery } from './appgallery.js';
@@ -64,6 +64,16 @@ async function pruneDocsPages(output: string, run: QualityRun) {
     } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
   }
 }
+
+/** 热命中也补齐派生报告；按字节核对，避免重写现有有效产物。 */
+async function restoreScanOutput(file: string, text: string) {
+  const expected = Buffer.from(text);
+  const current = await fs.readFile(file).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (!current?.equals(expected)) await fs.writeFile(file, expected);
+}
+
 export function quallensQuality(options: {
   required?: boolean; verifyExamples?: boolean; product?: string; buildMode?: string; targetApi?: number;
 } = {}) {
@@ -76,21 +86,31 @@ export function quallensQuality(options: {
       async function execute(type: 'scan' | 'docs', verify = false, symbolIds?: readonly string[]) {
         const scanContext = type === 'scan' ? await qualityTaskContext(root) : undefined;
         const context = scanContext?.context ?? await projectContext(root);
-        if (context.status !== 'ready') throw Error('CONTEXT: 非完整 HarmonyOS 工程');
+        if (type !== 'scan' && context.status !== 'ready') throw Error('CONTEXT: 非完整 HarmonyOS 工程');
         const buildContext = node.getContext?.('com.ohos.app');
         const productName = buildContext?.getCurrentProduct().getProductName() ?? options.product;
+        if (type === 'scan') requireProductScanSelection(context, productName);
         const buildMode = buildContext?.getBuildMode() ?? options.buildMode ?? 'debug';
         const product = productName ? context.products.find(p => p.name === productName) :
           (context.products.length === 1 ? context.products[0] : undefined);
         if (!product) throw Error('PRODUCT: 请明确选择产品');
         if (!context.buildModes.includes(buildMode)) throw Error('BUILD_MODE: 不在真实工程支持范围');
         const moduleScope = type === 'scan' ? await resolveQualityScope(root, { context, product: product.name, mode: 'product' }) : undefined;
-        const [snapshots, scanInputs] = await Promise.all([
-          discoverFiles(root, moduleScope ? { roots: moduleScope.sourceRoots } : {}),
-          moduleScope ? readScanBuildInputs(root, moduleScope, scanContext?.qualityOptions) : undefined
-        ]);
         const output = path.join(root, '.quallens/reports', symbolIds ? 'selected-examples' : '');
-        await fs.mkdir(output, { recursive: true });
+        const cacheFile = path.join(output, `${type}.cache.json`);
+        const reportFile = path.join(output, `${type}.json`);
+        // SDK 声明与工程文件独立；两边仍完整读盘，只有全部身份一致才复用。
+        const scanReceipt = moduleScope && !moduleScope.unresolvedDependencies.length
+          ? fs.readFile(cacheFile, 'utf8').then(async text => {
+            const receipt = JSON.parse(text);
+            return await matchScanBuildSdk(receipt.sdkInputs) ? receipt : undefined;
+          }).catch(() => undefined) : undefined;
+        const [snapshots, scanInputs, verifiedReceipt] = await Promise.all([
+          discoverFiles(root, moduleScope ? { roots: moduleScope.sourceRoots } : {}),
+          moduleScope ? readScanBuildInputs(root, moduleScope, scanContext?.qualityOptions) : undefined,
+          scanReceipt
+        ]);
+        if (type === 'docs') await fs.mkdir(output, { recursive: true });
         const parser = discoverParser();
         const parserFingerprint = type === 'scan' ? await parser.cacheFingerprint?.() : undefined;
         // 文档身份由 Core 计算；其按文件缓存负责热提取，插件不另猜页面表或公共类型依赖。
@@ -111,32 +131,39 @@ export function quallensQuality(options: {
           node: process.version, options,
           moduleScope: moduleScope?.inputHash,
           scanInputs });
-        const cacheFile = path.join(output, `${type}.cache.json`);
-        const reportFile = path.join(output, `${type}.json`);
         let run: QualityRun | undefined;
         let observed: ScanBuildInputs | undefined;
         let sdkInputs: ScanBuildInputs['sdk'] | undefined;
         // 每次任务均核对当前输入与报告；不让 Hvigor 跳过 required 判定。
         if (!verify && canReuse) try {
-          const cached = JSON.parse(await fs.readFile(cacheFile, 'utf8'));
-          if ((!docsRun || cached.compiled === true) && cached.key === stableHash({ key, sdkInputs: cached.sdkInputs })) {
+          const cached = docsRun ? JSON.parse(await fs.readFile(cacheFile, 'utf8')) : verifiedReceipt;
+          if (cached && (!docsRun || cached.compiled === true) && cached.key === stableHash({ key, sdkInputs: cached.sdkInputs })) {
             const text = await fs.readFile(reportFile, 'utf8');
             if (cached.hash !== contentHash(text)) throw Error('CACHE_REPORT_HASH');
             const previous = JSON.parse(text) as QualityRun;
             if ((previous.status === 'completed' || docsRun && previous.status === 'incomplete') &&
               (!docsRun || previous.inputHash === docsRun.inputHash) && previous.schemaVersion === SCHEMA_VERSION &&
-              previous.taskType === type && previous.projectId === context.projectId &&
-              (type !== 'scan' || await matchScanBuildSdk(cached.sdkInputs))) {
+              previous.taskType === type && previous.projectId === context.projectId) {
               if (docsRun) restoreDocsReceipt(docsRun, previous, product.name, buildMode);
               else { run = previous; sdkInputs = cached.sdkInputs; }
             }
           }
         } catch { /* 不存在或损坏的缓存重查。 */ }
         if (run) {
-          if (type === 'scan' && verifiedScanInput.hasSubscribers) verifiedScanInput.publish(undefined);
+          if (verifiedScanInput.hasSubscribers) verifiedScanInput.publish(undefined);
           console.log(`QualLens UP-TO-DATE ${type} ${key}`);
+          // 主报告与缓存凭据已经核验；只有三个独立的派生产物还需核对。
+          await Promise.all([
+            restoreScanOutput(path.join(output, 'scan.md'), markdownReport(run)),
+            restoreScanOutput(path.join(output, 'scan.junit.xml'), qualityJunit(run)),
+            restoreScanOutput(path.join(output, 'scan.sarif'), JSON.stringify(sarif(run, snapshots.files), null, 2))
+          ]);
+          if (options.required !== false && qualityGate(run).status !== 'passed')
+            throw Error(`QUALITY: ${run.status}，${run.findings.length} 条风险，报告 ${output}`);
+          return;
         }
         else {
+          if (type === 'scan') await fs.mkdir(output, { recursive: true });
           run = docsRun ?? await executeTask(type, { projectRoot: root, files: snapshots.files, product: product.name,
             scanScope: type === 'scan' ? 'project' : undefined, moduleScope,
             selectedModules: moduleScope?.selectedModules.map(module => module.path) },

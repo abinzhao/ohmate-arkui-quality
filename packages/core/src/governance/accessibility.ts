@@ -1,6 +1,7 @@
 import { GovernanceAnalysis, record, list } from './model.js';
 import type { AstNode } from '../parser.js';
 import type { TextSnapshot } from '@quallens/contracts';
+import { relativePath } from '../quality-inputs.js';
 
 // Each row is serialized in details, the report table, and exported Markdown.
 const MAX_ACCESSIBILITY_MATRIX_ROWS = 500;
@@ -104,17 +105,54 @@ export function analyzeAccessibility(a: GovernanceAnalysis) {
   }
   const languages = [...new Set(['base', ...locales])], themes = ['light', 'dark'];
   const fonts = ['standard', 'large'], inputs = ['touch', 'keyboard', 'screen-reader'];
-  const matrixTotal = pages.size * languages.length * themes.length * fonts.length * inputs.length;
-  const matrix: { page: string; locale: string; theme: string; font: string; input: string; status: 'unverified' }[] = [];
-  // Use one bounded slice for structured consumers and the report table.
-  rows: for (const page of pages) for (const locale of languages) for (const theme of themes)
-    for (const font of fonts) for (const input of inputs) {
-      if (matrix.length === MAX_ACCESSIBILITY_MATRIX_ROWS) break rows;
-      matrix.push({ page, locale, theme, font, input, status: 'unverified' });
+  const { matrixDevice: device, matrixSource: requested } = a.input;
+  const source = requested === undefined ? undefined : relativePath(requested);
+  const selected = source !== undefined || device !== undefined;
+  const declarations = new Map<string, string>();
+  for (const snapshot of a.files) {
+    const match = /^(.*)\/src\/main\/module\.json5$/.exec(snapshot.file);
+    if (match) declarations.set(match[1], snapshot.file);
+  }
+  const types = new Map<string, unknown[]>();
+  const declarationFor = (page: string): string | undefined => {
+    const owner = page.split('/src/')[0], file = declarations.get(owner);
+    if (!file || !device) return file;
+    if (!types.has(file)) {
+      const snapshot = a.files.find(item => item.file === file);
+      const module = snapshot ? a.json(snapshot)?.module as { deviceTypes?: unknown } | undefined : undefined;
+      types.set(file, Array.isArray(module?.deviceTypes) ? module.deviceTypes : []);
     }
-  if (matrixTotal > matrix.length)
+    return types.get(file)?.includes(device === 'pc' ? '2in1' : device === 'foldable' ? 'phone' : device) ? file : undefined;
+  };
+  if (device !== undefined && !['phone', 'foldable', 'tablet', 'pc'].includes(device))
+    throw Error('INPUT: matrixDevice 应为 phone、foldable、tablet 或 pc');
+  const selectedPages = [...pages].sort().filter(page => (source === undefined || page === source) &&
+    (!device || declarationFor(page) !== undefined));
+  const dimensions = languages.length * themes.length * fonts.length * inputs.length;
+  const matrixTotal = selectedPages.length * dimensions;
+  const offset = selected ? a.input.matrixOffset ?? 0 : 0;
+  const limit = selected ? a.input.matrixLimit ?? 50 : MAX_ACCESSIBILITY_MATRIX_ROWS;
+  if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > MAX_ACCESSIBILITY_MATRIX_ROWS)
+    throw Error('INPUT: 体验矩阵分页范围无效');
+  const matrix: { page: string; locale: string; theme: string; font: string; input: string; status: 'unverified' }[] = [];
+  // 直接求页内坐标，不为大工程先分配全量体验矩阵。
+  for (let index = offset; index < Math.min(offset + limit, matrixTotal); index++) {
+    const page = selectedPages[Math.floor(index / dimensions)];
+    let rest = index % dimensions;
+    const input = inputs[rest % inputs.length]; rest = Math.floor(rest / inputs.length);
+    const font = fonts[rest % fonts.length]; rest = Math.floor(rest / fonts.length);
+    const theme = themes[rest % themes.length]; rest = Math.floor(rest / themes.length);
+    matrix.push({ page, locale: languages[rest], theme, font, input, status: 'unverified' });
+  }
+  if (!selected && matrixTotal > matrix.length)
     a.missing(`体验矩阵共 ${matrixTotal} 项，仅展示 ${matrix.length} 项，另有 ${matrixTotal - matrix.length} 项未展示`);
-  a.result.details = { matrix, matrixTotal };
+  const end = offset + matrix.length;
+  a.result.details = { matrix, matrixTotal, ...(selected ? { matrixPage: {
+    total: matrixTotal, offset, end, nextOffset: end < matrixTotal ? end : null, device, source,
+    rows: matrix.map(row => ({ ...row, ...(device ? { device, declaration: declarationFor(row.page) } : {}) })),
+    basis: device === 'foldable' ? 'phone 声明仅用于列出折叠屏待验用例' : '源码与模块设备声明；每行仍待设备核验'
+  } } : {}) };
+  if (selected && !matrixTotal) a.missing('所选页面和设备没有匹配的体验用例');
   a.section('体验核对矩阵', ['页面', '语言', '主题', '字体', '输入', '状态'],
     matrix.map(m => [m.page, m.locale, m.theme, m.font, m.input, '待确认']));
   a.missing('静态检查不能证明读屏顺序、焦点移动、真实对比度和RTL布局；需要在 DevEco/设备执行体验矩阵');

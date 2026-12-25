@@ -1,4 +1,5 @@
 import { FrameCallback, UIContext } from '@kit.ArkUI';
+import { accessibility } from '@kit.AccessibilityKit';
 import { common } from '@kit.AbilityKit';
 import { image } from '@kit.ImageKit';
 import { DebugRuntime } from './DebugRuntime';
@@ -21,19 +22,32 @@ import {
   StorageOperation, StateSample, PluginDescriptor, NetworkRequest, errorText
 } from './RuntimeTypes';
 
-export interface PanelModule { id: string; title: string; subtitle: string; symbol: Resource }
+export interface PanelModule {
+  id: string; title: string; titleEn: string; subtitle: string; subtitleEn: string; symbol: Resource
+}
 export const PANEL_MODULES: PanelModule[] = [
-  { id: 'overview', title: '设备与应用', subtitle: '查看当前设备和应用版本', symbol: $r('sys.symbol.info_circle') },
-  { id: 'environment', title: '环境与配置', subtitle: '切换环境、开关和显示设置', symbol: $r('sys.symbol.gearshape') },
-  { id: 'design', title: '设计核验', subtitle: '窗口、断点、安全区与字体证据', symbol: $r('sys.symbol.info_circle') },
-  { id: 'network', title: '网络与模拟', subtitle: '查看请求、模拟返回；需宿主网络适配器', symbol: $r('sys.symbol.ohos_wifi') },
-  { id: 'data', title: '数据与状态', subtitle: '查看页面数据和组件结构；需宿主登记', symbol: $r('sys.symbol.square_stack_3d') },
-  { id: 'logs', title: '日志', subtitle: '按级别筛选运行日志', symbol: $r('sys.symbol.doc_text') },
-  { id: 'performance', title: '性能与内存', subtitle: '查看 FPS、卡顿和内存', symbol: $r('sys.symbol.waveform_path_circle') },
-  { id: 'web', title: 'Web 调试', subtitle: '调试已授权的 Web 页面；需宿主注入', symbol: $r('sys.symbol.globe_badge_message') },
-  { id: 'timeline', title: '轨迹与问题', subtitle: '回看事件和崩溃', symbol: $r('sys.symbol.clock') },
-  { id: 'storage', title: '存储管理', subtitle: '查看和清理本地存储', symbol: $r('sys.symbol.trash') },
-  { id: 'plugins', title: '扩展模块', subtitle: '管理调试插件；需宿主注册', symbol: $r('sys.symbol.puzzle') }
+  { id: 'overview', title: '设备与应用', titleEn: 'Device and app', subtitle: '查看当前设备和应用版本',
+    subtitleEn: 'Inspect this device and app build', symbol: $r('sys.symbol.info_circle') },
+  { id: 'environment', title: '环境与配置', titleEn: 'Environment and settings', subtitle: '切换环境、开关和显示设置',
+    subtitleEn: 'Switch environment, flags and appearance', symbol: $r('sys.symbol.gearshape') },
+  { id: 'design', title: '设计核验', titleEn: 'Design checks', subtitle: '窗口、断点、安全区与字体证据',
+    subtitleEn: 'Window, breakpoints, safe areas and text', symbol: $r('sys.symbol.info_circle') },
+  { id: 'network', title: '网络与模拟', titleEn: 'Network and mocks', subtitle: '查看请求、模拟返回；需宿主网络适配器',
+    subtitleEn: 'Inspect and mock requests via a host adapter', symbol: $r('sys.symbol.ohos_wifi') },
+  { id: 'data', title: '数据与状态', titleEn: 'Data and state', subtitle: '查看页面数据和组件结构；需宿主登记',
+    subtitleEn: 'Inspect registered page data and components', symbol: $r('sys.symbol.square_stack_3d') },
+  { id: 'logs', title: '日志', titleEn: 'Logs', subtitle: '按级别筛选运行日志',
+    subtitleEn: 'Filter runtime logs by level', symbol: $r('sys.symbol.doc_text') },
+  { id: 'performance', title: '性能与内存', titleEn: 'Performance and memory', subtitle: '查看 FPS、卡顿和内存',
+    subtitleEn: 'Inspect FPS, stalls and memory', symbol: $r('sys.symbol.waveform_path_circle') },
+  { id: 'web', title: 'Web 调试', titleEn: 'Web debugging', subtitle: '调试已授权的 Web 页面；需宿主注入',
+    subtitleEn: 'Debug web pages authorized by the host', symbol: $r('sys.symbol.globe_badge_message') },
+  { id: 'timeline', title: '轨迹与问题', titleEn: 'Timeline and issues', subtitle: '回看事件和崩溃',
+    subtitleEn: 'Review events and crashes', symbol: $r('sys.symbol.clock') },
+  { id: 'storage', title: '存储管理', titleEn: 'Storage', subtitle: '查看和清理本地存储',
+    subtitleEn: 'Inspect and clear local storage', symbol: $r('sys.symbol.trash') },
+  { id: 'plugins', title: '扩展模块', titleEn: 'Extensions', subtitle: '管理调试插件；需宿主注册',
+    subtitleEn: 'Manage debugger extensions registered by the host', symbol: $r('sys.symbol.puzzle') }
 ];
 
 class PanelFrame extends FrameCallback {
@@ -172,7 +186,7 @@ export class DebugPanelModel {
   @Trace bufferCount: string = '1000';
   @Trace bufferBytes: string = '1048576';
   @Trace captureThreshold: string = '0';
-  @Trace presentationScope: string = '由宿主提供主题与语言重置钩子；未注册时仅保存选择';
+  @Trace presentationScope: string = '';
   // 扩展面板
   @Trace extensionList: ExtensionDescriptor[] = [];
   @Trace extensionId: string = '';
@@ -180,6 +194,7 @@ export class DebugPanelModel {
   @Trace timelineTab: string = 'trace';
   // 网络页分段与 Mock 规则
   @Trace networkTab: string = 'requests';
+  @Trace networkCondition: NetworkCondition = 'normal';
   @Trace mockRules: MockRule[] = [];
   @Trace mockSearch: string = '';
   @Trace mockEditorOpen: boolean = false;
@@ -333,13 +348,44 @@ export class DebugPanelModel {
     this.busy = true; this.error = ''; this.message = '';
     const generation = this.generation;
     work().catch((error: Error) => {
-      if (generation === this.generation) { this.notifyError(redact(errorText(error))); }
+      if (generation === this.generation) { this.notifyError(this.networkActionError(redact(errorText(error)))); }
       this.runtime.report(error);
     }).finally(() => {
       // 先刷新数据再释放 busy，确保开关等受控组件对齐到新状态而不是旧快照。
       if (generation === this.generation && this.opened) { this.refresh(); }
       this.busy = false;
     });
+  }
+  label(chinese: string, english: string): string {
+    return this.isEnglish() ? english : chinese;
+  }
+  private isEnglish(): boolean {
+    if (this.config.language !== 'system') { return this.config.language === 'en'; }
+    const language: string = this.info.fields.find(item => item.label === '语言')?.value ?? '';
+    return /^en(?:[-_]|$)/i.test(language);
+  }
+  private networkActionError(message: string): string {
+    switch (message) {
+      case 'MOCK_RULE_FILE_FORMAT': return this.label('模拟规则文件格式错误。', 'The mock rules file is not valid.');
+      case 'MOCK_RULE_FILE_LIMIT': return this.label('模拟规则文件超出大小或条数限制。', 'The mock rules file exceeds the size or rule limit.');
+      case 'MOCK_RULE_INVALID': return this.label('模拟规则无效，请检查输入。', 'Check the fields in the mock rule.');
+      case 'MOCK_RULE_LIMIT': return this.label('已达到规则数量上限。', 'The mock rule limit has been reached.');
+      case 'MOCK_RULE_MISSING': return this.label('模拟规则已不存在。', 'This mock rule no longer exists.');
+      case 'MOCK_HOST_RULE_READONLY': return this.label('宿主规则只读。', 'Host rules are read-only.');
+      case 'MOCK_SCENARIO': return this.label('该旧场景不可用。', 'This legacy scenario is unavailable.');
+      case 'HAR_FORMAT': return this.label('HAR 文件格式错误。', 'The HAR file is not valid.');
+      case 'HAR_LIMIT':
+      case 'HAR 大小须为2B–8MiB': return this.label('HAR 大小须为 2 B–8 MiB。', 'A HAR file must be 2 B–8 MiB.');
+      case 'HAR 读取不完整': return this.label('HAR 读取不完整。', 'The HAR file could not be read in full.');
+      case '文件大小须为2B–256KiB': return this.label('规则文件大小须为 2 B–256 KiB。', 'A rules file must be 2 B–256 KiB.');
+      case '文件读取不完整': return this.label('规则文件读取不完整。', 'The rules file could not be read in full.');
+      case 'NETWORK_ADAPTER_MISSING': return this.label('请求没有已注册的网络适配器。', 'No registered adapter can send this request.');
+      case 'NETWORK_ORIGIN_DENIED': return this.label('目标地址不在宿主允许范围内。', 'The host does not allow this destination.');
+      case 'NETWORK_REQUEST_INVALID': return this.label('请求格式无效，请检查输入。', 'Check the request fields.');
+      case 'NETWORK_OFFLINE': return this.label('当前模拟为断网。', 'The simulated network is offline.');
+      case 'REPLAY_RECORD_MISSING': return this.label('这条请求已不在记录中。', 'This request is no longer in the log.');
+      default: return message;
+    }
   }
   /** 统一提示出口：成功信息走 Toast，不再占用面板布局。 */
   notify(message: string): void {
@@ -351,24 +397,56 @@ export class DebugPanelModel {
     } catch (_) { /* 模型回归没有 UIContext，提示静默即可。 */ }
   }
   notifyError(message: string): void {
-    this.error = message; this.message = '';
-    if (!message) { return; }
-    const text: string = '操作未完成：' + message;
+    const safeMessage = redact(message);
+    this.error = safeMessage; this.message = '';
+    if (!safeMessage) { return; }
+    const text: string = this.label('操作未完成：', 'Action failed: ') + safeMessage;
+    const brief = text.length > 200 ? text.slice(0, 200) + '…' : text;
+    const generation = this.generation;
     try {
-      this.ui.getPromptAction().showToast({ message: text.length > 200 ? text.slice(0, 200) + '…' : text,
-        duration: 2500 });
+      if (accessibility.isScreenReaderOpenSync()) {
+        const event: accessibility.EventInfo = {
+          type: 'announceForAccessibilityNotInterrupt',
+          bundleName: this.runtime.identity.bundle,
+          triggerAction: 'common',
+          textAnnouncedForAccessibility: brief
+        };
+        accessibility.sendAccessibilityEvent(event).catch(() => {
+          if (generation === this.generation && this.error === safeMessage) { this.showErrorToast(brief); }
+        });
+        return;
+      }
+    } catch (_) { /* 不支持读屏查询或事件发送时，仍提供系统提示。 */ }
+    this.showErrorToast(brief);
+  }
+  private showErrorToast(text: string): void {
+    try {
+      this.ui.getPromptAction().showToast({ message: text, duration: 2500 });
     } catch (_) { /* 同上。 */ }
   }
   setNetworkCondition(condition: NetworkCondition): void {
     this.run(async () => {
       this.runtime.network.setCondition(condition);
-      this.notify('网络条件：' + condition);
+      this.networkCondition = condition;
+      this.notify(this.label('网络条件：', 'Network condition: ') + this.networkConditionLabel(condition));
+    });
+  }
+  networkConditionLabel(condition: NetworkCondition): string {
+    if (condition === 'slow') { return this.label('慢速', 'Slow'); }
+    if (condition === 'offline') { return this.label('断网', 'Offline'); }
+    return this.label('正常', 'Normal');
+  }
+  selectLegacyScenario(value: string): void {
+    this.run(async () => {
+      const divider = value.indexOf(':');
+      this.runtime.network.selectScenario(value.slice(0, divider), value.slice(divider + 1));
+      this.notify(this.label('已选择：', 'Selected: ') + value);
     });
   }
   /** 时间旅行需要宿主提供写回函数，并且每次执行前确认。 */
   travelState(id: string, index: number): void {
     this.run(async () => {
-      const confirmed = await this.confirm('回放状态', '将把历史值写回宿主，并记录一次状态更新。');
+      const confirmed = await this.confirm(this.label('回放状态', 'Replay state'), this.label('将把历史值写回宿主，并记录一次状态更新。', 'Writes the historical value back to the host and records a state update.'));
       if (confirmed) { this.runtime.states.travel(id, index, true); }
     });
   }
@@ -376,8 +454,8 @@ export class DebugPanelModel {
     const generation = this.generation;
     const answer = await this.ui.getPromptAction().showDialog({
       title: title, message: message,
-      buttons: [{ text: '取消', color: $r('sys.color.font_secondary') },
-        { text: '确认', color: $r('sys.color.font_emphasize') }]
+      buttons: [{ text: this.label('取消', 'Cancel'), color: $r('sys.color.font_secondary') },
+        { text: this.label('确认', 'Confirm'), color: $r('sys.color.font_emphasize') }]
     });
     return answer.index === 1 && generation === this.generation && this.opened && !this.disposed;
   }
@@ -395,6 +473,7 @@ export class DebugPanelModel {
     this.webs = this.runtime.web.list(); this.plugins = this.runtime.plugins.list();
     this.extensionList = this.runtime.extensions.list();
     this.mockRules = this.runtime.network.listMockRules();
+    this.networkCondition = this.runtime.network.currentCondition();
     if (this.activePlugin && !this.plugins.some((plugin: PluginDescriptor) => plugin.id === this.activePlugin)) {
       // Unregister already releases the plugin; only discard the panel's stale presentation.
       this.activePlugin = ''; this.selectedPlugin = ''; this.pluginContent = '';
@@ -434,7 +513,9 @@ export class DebugPanelModel {
     this.designProbe.capture(this.context, this.ui, tree).then((snapshot: DesignSnapshot) => {
       if (this.opened && generation === this.generation) { this.design = snapshot; }
     }).catch((error: Error) => {
-      if (this.opened && generation === this.generation) { this.notifyError('设计证据采集失败：' + errorText(error)); }
+      if (this.opened && generation === this.generation) {
+        this.notifyError(this.label('设计证据采集失败：', 'Could not collect design evidence: ') + errorText(error));
+      }
     }).finally(() => {
       if (generation === this.generation) { this.designLoading = false; }
     });
@@ -460,12 +541,14 @@ export class DebugPanelModel {
   }
   mockRuleSummary(rule: MockRule): string {
     const method = rule.match.method || 'ANY';
-    const target = rule.match.urlPattern || (rule.match.interfaceId ? 'interface=' + rule.match.interfaceId : '全部请求');
+    const target = rule.match.urlPattern ||
+      (rule.match.interfaceId ? 'interface=' + rule.match.interfaceId : this.label('全部请求', 'All requests'));
     return method + ' ' + target + ' · ' + rule.response.status +
       (rule.response.delayMs ? ' · ' + rule.response.delayMs + 'ms' : '') +
-      ' · 命中 ' + rule.hits + (rule.maxHits ? '/' + rule.maxHits : '');
+      this.label(' · 命中 ', ' · Hits ') + rule.hits + (rule.maxHits ? '/' + rule.maxHits : '');
   }
   openMockRule(rule?: MockRule): void {
+    this.error = '';
     if (rule) {
       this.mockRuleId = rule.id; this.mockRuleName = rule.name;
       this.mockRulePriority = String(rule.priority); this.mockRuleEnabled = rule.enabled;
@@ -489,10 +572,11 @@ export class DebugPanelModel {
   closeMockRule(): void { this.mockEditorOpen = false; }
   saveMockRule(): void {
     this.run(async () => {
-      const headers = this.mockRuleHeaders.trim() ? parseRequestHeaders(this.mockRuleHeaders) : [];
+      const headers = this.mockRuleHeaders.trim() ? parseRequestHeaders(this.mockRuleHeaders, this.isEnglish()) : [];
       const rule = new MockRule();
       rule.id = this.mockRuleId || 'mock-' + Date.now();
-      rule.name = this.mockRuleName.trim() || ((this.mockRuleMethod || 'ANY') + ' ' + (this.mockRuleUrl || '全部请求'));
+      rule.name = this.mockRuleName.trim() || ((this.mockRuleMethod || 'ANY') + ' ' +
+        (this.mockRuleUrl || this.label('全部请求', 'All requests')));
       rule.enabled = this.mockRuleEnabled;
       rule.priority = Number(this.mockRulePriority) || 0;
       rule.match = {
@@ -517,31 +601,35 @@ export class DebugPanelModel {
       const saved = await this.flushMockRuleChanges();
       this.mockEditorOpen = false;
       this.mockRules = this.runtime.network.listMockRules();
-      this.notify((saved ? '已保存模拟规则：' : '仅在当前会话应用：') + rule.name);
+      this.notify((saved ? this.label('已保存模拟规则：', 'Mock rule saved: ') :
+        this.label('仅在当前会话应用：', 'Applied for this session only: ')) + rule.name);
     });
   }
   async flushMockRuleChanges(): Promise<boolean> {
     try {
       return await this.runtime.network.flushMockRules();
     } catch (error) {
-      throw new Error('当前会话已更新，写入失败：' + errorText(error as Error));
+      throw new Error(this.label('当前会话已更新，写入失败：', 'Session updated, but saving failed: ') + errorText(error as Error));
     }
   }
   removeMockRule(id?: string): void {
     this.run(async () => {
       const target = id || this.mockRuleId;
-      if (!target) { throw new Error('未选择规则'); }
+      if (!target) { throw new Error(this.label('未选择规则', 'No mock rule selected')); }
       this.runtime.network.removeMockRule(target);
       this.mockEditorOpen = false;
       this.mockRules = this.runtime.network.listMockRules();
-      this.notify(await this.flushMockRuleChanges() ? '已删除模拟规则' : '仅从当前会话删除规则');
+      this.notify(await this.flushMockRuleChanges() ? this.label('已删除模拟规则', 'Mock rule deleted') :
+        this.label('仅从当前会话删除规则', 'Rule deleted for this session only'));
     });
   }
   toggleMockRule(id: string, enabled: boolean): void {
     this.run(async () => {
       this.runtime.network.setMockRuleEnabled(id, enabled);
       this.mockRules = this.runtime.network.listMockRules();
-      if (!await this.flushMockRuleChanges()) { this.notify('仅在当前会话更新规则'); }
+      if (!await this.flushMockRuleChanges()) {
+        this.notify(this.label('仅在当前会话更新规则', 'Rule updated for this session only'));
+      }
     });
   }
   draftMockFromRequest(record: NetworkRecord): void {
@@ -555,21 +643,41 @@ export class DebugPanelModel {
   }
   async importMockRules(): Promise<void> {
     const text = await this.files.readTextFile(['JSON|.json']);
-    if (text === undefined) { this.notify('已取消导入'); return; }
+    if (text === undefined) { this.notify(this.label('已取消导入', 'Import canceled')); return; }
     const count = this.runtime.network.importMockRules(text);
     this.mockRules = this.runtime.network.listMockRules();
     const saved = await this.flushMockRuleChanges();
-    this.notify((saved ? '已导入 ' : '仅导入当前会话 ') + count + ' 条规则');
+    this.notify(saved ? this.label('已导入 ' + count + ' 条规则', 'Imported rules: ' + count) :
+      this.label('仅导入当前会话 ' + count + ' 条规则', 'Rules imported for this session only: ' + count));
   }
   async exportMockRules(): Promise<void> {
     this.exportPath = await this.runtime.exporter.writeText('mock', this.runtime.network.exportMockRules());
-    this.notify('规则文件已生成，可点页头“另存”保存');
+    this.notify(this.label('规则文件已生成，可点页头“另存”保存', 'Rules file ready. Choose Save as in the header.'));
   }
-  extensionDescriptor(): ExtensionDescriptor | undefined {
-    return this.extensionList.find((item: ExtensionDescriptor) => 'ext:' + item.id === this.module);
+  clearPanelMockRules(): void {
+    this.run(async () => {
+      if (!await this.confirm(this.label('清空模拟规则', 'Clear mock rules'),
+        this.label('只删除面板创建的规则；宿主注册的规则保留。', 'Only panel rules will be deleted. Host rules will be kept.'))) {
+        return;
+      }
+      this.runtime.network.clearPanelMockRules();
+      this.mockRules = this.runtime.network.listMockRules();
+      this.notify(await this.flushMockRuleChanges() ? this.label('已清空面板规则，宿主规则保留',
+        'Panel rules cleared. Host rules were kept.') : this.label('仅清空当前会话的面板规则',
+        'Panel rules cleared for this session only.'));
+    });
   }
-  extensionDescriptorOrEmpty(): ExtensionDescriptor {
-    return this.extensionDescriptor() ?? new ExtensionDescriptor();
+  mockRestoreNotice(): string {
+    const notice = this.runtime.network.mockRestoreNotice();
+    const prefix = '规则恢复失败：';
+    return notice.startsWith(prefix) ? this.label(prefix, 'Mock rules could not be restored: ') +
+      this.networkActionError(notice.slice(prefix.length)) : notice;
+  }
+  extensionDescriptor(id: string = this.module.slice('ext:'.length)): ExtensionDescriptor | undefined {
+    return this.extensionList.find((item: ExtensionDescriptor) => item.id === id);
+  }
+  extensionDescriptorOrEmpty(id: string): ExtensionDescriptor {
+    return this.extensionDescriptor(id) ?? new ExtensionDescriptor();
   }
   currentEnvironment(): EnvironmentDefinition | undefined {
     return this.runtime.configuration.listEnvironments().find((item: EnvironmentDefinition) =>
@@ -588,7 +696,7 @@ export class DebugPanelModel {
     return /credential|access[_-]?key(?:[_-]?id)?|secret[_-]?key|client[_-]?secret|private[_-]?key|id[_-]?(?:card|number)|identity[_-]?card|passport(?:[_-]?no)?|token|secret|password|cookie|authorization|api[_-]?key/i.test(key);
   }
   openEnvEditor(environmentId: string, key: string, value: ConfigValue): void {
-    if (this.sensitiveKey(key)) { this.notify('敏感配置只读，不在面板编辑'); return; }
+    if (this.sensitiveKey(key)) { this.notify(this.label('敏感配置只读，不在面板编辑', 'Sensitive settings are read-only in this panel')); return; }
     this.envEditEnvironment = environmentId; this.envEditKey = key; this.envEditValue = String(value);
     this.envEditorOpen = true;
   }
@@ -598,31 +706,31 @@ export class DebugPanelModel {
       const environmentId = this.envEditEnvironment, key = this.envEditKey;
       const environment = this.runtime.configuration.listEnvironments().find((item: EnvironmentDefinition) =>
         item.id === environmentId);
-      if (!environment) { throw new Error('环境不存在'); }
+      if (!environment) { throw new Error(this.label('环境不存在', 'Environment does not exist')); }
       const flag = this.runtime.configuration.listFlags().find((item: FlagDefinition) => item.key === key);
       const base = environment.values.find((entry: ConfigEntry) => entry.key === key);
       const expected: ConfigValue | undefined = flag?.defaultValue ?? base?.value;
-      if (expected === undefined) { throw new Error('配置项不存在'); }
+      if (expected === undefined) { throw new Error(this.label('配置项不存在', 'Setting does not exist')); }
       let parsed: ConfigValue = this.envEditValue;
       if (typeof expected === 'number') {
         const numberValue = Number(this.envEditValue);
-        if (!this.envEditValue.trim() || !Number.isFinite(numberValue)) { throw new Error('请输入有效数字'); }
+        if (!this.envEditValue.trim() || !Number.isFinite(numberValue)) { throw new Error(this.label('请输入有效数字', 'Enter a valid number')); }
         parsed = numberValue;
       } else if (typeof expected === 'boolean') {
-        if (!['true', 'false'].includes(this.envEditValue)) { throw new Error('请输入 true 或 false'); }
+        if (!['true', 'false'].includes(this.envEditValue)) { throw new Error(this.label('请输入 true 或 false', 'Enter true or false')); }
         parsed = this.envEditValue === 'true';
       }
-      if (!await this.confirm('保存环境配置', '将重建调试运行时以应用新的数据源/域名。未保存的输入可能丢失。')) { return; }
+      if (!await this.confirm(this.label('保存环境配置', 'Save environment settings'), this.label('将重建调试运行时以应用新的数据源/域名。未保存的输入可能丢失。', 'This rebuilds the runtime to apply the new data source or domain. Unsaved input may be lost.'))) { return; }
       await this.runtime.configuration.setEnvironmentValue(environmentId, key, parsed);
       this.envEditorOpen = false;
-      this.notify('环境配置已保存');
+      this.notify(this.label('环境配置已保存', 'Environment settings saved'));
     });
   }
   resetEnvValues(): void {
     this.run(async () => {
-      if (!await this.confirm('恢复环境默认值', '只清除当前环境的用户覆盖，恢复宿主注册值。')) { return; }
+      if (!await this.confirm(this.label('恢复环境默认值', 'Restore environment defaults'), this.label('只清除当前环境的用户覆盖，恢复宿主注册值。', 'Clears overrides for this environment and restores the values registered by the host.'))) { return; }
       await this.runtime.configuration.resetEnvironmentValues(this.config.environment);
-      this.notify('已恢复当前环境默认值');
+      this.notify(this.label('已恢复当前环境默认值', 'Defaults restored for this environment'));
     });
   }
   private pathOf(url: string): string {
@@ -647,21 +755,27 @@ export class DebugPanelModel {
   }
   async importHar(): Promise<void> {
     const text = await this.files.readHar();
-    if (text === undefined) { this.notify('已取消导入'); return; }
+    if (text === undefined) { this.notify(this.label('已取消导入', 'Import canceled')); return; }
     const count = this.runtime.network.importHar(text);
     this.refreshNetwork();
-    this.notify(count ? '已导入 ' + count + ' 条请求' : '没有可导入的有效请求');
+    this.notify(count ? this.label('已导入 ' + count + ' 条请求', 'Requests imported: ' + count) :
+      this.label('没有可导入的有效请求', 'No valid requests to import'));
   }
   /** vConsole 控制只支持已注入页面；结果按能力探测显式回报。 */
   webConsole(id: string, action: string): void {
     this.run(async () => {
       const result = await this.runtime.web.console(id, action);
-      const label = action === 'show' ? '显示控制台' : action === 'hide' ? '隐藏控制台' : '卸载注入';
-      const reason: string = result.startsWith('rejected:') ? '：' + result.slice(9) :
-        result.startsWith('error:') ? '：' + result.slice(6) : '';
-      this.notify(result === 'ok' ? '已' + label :
-        result === 'unavailable' ? label + '失败：页面尚未注入，或页面内控制台未开启' :
-        result === 'unsupported' ? label + '失败：当前 vConsole 不支持该操作，可尝试重新注入' : label + '失败' + reason);
+      const label = action === 'show' ? this.label('显示控制台', 'Show console') :
+        action === 'hide' ? this.label('隐藏控制台', 'Hide console') : this.label('卸载注入', 'Remove injection');
+      const separator = this.label('：', ': ');
+      const reason: string = result.startsWith('rejected:') ? separator + result.slice(9) :
+        result.startsWith('error:') ? separator + result.slice(6) : '';
+      this.notify(result === 'ok' ? this.label('已' + label, label + ' completed.') :
+        result === 'unavailable' ? label + this.label('失败：页面尚未注入，或页面内控制台未开启',
+          ' failed: The page has no injection or its console is disabled.') :
+        result === 'unsupported' ? label + this.label('失败：当前 vConsole 不支持该操作，可尝试重新注入',
+          ' failed: vConsole does not support this action. Try injecting again.') :
+          label + this.label('失败', ' failed') + reason);
     });
   }
   openWeb(id: string): void {
@@ -718,32 +832,33 @@ export class DebugPanelModel {
     if (!this.webId) { return; }
     const id = this.webId, revision = this.webRevision, script = this.webEvalScript;
     this.run(async () => {
-      if (!script.trim()) { throw new Error('脚本为空'); }
-      if (!await this.confirm('执行页面脚本', '脚本将在已授权页面上下文执行，可能修改页面状态。仅限本地调试。') ||
+      if (!script.trim()) { throw new Error(this.label('脚本为空', 'Enter a script')); }
+      if (!await this.confirm(this.label('执行页面脚本', 'Run page script'), this.label('脚本将在已授权页面上下文执行，可能修改页面状态。仅限本地调试。', 'Runs the script on the authorized page and may change its state. For local debugging only.')) ||
         revision !== this.webRevision) { return; }
       const result = await this.runtime.web.evaluate(id, script, true);
       if (revision !== this.webRevision) { return; }
       this.webEvalResult = result;
       this.notify(this.webEvalResult.startsWith('rejected:') || this.webEvalResult.startsWith('error:') ||
         this.webEvalResult === 'unsupported' || this.webEvalResult === 'unavailable' ?
-        '脚本未执行：' + this.webEvalResult : '脚本已执行');
+        this.label('脚本未执行：', 'Script did not run: ') + this.webEvalResult :
+        this.label('脚本已执行', 'Script executed'));
     });
   }
   snapshotWeb(): void {
     if (!this.webId) { return; }
     const id = this.webId, revision = this.webRevision;
     this.run(async () => {
-      if (!await this.confirm('页面快照', '页面截图可能包含敏感信息，仅在本地调试使用。') ||
+      if (!await this.confirm(this.label('页面快照', 'Page snapshot'), this.label('页面截图可能包含敏感信息，仅在本地调试使用。', 'The screenshot may contain sensitive information. Use it for local debugging only.')) ||
         revision !== this.webRevision) { return; }
       this.releaseWebSnapshot();
       const snapshot = await this.runtime.web.snapshot(id);
       if (!snapshot) {
-        if (revision === this.webRevision) { this.notify('页面未返回可用快照'); }
+        if (revision === this.webRevision) { this.notify(this.label('页面未返回可用快照', 'The page returned no usable snapshot')); }
         return;
       }
       if (revision !== this.webRevision) { await snapshot.release(); return; }
       this.webSnapshot = snapshot;
-      this.notify('页面快照已生成');
+      this.notify(this.label('页面快照已生成', 'Page snapshot ready'));
     });
   }
   timeline(): RuntimeEvent[] {
@@ -888,15 +1003,24 @@ export class DebugPanelModel {
   async mutateStorage(operation: StorageOperation): Promise<void> {
     const plan = await this.runtime.storage.prepare(this.resourceId, operation, this.editKey, this.editValue, this.backup);
     this.storagePlan = plan;
-    if (!await this.confirm('确认存储操作', plan.operation + '\n目标：' + plan.resourceId + '\n范围：' +
-      plan.scope + '\n键：' + (plan.key || '整个注册资源') + '\n备份：' + (plan.backup ? '先生成脱敏快照' : '不备份'))) {
+    const action = plan.operation === 'set' ? this.label('修改记录', 'Edit record') :
+      plan.operation === 'delete' ? this.label('删除记录', 'Delete record') :
+        plan.operation === 'clear' ? this.label('清空资源', 'Clear resource') : this.label('删除资源', 'Delete resource');
+    const target = this.resources.find((item: StorageDescriptor) => item.id === plan.resourceId)?.label ?? plan.resourceId;
+    const backupHint = plan.backup ? this.label('先生成脱敏快照', 'Create a redacted copy first') :
+      this.label('不备份', 'No backup');
+    if (!await this.confirm(this.label('确认存储操作', 'Confirm storage action'),
+      action + this.label('\n目标：', '\nTarget: ') + target + ' (' + plan.resourceId + ')' +
+      this.label('\n范围：', '\nScope: ') + plan.scope + this.label('\n键：', '\nKey: ') +
+      (plan.key || this.label('整个注册资源', 'Entire registered resource')) +
+      this.label('\n备份：', '\nBackup: ') + backupHint)) {
       this.storagePlan = undefined; return;
     }
     const result = await this.runtime.storage.execute(plan.id, true, async (backup: string) => {
       this.exportPath = await this.runtime.exporter.writeText('backup', backup);
     });
     this.storagePlan = undefined; this.backupText = result.backup;
-    this.notify('操作完成' + (result.backup ? '；脱敏备份可另存，不含已移除的敏感值' : ''));
+    this.notify(this.label('操作完成', 'Action complete') + (result.backup ? this.label('；脱敏备份可另存，不含已移除的敏感值', '. A redacted backup can be saved separately; removed sensitive values are excluded.') : ''));
     if (operation === 'delete-resource') { this.closeResource(); return; }
     await this.readResource(result.resourceId);
   }
@@ -927,11 +1051,16 @@ export class DebugPanelModel {
   }
   async send(): Promise<void> {
     const request: NetworkRequest = { adapterId: this.adapter, interfaceId: this.interfaceId, url: this.requestUrl,
-      method: this.requestMethod.toUpperCase(), body: this.requestBody, headers: parseRequestHeaders(this.requestHeaders),
+      method: this.requestMethod.toUpperCase(), body: this.requestBody,
+      headers: parseRequestHeaders(this.requestHeaders, this.isEnglish()),
       traceId: 'panel-' + Date.now() };
-    if (request.url.includes('[redacted]') || request.body.includes('[redacted]')) { throw new Error('请替换脱敏占位值'); }
-    if (!await this.confirm('发送请求', request.method + ' ' + redact(request.url) +
-      '\n当前环境：' + this.config.environment + '\n请求通过已注册客户端发送，可能改变服务端数据。')) { return; }
+    if (request.url.includes('[redacted]') || request.body.includes('[redacted]')) {
+      throw new Error(this.label('请替换脱敏占位值', 'Replace the redacted placeholders'));
+    }
+    if (!await this.confirm(this.label('发送请求', 'Send request'), request.method + ' ' + redact(request.url) +
+      this.label('\n当前环境：', '\nEnvironment: ') + this.config.environment +
+      this.label('\n请求通过已注册客户端发送，可能改变服务端数据。',
+        '\nThe registered client will send this request. It may change server data.'))) { return; }
     const result = this.selectedRequest ?
       await this.runtime.network.replay(this.selectedRequest.id, request, true) : await this.runtime.network.request(request);
     this.resetRequestScroll();
@@ -957,11 +1086,11 @@ export class DebugPanelModel {
   async exportIssue(raw: boolean = false, crashId: string = ''): Promise<void> {
     const preview = this.runtime.exporter.preview(this.runtime.journal, this.runtime.events, this.runtime.performance,
       this.runtime.faults, raw, crashId);
-    if (!await this.confirm('导出证据清单', preview)) { return; }
-    if (raw && !await this.confirm('导出原始 Heap', '原始 Heap 可能包含业务数据和凭证，无法保证脱敏。仅在明确授权的本地分析中使用。')) { return; }
+    if (!await this.confirm(this.label('导出证据清单', 'Export evidence list'), preview)) { return; }
+    if (raw && !await this.confirm(this.label('导出原始 Heap', 'Export raw heap'), this.label('原始 Heap 可能包含业务数据和凭证，无法保证脱敏。仅在明确授权的本地分析中使用。', 'The raw heap may contain private or credential data and cannot be guaranteed redacted. Use only for authorized local analysis.'))) { return; }
     this.exportPath = await this.runtime.exporter.create(this.runtime.journal, this.runtime.events, this.runtime.network,
       this.runtime.performance, this.runtime.faults, this.runtime.infoSnapshot, raw, raw, crashId);
-    this.notify('问题包已生成，可点页头“另存”保存');
+    this.notify(this.label('问题包已生成，可点页头“另存”保存', 'Issue bundle ready. Choose Save as in the header.'));
   }
   async exportText(kind: string): Promise<void> {
     const text = kind === 'logs' ? this.runtime.events.exportLogs() : kind === 'network' ? this.runtime.network.exportHar() :
@@ -970,12 +1099,12 @@ export class DebugPanelModel {
         timings: this.runtime.performance.timings(), captures: this.runtime.performance.snapshots() }) :
       kind === 'backup' ? this.backupText : this.runtime.info.template(this.runtime.infoSnapshot);
     this.exportPath = await this.runtime.exporter.writeText(kind, text);
-    this.notify('文件已生成，可点页头“另存”保存');
+    this.notify(this.label('文件已生成，可点页头“另存”保存', 'File ready. Choose Save as in the header.'));
   }
   setPerformanceOptions(): void {
     this.runtime.performance.setOptions({ heavy: this.perfHeavyMetrics, gc: this.perfGcMetrics,
       graphics: this.perfGraphicsMetrics, battery: this.perfBatteryMetrics });
-    this.notify('性能指标选项已更新');
+    this.notify(this.label('性能指标选项已更新', 'Performance metrics updated'));
   }
   async saveExport(): Promise<void> {
     const path: string = this.exportPath;
@@ -988,7 +1117,7 @@ export class DebugPanelModel {
     const saved: boolean = await this.files.save(path);
     if (saved && this.exportPath === path) { this.exportPath = ''; }
     if (generation !== this.generation || !this.opened) { return; }
-    this.notify(saved ? '已保存到选定位置' : '已取消保存');
+    this.notify(saved ? this.label('已保存到选定位置', 'Saved to the selected location') : this.label('已取消保存', 'Save canceled'));
   }
   async saveRawHeap(capture: CaptureRecord): Promise<void> {
     if (!capture.raw || capture.error || capture.format !== 'heapsnapshot' ||
@@ -996,9 +1125,9 @@ export class DebugPanelModel {
         item.timestamp === capture.timestamp && item.path === capture.path && item.raw && !item.error)) {
       throw new Error('HEAP_CAPTURE_UNAVAILABLE');
     }
-    if (!await this.confirm('另存原始 Heap', '原始 Heap 可能含业务值和凭证，无法保证脱敏。仅供明确授权的本地分析；请选择保存位置。')) { return; }
+    if (!await this.confirm(this.label('另存原始 Heap', 'Save raw heap as'), this.label('原始 Heap 可能含业务值和凭证，无法保证脱敏。仅供明确授权的本地分析；请选择保存位置。', 'The raw heap may contain private or credential data and cannot be guaranteed redacted. Choose a save location for authorized local analysis.'))) { return; }
     this.notify(await this.files.saveRawHeap(capture.path, this.runtime.identity.module, true) ?
-      '原始 Heap 已保存，可在 Profiler 中打开' : '已取消保存原始 Heap');
+      this.label('原始 Heap 已保存，可在 Profiler 中打开', 'Raw heap saved. Open it in Profiler.') : this.label('已取消保存原始 Heap', 'Raw heap save canceled'));
   }
   async importIssue(): Promise<void> {
     const generation = this.generation;
@@ -1007,7 +1136,7 @@ export class DebugPanelModel {
     const value = await this.runtime.exporter.open(bytes);
     if (generation !== this.generation || !this.opened) { return; }
     this.replay = value; this.detail = undefined; this.crashDetail = undefined; this.timelinePage = 0;
-    this.timelineTab = value.faultText ? 'crash' : 'trace'; this.notify('已校验：只读回放');
+    this.timelineTab = value.faultText ? 'crash' : 'trace'; this.notify(this.label('已校验：只读回放', 'Verified: read-only replay'));
   }
   inspect(): void {
     this.tree = this.runtime.inspector(this.windowId).snapshot(this.componentProfile);

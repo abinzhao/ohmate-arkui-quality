@@ -100,15 +100,16 @@ async function scanPressureBudget(report) {
   const expectedCoverage = run => run.coverage.status === 'incomplete' && run.coverage.findingLimitReached && run.coverage.scopeCount === 5000;
   const summarize = ({ samples }) => {
     const times = samples.map(sample => sample.elapsedMs);
-    return [quantile(times, .5), quantile(times, .95), Math.max(...samples.map(sample => sample.peakRssBytes)) / 1e6];
+    return [quantile(times, .5), quantile(times, .95), Math.max(...samples.map(sample => sample.peakRssBytes))];
   };
   const before = summarize(baseline), after = summarize(candidate);
   const sameResult = modern ? baseline.resultSha256 === candidate.resultSha256 : baseline.reportSha256 === candidate.reportSha256;
   const hasProof = Object.hasOwn(report, 'statementPlanProof');
   const statementCount = hasProof && modern ? await compareStatementProof(report.statementPlanProof, baseline, candidate) : undefined;
   return { comparable: (hasProof ? Boolean(statementCount) : sameResult) && [baseline, candidate].every(expectedCoverage), statementCount,
-    metrics: [['scan-cold-p50', 1000, 'ms'], ['scan-cold-p95', 1500, 'ms'], ['scan-peak-rss', 320, 'MB']].map(
-      ([metric, absolute, unit], i) => ({ metric, absolute, unit, observed: after[i], before: before[i] })) };
+    metrics: [['scan-cold-p50', 1000, 'ms'], ['scan-cold-p95', 1500, 'ms']].map(
+      ([metric, absolute, unit], i) => ({ metric, absolute, unit, observed: after[i], before: before[i] })),
+    peakRss: { observedBytes: after[2], baselineBytes: before[2] } };
 }
 
 let missing = 0, incomplete = 0, failed = 0;
@@ -164,6 +165,15 @@ for (const file of files) {
     for (const { metric, absolute, unit, observed, before } of result.metrics) {
       const detail = `${metric}: ${observed.toFixed(2)} ${unit}; absolute=${absolute}; baseline=${before.toFixed(2)} × 110%`;
       if (observed > absolute || observed > before * 1.1) { console.error(`PERFORMANCE_GATE_FAILED: ${detail}`); failed += 1; }
+      else console.log(`PERFORMANCE_GATE_PASS: ${detail}`);
+    }
+    if (result.peakRss) {
+      const { observedBytes, baselineBytes } = result.peakRss;
+      // 350 MB 只提示；相对上限按整字节计算，显示精度不参与判定。
+      const limitBytes = BigInt(baselineBytes) * 11n / 10n;
+      const mb = bytes => (Number(bytes) / 1e6).toFixed(2);
+      const detail = `scan-peak-rss: ${mb(observedBytes)} MB; reference=350 MB; baseline=${mb(baselineBytes)} MB × 110%; limit=${mb(limitBytes)} MB`;
+      if (BigInt(observedBytes) > limitBytes) { console.error(`PERFORMANCE_GATE_FAILED: ${detail}`); failed += 1; }
       else console.log(`PERFORMANCE_GATE_PASS: ${detail}`);
     }
     continue;

@@ -123,7 +123,7 @@ try {
     report.cases.push(record); save();
     if (id === 'native') tap('触发 Native Crash');
     else {
-      tap('FaultLab'); tap('lab-section-crashes');
+      tap('demo-route-FaultLab'); tap('lab-section-crashes');
       const freezeButton = freezeExit ? 'lab-freeze-exit' : freezeWatchdog ? 'lab-freeze-watchdog' : 'lab-freeze-block';
       let queuedInput;
       if (freezeExit) {

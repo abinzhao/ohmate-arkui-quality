@@ -1,6 +1,7 @@
 import { DEBUG, QUALLENS_DEBUG_KIT, QUALLENS_APPLICATION_BUILD_ID } from 'BuildProfile';
 import { common } from '@kit.AbilityKit';
 import { AppStorageV2, window } from '@kit.ArkUI';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { HdsNavigation, HdsNavDestination } from '@kit.UIDesignKit';
 import { webview } from '@kit.ArkWeb';
 import { DemoState } from '../DemoState';
@@ -46,6 +47,22 @@ struct Index {
   }
   onBackPress(): boolean { return this.session?.back() ?? false; }
   private text(chinese: string, english: string): string { return this.state.english ? english : chinese; }
+  private pageTitle(name: string): string {
+    if (name === 'FaultLab') { return this.text('故障实验', 'Fault lab'); }
+    if (name === 'WebDemo') { return this.text('网页调试', 'Web debugging'); }
+    if (name === 'PrivateDemo') { return this.text('隐私页面', 'Private page'); }
+    return this.text('状态详情', 'State details');
+  }
+  private scenarioTitle(scenario: string): string {
+    if (scenario === 'local') { return this.text('读本地样本', 'Local sample'); }
+    if (scenario === 'cache') { return this.text('读内存缓存', 'Memory cache'); }
+    if (scenario === 'network') { return this.text('回环请求', 'Loopback request'); }
+    if (scenario === 'success') { return this.text('模拟成功', 'Simulate success'); }
+    if (scenario === 'empty') { return this.text('模拟空结果', 'Simulate empty result'); }
+    if (scenario === 'error') { return this.text('模拟 503', 'Simulate HTTP 503'); }
+    if (scenario === 'timeout') { return this.text('模拟超时', 'Simulate timeout'); }
+    return this.text('模拟迟到响应', 'Simulate late response');
+  }
   private run(work: () => Promise<void>): void {
     if (this.state.busy) { return; }
     this.state.busy = true;
@@ -57,6 +74,7 @@ struct Index {
     context.getApplicationContext().setFontSizeScale(scale);
   }
   private async changeOrientation(orientation: window.Orientation): Promise<void> {
+    if (deviceInfo.deviceType === deviceInfo.DeviceTypes.TYPE_2IN1) { return; }
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
     const main = await window.getLastWindow(context);
     if (!this.live) { return; }
@@ -75,9 +93,10 @@ struct Index {
     }
   }
   @Builder
-  private action(label: () => string, click: () => void) {
-    Button(label()).constraintSize({ minHeight: 44 }).fontSize(14).onClick(click)
-      .enabled(this.state.ready && !this.state.busy).margin({ right: 8, bottom: 8 })
+  private action(label: () => string, click: () => void, requiresEnabled: boolean = false, id: string = '') {
+    Button(label()).constraintSize({ minWidth: 48, minHeight: 48, maxWidth: '100%' }).fontSize(14).onClick(click)
+      .enabled(this.state.ready && !this.state.busy && (!requiresEnabled || this.state.enabled))
+      .id(id).margin({ right: 8, bottom: 8 })
   }
   @Builder
   private destination(name: string) {
@@ -96,7 +115,7 @@ struct Index {
             .fontColor($r('sys.color.font_secondary'))
         }.padding(24).width('100%')
       }
-    }.titleBar({ content: { title: { mainTitle: name === 'FaultLab' ? this.text('故障实验', 'Fault lab') : name } }, enableComponentSafeArea: true })
+    }.titleBar({ content: { title: { mainTitle: this.pageTitle(name) } }, enableComponentSafeArea: true })
       .onReady(() => this.session?.pageReady())
       // A Navigation destination handles Back before the @Entry page does.
       .onBackPressed(() => this.session?.back() ?? false)
@@ -117,15 +136,21 @@ struct Index {
               Text(this.state.status).fontSize(13).fontColor($r('sys.color.font_secondary')).id('demo-status')
               Text(this.text('构建：', 'Build: ') + QUALLENS_APPLICATION_BUILD_ID)
                 .fontSize(12).fontColor($r('sys.color.font_secondary')).id(QUALLENS_APPLICATION_BUILD_ID)
-              Text(this.text('当前环境：', 'Environment: ') + this.state.environment).fontSize(14)
+              Text(this.text('当前环境：', 'Environment: ') + this.state.environmentLabel()).fontSize(14)
               Flex({ wrap: FlexWrap.Wrap }) {
                 this.action(() => this.state.enabled ? this.text('停用采集', 'Stop collection') : this.text('启用调试', 'Enable debug'),
                   () => this.run(async () => { await this.session?.enable(); }))
-                this.action(() => this.text('打开面板', 'Open panel'), () => this.session?.open())
+                this.action(() => this.text('打开面板', 'Open panel'), () => this.session?.open(), true, 'demo-open-panel')
                 Button(this.text('重建调试运行时', 'Restart debug runtime')).id('demo-restart-runtime')
                   .constraintSize({ minHeight: 44 }).fontSize(14).margin({ right: 8, bottom: 8 })
                   .enabled(this.state.ready && !this.state.busy)
                   .onClick(() => this.run(async () => { await this.session?.restartRuntime(); }))
+              }
+              if (this.state.busy || !this.state.ready || !this.state.enabled) {
+                Text(this.state.busy ? this.text('当前操作完成后可打开面板。', 'Wait for the current operation to open the panel.') :
+                  !this.state.ready ? this.text('调试运行时尚未就绪。', 'The debug runtime is not ready.') :
+                  this.text('启用调试后可打开面板。', 'Enable debug to open the panel.'))
+                  .fontSize(13).fontColor($r('sys.color.font_secondary')).id('demo-open-panel-hint')
               }
             }.padding(20).width('100%').alignItems(HorizontalAlign.Start)
               .backgroundColor($r('sys.color.comp_background_primary')).borderRadius(16)
@@ -149,9 +174,8 @@ struct Index {
                 .fontSize(13).fontColor($r('sys.color.font_secondary'))
               Flex({ wrap: FlexWrap.Wrap }) {
                 ForEach(['local', 'cache', 'network', 'success', 'empty', 'error', 'timeout', 'stale'], (scenario: string) => {
-                  this.action(() => scenario === 'local' ? this.text('读本地样本', 'Local sample') :
-                    scenario === 'cache' ? this.text('读内存缓存', 'Memory cache') : scenario,
-                    () => this.run(async () => { await this.session?.request(scenario); }))
+                  this.action(() => this.scenarioTitle(scenario), () => this.run(async () => { await this.session?.request(scenario); }),
+                    false, 'demo-request-' + scenario)
                 }, (scenario: string) => scenario)
               }
               Text(this.state.requestReceipt || this.text('本次运行时尚无请求回执', 'No receipt in this runtime'))
@@ -161,11 +185,12 @@ struct Index {
               .backgroundColor($r('sys.color.comp_background_primary')).borderRadius(16)
             Flex({ wrap: FlexWrap.Wrap }) {
                 ForEach(['DetailDemo', 'WebDemo', 'PrivateDemo', 'FaultLab'], (page: string) => {
-                this.action(() => page, () => { this.session?.pageStart(); this.paths.pushPath({ name: page }); })
+                this.action(() => this.pageTitle(page), () => { this.session?.pageStart(); this.paths.pushPath({ name: page }); },
+                  false, 'demo-route-' + page)
               }, (page: string) => page)
             }
-            this.action(() => this.text('触发测试崩溃', 'Trigger test crash'), () => this.session?.requestCrash())
-            this.action(() => this.text('触发 Native Crash', 'Trigger Native Crash'), () => this.session?.requestCrash('native'))
+            this.action(() => this.text('触发测试崩溃', 'Trigger test crash'), () => this.session?.requestCrash(), true)
+            this.action(() => this.text('触发 Native Crash', 'Trigger Native Crash'), () => this.session?.requestCrash('native'), true)
             Text(this.text('仅在启用调试时可触发，确认后应用会退出。', 'Available while debugging. Confirmation exits the demo.'))
               .fontSize(13).fontColor($r('sys.color.font_secondary'))
             Column({ space: 12 }) {
@@ -175,17 +200,19 @@ struct Index {
               Flex({ wrap: FlexWrap.Wrap }) {
                 this.action(() => this.text('字体 1×', 'Font 1×'), () => this.changeFont(1))
                 this.action(() => this.text('字体 1.75×', 'Font 1.75×'), () => this.changeFont(1.75))
-                this.action(() => this.text('横屏', 'Landscape'), () =>
-                  this.run(() => this.changeOrientation(window.Orientation.LANDSCAPE)))
-                this.action(() => this.text('竖屏', 'Portrait'), () =>
-                  this.run(() => this.changeOrientation(window.Orientation.PORTRAIT)))
+                if (deviceInfo.deviceType !== deviceInfo.DeviceTypes.TYPE_2IN1) {
+                  this.action(() => this.text('横屏', 'Landscape'), () =>
+                    this.run(() => this.changeOrientation(window.Orientation.LANDSCAPE)))
+                  this.action(() => this.text('竖屏', 'Portrait'), () =>
+                    this.run(() => this.changeOrientation(window.Orientation.PORTRAIT)))
+                }
                 this.action(() => this.text('恢复显示', 'Restore display'), () => this.run(() => this.restoreDisplay()))
               }
             }.padding(20).width('100%').alignItems(HorizontalAlign.Start)
               .backgroundColor($r('sys.color.comp_background_primary')).borderRadius(16)
           }
-        }.padding(20).width('100%')
-      }.width('100%').height('100%').scrollBar(BarState.Auto)
+        }.padding(20).width('100%').constraintSize({ maxWidth: 840 })
+      }.width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Auto)
     }.id('demo-root').hideTitleBar(true).mode(NavigationMode.Stack).navDestination(this.destination)
       .backgroundColor($r('sys.color.background_primary')).height('100%').width('100%')
     }.width('100%').height('100%')

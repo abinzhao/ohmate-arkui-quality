@@ -178,6 +178,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
     fun showsTaskPage() = page.endsWith("-running") || page.endsWith("-result") || page == "result" || page == "conversation"
     fun back(): Boolean {
         if (page == "home") return false
+        if (controller.resumeDesignBriefFromSettings()) return true
         controller.newTask()
         if (page == "home") composer.command.requestFocusInWindow()
         return true
@@ -192,7 +193,7 @@ class WorkbenchPanel(private val controller: WorkbenchController) : JPanel(Borde
         (pages.layout as CardLayout).show(pages, next)
         composerHost.isVisible = next in setOf("home", "check-result", "fault-result", "appgallery-result", "design-review-result", "assets-result", "history", "result", "design-brief")
         composer.setDesignBriefVisible(next == "design-brief")
-        if (firstEntry) controller.pageCreated(next)
+        controller.pageShown(next, firstEntry)
         updateTitle(controller.state.selectedTask)
         refreshLayout()
     }

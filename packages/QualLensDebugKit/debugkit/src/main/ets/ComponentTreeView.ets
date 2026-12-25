@@ -36,7 +36,7 @@ export struct ComponentTreeView {
             .rotate({ angle: this.model.componentExpanded.includes(node.uniqueId) ? 90 : 0 })
         }.width(44).height(44).padding(0).borderRadius(8).backgroundColor(Color.Transparent)
           .onClick(() => this.model.toggleComponent(node.uniqueId))
-          .accessibilityText((this.model.componentExpanded.includes(node.uniqueId) ? '折叠 ' : '展开 ') + node.type)
+          .accessibilityText((this.model.componentExpanded.includes(node.uniqueId) ? this.model.label('折叠 ', 'Collapse ') : this.model.label('展开 ', 'Expand ')) + node.type)
       } else {
         Row().width(44).height(1)
       }
@@ -51,7 +51,7 @@ export struct ComponentTreeView {
           }
         }.width('100%')
         Text(node.uniqueId + ' · ' + node.width.toFixed(1) + '×' + node.height.toFixed(1) + 'vp' +
-          (node.visible ? '' : ' · 隐藏')).fontSize(9).fontColor($r('sys.color.font_secondary')).maxLines(1)
+          (node.visible ? '' : this.model.label(' · 隐藏', ' · Hidden'))).fontSize(9).fontColor($r('sys.color.font_secondary')).maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       if (node.watched) {
@@ -61,8 +61,8 @@ export struct ComponentTreeView {
         .backgroundColor(node.visible ? $r('sys.color.font_emphasize') : $r('sys.color.font_tertiary'))
       }.layoutWeight(1).constraintSize({ minHeight: 44 })
       .onClick(() => this.model.openComponentDetail(node.uniqueId))
-      .accessibilityText(node.type + '，ID ' + node.uniqueId + '，尺寸 ' + node.width.toFixed(1) + ' × ' +
-        node.height.toFixed(1) + '，' + (node.visible ? '可见' : '隐藏') + (node.watched ? '，观测中' : ''))
+      .accessibilityText(node.type + '，ID ' + node.uniqueId + this.model.label('，尺寸 ', ', size ') + node.width.toFixed(1) + ' × ' +
+        node.height.toFixed(1) + '，' + (node.visible ? this.model.label('可见', 'Visible') : this.model.label('隐藏', 'Hidden')) + (node.watched ? this.model.label('，观测中', ', being watched') : ''))
     }.width('100%').constraintSize({ minHeight: 44 }).padding({ left: 6, right: 8 })
       .backgroundColor(this.model.componentDetail?.uniqueId === node.uniqueId ?
         $r('sys.color.comp_background_tertiary') : Color.Transparent)
@@ -87,15 +87,15 @@ export struct ComponentTreeView {
   @Builder
   private layoutTab(node: ComponentRecord) {
     Column({ space: 4 }) {
-      Text('位置 ' + node.x.toFixed(1) + ', ' + node.y.toFixed(1) + ' · 尺寸 ' +
+      Text(this.model.label('位置 ', 'Position ') + node.x.toFixed(1) + ', ' + node.y.toFixed(1) + this.model.label(' · 尺寸 ', ' · Size ') +
         node.width.toFixed(1) + ' × ' + node.height.toFixed(1) + ' vp').fontSize(11)
         .fontColor($r('sys.color.font_primary')).width('100%')
       Text('opacity=' + node.opacity + ' visible=' + node.visible + ' clip=' + node.clipped +
-        '\n布局 ' + node.layouts + ' · 绘制 ' + node.draws + ' · 最近绘制 ' +
+        this.model.label('\n布局 ', '\nLayouts: ') + node.layouts + this.model.label(' · 绘制 ', ' · Draws: ') + node.draws + this.model.label(' · 最近绘制 ', ' · Last draw: ') +
         (node.lastDrawAt ? timeText(node.lastDrawAt) : '—')).fontSize(11)
         .fontColor($r('sys.color.font_secondary')).width('100%')
-      Text('父链：' + (this.model.parentChain(node).map((item: ComponentRecord) =>
-        item.type + '#' + item.uniqueId).join(' ← ') || '无')).fontSize(10)
+      Text(this.model.label('父链：', 'Parents: ') + (this.model.parentChain(node).map((item: ComponentRecord) =>
+        item.type + '#' + item.uniqueId).join(' ← ') || this.model.label('无', 'None'))).fontSize(10)
         .fontColor($r('sys.color.font_tertiary')).width('100%').maxLines(3)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
     }.width('100%').alignItems(HorizontalAlign.Start)
@@ -103,16 +103,16 @@ export struct ComponentTreeView {
   @Builder
   private flowTab(node: ComponentRecord) {
     Column({ space: 6 }) {
-      Text('宿主登记映射，非自动推断；未登记状态不会出现。').fontSize(10)
+      Text(this.model.label('宿主登记映射，非自动推断；未登记状态不会出现。', 'Shows only state mapped by the host. Dependencies are not inferred.')).fontSize(10)
         .fontColor($r('sys.color.font_secondary')).width('100%')
       if (!this.model.statesForComponent(node).length) {
-        Text('无登记状态').fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
+        Text(this.model.label('无登记状态', 'No registered state')).fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
       } else {
         ForEach(this.model.statesForComponent(node), (state: StateSample) => {
           Column({ space: 2 }) {
             Text(state.label + ' · ' + state.model).fontSize(12).fontColor($r('sys.color.font_primary'))
               .width('100%').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-            Text('更新 ' + state.updates + ' · 布局 ' + state.layouts + ' · 绘制 ' + state.draws)
+            Text(this.model.label('更新 ', 'Updates: ') + state.updates + this.model.label(' · 布局 ', ' · Layouts: ') + state.layouts + this.model.label(' · 绘制 ', ' · Draws: ') + state.draws)
               .fontSize(10).fontColor($r('sys.color.font_secondary')).width('100%')
             Text(state.value || '—').fontSize(10).fontFamily('monospace')
               .fontColor($r('sys.color.font_primary')).width('100%').maxLines(2)
@@ -134,23 +134,23 @@ export struct ComponentTreeView {
           Column({ space: 1 }) {
             Text(detail.type + ' #' + detail.uniqueId).fontSize(16)
               .fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_primary')).maxLines(1)
-            Text(detail.componentId || '无组件 ID').fontSize(10)
+            Text(detail.componentId || this.model.label('无组件 ID', 'No component ID')).fontSize(10)
               .fontColor($r('sys.color.font_secondary')).maxLines(1)
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
           Button({ type: ButtonType.Normal }) {
-            Text('高亮').fontSize(12).fontColor(Color.White)
+            Text(this.model.label('高亮', 'Highlight')).fontSize(12).fontColor(Color.White)
           }.height(44).padding({ left: 10, right: 10 }).borderRadius(8)
             .backgroundColor($r('sys.color.background_emphasize'))
             .onClick(() => this.model.highlightComponent(detail.uniqueId))
           Button({ type: ButtonType.Normal }) {
-            Text(this.model.componentWatched.includes(detail.uniqueId) ? '停止观测' : '观测')
+            Text(this.model.componentWatched.includes(detail.uniqueId) ? this.model.label('停止观测', 'Stop watching') : this.model.label('观测', 'Watch'))
               .fontSize(12).fontColor($r('sys.color.font_emphasize'))
           }.height(44).padding({ left: 10, right: 10 }).borderRadius(8)
             .backgroundColor($r('sys.color.comp_background_tertiary'))
             .onClick(() => this.model.toggleComponentWatch(detail.uniqueId,
               !this.model.componentWatched.includes(detail.uniqueId)))
         }.width('100%')
-        PanelTabs({ labels: ['属性', '样式', '布局', '数据流'], values: ['attrs', 'styles', 'layout', 'flow'],
+        PanelTabs({ labels: [this.model.label('属性', 'Attributes'), this.model.label('样式', 'Styles'), this.model.label('布局', 'Layout'), this.model.label('数据流', 'Data flow')], values: ['attrs', 'styles', 'layout', 'flow'],
           counts: [detail.attributes.length, detail.styles.length, 0, 0],
           active: this.model.componentDetailTab,
           change: (value: string) => { this.model.componentDetailTab = value; } })
@@ -163,7 +163,7 @@ export struct ComponentTreeView {
         } else {
           this.flowTab(detail)
         }
-        Text('关闭').fontSize(12).fontColor($r('sys.color.font_emphasize')).width('100%')
+        Text(this.model.label('关闭', 'Close')).fontSize(12).fontColor($r('sys.color.font_emphasize')).width('100%')
           .textAlign(TextAlign.Center).height(44).onClick(() => this.model.closeComponentDetail())
       }.padding(16).width('100%')
     }.width('100%').height('100%').align(Alignment.TopStart).scrollBar(BarState.Auto)
@@ -172,39 +172,39 @@ export struct ComponentTreeView {
     Column({ space: 6 }) {
       Row({ space: 4 }) {
         Row({ space: 2 }) {
-          Text('快速').fontSize(11).padding({ left: 8, right: 8, top: 5, bottom: 5 }).borderRadius(6)
+          Text(this.model.label('快速', 'Fast')).fontSize(11).padding({ left: 8, right: 8, top: 5, bottom: 5 }).borderRadius(6)
             .fontColor(this.model.componentProfile === 'fast' ? Color.White : $r('sys.color.font_primary'))
             .backgroundColor(this.model.componentProfile === 'fast' ? $r('sys.color.background_emphasize') :
               $r('sys.color.comp_background_tertiary'))
             .onClick(() => { this.model.componentProfile = 'fast'; })
-          Text('完整').fontSize(11).padding({ left: 8, right: 8, top: 5, bottom: 5 }).borderRadius(6)
+          Text(this.model.label('完整', 'Full')).fontSize(11).padding({ left: 8, right: 8, top: 5, bottom: 5 }).borderRadius(6)
             .fontColor(this.model.componentProfile === 'full' ? Color.White : $r('sys.color.font_primary'))
             .backgroundColor(this.model.componentProfile === 'full' ? $r('sys.color.background_emphasize') :
               $r('sys.color.comp_background_tertiary'))
             .onClick(() => { this.model.componentProfile = 'full'; })
         }
         Blank()
-        Text(this.auto ? '停止自动' : '自动刷新').fontSize(11).fontColor($r('sys.color.font_emphasize'))
+        Text(this.auto ? this.model.label('停止自动', 'Stop auto refresh') : this.model.label('自动刷新', 'Auto refresh')).fontSize(11).fontColor($r('sys.color.font_emphasize'))
           .padding({ left: 8, right: 8, top: 5, bottom: 5 }).onClick(() => this.setAuto(!this.auto))
-        Text('读取').fontSize(11).fontColor(Color.White).padding({ left: 10, right: 10, top: 5, bottom: 5 })
+        Text(this.model.label('读取', 'Read')).fontSize(11).fontColor(Color.White).padding({ left: 10, right: 10, top: 5, bottom: 5 })
           .borderRadius(6).backgroundColor($r('sys.color.background_emphasize'))
           .onClick(() => this.model.run(async () => this.model.inspect()))
       }.width('100%').width('100%')
       Row({ space: 6 }) {
-        TextInput({ text: this.model.componentQuery, placeholder: '搜索类型/组件 ID' })
+        TextInput({ text: this.model.componentQuery, placeholder: this.model.label('搜索类型/组件 ID', 'Search by type or component ID') })
           .maxLength(128).layoutWeight(1).constraintSize({ minHeight: 44 }).fontSize(12)
           .backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(8)
           .onChange((value: string) => { this.model.componentQuery = value; })
-        Text(this.model.componentOnlyVisible ? '仅可见' : '全部').fontSize(11)
+        Text(this.model.componentOnlyVisible ? this.model.label('仅可见', 'Visible only') : this.model.label('全部', 'All')).fontSize(11)
           .fontColor($r('sys.color.font_emphasize')).padding({ left: 8, right: 8, top: 5, bottom: 5 })
           .backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(6)
           .onClick(() => { this.model.componentOnlyVisible = !this.model.componentOnlyVisible; })
-        Text('折叠').fontSize(11).fontColor($r('sys.color.font_emphasize'))
+        Text(this.model.label('折叠', 'Collapse')).fontSize(11).fontColor($r('sys.color.font_emphasize'))
           .padding({ left: 8, right: 8, top: 5, bottom: 5 })
           .onClick(() => { this.model.componentExpanded = []; })
       }.width('100%')
       if (!this.model.tree.nodes.length) {
-        Text('尚未读取组件结构').fontSize(12).fontColor($r('sys.color.font_secondary'))
+        Text(this.model.label('尚未读取组件结构', 'Component tree not loaded yet')).fontSize(12).fontColor($r('sys.color.font_secondary'))
           .width('100%').padding({ top: 24, bottom: 24 }).textAlign(TextAlign.Center)
       } else {
         Column() {
@@ -212,8 +212,8 @@ export struct ComponentTreeView {
             (node: ComponentRecord) => String(node.uniqueId))
         }.width('100%').backgroundColor($r('sys.color.comp_background_primary')).borderRadius(12).clip(true)
         Text(this.model.tree.nodes.length + ' / ' + (this.model.componentProfile === 'full' ? 2000 : 256) +
-          ' 节点 · ' + this.model.tree.profile + ' 模式' +
-          (this.model.tree.truncated ? ' · 已截断' : '')).fontSize(10)
+          this.model.label(' 节点 · ', ' nodes · ') + this.model.tree.profile + this.model.label(' 模式', ' mode') +
+          (this.model.tree.truncated ? this.model.label(' · 已截断', ' · Truncated') : '')).fontSize(10)
           .fontColor(this.model.tree.truncated ? $r('sys.color.warning') : $r('sys.color.font_secondary'))
           .width('100%')
         Text(this.model.tree.missing.join('\n')).fontSize(9).fontColor($r('sys.color.font_tertiary'))

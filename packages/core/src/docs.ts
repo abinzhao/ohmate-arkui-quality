@@ -53,6 +53,7 @@ export interface DocsData { symbols: PublicSymbol[]; examples: ArkExample[]; htm
     identity: string; files: number; parsedFiles: number; reusedFiles: number;
     stages: { stage: 'extract' | 'examples' | 'render'; ms: number }[] } }
 export interface DocsInput { projectRoot: string; files: TextSnapshot[]; roots?: string[]; targetApi?: number | null; parserPath?: string;
+  scope?: 'current-file';
   configurationHash?: string; configurationFiles?: Record<string, string>; locale?: 'zh-CN' | 'en';
   /** 可选增量缓存目录；缓存按全局身份 + 单文件内容 hash 复用，不改变 output 语义。 */
   cacheDirectory?: string }
@@ -533,7 +534,10 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
   let project: DocsProjectMeta;
   let configurationInputs: DocsData['configurationInputs'];
   try {
-    project = await readDocsProject(path.resolve(input.projectRoot), input.configurationFiles ?? {}, allFiles, locale);
+    project = input.scope === 'current-file'
+      ? { modules: [], pages: [], cards: [], dependencies: { modules: [], edges: [], packages: [], issues: [] },
+        fingerprint: [], missing: [] }
+      : await readDocsProject(path.resolve(input.projectRoot), input.configurationFiles ?? {}, allFiles, locale);
     // 依赖锁只推进独立依赖世代，不属于文档编译身份。
     configurationInputs = project.fingerprint.filter(([file]) => !file.endsWith('oh-package-lock.json5'));
   } catch (error) {
@@ -545,7 +549,7 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
   const exampleVersion = 3;
   // IDE 修改戳和磁盘 mtime 不是文档内容；保留在 evidence 中，不用于跨宿主编译身份。
   const inputHash = stableHash({ sourceInputs, roots: input.roots ?? ['components', 'component', 'utils'], targetApi,
-    configurationHash: input.configurationHash, configurationFiles: configurationInputs, locale, exampleVersion });
+    configurationHash: input.configurationHash, configurationFiles: configurationInputs, scope: input.scope, locale, exampleVersion });
   const run: QualityRun = { schemaVersion: SCHEMA_VERSION, runId: randomUUID(), taskType: 'docs', producer: `core@${CORE_VERSION}`,
     projectId: contentHash(path.resolve(input.projectRoot)), scope: files.map(s => s.file), inputHash,
     environment: { coreVersion: CORE_VERSION, targetApi }, status: 'completed', startedAt, finishedAt: '',
@@ -564,7 +568,8 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
     const parser = discoverParser(input.parserPath), k = parser.SyntaxKind;
     run.environment.parserVersion = parser.sdkVersion;
     const cacheIdentity = stableHash({ roots: input.roots ?? ['components', 'component', 'utils'], targetApi,
-      configurationFiles: configurationInputs, configurationHash: input.configurationHash, locale, parserVersion: parser.sdkVersion, exampleVersion });
+      configurationFiles: configurationInputs, configurationHash: input.configurationHash, scope: input.scope, locale,
+      parserVersion: parser.sdkVersion, exampleVersion });
     const loadedCache = await readDocsCache(input.cacheDirectory);
     const cache = loadedCache.corrupt ? undefined : loadedCache.cache;
     const cacheValid = !!cache && cache.identity === cacheIdentity;

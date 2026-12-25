@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { type QualityRun } from '@quallens/contracts';
-import { attachTaskReport, CrossFileBatchCoverage, discoverFiles, executeTask, projectContext, resolveQualityScope } from '@quallens/core';
+import { attachTaskReport, CrossFileBatchCoverage, discoverFiles, executeTask, projectContext, requireKnownProduct, resolveQualityScope } from '@quallens/core';
 import type { AnalysisExecutor } from '../session/analysis.js';
 import { SourceReader } from './source.js';
 
@@ -26,6 +26,9 @@ export async function runProjectScan(root: string, options: ScanOptions, signal:
   Promise<{ run?: QualityRun; missing: string[] }> {
   const context = await projectContext(root);
   if (context.status !== 'ready') return { missing: [...context.missing, ...context.errors] };
+  requireKnownProduct(context, options.product);
+  if (options.product === undefined && context.products.length > 1)
+    return { missing: [`SCOPE: 多产品工程请选择产品：${context.products.map(product => product.name).join('、')}`] };
   const scope = await resolveQualityScope(root, { context, product: options.product, mode: 'product', signal });
   const cacheDirectory = options.cache ? await projectScanCacheDirectory(root).catch(() => undefined) : undefined;
   const scanBatch = async (files: Awaited<ReturnType<typeof sources.read>>[], missing: string[], batchFactCount?: number) => {

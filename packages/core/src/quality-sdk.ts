@@ -8,8 +8,12 @@ import { firstStudioRoot } from './studio.js';
 import { meetsPlatformVersion, parseApiLevel } from './api-version.js';
 
 interface AttributeDeclaration {
-  name: string; file: string; since?: string; methods: Set<string>; methodSince: Map<string, string>; bases: string[];
+  name: string; file: string; since?: string; methods: ReadonlySet<string>; methodSince: ReadonlyMap<string, string>; bases: readonly string[];
 }
+// 只保留最近一次小型声明投影，不保留 AST 或原始文本。重新读取文件后用字节哈希判断是否还可复用。
+let recentProjection: { kinds: ArkParser['SyntaxKind']; parserVersion: string; filesHash: string;
+  declarations: ReadonlyMap<string, AttributeDeclaration> } | undefined;
+const MAX_PROJECTED_DECLARATION_BYTES = 3 * 1024 * 1024;
 function declarationText(text: string): string {
   // AST 的短字符串可能是整份声明的切片；索引仅保留独立字节，避免延长 SDK 原文驻留。
   return Buffer.from(text, 'utf8').toString('utf8');
@@ -19,7 +23,7 @@ export interface QualitySdk {
   /** 实际 SDK 元数据中的平台补丁版本，如 26.0.0。 */
   platformVersion: string | null;
   files: Omit<TextSnapshot, 'text'>[];
-  missing: string[]; missingEn: string[]; declarations: Map<string, AttributeDeclaration>;
+  missing: string[]; missingEn: string[]; declarations: ReadonlyMap<string, AttributeDeclaration>;
   supports(component: string, property: string): boolean | undefined;
   memberVersion(component: string, property: string): { since: string; file: string } | undefined;
   memberCompatible(component: string, property: string): boolean | undefined;
@@ -107,7 +111,7 @@ export async function qualitySdk(parser: ArkParser, names: Set<string>, explicit
     zh: 'SDK 声明目录不可用或为符号链接；请检查 DevEco SDK 安装及 DEVECO_SDK_HOME',
     en: 'SDK declarations directory is unavailable or is a symbolic link; check the DevEco SDK installation and DEVECO_SDK_HOME'
   };
-  const declarations = new Map<string, AttributeDeclaration>();
+  let declarations: ReadonlyMap<string, AttributeDeclaration> = new Map();
   let version: string | null = null, api: string | null = null, platformVersion: string | null = null;
   if (await reader.init(rootFailure)) {
     await reader.read(COMMON_SDK_DECLARATION.file, true, false, COMMON_SDK_DECLARATION.maxBytes);
@@ -135,28 +139,45 @@ export async function qualitySdk(parser: ArkParser, names: Set<string>, explicit
       observed.components = observedSdkFiles(reader);
       observed.metadata = observedSdkFiles(metadata);
     }
-    for (const snapshot of reader.files.filter(f => f.file.endsWith('.d.ts'))) {
-      checkCancelled(signal);
-      // 声明投影只读取节点、文档标签与显式源码位置，不需要反向父节点。
-      const source = parser.parse(snapshot.file, snapshot.text, false);
-      if (source.parseDiagnostics.length) { reader.missingInput(snapshot.file, 'SDK 声明无法解析', 'SDK declaration could not be parsed'); continue; }
-      for (const node of source.statements ?? []) {
-        if (node.kind !== parser.SyntaxKind.ClassDeclaration || !node.name) continue;
-        const methodSince = new Map<string, string>(), methods = new Set<string>();
-        for (const member of node.members ?? []) if (member.kind === parser.SyntaxKind.MethodDeclaration && member.name) {
-          const version = since(member), name = declarationText(member.name.getText(source));
-          methods.add(name);
-          if (version && (!methodSince.has(name) ||
-            (parseApiLevel(version) ?? Number.MAX_SAFE_INTEGER) <
-            (parseApiLevel(methodSince.get(name)!) ?? Number.MAX_SAFE_INTEGER)))
-            methodSince.set(name, declarationText(version));
+    const declarationFiles = reader.files.filter(file => file.file.endsWith('.d.ts'));
+    const filesHash = stableHash(declarationFiles.map(file => [file.file, file.contentHash]));
+    const parserVersion = `${parser.version}:${parser.sdkVersion}`;
+    if (recentProjection?.kinds === parser.SyntaxKind && recentProjection.parserVersion === parserVersion &&
+      recentProjection.filesHash === filesHash) {
+      declarations = recentProjection.declarations;
+    } else {
+      const projected = new Map<string, AttributeDeclaration>();
+      let parsedAll = true;
+      for (const snapshot of declarationFiles) {
+        checkCancelled(signal);
+        // 声明投影只读取节点、文档标签与显式源码位置，不需要反向父节点。
+        const source = parser.parse(snapshot.file, snapshot.text, false);
+        if (source.parseDiagnostics.length) {
+          parsedAll = false;
+          reader.missingInput(snapshot.file, 'SDK 声明无法解析', 'SDK declaration could not be parsed');
+          continue;
         }
-        const name = declarationText(node.name.text), version = since(node);
-        declarations.set(name, { name, file: snapshot.file,
-          since: version === undefined ? undefined : declarationText(version), methodSince, methods,
-          bases: (node.heritageClauses ?? []).flatMap((clause: AstNode) =>
-            clause.types.map((base: AstNode) => declarationText(base.expression.getText(source)))) });
+        for (const node of source.statements ?? []) {
+          if (node.kind !== parser.SyntaxKind.ClassDeclaration || !node.name) continue;
+          const methodSince = new Map<string, string>(), methods = new Set<string>();
+          for (const member of node.members ?? []) if (member.kind === parser.SyntaxKind.MethodDeclaration && member.name) {
+            const version = since(member), name = declarationText(member.name.getText(source));
+            methods.add(name);
+            if (version && (!methodSince.has(name) ||
+              (parseApiLevel(version) ?? Number.MAX_SAFE_INTEGER) <
+              (parseApiLevel(methodSince.get(name)!) ?? Number.MAX_SAFE_INTEGER)))
+              methodSince.set(name, declarationText(version));
+          }
+          const name = declarationText(node.name.text), version = since(node);
+          projected.set(name, { name, file: snapshot.file,
+            since: version === undefined ? undefined : declarationText(version), methodSince, methods,
+            bases: (node.heritageClauses ?? []).flatMap((clause: AstNode) =>
+              clause.types.map((base: AstNode) => declarationText(base.expression.getText(source)))) });
+        }
       }
+      declarations = projected;
+      if (parsedAll && declarationFiles.reduce((bytes, file) => bytes + Buffer.byteLength(file.text), 0) <= MAX_PROJECTED_DECLARATION_BYTES)
+        recentProjection = { kinds: parser.SyntaxKind, parserVersion, filesHash, declarations };
     }
   }
   function memberVersion(name: string, property: string, visited?: Set<string>): { since: string; file: string } | undefined {

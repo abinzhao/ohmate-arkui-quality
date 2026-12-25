@@ -168,7 +168,10 @@ export class SystemFaultCollector {
       const watcher = this.delayedWatcher;
       if (watcher) {
         try { hiAppEvent.removeWatcher(watcher); this.delayedWatcher = undefined; }
-        catch (_) { hilog.warn(0x514c, 'QualLensFault', 'host-unsubscribe-failed'); }
+        catch (error) {
+          hilog.warn(0x514c, 'QualLensFault', 'host-unsubscribe-failed');
+          this.events.log('warn', 'crash', 'FAULT_DELAYED_UNSUBSCRIBE_FAILED: ' + redact(errorText(error as Error)));
+        }
       }
       return;
     }
@@ -184,11 +187,16 @@ export class SystemFaultCollector {
       if (!hiAppEvent.addWatcher(watcher)) { throw new Error('FAULT_WATCHER_NOT_REGISTERED'); }
       this.delayedWatcher = watcher;
       hilog.info(0x514c, 'QualLensFault', 'host-pre-registered');
-    } catch (_) { hilog.warn(0x514c, 'QualLensFault', 'host-pre-register-failed'); }
+    } catch (error) {
+      hilog.warn(0x514c, 'QualLensFault', 'host-pre-register-failed');
+      this.events.log('warn', 'crash', 'FAULT_DELAYED_SUBSCRIBE_FAILED: ' + redact(errorText(error as Error)));
+    }
   }
   async start(): Promise<void> {
     if (this.active) { return; }
+    if (!this.removeForegroundWatcher()) { return; }
     this.active = true; const generation = ++this.generation;
+    this.status = 'starting';
     let saved: string;
     try { saved = await this.files.read('crashes.json'); }
     catch (_) {
@@ -228,7 +236,7 @@ export class SystemFaultCollector {
         }
       }
       if (!this.active || generation !== this.generation) { return; }
-      this.watcher = {
+      const watcher: hiAppEvent.Watcher = {
         name: 'quallensFaults',
         appEventFilters: [{ domain: hiAppEvent.domain.OS, names: [hiAppEvent.event.APP_CRASH,
           hiAppEvent.event.APP_FREEZE, hiAppEvent.event.APP_LAUNCH, hiAppEvent.event.MAIN_THREAD_JANK,
@@ -254,10 +262,13 @@ export class SystemFaultCollector {
           });
         }
       };
-      hiAppEvent.addWatcher(this.watcher); this.status = 'watching';
+      if (!hiAppEvent.addWatcher(watcher)) { throw new Error('FAULT_WATCHER_NOT_REGISTERED'); }
+      this.watcher = watcher;
+      this.status = 'watching';
     } catch (error) {
       this.status = 'unavailable: ' + redact(errorText(error as Error));
       this.active = false;
+      this.events.log('warn', 'crash', this.status);
     }
   }
   private async loadDelayedFault(generation: number): Promise<void> {
@@ -385,9 +396,25 @@ export class SystemFaultCollector {
   }
   /** @internal 面板用来判断是否需要重建故障快照。 */
   snapshotRevision(): number { return this.casesRevision; }
+  private removeForegroundWatcher(): boolean {
+    const watcher = this.watcher;
+    if (!watcher) { return true; }
+    try {
+      hiAppEvent.removeWatcher(watcher);
+      this.watcher = undefined;
+      return true;
+    } catch (error) {
+      // 系统未确认退订：保留原句柄重试，旧回调由 generation 拦截。
+      this.status = 'FAULT_WATCHER_UNSUBSCRIBE_FAILED: ' + redact(errorText(error as Error));
+      this.events.log('warn', 'crash', this.status);
+      return false;
+    }
+  }
   async stop(): Promise<void> {
-    this.active = false; this.generation++;
-    if (this.watcher) { hiAppEvent.removeWatcher(this.watcher); this.watcher = undefined; }
-    await this.tail; this.status = 'stopped';
+    this.active = false;
+    const generation = ++this.generation;
+    const removed = this.removeForegroundWatcher();
+    await this.tail;
+    if (removed && generation === this.generation) { this.status = 'stopped'; }
   }
 }

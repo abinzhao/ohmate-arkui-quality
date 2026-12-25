@@ -4,8 +4,7 @@ import { scan, type ScanInput, type ScanQualityData } from './scan.js';
 import { projectTaskReport } from './task-spec.js';
 import { QualityAnalysis, type QualityDimension, type QualityDimensionId } from './quality-analysis.js';
 import { analyzeCrossFile, parseCrossFileFacts, type CrossFileFacts } from './cross-file.js';
-import { qualityExcludeMatch, qualityExcludeSummary, readQualityExclude, type QualityExcludeMatch } from './quality-exclude.js';
-import { isTestPath } from './test-files.js';
+import { readQualityExclude } from './quality-exclude.js';
 import { scanRuleDetails } from './quality-rule-registry.js';
 import { analyzeRenderPaths } from './render-paths.js';
 
@@ -198,7 +197,7 @@ export class CrossFileBatchCoverage {
     }
     signal?.throwIfAborted();
     const extra: QualityRun = { ...merged, findings: [], missing: [], status: 'completed' };
-    const quality = new QualityAnalysis(extra, 'project');
+    const quality = new QualityAnalysis(extra, 'project', exclusion.config);
     const byFile = new Map(this.files.map(file => [file.file, -1]));
     runs.forEach((run, index) => run.scope.forEach(file => { if (byFile.has(file)) byFile.set(file, index); }));
     const parsed = new Set(merged.evidence.filter(item => item.result === 'parsed').map(item => item.source));
@@ -230,12 +229,7 @@ export class CrossFileBatchCoverage {
       merged.findings = merged.findings.filter(f => !ids.has(f.id));
       if (contracts) contracts.findingIds = contracts.findingIds.filter(id => !ids.has(id));
     }
-    let testRemoved = 0;
-    const excluded: QualityExcludeMatch[] = [];
     for (const finding of extra.findings) {
-      if (isTestPath(finding.file)) { testRemoved++; continue; }
-      const match = qualityExcludeMatch(finding.file, exclusion.config);
-      if (match) { excluded.push(match); continue; }
       merged.findings.push(finding);
       const dimension = renderIds.has(finding.id) ? performance : contracts;
       dimension?.findingIds.push(finding.id);
@@ -243,8 +237,9 @@ export class CrossFileBatchCoverage {
     if (contracts) contracts.status = dimensionStatus(contracts);
     if (performance) performance.status = dimensionStatus(performance);
     data.ruleDetails = scanRuleDetails(merged.findings);
-    if (testRemoved || excluded.length) {
-      quality.data.excluded = qualityExcludeSummary(excluded, testRemoved);
+    const excluded = quality.excludedSummary();
+    if (excluded.test || excluded.configured) {
+      quality.data.excluded = excluded;
       data.excluded = mergeExcluded([merged, extra]);
     }
     if (extra.missing.length) {

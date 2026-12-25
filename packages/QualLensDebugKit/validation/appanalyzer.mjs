@@ -38,7 +38,7 @@ test('AppAnalyzer 检查目录覆盖质量体验/隐私/生态且不少于 20 �
   assert.ok(catalog.every(item => item.officialBasis && item.keyword));
 });
 
-test('导入官方报告保留 provenance、身份 hash，并与本地权限规则去重', async () => {
+test('导入官方报告保留 provenance 和身份 hash，权限映射不冒充同一处问题', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-appanalyzer-'));
   try {
     const report = { schemaVersion: 'quallens.appanalyzer-report/1.0', generatedAt: '2026-12-03T10:00:00Z',
@@ -58,15 +58,12 @@ test('导入官方报告保留 provenance、身份 hash，并与本地权限规�
     const local = await core.analyzeAppGallery({ files: files(), targetApi: 26, officialAnalyzer: imported.data });
     assert.ok(local.officialAnalyzer && local.officialAnalyzer.summary.total >= 20);
     assert.ok(local.checks.some(check => check.ruleId === 'AG-PR-02'), '本地权限规则应先触发检查');
-    const permission = local.findings.find(finding => finding.ruleId === 'AG-PR-02');
-    if (permission) {
-      assert.equal(permission.provenance, 'both');
-      assert.ok(permission.evidence.some(id => id.startsWith('appanalyzer:')));
-    }
-    assert.ok(local.officialAnalyzer.summary.deduped >= 1);
+    const withoutOfficial = await core.analyzeAppGallery({ files: files(), targetApi: 26 });
+    assert.deepEqual(local.findings.filter(finding => finding.provenance !== 'official'), withoutOfficial.findings);
+    assert.equal(local.officialAnalyzer.summary.deduped, 0);
     const officialFails = local.results.nonCompliant.filter(item => item.ruleId === 'APPANALYZER');
     assert.ok(officialFails.some(item => item.checkId === 'AA-QE-02' && item.verdict === 'candidate'));
-    assert.ok(!officialFails.some(item => item.checkId === 'AA-PR-01'), '已被本地规则覆盖的检查不得重复生成');
+    assert.ok(officialFails.some(item => item.checkId === 'AA-PR-01' && item.verdict === 'fail'));
     const ids = local.results.nonCompliant.map(item => item.checkId);
     assert.equal(new Set(ids).size, ids.length, '同一检查不得重复出现');
     assert.ok(local.review && local.review.state !== undefined);
@@ -80,12 +77,62 @@ test('导入官方报告保留 provenance、身份 hash，并与本地权限规�
       provenance: 'local' });
     core.mergeAppAnalyzer(crafted, structuredClone(imported.data));
     const merged = crafted.findings.find(finding => finding.id === 'local-permission');
-    assert.equal(merged.provenance, 'both');
-    assert.ok(merged.evidence.some(id => id.startsWith('appanalyzer:')));
+    assert.equal(merged.provenance, 'local');
+    assert.deepEqual(merged.evidence, []);
+    assert.ok(crafted.findings.some(finding => finding.ruleId === 'APPANALYZER-AA-PR-01'));
+    assert.ok(crafted.officialAnalyzer.findings.some(finding => finding.ruleId === 'APPANALYZER-AA-PR-01'));
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
-test('官方 fail 与本地 pass 冲突时单列候选项，不覆盖官方事实', async () => {
+test('同类官方检查覆盖不同场景时保留各自的风险，不凭本地规则 ID 合并', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-appanalyzer-scenes-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.writeFile(path.join(root, 'report.json'), JSON.stringify({ checks: [
+    { id: 'phone', title: '权限用途：手机', status: '警告' },
+    { id: 'fold', title: '权限用途：折叠屏', status: '未通过' }
+  ] }));
+  const imported = await core.importAppAnalyzerReport({ projectRoot: root, reportPath: 'report.json' });
+  assert.deepEqual(imported.data.checks.map(row => row.status), ['warn', 'fail']);
+  assert.equal(new Set(imported.data.findings.map(row => row.id)).size, 2);
+  const local = await core.analyzeAppGallery({ files: [], targetApi: 26 });
+  local.findings.push({ id: 'local-permission', ruleId: 'AG-PR-02', category: 'compliance', severity: 'high',
+    confidence: 1, file: 'entry/src/main/module.json5', range: { start: 0, end: 0 }, message: '权限用途缺失',
+    suggestion: '补充用途', applicableVersions: 'fixture', evidence: [], fixCapability: 'manual', status: 'open',
+    provenance: 'local' });
+  core.mergeAppAnalyzer(local, imported.data);
+  assert.equal(local.findings.filter(row => row.provenance === 'official').length, 2);
+  assert.equal(local.findings.find(row => row.id === 'local-permission').provenance, 'local');
+  const checks = local.results.nonCompliant.filter(row => row.ruleId === 'APPANALYZER');
+  assert.equal(new Set(checks.map(row => row.checkId)).size, 2);
+  assert.ok(checks.some(row => row.verdict === 'fail' && row.findingIds.length === 1));
+  assert.equal(local.officialAnalyzer.summary.deduped, 0);
+});
+
+test('单条未绑定场景的官方安全区失败不能覆盖多个本地位置', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-appanalyzer-unbound-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.writeFile(path.join(root, 'report.json'), JSON.stringify({ checks: [
+    { id: 'status-bar', title: '状态栏与安全区', status: 'fail' }
+  ] }));
+  const local = await core.analyzeAppGallery({ files: [], targetApi: 26 });
+  for (const page of ['Index', 'Detail']) local.findings.push({
+    id: page, ruleId: 'DESIGN-SAFE-AREA', category: 'attribute', severity: 'medium',
+    confidence: 0.55, file: `entry/src/main/ets/pages/${page}.ets`, range: { start: 15, end: 20 },
+    message: '静态避让线索', suggestion: '走测', applicableVersions: 'fixture',
+    fixCapability: 'manual', status: 'open', provenance: 'local', evidence: []
+  });
+  const imported = await core.importAppAnalyzerReport({
+    projectRoot: root, reportPath: 'report.json', localFindings: local.findings
+  });
+  assert.equal(imported.data.summary.deduped, 0, '只有规则映射，不证明官方报告覆盖本地位置');
+  core.mergeAppAnalyzer(local, imported.data);
+  assert.deepEqual(local.findings.map(row => row.provenance), ['local', 'local', 'official']);
+  assert.ok(local.findings.slice(0, 2).every(row => row.evidence.length === 0));
+  assert.equal(local.results.nonCompliant.filter(row => row.checkId === 'AA-QE-04').length, 1);
+  assert.equal(local.officialAnalyzer.summary.deduped, 0);
+});
+
+test('本地映射项通过时保留官方失败，并提示核对构建与场景', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-appanalyzer-conflict-'));
   try {
     const report = { schemaVersion: 'quallens.appanalyzer-report/1.0', generatedAt: '2026-12-03T10:00:00Z',
@@ -106,11 +153,11 @@ test('官方 fail 与本地 pass 冲突时单列候选项，不覆盖官方事�
     const local = await core.analyzeAppGallery({ files: withReason, targetApi: 26, officialAnalyzer: imported.data });
     assert.ok(local.checks.some(check => check.ruleId === 'AG-PR-02' && check.outcome === 'compliant'),
       '本地权限规则应判定通过');
-    const conflict = local.results.nonCompliant.find(item => item.checkId === 'AA-PR-01:conflict');
-    assert.ok(conflict, '官方 fail 与本地 pass 应生成冲突候选项');
-    assert.equal(conflict.verdict, 'candidate');
-    assert.match(conflict.title, /本地未发现/);
-    assert.match(conflict.reason, /官方报告为未通过/);
+    const official = local.results.nonCompliant.find(item => item.checkId === 'AA-PR-01');
+    assert.ok(official);
+    assert.equal(official.verdict, 'fail');
+    assert.match(official.reason, /通过的本地映射检查.*核对官检与本地构建及检查场景/);
+    assert.equal(official.findingIds.length, 1);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
@@ -147,16 +194,29 @@ test('AppAnalyzer 不可读或损坏时保留本地上架结果并标记可恢�
     assert.equal(missing.status, 'incomplete');
     assert.ok(missing.data.checks.some(check => check.ruleId), '本地规则仍应执行');
     assert.ok(missing.missing.some(text => /AppAnalyzer 报告导入失败/.test(text) && /ENOENT|不存在|no such file/i.test(text)));
+    assert.equal(missing.data.officialImportError, 'not-found');
     await fs.writeFile(path.join(root, 'reports', 'broken.json'), '{ not json');
     const broken = await core.executeTask('appgallery', { projectRoot: root, appanalyzer: 'reports/broken.json' });
     assert.equal(broken.status, 'incomplete');
     assert.ok(broken.data.checks.length > 0);
     assert.ok(broken.missing.some(text => /AppAnalyzer 报告导入失败/.test(text) && /APPANALYZER_SCHEMA/.test(text)));
+    assert.equal(broken.data.officialImportError, 'invalid-format');
     const report = { schemaVersion: 'quallens.appanalyzer-report/1.0', generatedAt: '2026-12-18T00:00:00Z', checks: reportChecks() };
     await fs.writeFile(path.join(root, 'reports', 'appanalyzer.json'), JSON.stringify(report));
     const merged = await core.executeTask('appgallery', { projectRoot: root, appanalyzer: 'reports/appanalyzer.json' });
     assert.ok(merged.data.officialAnalyzer?.summary.total === core.APPANALYZER_CHECK_CATALOG.length);
+    assert.equal(merged.data.officialImportError, undefined);
     assert.ok(merged.evidence.some(item => item.id.startsWith('appanalyzer:')));
     assert.ok(merged.findings.some(finding => finding.provenance === 'official' || finding.provenance === 'both'));
+    const input = { projectRoot: root, appanalyzer: 'reports/appanalyzer.json' };
+    const exported = await core.appGallery(input);
+    await core.verifyAppGalleryInputs(exported, input);
+    await fs.writeFile(path.join(root, input.appanalyzer), JSON.stringify({ ...report, checks: [] }));
+    await assert.rejects(core.verifyAppGalleryInputs(exported, input), /APPGALLERY_INPUT_CHANGED/);
+    const incomplete = await core.appGallery(input);
+    assert.notEqual(incomplete.inputHash, exported.inputHash);
+    assert.equal(incomplete.status, 'incomplete');
+    assert.equal(incomplete.data.officialAnalyzer?.status, 'unsupported');
+    assert.match(core.appGalleryMarkdown(incomplete), /AppAnalyzer：已导入，当前无法识别/);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });

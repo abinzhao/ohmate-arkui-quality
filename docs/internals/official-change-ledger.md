@@ -1,10 +1,14 @@
 # QualLens 官方变化核对台账
 
-最近核对日期：2026-12-23。适用版本：QualLens 0.6.0 至 0.8.2-rc.2 / HarmonyOS 7（API 26）。0.8.0 的宿主与 SDK 实测范围见 [M0 基线](https://atomgit.com/qq_44924880/ohmate-arkui-quality/blob/v0.8.0/docs/internals/iteration-0.8.0-m0-baseline.md)。
+最近核对日期：2026-12-25。适用版本：QualLens 0.6.0 至 0.8.6 候选 / HarmonyOS 7（API 26）。0.8.0 的宿主与 SDK 实测范围见 [M0 基线](https://atomgit.com/qq_44924880/ohmate-arkui-quality/blob/v0.8.0/docs/internals/iteration-0.8.0-m0-baseline.md)。
 状态含义：**已同步资料**表示仓内已有可校验快照或本地官方文档；**已实现**表示有真实代码与回归；**已验证**只表示对应证据范围内通过，不扩展到其他设备或审核结论；**暂不接入**记录原因与后续落点。
 
 | 日期 | 来源 | 适用版本 | 影响 | 处理结果 |
 |---|---|---|---|---|
+| 2026-12-25 | [HarmonyOS 26.0.1 版本概览](https://developer.huawei.com/consumer/cn/doc/harmonyos-releases/overview-2601)、[DevEco CLI 官方标签](https://registry.npmjs.org/-/package/@deveco/deveco-cli/dist-tags) | 0.8.6 候选 | 官方 2026-11-30 发行基于 API 26 SDK `26.0.1.130`，与本机 SDK 一致。本机 DevEco Studio `26.0.1.450`（`261.23567.138.36.2601450`），CLI `1.3.14-alpha`；npm `stable=1.3.1-stable`。 | 保留 API 20 兼容底线及现有工具依赖。公开版本号不等于本机插件构建号；DevEco 262 未取得实测。 |
+| 2026-12-25 | [Hvigor 26.0.1 发布说明](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-hvigor-releasenote)、[ArkTS 变化](https://developer.huawei.com/consumer/cn/doc/harmonyos-releases/js-apidiff-arkts-26011/)、[ArkUI 与窗口变化](https://developer.huawei.com/consumer/cn/doc/harmonyos-releases/js-apidiff-arkui-26011/) | 0.8.6 候选，API 20–26 | 本次差异核对包含 `apiCompatibilityCheck`、卡片字节码 HAR 传递依赖，以及 ArkTS 可发送 JSON 和部分 ArkUI／窗口声明变化。 | 不把 26.0.1 新配置和新 API 用到 API 20 必经路径。现有卡片及 HAR 仍以实编与设备回执分层；2in1 方向操作须验证实际能力，不能由跨平台声明推出支持。 |
+| 2026-12-25 | [HDS 材质](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ui-design-hdsmaterial)、[JS Crash 检测](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/jscrash-guidelines)（2026-10-26） | 0.8.6 候选 | 材质、布局及文字放大需按宿主系统能力降级；故障日志公开了普通与异步调用栈及页面历史格式。 | 保留 HDS 组件适用范围与无材质降级；诊断按原始日志和同构建 SourceMap 给结论，未获得的字段继续记缺证。未将已读文档或旧回放作为本版设备采集。 |
+| 2026-12-25 | [AppGallery 审核指南](https://developer.huawei.com/consumer/cn/doc/distribution/app/50104)（2026-11-27）、[AppAnalyzer 合规体检](https://device.harmonyos.com/cn/docs/apiref/harmonyos-guides/ide-app-analyzer-ag-policy)（2026-10-08） | 0.8.6 候选 | 官检要求连接真机、签名并选择对应 Product／Target／构建模式；公开审核指南与实际检查结果分列。 | 当前插件能导入报告，但没有本版正式 AppAnalyzer 原件。未签名包及本地预检只用于准备；不据此给上架通过结论。 |
 | 2026-12-23 | [HarmonyOS 版本入口](https://developer.huawei.com/consumer/cn/doc/harmonyos-releases/overview-2601)、[Hvigor 版本说明](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-hvigor-releasenote)、[AppGallery 审核入口](https://developer.huawei.com/consumer/cn/doc/distribution/app/50104)、[DevEco CLI npm 标签](https://registry.npmjs.org/-/package/@deveco/deveco-cli/dist-tags) | 0.8.2-rc.2 | 三个官方入口可达，CLI `latest=1.3.14-alpha`、`stable=1.3.1-stable` | 使用现有 1.3.14-alpha 与 API26 SDK 验证，保留 API20 兼容底线；入口可达不代表规则逐条核验或新 SDK 适配。 |
 | 2026-12-23 | [应用审核指南](https://developer.huawei.com/consumer/cn/doc/doccenter-submission/50104?docScope=all)（页面更新 2026-09-21）、[审核政策总览](https://developer.huawei.com/consumer/cn/doc/doccenter-submission/50000?docScope=all)（页面更新 2026-10-09） | 本轮上架预检 | 指南涵盖应用信息、隐私、未成年人、知识产权、资质与特殊类型；总览指向专项政策 | 已读取公开页面。预检规则按实际对照标注政策依据；论坛资料仅为辅证。AGC 同渠道、同主体的正式记录未回读 |
 | 2026-12-23 | [HarmonyOS 版本入口](https://developer.huawei.com/consumer/cn/doc/harmonyos-releases/overview-2601)、[DevEco CLI npm 元数据](https://registry.npmjs.org/@deveco%2Fdeveco-cli)、[AppGallery 审核入口](https://developer.huawei.com/consumer/cn/doc/distribution/app/50104)及本机 SDK/宿主 | 0.8.2-rc.1 | CLI `latest=1.3.14-alpha`、`stable=1.3.1-stable`；本机 CLI 1.3.12、DevEco 261、ETS SDK 26.0.0.105 | 本机编译、HAR 消费与 IDE 冒烟通过；保留 API20 兼容底线。网页仅核对入口可访问，未据此判定 SDK/Kit 或审核规则变化，也未升级依赖。 |
@@ -28,6 +32,7 @@
 
 ## 证据与边界
 
+- 0.8.6 已识别一台 API 26 手机（HarmonyOS 7.0.0.130）；API 20／26 手机模拟器已配置，当前因磁盘空间不足停机；API 21–24 仍缺实例。本版同源签名包与签名负责人、独立评审方、真实消费工程待落实。设备枚举不计入装机或运行验证。
 - 官方变化摘要保留在本台账；旧版本机器可读快照已随版本清理移除，历史数据通过 Git 标签追溯。
 - 本机 `devecocli` 无 `codescanner` 子命令；CodeScanner 通过 DevEco 插件代理探测。该事实不表示所有 26.0.1 环境相同，运行时仍以实际 `--help` 为准。
 - “已实现”不等于“已验证”；设备、宿主、真实报告与审核结论分别绑定证据，未执行项保持未验证。

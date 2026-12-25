@@ -768,6 +768,71 @@ test('governance task reads the real module graph and source evidence without wr
   assert.ok(run.evidence.every(e => /^[a-f0-9]{64}$/.test(e.contentHash)));
   assert.deepEqual(await fs.readFile(path.join(root, 'entry/src/main/ets/pages/Index.ets')), before);
 });
+test('governance can collect every accessibility finding from bounded pages and rejects a changed input', async () => {
+  const sourceRoot = path.resolve('packages/QualLensDebugKit');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-governance-pages-'));
+  const service = new ToolchainService(root);
+  const signal = new AbortController().signal;
+  try {
+    for (const file of ['AppScope/app.json5', 'build-profile.json5', 'entry/src/main/module.json5']) {
+      await fs.mkdir(path.dirname(path.join(root, file)), { recursive: true });
+      await fs.copyFile(path.join(sourceRoot, file), path.join(root, file));
+    }
+    const dir = path.join(root, main);
+    await fs.mkdir(dir, { recursive: true });
+    const file = path.join(dir, 'Accessibility.ets');
+    const labels = Array.from({ length: 91 }, (_, i) => `Text('第 ${i} 项').fontSize('12vp')`).join('\n');
+    const component = `@ComponentV2 struct Accessibility { build() { Column() { ${labels} } } }`;
+    await fs.writeFile(file, component);
+    const full = await core.govern({ projectRoot: root, operation: 'accessibility' });
+    assert.ok(full.findings.length >= 91);
+    const tool = await service.prepare('govern.accessibility', signal);
+    const first = (await tool.handler({ limit: 50 }, signal)).data;
+    assert.equal(first.findings.length, 50);
+    assert.equal(first.findingPage.total, full.findings.length);
+    assert.equal(first.findingPage.nextOffset, 50);
+    const seen = new Set(first.findings.map(item => item.id));
+    let next = first.findingPage.nextOffset;
+    while (next !== null) {
+      const page = (await tool.handler({ offset: next, limit: 50, pageKey: first.findingPage.key }, signal)).data;
+      assert.equal(page.findingPage.offset, next);
+      for (const item of page.findings) {
+        assert.ok(!seen.has(item.id));
+        seen.add(item.id);
+      }
+      next = page.findingPage.nextOffset;
+    }
+    assert.deepEqual(seen, new Set(full.findings.map(item => item.id)));
+    const matrixSource = main + 'Accessibility.ets';
+    const selectors = { matrixDevice: 'phone', matrixSource, limit: 5 };
+    const matrix = (await tool.handler(selectors, signal)).data;
+    assert.equal(matrix.matrixPage.total, 12);
+    assert.equal(matrix.matrixPage.nextOffset, 5);
+    assert.equal(matrix.matrixPage.device, 'phone');
+    assert.ok(matrix.matrixPage.rows.every(row => row.page === matrixSource && row.status === 'unverified'));
+    const rowKeys = new Set(matrix.matrixPage.rows.map(row => JSON.stringify(row)));
+    for (let offset = matrix.matrixPage.nextOffset; offset !== null;) {
+      const page = (await tool.handler({ ...selectors, offset, pageKey: matrix.matrixPage.key }, signal)).data.matrixPage;
+      assert.equal(page.offset, offset);
+      for (const row of page.rows) rowKeys.add(JSON.stringify(row));
+      offset = page.nextOffset;
+    }
+    assert.equal(rowKeys.size, matrix.matrixPage.total);
+    await assert.rejects(tool.handler({ ...selectors, matrixDevice: 'tablet', offset: 5, pageKey: matrix.matrixPage.key },
+      signal), /GOVERNANCE_PAGE_STALE/);
+    assert.equal(parseArguments(['govern', 'accessibility', '--matrix-device', 'phone', '--matrix-source', matrixSource])
+      .options['matrix-device'], 'phone');
+    await fs.writeFile(file, component.replace('12vp', '14vp'));
+    await assert.rejects(tool.handler({ offset: 50, limit: 50, pageKey: first.findingPage.key }, signal), /GOVERNANCE_PAGE_STALE/);
+    await assert.rejects(tool.handler({ offset: 50 }, signal), /GOVERNANCE_PAGE_KEY_REQUIRED/);
+    await assert.rejects(tool.handler({ ...selectors, offset: 5, pageKey: matrix.matrixPage.key }, signal), /GOVERNANCE_PAGE_STALE/);
+    assert.equal(parseArguments(['govern', 'accessibility', '--limit', '10', '--offset', '50', '--page-key', first.findingPage.key]).name,
+      'govern accessibility');
+  } finally {
+    await service.close();
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
 test('packaged governance CLI reads the actual project input identity', { skip: !process.argv.includes('--bundle'), timeout: 60000 }, async () => {
   const root = path.resolve('packages/QualLensDebugKit'), cli = path.resolve('build/node/quallens.mjs');
   const threads = path.join(root, '.quallens/agent/threads'), before = new Set(await fs.readdir(threads).catch(() => [])), ids = new Set();

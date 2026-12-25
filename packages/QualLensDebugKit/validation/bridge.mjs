@@ -286,6 +286,63 @@ if (longScanSoak || process.argv.includes('--live-scan-soak')) test('persistent 
   }
 });
 
+test('Bridge 区分无效产品、漏选产品和损坏配置，不返回扫描报告', { timeout: 15000 }, async () => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-bridge-product-'));
+  const projectRoot = await fs.realpath(path.resolve('packages/QualLensDebugKit'));
+  let child, closed;
+  try {
+    const entry = path.join(temp, 'bridge.mjs');
+    await build({ entryPoints: ['packages/core-bridge/src/main.ts'], outfile: entry, bundle: true, platform: 'node', format: 'esm',
+      target: 'node22', banner: { js: 'import { createRequire as __require } from "node:module"; const require = __require(import.meta.url);' } });
+    child = spawn(process.execPath, [entry], { cwd: projectRoot, stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env, QUALLENS_HOME: path.join(temp, 'home'), QUALLENS_MEMORY_EXTRACTION: 'off' } });
+    closed = once(child, 'close');
+    child.stderr.resume();
+    const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+    const receive = async (predicate = () => true) => {
+      while (true) {
+        const { value, done } = await lines.next();
+        assert.ok(!done, '进程退出前未收到预期的 Bridge 消息');
+        const message = validateRuntimeMessage(value);
+        if (predicate(message)) return message;
+      }
+    };
+    assert.equal((await receive()).messageType, 'hello');
+    const projectScan = { projectRoot, files: [], scanScope: 'project', scopeMode: 'product' };
+    const archiveDirectory = path.join(projectRoot, '.quallens', 'runs');
+    const archiveNames = () => fs.readdir(archiveDirectory).then(names => names.sort(), error => {
+      if (error.code !== 'ENOENT') throw error;
+      return [];
+    });
+    const archivesBefore = await archiveNames();
+    const profile = products => JSON.stringify({ app: { products: products.map(name => ({
+      name, targetSdkVersion: '26', compatibleSdkVersion: '20'
+    })) }, modules: [{ name: 'entry', srcPath: './entry' }] });
+    for (const [name, product, config, expected] of [
+      ['unknown-product', 'missing-release', profile(['default']), /未知产品.*missing-release.*default/],
+      ['missing-product', undefined, profile(['default', 'review']), /多产品.*选择产品.*default.*review/],
+      ['broken-profile', 'missing-release', '{ app:', /配置不完整.*build-profile\.json5/]
+    ]) {
+      const payload = { ...projectScan, product, configurationFiles: { 'build-profile.json5': config } };
+      child.stdin.write(JSON.stringify({ schemaVersion: '2.1', requestId: name, messageType: 'request', taskType: 'scan',
+        identity: { threadId: 'product-scan', turnId: name, generation: 0, inputHash: contentHash(JSON.stringify(payload)) },
+        payload }) + '\n');
+      const result = await receive(m => m.requestId === name && ['result', 'error', 'cancelled'].includes(m.messageType));
+      assert.equal(result.messageType, 'error', name);
+      assert.match(result.error.message, expected, name);
+      assert.equal(result.result, undefined, name);
+    }
+    assert.deepEqual(await archiveNames(), archivesBefore);
+  } finally {
+    if (child) {
+      child.stdin.end();
+      if (child.exitCode === null && child.signalCode === null) child.kill();
+      await closed;
+    }
+    await fs.rm(temp, { recursive: true, force: true });
+  }
+});
+
 test('real stdio Bridge2 shares config revisions and rejects forged operations', async () => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-bridge-'));
   const userHome = `${temp}-home`;

@@ -154,6 +154,9 @@ test('API20 Demo 真正向回环源取数，同源和跨源重定向都停在首
     if (req.url === '/same' || req.url === '/other') {
       res.writeHead(302, { location: req.url === '/same' ? '/final' : foreign + '/final' });
       res.end();
+    } else if (req.url === '/unavailable') {
+      res.writeHead(503);
+      res.end('暂时不可用');
     } else res.end('本地业务响应');
   });
   const { rcp, counts } = loopbackRcp();
@@ -167,6 +170,12 @@ test('API20 Demo 真正向回环源取数，同源和跨源重定向都停在首
   assert.equal(direct.source, 'network');
   assert.equal(direct.response.status, 200);
   assert.equal(direct.response.body, '本地业务响应');
+  const unavailable = await f.net.request(req(local + '/unavailable'));
+  assert.equal(unavailable.source, 'network');
+  assert.equal(unavailable.response.status, 503);
+  const recovered = await f.net.request(req(local + '/items'));
+  assert.equal(recovered.response.status, 200);
+  assert.equal(recovered.response.body, direct.response.body);
   for (const [path, location] of [['/same', '/final'], ['/other', foreign + '/final']]) {
     const { response } = await f.net.request(req(local + path));
     assert.equal(response.status, 302);
@@ -174,16 +183,16 @@ test('API20 Demo 真正向回环源取数，同源和跨源重定向都停在首
   }
   await assert.rejects(f.net.request(req(foreign + '/direct')), /NETWORK_ORIGIN_DENIED/);
   await assert.rejects(adapter.send(req(foreign + '/direct'), 'denied'), /HTTP_ORIGIN/);
-  assert.deepEqual(localHits, ['/items', '/same', '/other']);
+  assert.deepEqual(localHits, ['/items', '/unavailable', '/items', '/same', '/other']);
   assert.deepEqual(foreignHits, []);
-  assert.deepEqual(counts, { sessions: 3, sent: 3, closed: 3, cancelled: 0 });
+  assert.deepEqual(counts, { sessions: 5, sent: 5, closed: 5, cancelled: 0 });
   // 正对照：去掉禁止重定向的配置，同一个测试传输确实会访问同源的第二跳。
   const control = rcp.createSession({ requestConfiguration: { proxy: 'no-proxy' } });
   try {
     const probe = new rcp.Request(local + '/same', 'GET');
     probe.destination = () => {};
     assert.equal((await control.fetch(probe)).statusCode, 200);
-    assert.deepEqual(localHits.slice(3), ['/same', '/final']);
+    assert.deepEqual(localHits.slice(5), ['/same', '/final']);
     assert.deepEqual(foreignHits, []);
   } finally { control.close(); }
 });

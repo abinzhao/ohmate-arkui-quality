@@ -16,6 +16,7 @@ export const governanceTitles: Record<GovernanceOperation, string> = {
 };
 export interface GovernanceAnalysisInput {
   operation: GovernanceOperation; files: TextSnapshot[]; changedFiles?: string[]; requiredLocales?: string[];
+  matrixDevice?: string; matrixSource?: string; matrixOffset?: number; matrixLimit?: number;
   report?: unknown; baseline?: unknown; archive?: Buffer; baselineArchive?: Buffer;
   archivePath?: string; baselineArchivePath?: string; artifactIndex?: BuildArtifactSnapshot;
   artifactProduct?: string;

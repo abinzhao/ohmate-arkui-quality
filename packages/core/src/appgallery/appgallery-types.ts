@@ -74,7 +74,7 @@ export interface AppAnalyzerImportedCheck {
   evidenceRefs: string[];
   localRuleIds: string[];
   mapped: boolean;
-  /** 已由本地规则覆盖时不重复生成结果，仅保留 provenance。 */
+  /** 只有同一产物与检查位置均可证明时才归并；规则映射本身不计入此字段。 */
   dedupedWith: string[];
 }
 export interface AppAnalyzerImport {
@@ -131,6 +131,8 @@ export interface AppGalleryData {
   };
   scanScope?: AppGalleryScanScope;
   officialAnalyzer?: AppAnalyzerImport;
+  /** 本次导入失败的原因，用于在保留本地结果时提示如何恢复。未选择报告时省略。 */
+  officialImportError?: 'not-found' | 'invalid-path' | 'invalid-format' | 'size-limit' | 'unreadable';
   capabilities?: { ruleId: string; title: string; dimension: AppGalleryDimension; status: string; checks: string[];
     policy?: AppGalleryRule['policy']; forumSource?: AppGalleryRule['source'] }[];
   policyCoverage?: { indexVersion: string; overview: string; guide: string; privacyFaq: string[]; reviewReference: string;

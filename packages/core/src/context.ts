@@ -15,6 +15,22 @@ export interface ProjectContext {
   configuration: { maxDepth: number; maxBuildComponents: number; docsRoots: string[]; commitPolicy: 'advisory' | 'block' };
   missing: string[]; errors: string[];
 }
+export function requireKnownProduct(context: ProjectContext, requested: unknown): void {
+  if (context.status !== 'ready' || typeof requested !== 'string' ||
+    context.products.some(product => product.name === requested)) return;
+  const names = context.products.map(product => product.name).join('、') || '无';
+  throw Error(`INPUT: 未知产品 ${JSON.stringify(requested)}；可选产品：${names}`);
+}
+
+export function requireProductScanSelection(context: ProjectContext, requested: unknown): void {
+  if (context.status !== 'ready') {
+    const cause = context.errors[0] ?? context.missing[0];
+    throw Error(`CONTEXT: 工程配置不完整${cause ? '：' + cause : ''}`);
+  }
+  requireKnownProduct(context, requested);
+  if (typeof requested !== 'string' && context.products.length > 1)
+    throw Error(`PRODUCT: 多产品工程请选择产品：${context.products.map(product => product.name).join('、')}`);
+}
 interface BuildProfile {
   app?: { products?: { name?: string; targetSdkVersion?: unknown; compatibleSdkVersion?: unknown }[];
     buildModeSet?: { name?: string }[] };

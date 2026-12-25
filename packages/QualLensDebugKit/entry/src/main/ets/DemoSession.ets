@@ -1,4 +1,5 @@
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
+import { accessibility } from '@kit.AccessibilityKit';
 import { QUALLENS_APPLICATION_BUILD_ID } from 'BuildProfile';
 import { UIContext, FrameCallback } from '@kit.ArkUI';
 import lazy { preferences, relationalStore } from '@kit.ArkData';
@@ -287,7 +288,11 @@ export class DemoSession {
     await runtime.plugins.register(new SummaryPlugin()); await runtime.plugins.register(new FailurePlugin());
     await runtime.extensions.register(new DemoExtension());
     await runtime.extensions.register(new DemoRetryExtension(this.context));
-    if (runtime.configuration.getCurrentConfig().enabled) { await this.prepareStorage(kit, runtime); }
+    let storageError: string = '';
+    if (runtime.configuration.getCurrentConfig().enabled) {
+      try { await this.prepareStorage(kit, runtime); }
+      catch (error) { storageError = (error as Error).message; }
+    }
     if (this.disposed) { return; }
     this.overlay = await kit.attachDebugOverlay(runtime, this.ui, this.context, {
       windowId: 'main', rootId: 'demo-root', hiddenPages: ['PrivateDemo'],
@@ -296,7 +301,9 @@ export class DemoSession {
     this.ui.runScopedTask(() => {
       this.state.ready = true; this.state.enabled = runtime.configuration.getCurrentConfig().enabled;
       if (this.state.enabled) { this.state.testingReady = true; }
-      this.state.status = '运行时已连接；首次启用时准备存储示例';
+      this.state.status = storageError
+        ? this.requestText('存储示例不可用，可停用后重新启用：', 'Storage unavailable; stop and enable again: ') + storageError
+        : this.requestText('运行时已连接；首次启用时准备存储示例', 'Runtime connected; storage is prepared when debug is first enabled');
       this.state.requestReceipt = this.runtimeGeneration === 1
         ? this.requestText('本次启动尚无请求回执', 'No request receipt since launch')
         : this.requestText('运行时已重建；内存缓存已清空', 'Runtime rebuilt; memory cache cleared') +
@@ -305,21 +312,22 @@ export class DemoSession {
     this.recordFirstFrame();
   }
   private prepareStorage(kit: KitModule, runtime: Runtime): Promise<void> {
-    if (!this.storageSetup) { this.storageSetup = this.initializeStorage(kit, runtime); }
+    if (!this.storageSetup) {
+      this.storageSetup = this.initializeStorage(kit, runtime).catch((error: Error) => {
+        this.storageSetup = undefined;
+        throw error;
+      });
+    }
     return this.storageSetup;
   }
   private async initializeStorage(kit: KitModule, runtime: Runtime): Promise<void> {
     const prefs = await preferences.getPreferences(this.context, { name: 'demo_preferences' });
     if (!await prefs.has('visitCount')) { await prefs.put('visitCount', 1); await prefs.put('greeting', 'Hello HarmonyOS'); await prefs.flush(); }
-    runtime.storage.register(kit.createPreferencesResource('demo.prefs', 'demo_preferences', 'entry',
-      prefs, this.context, true, true));
-    this.database = await relationalStore.getRdbStore(this.context,
+    const database = this.database ?? await relationalStore.getRdbStore(this.context,
       { name: 'demo.db', securityLevel: relationalStore.SecurityLevel.S1 });
-    await this.database.executeSql('CREATE TABLE IF NOT EXISTS demo_notes (id INTEGER PRIMARY KEY, title TEXT)');
-    await this.database.executeSql('INSERT OR IGNORE INTO demo_notes (id, title) VALUES (1, ?)', ['本地记录']);
-    runtime.storage.register(kit.createDatabaseTableResource(this.database, {
-      id: 'demo.notes', database: 'demo.db', table: 'demo_notes', primaryKey: 'id', module: 'entry', writable: true
-    }));
+    this.database = database;
+    await database.executeSql('CREATE TABLE IF NOT EXISTS demo_notes (id INTEGER PRIMARY KEY, title TEXT)');
+    await database.executeSql('INSERT OR IGNORE INTO demo_notes (id, title) VALUES (1, ?)', ['本地记录']);
     const cache = this.context.cacheDir + '/demo_cache';
     if (!await fileIo.access(cache)) { await fileIo.mkdir(cache); }
     const sample = cache + '/sample.txt';
@@ -327,7 +335,21 @@ export class DemoSession {
       const file = await fileIo.open(sample, fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY);
       try { await fileIo.write(file.fd, 'Demo cache'); } finally { await fileIo.close(file); }
     }
-    runtime.storage.register(kit.createCacheDirectoryResource('demo.cache', this.context.cacheDir, 'demo_cache', true));
+    // 先备齐数据，再登记；失败时撤销已登记的条目，下一次启用可以重新尝试。
+    const release: Array<() => Promise<void>> = [];
+    try {
+      release.push(runtime.storage.register(kit.createPreferencesResource('demo.prefs', 'demo_preferences', 'entry',
+        prefs, this.context, true, true)));
+      release.push(runtime.storage.register(kit.createDatabaseTableResource(database, {
+        id: 'demo.notes', database: 'demo.db', table: 'demo_notes', primaryKey: 'id', module: 'entry', writable: true
+      })));
+      release.push(runtime.storage.register(kit.createCacheDirectoryResource('demo.cache', this.context.cacheDir, 'demo_cache', true)));
+    } catch (error) {
+      for (const remove of release.reverse()) {
+        try { await remove(); } catch (cleanup) { this.report(cleanup as Error); }
+      }
+      throw error as Error;
+    }
   }
   private recordFirstFrame(): void {
     if (!this.runtime || !this.state.enabled || !this.firstFrameAt || this.firstFrameRecorded || this.disposed) { return; }
@@ -341,11 +363,25 @@ export class DemoSession {
     this.runtime?.events.mark('点击计数=' + value);
   }
   async enable(): Promise<void> {
-    if (!this.runtime || !this.kit || this.disposed) { return; }
-    if (!this.state.enabled) { await this.prepareStorage(this.kit, this.runtime); }
-    if (this.disposed) { return; }
-    await this.runtime.setEnabled(!this.state.enabled);
-    if (this.disposed) { return; }
+    const runtime = this.runtime, kit = this.kit;
+    if (!runtime || !kit || this.disposed) { return; }
+    const enable = !this.state.enabled;
+    try {
+      if (enable) { await this.prepareStorage(kit, runtime); }
+      if (this.disposed || this.runtime !== runtime) { return; }
+      await runtime.setEnabled(enable);
+    } catch (error) {
+      if (!this.disposed && this.runtime === runtime) {
+        this.report(error as Error, enable ? this.requestText('未能启用调试，可重试。', 'Debug could not be enabled. Try again.') :
+          this.requestText('未能停用采集，可重试。', 'Collection could not be stopped. Try again.'));
+      }
+      return;
+    }
+    if (this.disposed || this.runtime !== runtime) { return; }
+    this.ui.runScopedTask(() => {
+      this.state.status = enable ? this.requestText('调试已启用，可以打开面板', 'Debug is enabled; the panel is available') :
+        this.requestText('采集已停用', 'Collection stopped');
+    });
     this.recordFirstFrame();
   }
   open(): void { this.overlay?.open(); }
@@ -396,7 +432,8 @@ export class DemoSession {
     const until: number = Date.now() + duration;
     let checksum: number = 0;
     while (Date.now() < until) { checksum += Math.sqrt(checksum + 1); }
-    this.state.labStatus = 'main-thread-block: ' + duration + 'ms (' + Math.floor(checksum) + ')';
+    this.state.labResultKind = 'main-thread-block';
+    this.state.labStatus = durationLabel(duration) + ' (' + Math.floor(checksum) + ')';
     this.runtime.journal.flush().catch((error: Error) => this.report(error));
   }
   runLab(id: string): void {
@@ -444,7 +481,11 @@ export class DemoSession {
     this.runtime?.performance.recordTiming('development lab ' + id, duration, 'explicit lab start',
       'work completed; includes scheduling, not exclusive Kit overhead');
     this.runtime?.events.mark('development performance complete: ' + id);
-    this.ui.runScopedTask(() => { this.state.labRunning = false; this.state.labStatus = id + ': ' + durationLabel(duration); });
+    this.ui.runScopedTask(() => {
+      this.state.labRunning = false;
+      this.state.labResultKind = id;
+      this.state.labStatus = durationLabel(duration);
+    });
   }
   stopLab(): void {
     if (this.labTimer >= 0) { clearTimeout(this.labTimer); this.labTimer = -1; }
@@ -513,14 +554,15 @@ export class DemoSession {
       if (record.source === 'network' && record.response.status > 0) {
         source = this.requestText('真实回环', 'Loopback HTTP');
       } else if (record.source === 'mock' || record.source === 'rule' || record.source === 'fallback') {
-        source = record.source === 'fallback' ? 'Mock · fallback' : 'Mock';
+        source = record.source === 'fallback'
+          ? this.requestText('模拟兜底', 'Mock fallback') : this.requestText('模拟响应', 'Mock response');
       }
     }
     const wrote = scenario !== 'stale' && !stale && body !== undefined;
     const recovered = wrote && this.lastRequestFailed && scenario !== 'local';
     if (scenario !== 'local' && scenario !== 'cache') { this.lastRequestFailed = !wrote; }
     const summary = '#' + actionId + ' · ' + source + ' · ' + status +
-      '\n' + (record?.environment ?? snapshot.environment) + ' · ' + this.requestText('配置修订 ', 'Revision ') +
+      '\n' + this.state.environmentLabel(record?.environment ?? snapshot.environment) + ' · ' + this.requestText('配置修订 ', 'Revision ') +
       revision + (revision !== current ? ' → ' + current : '') +
       ' · ' + this.requestText('运行时 #', 'Runtime #') + this.runtimeGeneration +
       '\n' + (stale ? this.requestText('迟到结果', 'Late result') + ' · ' : '') +
@@ -532,8 +574,9 @@ export class DemoSession {
         this.state.repositoryValue = body;
         this.state.repositoryOrigin = String(actionId);
       }
-      if (record && record.response.status > 0) {
-        this.state.status = record.source + ' · ' + record.response.status + (stale ? ' · 已过期，未写缓存' : '');
+      if (scenario !== 'local' && scenario !== 'cache') {
+        this.state.status = source + ' · ' + status +
+          (stale ? this.requestText(' · 已过期，未写缓存', ' · Expired; cache unchanged') : '');
       }
       this.state.requestReceipt = summary;
     });
@@ -566,9 +609,23 @@ export class DemoSession {
     this.runtime?.performance.recordTiming('详情页构建', uptime() - this.pageStarted,
       '用户点击详情', 'NavDestination.onReady（非屏幕呈现完成）');
   }
-  report(error: Error): void {
+  report(error: Error, publicMessage?: string): void {
     this.runtime?.report(error);
-    if (!this.disposed) { this.ui.runScopedTask(() => { this.state.status = error.message; }); }
+    if (this.disposed) { return; }
+    const message = publicMessage ?? error.message;
+    this.ui.runScopedTask(() => { this.state.status = message; });
+    if (publicMessage) { this.announceFailure(message); }
+  }
+  private async announceFailure(message: string): Promise<void> {
+    // 文档依据：无障碍与适老化.md L764-L816；只主动播报用户触发的启停失败。
+    try {
+      if (!canIUse('SystemCapability.BarrierFree.Accessibility.Core')) { return; }
+      const event: accessibility.EventInfo = {
+        type: 'announceForAccessibility', triggerAction: 'common', bundleName: this.context.abilityInfo.bundleName,
+        textAnnouncedForAccessibility: message
+      };
+      await accessibility.sendAccessibilityEvent(event);
+    } catch (_) { /* 可见反馈已更新，播报失败不覆盖原操作结果。 */ }
   }
   async dispose(): Promise<void> {
     if (this.disposed) { return; }

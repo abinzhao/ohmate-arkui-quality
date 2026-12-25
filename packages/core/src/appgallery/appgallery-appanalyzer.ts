@@ -103,9 +103,9 @@ function text(value: unknown): string | undefined {
 }
 
 function normalizeStatus(value: unknown): AppAnalyzerImportedCheck['status'] {
-  const raw = typeof value === 'string' ? value.toLowerCase() : '';
+  const raw = typeof value === 'string' ? value.trim().toLowerCase() : '';
   if (/^(?:pass|passed|ok|success|compliant|normal|通过|合格)/.test(raw)) return 'pass';
-  if (/^(?:fail|failed|error|violation|non-?compliant|不合规|不通过|失败)/.test(raw)) return 'fail';
+  if (/^(?:fail|failed|error|violation|non-?compliant|不合规|不通过|未通过|失败)/.test(raw)) return 'fail';
   if (/^(?:warn|warning|risk|candidate|可疑|警告)/.test(raw)) return 'warn';
   return 'unknown';
 }
@@ -155,6 +155,7 @@ function findingFor(check: AppAnalyzerImportedCheck, reportRef: { id: string; so
 export interface AppAnalyzerImportInput {
   projectRoot: string;
   reportPath: string;
+  /** 兼容旧调用方；仅提供本地发现无法证明官检对应同一个构建及场景。 */
   localFindings?: Finding[];
 }
 
@@ -185,29 +186,31 @@ export async function importAppAnalyzerReport(input: AppAnalyzerImportInput): Pr
   const raw = rawChecks(report);
   const reportHash = contentHash(content);
   const reportRef = { id: `appanalyzer:${input.reportPath}:${reportHash.slice(0, 12)}`, source: input.reportPath };
-  const local = input.localFindings ?? [];
   const checks: AppAnalyzerImportedCheck[] = [];
   const findings: Finding[] = [];
   const missing: string[] = [];
-  let mapped = 0, deduped = 0;
+  const definitions = raw.map(matchDefinition);
+  const checkOccurrences = new Map<string, number>();
+  let mapped = 0;
   for (const [index, item] of raw.entries()) {
     const title = text(item.title) ?? text(item.name) ?? text(item.checkName) ?? text(item.id) ?? `检查项 ${index + 1}`;
     const sourceCheckId = text(item.id) ?? text(item.checkId) ?? text(item.code);
     const status = normalizeStatus(item.status ?? item.result ?? item.conclusion ?? item.outcome);
     const category = normalizeCategory(item.category ?? item.dimension ?? item.type);
-    const definition = matchDefinition(item);
+    const definition = definitions[index];
     const localRuleIds = definition?.localRuleIds ?? [];
-    const checkId = definition ? definition.id : `AA-X-${String(index + 1).padStart(2, '0')}`;
+    const baseId = definition?.id ?? `AA-X-${String(index + 1).padStart(2, '0')}`;
+    const occurrence = (checkOccurrences.get(baseId) ?? 0) + 1;
+    checkOccurrences.set(baseId, occurrence);
+    const checkId = occurrence === 1 ? baseId : `${baseId}:${occurrence}`;
     if (definition) mapped += 1;
-    const duplicate = localRuleIds.length && local.some(finding => localRuleIds.includes(finding.ruleId));
-    if (duplicate) deduped += 1;
     const check: AppAnalyzerImportedCheck = {
       checkId, sourceCheckId, title, category: definition?.category ?? category, status,
       severity: (text(item.severity) as AppAnalyzerImportedCheck['severity']) ??
         definition?.severity ?? 'medium',
       message: text(item.description) ?? text(item.message) ?? text(item.detail) ?? text(item.reason),
       suggestion: text(item.suggestion) ?? text(item.recommendation),
-      evidenceRefs: [reportRef.id], localRuleIds, mapped: !!definition, dedupedWith: duplicate ? localRuleIds : []
+      evidenceRefs: [reportRef.id], localRuleIds, mapped: !!definition, dedupedWith: []
     };
     checks.push(check);
     const finding = findingFor(check, reportRef, input.reportPath);
@@ -221,7 +224,7 @@ export async function importAppAnalyzerReport(input: AppAnalyzerImportInput): Pr
     fail: checks.filter(check => check.status === 'fail').length,
     warn: checks.filter(check => check.status === 'warn').length,
     unknown: checks.filter(check => check.status === 'unknown').length,
-    mapped, deduped
+    mapped, deduped: 0
   };
   const status: AppAnalyzerImport['status'] = !raw.length ? 'unsupported' :
     missing.length ? 'incomplete' : 'completed';
@@ -253,43 +256,12 @@ export function appAnalyzerApiHint(report: Record<string, unknown>): number | un
 export function mergeAppAnalyzer(data: AppGalleryData, imported: AppAnalyzerImport): void {
   data.officialAnalyzer = imported;
   const existing = new Set(data.findings.map(finding => finding.id));
-  for (const finding of imported.findings) if (!existing.has(finding.id)) {
-    data.findings.push(finding);
-    existing.add(finding.id);
-  }
   for (const check of imported.checks) {
-    // 去重必须在本地规则跑完后按当前 checks/findings 计算；导入器先读报告时没有本地结果。
-    check.dedupedWith = check.localRuleIds.filter(ruleId =>
-      data.checks.some(check => check.ruleId === ruleId) || data.findings.some(finding => finding.ruleId === ruleId));
-    if (check.dedupedWith.length) {
-      const localFindings = data.findings.filter(finding => check.dedupedWith.includes(finding.ruleId));
-      for (const local of localFindings) {
-        local.provenance = 'both';
-        if (check.evidenceRefs[0] && !local.evidence.includes(check.evidenceRefs[0])) local.evidence.push(check.evidenceRefs[0]);
-      }
-      // 本地规则存在且给出 compliant，官方却 fail/warn：这不是重复结论，而是冲突。
-      // 单独生成候选项供人工核对报告版本、工程身份与规则映射，不能用本地通过覆盖官方事实。
-      const localCompliant = data.checks.some(local =>
-        check.dedupedWith.includes(local.ruleId) && local.outcome === 'compliant');
-      const conflictId = `${check.checkId}:conflict`;
-      const exists = data.results.nonCompliant.some(item => item.checkId === conflictId);
-      if (!localFindings.length && localCompliant && (check.status === 'fail' || check.status === 'warn') && !exists) {
-        data.results.nonCompliant.push({
-          ruleId: 'APPANALYZER', checkId: conflictId,
-          title: `官方体检 · ${check.title}（本地未发现）`,
-          dimension: appAnalyzerDimension(check.category), detector: 'metadata', certainty: 'candidate',
-          reason: `官方报告为${check.status === 'fail' ? '未通过' : '警告'}，本地规则 ${check.dedupedWith.join('、')} 未发现对应问题；` +
-            '请核对报告归属的工程、构建与 API 版本，以及本地规则映射是否仍适用。',
-          suggestion: '先确认官方报告与当前工程一致；若一致，按官方报告整改并保留新报告；若不一致，重新导入当前工程的报告。',
-          evidenceRefs: check.evidenceRefs, findingIds: [], sourceUrl: imported.report.path,
-          evidenceBoundary: imported.evidenceBoundary, verdict: 'candidate', severity: check.severity, confidence: 0.7,
-          impact: '官方结论与本地规则不一致；QualLens 不重新运行官方检查，也不把冲突升级为审核通过。',
-          verification: '在官方 AppAnalyzer/AGC 重新检查，或提供与当前工程一致的报告后重新导入。',
-          sourceClause: 'AppAnalyzer', requiredEvidence: ['与当前工程一致的官方报告或本地复现证据']
-        });
-      }
-      continue;
-    }
+    // 当前导入格式只证明报告内容，无法核对同一构建、设备、窗口和控件。
+    // 规则映射只供追查；官检原结论和本地发现各自保留，绝不互相升级。
+    check.dedupedWith = [];
+    const localCompliant = (check.status === 'fail' || check.status === 'warn') && data.checks.some(local =>
+      check.localRuleIds.includes(local.ruleId) && local.outcome === 'compliant');
     const verdict: AppGalleryResultItem['verdict'] = check.status === 'pass' ? 'pass' :
       check.status === 'fail' ? 'fail' : check.status === 'warn' ? 'candidate' : 'material-gap';
     const item: AppGalleryResultItem = {
@@ -297,7 +269,8 @@ export function mergeAppAnalyzer(data: AppGalleryData, imported: AppAnalyzerImpo
       dimension: appAnalyzerDimension(check.category), detector: 'metadata',
       certainty: check.status === 'pass' || check.status === 'fail' ? 'confirmed' :
         check.status === 'warn' ? 'candidate' : 'unverified',
-      reason: check.message ?? `官方 AppAnalyzer 报告状态：${check.status}`,
+      reason: (check.message ?? `官方 AppAnalyzer 报告状态：${check.status}`) +
+        (localCompliant ? '；存在通过的本地映射检查，需核对官检与本地构建及检查场景。' : ''),
       suggestion: check.suggestion ?? '按官方 AppAnalyzer 报告整改；QualLens 未重新运行该检查。',
       evidenceRefs: check.evidenceRefs,
       findingIds: imported.findings.filter(finding => finding.ruleId === `APPANALYZER-${check.checkId}`).map(finding => finding.id),
@@ -312,5 +285,9 @@ export function mergeAppAnalyzer(data: AppGalleryData, imported: AppAnalyzerImpo
     else if (check.status === 'unknown') data.results.missing.push(item);
     else data.results.nonCompliant.push(item);
   }
-  imported.summary.deduped = imported.checks.filter(check => check.dedupedWith.length).length;
+  for (const finding of imported.findings) if (!existing.has(finding.id)) {
+    data.findings.push(finding);
+    existing.add(finding.id);
+  }
+  imported.summary.deduped = 0;
 }

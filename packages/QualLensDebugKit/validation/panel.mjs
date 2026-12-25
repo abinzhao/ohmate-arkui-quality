@@ -15,6 +15,14 @@ import { webPageAuthorized } from '../debugkit/src/main/ets/WebPageScope.ets';
 import { capabilityMatrix, canUseLeakWatcher, normalizeApiLevel } from '../debugkit/src/main/ets/RuntimeCapabilities.ets';
 import { ResourceEventRecorder } from '../debugkit/src/main/ets/ResourceEventRecorder.ets';
 import { delayedFault, faultBatchFits } from '../debugkit/src/main/ets/FaultInbox.ets';
+import { parseRequestHeaders } from '../debugkit/src/main/ets/PanelLogic.ets';
+
+test('请求头校验的英文提示保留原有拒绝边界', () => {
+  assert.throws(() => parseRequestHeaders('Invalid row', true), /Invalid request header/);
+  assert.throws(() => parseRequestHeaders('Example: value\nexample: again', true), /Duplicate request header/);
+  assert.throws(() => parseRequestHeaders('Invalid row'), /请求头格式错误/);
+  assert.deepEqual(parseRequestHeaders('Example: value', true), [{ key: 'Example', value: 'value' }]);
+});
 
 test('WebDebug reads require an active, mounted and authorized page', () => {
   const page = 'https://demo.example/';
@@ -73,9 +81,13 @@ const deviceStubs = {
   '@kit.BasicServicesKit': 'export const deviceInfo = globalThis.testDeviceInfo;',
   '@kit.ArkWeb': 'export const webview = {};',
   '@kit.AbilityKit': 'export const common = {};',
+  '@kit.AccessibilityKit': 'export const accessibility = globalThis.testAccessibility;',
   '@kit.ImageKit': 'export const image = {};',
   '@kit.CoreFileKit': `export const fileIo = globalThis.testFiles; export const statfs = {};
-    export const picker = { DocumentViewPicker: class { save(options) { return globalThis.testPicker(options); } } };`,
+    export const picker = { DocumentViewPicker: class {
+      save(options) { return globalThis.testPicker(options); }
+      select(options) { return globalThis.testPicker(options); }
+    } };`,
   './ProcessProbe': 'export const sampleProcess = () => [];',
   './PlatformArchive': 'export const SystemArchiveCodec = globalThis.testArchiveCodec;',
   './ComponentInspector': 'export class ComponentTree { nodes = []; missing = []; }',
@@ -90,7 +102,7 @@ const bundle = await build({
     export { IssueArchive } from './IssueArchive';
     export { IssueExport } from './IssueExport';
     export { EventStore } from './EventStore';
-    export { SandboxFiles } from './PlatformStorage';
+    export { SandboxFiles, DatabaseTableResource } from './PlatformStorage';
     export { SystemFaultCollector } from './PlatformDiagnostics';
     export { StateRegistry } from './Registries';
     export { default as FaultLogReceiver } from '../../../../entry/src/main/ets/faultlog/FaultLogReceiver';
@@ -123,11 +135,12 @@ const sandbox = {
   testUtil: { TextEncoder: class { encodeInto(value) { return Uint8Array.from(Buffer.from(value)); } },
     generateRandomUUID: () => 'staged-test' },
   testDeviceInfo: {},
+  testAccessibility: { isScreenReaderOpenSync: () => false, async sendAccessibilityEvent() {} },
   testHilog: { info() {}, warn() {} },
   ObservedV2: value => value, Trace: () => {}, $r: name => name,
   appEvents: {
     domain: { OS: 'OS' }, event: { APP_FREEZE: 'APP_FREEZE', APP_CRASH: 'APP_CRASH' },
-    async setEventParam() {}, addWatcher(watcher) { this.watcher = watcher; }, removeWatcher() { this.watcher = undefined; }
+    async setEventParam() {}, addWatcher(watcher) { this.watcher = watcher; return {}; }, removeWatcher() { this.watcher = undefined; }
   },
   NavPathStack: class { paths = []; pushPath(p) { this.paths.push(p); } pop() { return this.paths.pop(); } clear() { this.paths = []; } },
   Scroller: class { scrollTo() {} scrollBy() {} }
@@ -197,6 +210,59 @@ test('invalid persisted crash rows do not break listing or hide valid rows', asy
   finally { await collector.stop(); }
 });
 
+test('普通监听拒绝空返回和异常，退订失败后保留句柄并可安全重启', async () => {
+  const api = sandbox.appEvents;
+  const add = api.addWatcher, remove = api.removeWatcher;
+  let mode = 'empty', registrations = 0, watcher;
+  api.addWatcher = value => {
+    registrations++;
+    if (mode === 'empty') return undefined;
+    if (mode === 'throw') throw Error('REGISTER_FAILED');
+    assert.equal(watcher, undefined, '不能重复注册未完成清理的 watcher');
+    watcher = value;
+    return {};
+  };
+  api.removeWatcher = value => {
+    assert.equal(watcher, value);
+    if (mode === 'stop-fails') throw Error('UNREGISTER_FAILED');
+    watcher = undefined;
+  };
+  const events = new EventStore('watcher-fixture', () => 300);
+  const collector = new SystemFaultCollector({}, { async read() { return ''; } }, events,
+    { session: 'watcher-fixture', build: 'fixture', bundle: 'com.example.app', module: 'entry', startedAt: 100 });
+  try {
+    await collector.start();
+    assert.match(collector.status, /FAULT_WATCHER_NOT_REGISTERED/);
+    mode = 'throw';
+    await collector.start();
+    assert.match(collector.status, /REGISTER_FAILED/);
+    await collector.stop();
+    mode = 'active';
+    await collector.start();
+    assert.equal(collector.status, 'watching');
+    await collector.start();
+    assert.equal(registrations, 3);
+    mode = 'stop-fails';
+    await collector.stop();
+    assert.match(collector.status, /UNREGISTER_FAILED/);
+    watcher.onReceive('OS', [{ name: 'APP_FREEZE', appEventInfos: [{ params: { time: 200 } }] }]);
+    assert.equal(Array.from(events.timeline()).filter(event => event.kind === 'system-APP_FREEZE').length, 0);
+    await collector.start();
+    assert.equal(registrations, 3);
+    mode = 'active';
+    await collector.start();
+    assert.equal(registrations, 4);
+    assert.equal(collector.status, 'watching');
+    await collector.stop();
+    assert.equal(collector.status, 'stopped');
+    assert.equal(watcher, undefined);
+  } finally {
+    mode = 'active';
+    try { if (watcher !== undefined) await collector.stop(); }
+    finally { api.addWatcher = add; api.removeWatcher = remove; }
+  }
+});
+
 test('API21+ pre-registers an empty delayed watcher independently of the foreground collector', async () => {
   const api = sandbox.appEvents;
   const add = api.addWatcher, remove = api.removeWatcher;
@@ -236,6 +302,11 @@ test('API21+ pre-registers an empty delayed watcher independently of the foregro
     assert.ok(watchers.has('quallensFaults'));
     await collector.stop();
     assert.deepEqual([...watchers.keys()], ['quallens_faultlog'], 'backgrounding must preserve the delayed subscription');
+    await collector.start();
+    assert.equal(watchers.get('quallens_faultlog'), delayed, '前台恢复不能重复注册延迟 watcher');
+    assert.ok(watchers.has('quallensFaults'));
+    assert.equal(attempts.filter(name => name === 'quallensFaults').length, 2);
+    await collector.stop();
     collector.setDelayedSubscription(false);
     assert.equal(watchers.size, 0);
   } finally {
@@ -244,6 +315,77 @@ test('API21+ pre-registers an empty delayed watcher independently of the foregro
     delete sandbox.testDeviceInfo.sdkApiVersion;
     api.addWatcher = add; api.removeWatcher = remove;
   }
+});
+
+test('故障扩展在 API20 不订阅，API21 连接内只注册一次，断开后可重新注册', async () => {
+  const { FaultLogReceiver } = sandbox.module.exports;
+  const api = sandbox.appEvents, add = api.addWatcher, remove = api.removeWatcher;
+  const receiver = new FaultLogReceiver();
+  let active, registrations = 0, removals = 0;
+  api.addWatcher = watcher => {
+    assert.equal(active, undefined);
+    active = watcher; registrations++; return {};
+  };
+  api.removeWatcher = watcher => {
+    assert.equal(watcher, active);
+    active = undefined; removals++;
+  };
+  try {
+    sandbox.testDeviceInfo.sdkApiVersion = 20;
+    receiver.onFaultReportReady();
+    assert.deepEqual([registrations, removals], [0, 0]);
+    sandbox.testDeviceInfo.sdkApiVersion = 21;
+    receiver.onFaultReportReady();
+    const first = active;
+    receiver.onFaultReportReady();
+    assert.ok(first);
+    assert.equal(active, first);
+    assert.deepEqual([registrations, removals], [1, 0]);
+    receiver.onDisconnect();
+    receiver.onDisconnect();
+    assert.equal(active, undefined);
+    assert.deepEqual([registrations, removals], [1, 1]);
+    receiver.onFaultReportReady();
+    assert.notEqual(active, first);
+    receiver.onDisconnect();
+    assert.deepEqual([registrations, removals], [2, 2]);
+  } finally {
+    try { receiver.onDisconnect(); }
+    finally {
+      delete sandbox.testDeviceInfo.sdkApiVersion;
+      api.addWatcher = add; api.removeWatcher = remove;
+    }
+  }
+});
+
+test('RDB 列名按 API 23 切换，读完或解析失败都关闭 ResultSet', async () => {
+  const { DatabaseTableResource } = sandbox.module.exports;
+  try {
+    for (const api of [20, 21, 22, 23, 26]) {
+      sandbox.testDeviceInfo.sdkApiVersion = api;
+      let queried = 0, closed = 0, columnReads = 0;
+      const store = { async querySql(sql) {
+        assert.equal(sql, 'PRAGMA table_info("items")');
+        let offset = 0;
+        const names = ['id', 'name'];
+        const fail = queried++ === 1;
+        return {
+          get columnNames() { assert.ok(api < 23); columnReads++; return names; },
+          getColumnNames() { assert.ok(api >= 23); columnReads++; return names; },
+          goToNextRow() { return offset++ === 0; },
+          getValue(i) { if (fail) throw Error('CURSOR_READ_FAILED'); return i === 0 ? 7 : 'fixture'; },
+          close() { closed++; }
+        };
+      } };
+      const resource = new DatabaseTableResource(store,
+        { id: 'items', database: 'fixture', module: 'entry', table: 'items', primaryKey: 'id', writable: false });
+      const [row] = await resource.schema();
+      assert.equal(row.key, '7');
+      assert.deepEqual(JSON.parse(row.value), { id: 7, name: 'fixture' });
+      await assert.rejects(resource.schema(), /CURSOR_READ_FAILED/);
+      assert.deepEqual([queried, closed, columnReads], [2, 2, 2]);
+    }
+  } finally { delete sandbox.testDeviceInfo.sdkApiVersion; }
 });
 
 test('delayed freeze and crash are retried after a failed write and acknowledged only after storage', async () => {
@@ -747,6 +889,41 @@ test('Save As preserves an existing destination and reports partial writes witho
   source = Buffer.alloc(0); target = Buffer.alloc(0);
   assert.equal(await files.save('source.zip'), true, 'empty text exports are valid');
 });
+
+test('问题包选择取消、拒绝及超过上限均不读内容；有效原件只读', async () => {
+  const body = Buffer.alloc(24, 'a');
+  const oldFiles = { ...sandbox.testFiles }, oldPicker = sandbox.testPicker;
+  let opens = 0, reads = 0, closes = 0, bytes = 16 * 1024 * 1024 + 1;
+  Object.assign(sandbox.testFiles, {
+    OpenMode: { READ_ONLY: 0 },
+    open: async (uri, mode) => {
+      assert.equal(uri, 'provider://original.zip');
+      assert.equal(mode, 0);
+      opens++; return { fd: 1 };
+    },
+    stat: async () => ({ size: bytes, isFile: () => true }),
+    read: async (_, buffer) => { reads++; new Uint8Array(buffer).set(body); return body.length; },
+    close: async () => { closes++; }
+  });
+  const files = new PanelFiles({});
+  try {
+    sandbox.testPicker = async () => [];
+    assert.equal(await files.readIssue(), undefined);
+    sandbox.testPicker = async () => { throw Error('PICKER_PERMISSION_DENIED'); };
+    await assert.rejects(files.readIssue(), /PICKER_PERMISSION_DENIED/);
+    assert.deepEqual([opens, reads, closes], [0, 0, 0]);
+    sandbox.testPicker = async () => ['provider://original.zip'];
+    await assert.rejects(files.readIssue(), /16MiB/);
+    assert.deepEqual([opens, reads, closes], [1, 0, 1]);
+    bytes = body.length;
+    assert.deepEqual(Buffer.from(await files.readIssue()), body);
+    assert.deepEqual([opens, reads, closes], [2, 1, 2]);
+  } finally {
+    sandbox.testPicker = oldPicker;
+    for (const key of Object.keys(sandbox.testFiles)) delete sandbox.testFiles[key];
+    Object.assign(sandbox.testFiles, oldFiles);
+  }
+});
 test('Freeze callback keeps incident identity ahead of truncation without borrowing current session fields', async () => {
   const events = new EventStore('live-session', () => 3000);
   const collector = new SystemFaultCollector({}, { async read() { return ''; } }, events,
@@ -810,8 +987,68 @@ function model(storage = {}) {
   value.refresh = () => {};
   return value;
 }
+test('英文网络提示保留错误原因，且不把内部网络状态显示为用户标签', async () => {
+  const view = model();
+  const errors = [];
+  let condition;
+  view.runtime.report = error => { errors.push(error.message); };
+  view.runtime.network = {
+    setCondition: value => { condition = value; },
+    importMockRules: () => { throw new Error('MOCK_RULE_FILE_FORMAT'); },
+    listMockRules: () => [],
+    importHar: () => { throw new Error('HAR_FORMAT'); }
+  };
+  view.files.readTextFile = async () => '{}';
+  view.files.readHar = async () => '{}';
+  for (const [language, selected, mockError, harError] of [
+    ['en', 'Network condition: Offline', 'The mock rules file is not valid.', 'The HAR file is not valid.'],
+    ['zh', '网络条件：断网', '模拟规则文件格式错误。', 'HAR 文件格式错误。']
+  ]) {
+    view.config.language = language;
+    view.setNetworkCondition('offline');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(condition, 'offline');
+    assert.equal(view.networkCondition, 'offline');
+    assert.equal(view.message, selected);
+    view.run(() => view.importMockRules());
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(view.error, mockError);
+    view.run(() => view.importHar());
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(view.error, harError);
+  }
+  assert.deepEqual(errors, ['MOCK_RULE_FILE_FORMAT', 'HAR_FORMAT', 'MOCK_RULE_FILE_FORMAT', 'HAR_FORMAT']);
+});
+
+test('读屏开启时错误只走主动播报，播报失败仍显示 Toast', async () => {
+  const view = model();
+  const events = [], toasts = [];
+  view.config.language = 'en';
+  view.runtime.identity = { bundle: 'com.example.demo' };
+  view.ui.getPromptAction = () => ({ showToast: options => toasts.push(options.message) });
+  const accessibility = sandbox.testAccessibility;
+  const original = { ...accessibility };
+  try {
+    accessibility.isScreenReaderOpenSync = () => true;
+    accessibility.sendAccessibilityEvent = async event => { events.push(event); };
+    view.notifyError('Invalid mock rule');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(view.error, 'Invalid mock rule');
+    assert.equal(toasts.length, 0);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].type, 'announceForAccessibilityNotInterrupt');
+    assert.equal(events[0].bundleName, 'com.example.demo');
+    assert.equal(events[0].textAnnouncedForAccessibility, 'Action failed: Invalid mock rule');
+    accessibility.sendAccessibilityEvent = async () => { throw new Error('unavailable'); };
+    view.notifyError('Request rejected');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(toasts, ['Action failed: Request rejected']);
+  } finally { Object.assign(accessibility, original); }
+});
+
 test('four panels reuse unchanged evidence and refresh each stream when its input changes', () => {
   let time = 1000, networkRevision = 0, faultRevision = 0;
+  let condition = 'normal';
   const runtimeEvents = new EventStore('refresh', () => time, 1000, 1048576, 1000);
   runtimeEvents.log('info', 'demo', 'keep');
   const calls = { logs: 0, timeline: 0, network: 0, faults: 0 };
@@ -824,7 +1061,7 @@ test('four panels reuse unchanged evidence and refresh each stream when its inpu
     configuration: { getCurrentConfig: () => ({ panel: 'overview' }) }, journal: {}, events: runtimeEvents,
     network: { records: filter => {
       calls.network++; return rows.filter(row => !filter?.query || row.id.includes(filter.query));
-    }, snapshotRevision: () => networkRevision, listMockRules: empty },
+    }, snapshotRevision: () => networkRevision, listMockRules: empty, currentCondition: () => condition },
     faults: { list: () => { calls.faults++; return [...faults]; }, snapshotRevision: () => faultRevision },
     performance: { samples: empty, snapshots: empty, timings: empty },
     storage: { list: empty }, states: { list: empty }, web: { list: empty }, plugins: { list: empty },
@@ -837,6 +1074,9 @@ test('four panels reuse unchanged evidence and refresh each stream when its inpu
   });
   const tick = () => panels.forEach(panel => panel.refresh());
   for (let index = 0; index < 150; index++) tick();
+  assert.deepEqual(calls, { logs: 4, timeline: 4, network: 4, faults: 4 });
+  condition = 'slow'; tick();
+  assert.ok(panels.every(panel => panel.networkCondition === 'slow'));
   assert.deepEqual(calls, { logs: 4, timeline: 4, network: 4, faults: 4 });
   rows.push({ id: 'new' }); networkRevision++;
   tick();
@@ -856,6 +1096,15 @@ test('four panels reuse unchanged evidence and refresh each stream when its inpu
   assert.equal(panels[0].events.length, 0, 'pausing logs must not freeze the timeline');
   panels[0].paused = false; tick();
   assert.equal(panels[0].logs.length, 0);
+});
+
+test('扩展详情按自身路由读取，切换后回到旧路径仍使用正确描述', () => {
+  const model = new DebugPanelModel({ configuration: { getCurrentConfig: () => ({ panel: 'overview' }) } }, {}, {}, 'fixture');
+  model.extensionList = [{ id: 'summary', title: 'Summary' }, { id: 'retry', title: 'Retry' }];
+  model.module = 'ext:retry';
+  assert.equal(model.extensionDescriptorOrEmpty('summary').title, 'Summary');
+  assert.equal(model.extensionDescriptorOrEmpty('retry').title, 'Retry');
+  assert.equal(model.extensionDescriptorOrEmpty('removed').id, '');
 });
 test('30 panel reopen cycles detach listeners and discard queued updates from older openings', async () => {
   const value = model();

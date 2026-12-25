@@ -3,6 +3,8 @@ import type { AstNode } from './parser.js';
 import { type QualityInputFile } from './quality-inputs.js';
 import type { ModuleScope } from './module-scope.js';
 import { qualityRuleMetadata, scanRuleDetails } from './quality-rule-registry.js';
+import { qualityExcludeMatch, type QualityExcludeConfig, type QualityExcludeMatch } from './quality-exclude.js';
+import { isTestPath } from './test-files.js';
 
 export type QualityDimensionId = 'arkts-contract' | 'nesting' | 'state-granularity' | 'common-attributes' | 'page-performance' |
   'leak-lifecycle' |
@@ -49,7 +51,12 @@ export class QualityAnalysis {
   private lineIndex?: LineIndex;
   private readonly dimensions: Map<QualityDimensionId, QualityDimension>;
   private readonly checkedByDimension = new Map<QualityDimensionId, Set<string>>();
-  constructor(readonly run: QualityRun, scope: 'current-file' | 'project') {
+  private lastPath?: string;
+  private lastExclusion?: 'test' | QualityExcludeMatch;
+  private excludedTests = 0;
+  private excludedConfigured = 0;
+  private readonly exclusionReasons = new Map<string, { pattern: string; reason: string; count: number }>();
+  constructor(readonly run: QualityRun, scope: 'current-file' | 'project', private readonly exclusion?: QualityExcludeConfig) {
     this.data = { qualitySchemaVersion: '1.0', scanScope: scope, qualityInputs: { files: [], missing: [], missingEn: [] },
       qualityDimensions: titles.map(([id, title, titleEn]) => ({ id, title, titleEn, mode: 'static',
         status: 'missing', findingIds: [], checkedFiles: [], missing: [], missingEn: [], metrics: {} })) };
@@ -80,7 +87,34 @@ export class QualityAnalysis {
     const d = this.dimension(id);
     if (!d.missing.includes(message)) { d.missing.push(message); d.missingEn.push(messageEn); }
   }
-  capacity(id: QualityDimensionId): boolean {
+  private excludedPath(file: string): 'test' | QualityExcludeMatch | undefined {
+    if (this.data.scanScope !== 'project') return undefined;
+    if (this.lastPath !== file) {
+      this.lastPath = file;
+      this.lastExclusion = isTestPath(file) ? 'test' : qualityExcludeMatch(file, this.exclusion);
+    }
+    return this.lastExclusion;
+  }
+  isExcluded(file: string): boolean { return this.excludedPath(file) !== undefined; }
+  excludedSummary(): NonNullable<ScanQualityData['excluded']> {
+    return { test: this.excludedTests, configured: this.excludedConfigured,
+      reasons: [...this.exclusionReasons.values()].sort((a, b) => a.pattern.localeCompare(b.pattern)).slice(0, 20) };
+  }
+  capacity(id: QualityDimensionId, file?: string): boolean {
+    // 排除文件仍能作为解析上下文；发现计数与业务额度独立。
+    const excluded = file === undefined ? undefined : this.excludedPath(file);
+    if (excluded === 'test') { this.excludedTests++; return false; }
+    if (excluded) {
+      this.excludedConfigured++;
+      const key = excluded.kind + ':' + excluded.pattern;
+      let reason = this.exclusionReasons.get(key);
+      if (!reason) {
+        reason = { pattern: excluded.pattern, reason: excluded.reason, count: 0 };
+        this.exclusionReasons.set(key, reason);
+      }
+      reason.count++;
+      return false;
+    }
     if (this.run.findings.length < MAX_QUALITY_FINDINGS) return true;
     const message = `风险数量达到 ${MAX_QUALITY_FINDINGS} 上限，结果未全量输出`;
     if (!this.run.missing.includes(message)) this.run.missing.push(message);
@@ -91,7 +125,7 @@ export class QualityAnalysis {
   add(id: QualityDimensionId, snapshot: TextSnapshot, range: { start: number; end: number }, ruleId: string,
     category: Finding['category'], message: string, messageEn: string, suggestion: string, suggestionEn: string,
     applicableVersions: string, confidence = 1): Finding | undefined {
-    if (!this.capacity(id)) return;
+    if (!this.capacity(id, snapshot.file)) return;
     const { source, severity } = qualityRuleMetadata(ruleId);
     const f: Finding = { id: stableHash([ruleId, snapshot.file, range.start, range.end, message]).slice(0, 24),
       ruleId, category, severity, confidence, file: snapshot.file, range, ...this.position(snapshot, range.start),
@@ -104,11 +138,12 @@ export class QualityAnalysis {
   node(id: QualityDimensionId, snapshot: TextSnapshot, file: AstNode, node: AstNode, ruleId: string,
     category: Finding['category'], message: string, messageEn: string, suggestion: string, suggestionEn: string,
     applicableVersions: string, confidence = 1) {
-    if (!this.capacity(id)) return;
+    if (!this.capacity(id, snapshot.file)) return;
     return this.add(id, snapshot, { start: node.getStart(file), end: node.getEnd() },
       ruleId, category, message, messageEn, suggestion, suggestionEn, applicableVersions, confidence);
   }
   finish() {
+    if (this.data.scanScope === 'project') this.data.excluded = this.excludedSummary();
     this.data.ruleDetails = scanRuleDetails(this.run.findings);
     // Exclusion filters can remove findings after `add()` recorded their ids.
     // Rebuild the dimension membership from the findings that survived, so a

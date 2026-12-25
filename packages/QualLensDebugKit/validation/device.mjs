@@ -167,11 +167,11 @@ function seedDemoRequest() {
   if (read().some(n => n.id === 'quallens.close' && visible(n))) tap('quallens.close');
   top();
   if (read().some(n => n.text === '启用调试' && visible(n))) tap('启用调试');
-  tap('success', true);
+  tap('demo-request-success', true);
   // The request buttons sit below the header status. Search upward first, then
   // wait for the asynchronous request rather than scrolling farther down.
   top();
-  const completed = awaitNode('mock · 200');
+  const completed = awaitNode('模拟响应 · HTTP 200');
   assert.equal(completed.id, 'demo-status');
   record('prepared-local-mock-request');
   top();
@@ -262,8 +262,8 @@ function smoke() {
   const enabledByRun = read().some(n => n.text === '启用调试' && visible(n));
   if (enabledByRun) tap('启用调试');
   if (operations) {
-    tap('network', true);
-    locate('network · 200', true);
+    tap('demo-request-network', true);
+    locate('真实回环 · HTTP 200', true);
     record('real-loopback-request');
     top();
   }
@@ -358,7 +358,7 @@ function smoke() {
   record('device-export');
   tap('quallens.close');
   if (!operations) {
-  tap('FaultLab', true);
+  tap('demo-route-FaultLab', true);
   locate('lab-section-performance');
   tap('lab-work-cpu', true);
   top();
@@ -434,7 +434,7 @@ function verifyResponsivePanels() {
     screenshot('extension-fields-large');
     record('schema-extension-fields-at-175-percent');
     tap('quallens.close');
-    tap('WebDemo', true);
+    tap('demo-route-WebDemo', true);
     openedWeb = true;
     openPanelHome();
     tap('quallens.module.web', true);

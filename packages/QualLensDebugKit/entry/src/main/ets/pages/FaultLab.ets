@@ -23,6 +23,26 @@ const CRASH_TITLES: Record<string, string> = {
 };
 const SECTIONS: Record<string, string> = { 'performance': '性能实验', 'components': '组件对照', 'crashes': '崩溃实验' };
 const EXAMPLES: Record<string, string> = { 'list': '列表', 'state': '状态与层级', 'resource': '图片与动画', 'lifecycle': '生命周期' };
+const WORK_TITLES_EN: Record<string, string> = {
+  'cpu': 'Short CPU load', 'allocation': 'Allocate and release memory', 'serialization': 'JSON serialization',
+  'logging': 'Log burst', 'state': 'Repeated state updates', 'retention': 'Limited memory retention'
+};
+const WORK_NOTES_EN: Record<string, string> = {
+  'cpu': 'Compute for up to 60 ms. Observe sampling and frame timing.',
+  'allocation': 'Allocate 4 MiB and drop references. The system decides when to reclaim memory.',
+  'serialization': 'Serialize 500 local records 20 times and observe the duration.',
+  'logging': 'Write 100 log entries to check the buffer limit, filtering and export.',
+  'state': 'Update state 90 times in about 3 seconds and observe frame timing.',
+  'retention': 'Hold 4 MiB for 3 seconds, or stop to release it sooner.'
+};
+const CRASH_TITLES_EN: Record<string, string> = {
+  'json': 'Invalid JSON', 'uri': 'Invalid URI encoding', 'array-length': 'Negative array length', 'date': 'Invalid date',
+  'fraction': 'Fraction digits out of range', 'regex': 'Invalid regular expression', 'view': 'DataView out of bounds',
+  'missing': 'Read a missing object', 'circular': 'Serialize a circular object'
+};
+const SECTIONS_EN: Record<string, string> = { 'performance': 'Performance', 'components': 'Components', 'crashes': 'Crash tests' };
+const EXAMPLES_EN: Record<string, string> = { 'list': 'Lists', 'state': 'State and layout', 'resource': 'Images and animation',
+  'lifecycle': 'Lifecycle' };
 
 @ComponentV2
 export struct FaultLab {
@@ -32,6 +52,13 @@ export struct FaultLab {
   @Local example: string = 'list';
   aboutToDisappear(): void { this.session?.stopLab(); }
   private text(chinese: string, english: string): string { return this.state.english ? english : chinese; }
+  private resultLabel(): string {
+    if (!this.state.labStatus) { return this.text('尚未运行', 'Not run'); }
+    const kind = this.state.labResultKind;
+    const title = kind === 'main-thread-block' ? this.text('主线程阻塞', 'Main thread blocked') :
+      this.text(WORK_TITLES[kind] ?? '实验已完成', WORK_TITLES_EN[kind] ?? 'Experiment finished');
+    return title + ' · ' + this.state.labStatus;
+  }
   @Builder
   private caption(value: string) {
     Text(value).fontSize(14).lineHeight(22).fontColor($r('sys.color.font_secondary')).width('100%')
@@ -39,7 +66,7 @@ export struct FaultLab {
   @Builder
   private performance() {
     Column({ space: 12 }) {
-      LabMetric({ label: this.text('最近实验', 'Latest experiment'), value: this.state.labStatus || this.text('尚未运行', 'Not run') })
+      LabMetric({ label: this.text('最近实验', 'Latest experiment'), value: this.resultLabel() })
       Text(this.text('观察值：', 'Observed value: ') + String(this.state.labTick)).fontSize(14).id('lab-tick')
       if (this.state.labRunning) {
         LoadingProgress().width(24).height(24)
@@ -50,8 +77,8 @@ export struct FaultLab {
       .backgroundColor($r('sys.color.comp_background_primary')).borderRadius(16)
     ForEach(LAB_WORK_IDS, (id: string) => {
       Column({ space: 8 }) {
-        Text(this.text(WORK_TITLES[id], id)).fontSize(18).fontWeight(FontWeight.Medium)
-        this.caption(this.text(WORK_NOTES[id], 'Bounded development workload: ' + id))
+        Text(this.text(WORK_TITLES[id], WORK_TITLES_EN[id])).fontSize(18).fontWeight(FontWeight.Medium)
+        this.caption(this.text(WORK_NOTES[id], WORK_NOTES_EN[id]))
         Button(this.text('运行实验', 'Run experiment')).id('lab-work-' + id).constraintSize({ minHeight: 48 })
           .enabled(this.state.enabled && !this.state.labRunning).onClick(() => this.session?.runLab(id))
       }.width('100%').padding(16).alignItems(HorizontalAlign.Start)
@@ -62,7 +89,7 @@ export struct FaultLab {
   private components() {
     Flex({ wrap: FlexWrap.Wrap }) {
       ForEach(['list', 'state', 'resource', 'lifecycle'], (id: string) => {
-        Button(this.text(EXAMPLES[id], id)).constraintSize({ minHeight: 48 }).id('lab-example-' + id)
+        Button(this.text(EXAMPLES[id], EXAMPLES_EN[id])).constraintSize({ minHeight: 48, maxWidth: '100%' }).id('lab-example-' + id)
           .backgroundColor(this.example === id ? $r('sys.color.background_emphasize') : $r('sys.color.comp_background_tertiary'))
           .fontColor(this.example === id ? Color.White : $r('sys.color.font_primary'))
           .margin({ right: 8, bottom: 8 }).onClick(() => { this.example = id; })
@@ -112,8 +139,7 @@ export struct FaultLab {
     ForEach(LAB_CRASH_IDS, (id: string) => {
       Row({ space: 12 }) {
         Column({ space: 4 }) {
-          Text(this.text(CRASH_TITLES[id], id)).fontSize(16).fontWeight(FontWeight.Medium)
-          this.caption(id)
+          Text(this.text(CRASH_TITLES[id], CRASH_TITLES_EN[id])).fontSize(16).fontWeight(FontWeight.Medium)
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         Button(this.text('选择', 'Select')).id('lab-crash-' + id).constraintSize({ minHeight: 48 })
           .enabled(this.state.enabled && !this.state.labRunning).onClick(() => this.session?.requestCrash(id))
@@ -128,7 +154,8 @@ export struct FaultLab {
         this.caption(this.state.enabled ? this.text('调试采集已启用', 'Collection enabled') : this.text('请返回首页启用调试采集', 'Enable collection on the home page'))
         Flex({ wrap: FlexWrap.Wrap }) {
           ForEach(['performance', 'components', 'crashes'], (id: string) => {
-            Button(this.text(SECTIONS[id], id)).id('lab-section-' + id).constraintSize({ minHeight: 48 })
+            Button(this.text(SECTIONS[id], SECTIONS_EN[id])).id('lab-section-' + id)
+              .constraintSize({ minHeight: 48, maxWidth: '100%' })
               .backgroundColor(this.section === id ? $r('sys.color.background_emphasize') : $r('sys.color.comp_background_tertiary'))
               .fontColor(this.section === id ? Color.White : $r('sys.color.font_primary'))
               .margin({ right: 8, bottom: 8 })

@@ -25,20 +25,22 @@ export function constrainEntry(x: number, y: number, bounds: SafeBounds, snap: b
   if (snap) { result.x = result.x < (left + right) / 2 ? left : right; }
   return result;
 }
-export function parseRequestHeaders(text: string): HeaderEntry[] {
-  if (text.length > 16384) { throw new Error('请求头超过16KiB'); }
+export function parseRequestHeaders(text: string, english: boolean = false): HeaderEntry[] {
+  if (text.length > 16384) { throw new Error(english ? 'Request headers exceed 16 KiB' : '请求头超过16KiB'); }
   const result: HeaderEntry[] = [];
   for (const line of text.split('\n')) {
     if (!line.trim()) { continue; }
     const colon = line.indexOf(':');
     const key = line.slice(0, colon).trim(), value = line.slice(colon + 1).trim();
     if (colon <= 0 || !/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/.test(key) ||
-      /[\r\n\0]/.test(value) || value.includes('[redacted]')) { throw new Error('请求头格式错误或含脱敏占位值'); }
+      /[\r\n\0]/.test(value) || value.includes('[redacted]')) {
+      throw new Error(english ? 'Invalid request header or redacted placeholder' : '请求头格式错误或含脱敏占位值');
+    }
     if (result.some((item: HeaderEntry) => item.key.toLowerCase() === key.toLowerCase())) {
-      throw new Error('请求头名称重复');
+      throw new Error(english ? 'Duplicate request header name' : '请求头名称重复');
     }
     result.push({ key: key, value: value });
-    if (result.length > 64) { throw new Error('最多64条请求头'); }
+    if (result.length > 64) { throw new Error(english ? 'At most 64 request headers are allowed' : '最多64条请求头'); }
   }
   return result;
 }

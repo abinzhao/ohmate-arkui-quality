@@ -30,14 +30,22 @@ export function appGalleryMarkdown(run: QualityRun): string {
   const data = run.data as unknown as AppGalleryData;
   const groups = data.review?.groups;
   const summary = data.summary;
+  const official = data.officialAnalyzer;
+  const officialStatus = official ? (
+    (official.status === 'unsupported' ? '已导入，当前无法识别' : official.status === 'incomplete' ? '已导入，存在证据缺口' : '已导入') +
+    ' · ' + line(official.report.path) + ' · SHA-256 ' + official.report.contentHash +
+    ' · ' + official.summary.total + ' 项，归并 ' + official.summary.deduped + ' 项；未重新运行。'
+  ) : '未导入可读取的官方报告。';
   const sections: [string, AppGalleryResultItem[]][] = groups ? [
     ['需整改（不符合项）', groups.fix], ['待确认', groups.candidate], ['材料缺口（缺失项）', groups.materialGap],
     ['待人工/设备核验', groups.manual], ['已通过（符合项）', groups.pass], ['不适用', groups.notApplicable], ['当前无法检测', groups.unsupported]
   ] : [['不符合项', data.results?.nonCompliant ?? []],
     ['缺失项', data.results?.missing ?? []], ['符合项', data.results?.compliant ?? []]];
   return `# QualLens 上架审核报告\n\n${data.disclaimer}\n\n输入：${run.inputHash}\n\n` +
-    `## 执行摘要\n\n状态：${data.review?.state ?? run.status}；确定不符合 ${summary.confirmed ?? 0}，候选 ${summary.candidates ?? 0}，` +
+    `## 执行摘要\n\n任务：${run.status}；检查结论：${data.review?.state ?? '未分组'}；静态阻断 ${summary.blockers ?? 0}，` +
+    `确定不符合 ${summary.confirmed ?? 0}，候选 ${summary.candidates ?? 0}，` +
     `材料缺口 ${summary.materialGaps ?? 0}，待人工 ${summary.manual}，已通过 ${summary.passed ?? summary.compliant}。\n\n` +
+    `AppAnalyzer：${officialStatus}\n\n` +
     `扫描范围：${scope(data)}\n\n自动检查完成不代表可以提审，人工/设备/商店材料仍需分别确认。\n\n` +
     sections.map(([title, items]) => `## ${title}（${items.length}）\n\n` +
       (items.length ? items.map(item => itemText(item)).join('\n\n') : '当前没有此类已触发项。')).join('\n\n') +

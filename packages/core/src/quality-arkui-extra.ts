@@ -14,7 +14,7 @@ const allowedChildren: Record<string, Set<string>> = {
 export function analyzeArkuiExtraAst(analysis: QualityAnalysis, parser: ArkParser, source: AstNode,
   snapshot: TextSnapshot, sdk: QualitySdk, uiRoot: (node: AstNode) => AstNode,
   renders: (node: AstNode, callbacks?: boolean) => boolean, structOf: (node: AstNode) => AstNode,
-  preorder: readonly AstNode[]) {
+  preorder: readonly AstNode[], shadowed: (name: string, node: AstNode) => boolean) {
   const k = parser.SyntaxKind, text = (node: AstNode): string => node?.getText(source) ?? '';
   const decorators = (node: AstNode): string[] => (node?.modifiers ?? node?.decorators ?? [])
     .filter((m: AstNode) => m.kind === k.Decorator).map((m: AstNode) => text(m.expression).split('(')[0]);
@@ -57,6 +57,34 @@ export function analyzeArkuiExtraAst(analysis: QualityAnalysis, parser: ArkParse
       [k.PlusPlusToken, k.MinusMinusToken].includes(node.operator) ? node.operand : undefined;
   const watcher = new Map<AstNode, AstNode[]>();
   const assignedTo = new Map<AstNode, AstNode>();
+  const eventBindings = new Set<string>(), extensionBindings = new Set<string>();
+  for (const statement of source.statements ?? []) {
+    if (statement.kind !== k.ImportDeclaration) continue;
+    const specifier = statement.moduleSpecifier?.text, clause = statement.importClause;
+    if (clause?.isTypeOnly) continue;
+    if (specifier === '@ohos.hiAppEvent' && clause?.name) eventBindings.add(text(clause.name));
+    if (specifier !== '@kit.PerformanceAnalysisKit') continue;
+    for (const binding of clause?.namedBindings?.elements ?? []) {
+      if (binding.isTypeOnly) continue;
+      const name = text(binding.propertyName ?? binding.name);
+      if (name === 'hiAppEvent') eventBindings.add(text(binding.name));
+      if (name === 'FaultLogExtensionAbility') extensionBindings.add(text(binding.name));
+    }
+  }
+  const eventCall = (call: AstNode): boolean => {
+    const receiver = call.expression?.expression, name = receiver?.text;
+    return receiver?.kind === k.Identifier && eventBindings.has(name) && !shadowed(name, call);
+  };
+  const watcherOwner = (call: AstNode): AstNode => {
+    for (let node = call.parent; node; node = node.parent) {
+      if (node.kind === k.StructDeclaration || node.kind === k.ClassDeclaration) return node;
+    }
+    return source;
+  };
+  const isFaultExtension = (owner: AstNode): boolean => owner.kind === k.ClassDeclaration &&
+    (owner.heritageClauses ?? []).some((clause: AstNode) => clause.token === k.ExtendsKeyword &&
+      clause.types.some((base: AstNode) => base.expression?.kind === k.Identifier &&
+        extensionBindings.has(base.expression.text)));
   const methodNamed = (struct: AstNode, name: string): AstNode => (struct?.members ?? [])
     .find((member: AstNode) => member.kind === k.MethodDeclaration && text(member.name) === name);
   const heavyCall = (node: AstNode): AstNode => {
@@ -136,10 +164,10 @@ export function analyzeArkuiExtraAst(analysis: QualityAnalysis, parser: ArkParse
         report('component-spec', node.expression.name, 'ARKUI-DEPRECATED-CLIP-MASK', `使用了废弃属性 ${property}`,
           `Deprecated attribute ${property}`, '改用 clipShape/maskShape，并核对形状与命中区域。',
           'Use clipShape/maskShape and verify shape and hit region.', 0.85);
-      if (property === 'addWatcher') {
-        const struct = structOf(node);
-        const list = watcher.get(struct) ?? [];
-        list.push(node); watcher.set(struct, list);
+      if (property === 'addWatcher' && eventCall(node)) {
+        const owner = watcherOwner(node);
+        const list = watcher.get(owner) ?? [];
+        list.push(node); watcher.set(owner, list);
       }
     }
     const target = assignmentTarget(node);
@@ -213,46 +241,79 @@ export function analyzeArkuiExtraAst(analysis: QualityAnalysis, parser: ArkParse
     }
   }
   for (const node of preorder) visit(node);
-  for (const [struct, calls] of watcher) {
-    const removed = new Set<string>(), visited = new Set<AstNode>();
+  for (const [owner, calls] of watcher) {
+    const removed = new Set<string>(), conditionalRemoval = new Set<string>();
+    const visited = new Set<AstNode>(), conditionalVisited = new Set<AstNode>();
+    const thisField = (node: AstNode): string | undefined =>
+      node?.kind === k.PropertyAccessExpression && node.expression?.kind === k.ThisKeyword ? text(node.name) : undefined;
+    const cleanupAlias = (call: AstNode, arg: AstNode): string | undefined => {
+      const statement = call.parent, block = statement?.parent;
+      // 只跟踪方法顶层、调用前声明的 const；可变变量、作用域遮蔽与回调保持待核对。
+      if (arg?.kind !== k.Identifier || statement?.kind !== k.ExpressionStatement ||
+        block?.kind !== k.Block || block.parent?.kind !== k.MethodDeclaration) return undefined;
+      for (const prior of block.statements) {
+        if (prior === statement) break;
+        const list = prior.kind === k.VariableStatement ? prior.declarationList : undefined;
+        if (list?.getFirstToken(source)?.kind !== k.ConstKeyword) continue;
+        for (const declaration of list.declarations) {
+          if (declaration.name?.kind === k.Identifier && text(declaration.name) === text(arg))
+            return thisField(declaration.initializer);
+        }
+      }
+      return undefined;
+    };
     const identity = (call: AstNode): string | undefined => {
       const receiver = text(call.expression?.expression), arg = call.arguments?.[0];
-      let field: string | undefined;
-      // Bare identifiers may refer to different local bindings across methods.
-      if (arg?.kind === k.PropertyAccessExpression && arg.expression?.kind === k.ThisKeyword) field = text(arg.name);
-      else {
-        // Official addWatcher({...}) returns an id; pair it through the field it is assigned to.
-        const assigned = assignedTo.get(call);
-        if (assigned?.kind === k.PropertyAccessExpression && assigned.expression?.kind === k.ThisKeyword)
-          field = text(assigned.name);
-      }
+      // 保留已有的赋值配对；SDK 直接退订仍优先按传入的 watcher 对象识别。
+      const field = thisField(arg) ??
+        (text(call.expression.name) === 'removeWatcher' ? cleanupAlias(call, arg) : thisField(assignedTo.get(call)));
       return field ? JSON.stringify([receiver, field]) : undefined;
     };
-    const inspectCleanup = (method: AstNode) => {
-      if (!method || visited.has(method)) return;
-      visited.add(method);
-      const scan = (node: AstNode) => {
+    const inspectCleanup = (method: AstNode, conditional = false) => {
+      const seen = conditional ? conditionalVisited : visited;
+      if (!method || seen.has(method)) return;
+      seen.add(method);
+      const scan = (node: AstNode, uncertain: boolean) => {
         if ([k.ArrowFunction, k.FunctionExpression, k.FunctionDeclaration].includes(node.kind)) return;
+        if (node.kind === k.Block) {
+          for (const statement of node.statements) {
+            scan(statement, uncertain);
+            if (statement.kind === k.ReturnStatement || statement.kind === k.ThrowStatement) break;
+            // 存在分支跳转时不能假定会执行后续语句。
+            if (statement.kind !== k.ExpressionStatement && statement.kind !== k.VariableStatement) uncertain = true;
+          }
+          return;
+        }
+        const straight = node.kind === k.ExpressionStatement || node.kind === k.CallExpression ||
+          node.kind === k.ReturnStatement || node.kind === k.ParenthesizedExpression || node.kind === k.AwaitExpression;
+        uncertain ||= !straight;
         const expression = node.expression;
         if (node.kind === k.CallExpression && expression?.kind === k.PropertyAccessExpression) {
-          if (text(expression.name) === 'removeWatcher') {
+          if (text(expression.name) === 'removeWatcher' && eventCall(node)) {
             const key = identity(node);
-            if (key) removed.add(key);
+            if (key) (uncertain ? conditionalRemoval : removed).add(key);
           } else if (expression.expression?.kind === k.ThisKeyword) {
-            inspectCleanup(methodNamed(struct, text(expression.name)));
+            inspectCleanup(methodNamed(owner, text(expression.name)), uncertain);
           }
         }
-        parser.forEachChild(node, scan);
+        parser.forEachChild(node, (child: AstNode) => scan(child, uncertain));
       };
-      if (method.body) scan(method.body);
+      if (method.body) scan(method.body, conditional);
     };
-    for (const name of ['aboutToDisappear', 'onPageHide', 'aboutToRecycle']) inspectCleanup(methodNamed(struct, name));
+    const cleanupMethods = isFaultExtension(owner) ? ['onDisconnect'] : ['aboutToDisappear', 'onPageHide', 'aboutToRecycle'];
+    for (const name of cleanupMethods) inspectCleanup(methodNamed(owner, name));
     for (const call of calls) {
       const key = identity(call);
       if (key && removed.has(key)) continue;
+      if (key && conditionalRemoval.has(key)) {
+        report('page-performance', call.expression.name, 'ARKUI-HIAPP-WATCHER-LEAK', 'hiAppEvent watcher 仅在部分分支可确认退订',
+          'hiAppEvent watcher cleanup can only be confirmed in some branches',
+          '核对每条成功注册后的退出路径是否退订同一 watcher。', 'Verify that every exit after successful registration removes the same watcher.', 0.6);
+        continue;
+      }
       report('page-performance', call.expression.name, 'ARKUI-HIAPP-WATCHER-LEAK', 'hiAppEvent watcher 未见 removeWatcher',
         'hiAppEvent watcher has no removeWatcher', '在组件销毁时 removeWatcher 同一 watcher，避免回调保留组件。',
-        'Remove the same watcher on component destruction to avoid retaining the component.', 0.85);
+        'Remove the same watcher on component destruction to avoid retaining the component.', key ? 0.85 : 0.6);
     }
   }
 }

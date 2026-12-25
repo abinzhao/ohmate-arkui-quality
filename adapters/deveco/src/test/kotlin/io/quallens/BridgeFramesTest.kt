@@ -1,14 +1,18 @@
 package io.quallens
 
+import com.google.gson.JsonIOException
 import io.quallens.bridge.Protocol
 import io.quallens.bridge.ScanResultParts
 import io.quallens.bridge.readBridgeFrames
 import com.google.gson.JsonObject
 import java.io.ByteArrayInputStream
 import java.io.InputStream
+import java.lang.management.ManagementFactory
 import java.util.Base64
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 
 class BridgeFramesTest {
@@ -44,7 +48,7 @@ class BridgeFramesTest {
             override fun read(bytes: ByteArray, offset: Int, length: Int): Int = source.read(bytes, offset, minOf(length, 2))
         }
         val frames = mutableListOf<String>()
-        readBridgeFrames(input) { frames += it }
+        readBridgeFrames(input) { frames += it.readText() }
         assertEquals(listOf("界🚀", "第二帧"), frames)
     }
 
@@ -52,10 +56,39 @@ class BridgeFramesTest {
         val exact = "界".repeat((Protocol.MAX_BYTES - 2) / 3) + "ab"
         assertEquals(Protocol.MAX_BYTES, exact.toByteArray().size)
         val lengths = mutableListOf<Int>()
-        readBridgeFrames(ByteArrayInputStream("$exact\n尾帧\n".toByteArray())) { lengths += it.length }
+        readBridgeFrames(ByteArrayInputStream("$exact\n尾帧\n".toByteArray())) { lengths += it.readText().length }
         assertEquals(listOf(exact.length, 2), lengths)
         assertEquals("消息超限", assertThrows(IllegalStateException::class.java) {
             readBridgeFrames(ByteArrayInputStream("${exact}x".toByteArray())) { error("超限帧不应交付") }
         }.message)
+    }
+
+    @Test fun `大帧保留非 ASCII 内容且不为解码和校验生成完整帧副本`() {
+        val allocations = ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean
+        assumeTrue(allocations?.isThreadAllocatedMemorySupported == true && allocations.isThreadAllocatedMemoryEnabled)
+        val thread = Thread.currentThread().threadId()
+        val prefix = """{"schemaVersion":"2.1","requestId":"large","taskType":"runtime","messageType":"result","identity":{"threadId":"t","turnId":"large","generation":0,"inputHash":"${"0".repeat(64)}"},"payload":{"text":""""
+        val suffix = "🚀\"}}"
+        val padBytes = 5 * 1024 * 1024 - prefix.toByteArray().size - suffix.toByteArray().size
+        val text = "界".repeat(padBytes / 3) + "a".repeat(padBytes % 3) + "🚀"
+        val bytes = (prefix + text + "\"}}\n").toByteArray()
+        assertEquals(5 * 1024 * 1024 + 1, bytes.size)
+        var result: JsonObject? = null
+        val start = allocations!!.getThreadAllocatedBytes(thread)
+        readBridgeFrames(ByteArrayInputStream(bytes)) { result = Protocol.parseFrame(it) }
+        val allocated = allocations.getThreadAllocatedBytes(thread) - start
+        assertEquals("large", result?.get("requestId")?.asString)
+        assertEquals(text, result?.getAsJsonObject("payload")?.get("text")?.asString)
+        assertTrue(allocated < 40L * 1024 * 1024, "读取 5 MiB 帧在当前线程分配了 $allocated 字节")
+    }
+
+    @Test fun `拒绝帧中的无效 UTF8 而不发布替换字符`() {
+        val frame = """{"schemaVersion":"2.1","requestId":"r","messageType":"cancelled","payload":{"text":"""".toByteArray() +
+            byteArrayOf(0xc3.toByte()) + "\"}}\n".toByteArray()
+        var received = 0
+        assertThrows(JsonIOException::class.java) {
+            readBridgeFrames(ByteArrayInputStream(frame)) { Protocol.parseFrame(it); received++ }
+        }
+        assertEquals(0, received)
     }
 }

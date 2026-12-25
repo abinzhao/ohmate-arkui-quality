@@ -236,7 +236,8 @@ internal object QualityPresentation {
 
 /** Scope is an input list, not a project-wide or runtime performance percentage. */
 internal class QualityCoveragePanel : JPanel(BorderLayout(0, JBUI.scale(5))) {
-    private val reading = WorkbenchHtmlPane().apply { isOpaque = false; name = "quallens.quality-coverage-text" }
+    // 覆盖摘要只含纯文本，首开检查报告不必为这三段话初始化 Swing HTML。
+    private val reading = QualityText("", 12f).apply { name = "quallens.quality-coverage-text" }
     private val distribution = object : JPanel() {
         override fun getPreferredSize() = Dimension(0, JBUI.scale(5))
         override fun paintComponent(g: Graphics) {
@@ -262,7 +263,7 @@ internal class QualityCoveragePanel : JPanel(BorderLayout(0, JBUI.scale(5))) {
     }
     fun update(run: JsonObject?, force: Boolean = false) {
         val locale = WorkbenchText.contentLocale
-        // 进度与页面导航会反复刷新同一份报告；只在输入、语言或主题变化时重建富文本。
+        // 进度与页面导航会反复刷新同一份报告；只在输入、语言或主题变化时更新覆盖摘要。
         if (!force && report === run && reportLocale == locale) return
         report = run
         reportLocale = locale
@@ -274,16 +275,18 @@ internal class QualityCoveragePanel : JPanel(BorderLayout(0, JBUI.scale(5))) {
         }
         val scope = run.getAsJsonArray("scope")
         val missing = run.getAsJsonArray("missing")
-        reading.text = QualityPresentation.html(
-            QualityPresentation.paragraph(WorkbenchText.text(
+        reading.foreground = WorkbenchStyles.text
+        reading.text = listOf(
+            WorkbenchText.text(
                 "范围 ${scope?.size() ?: 0} 项 · 缺失 ${missing?.size() ?: 0} 项",
-                "Scope ${scope?.size() ?: 0} items · Missing ${missing?.size() ?: 0} items")) +
-                QualityPresentation.paragraph(listOf("high", "medium", "low").mapIndexed { index, key ->
-                    "${QualityPresentation.severity(key)} ${counts[index]}"
-                }.joinToString(" · ")) +
-                QualityPresentation.paragraph(WorkbenchText.text(
-                    "仅对应本次输入；不是全工程覆盖率、运行时性能或帧率。无风险线索不等于检查通过。",
-                    "This input only, not whole-project coverage, runtime performance or FPS. No findings does not mean a pass.")))
+                "Scope ${scope?.size() ?: 0} items · Missing ${missing?.size() ?: 0} items"),
+            listOf("high", "medium", "low").mapIndexed { index, key ->
+                "${QualityPresentation.severity(key)} ${counts[index]}"
+            }.joinToString(" · "),
+            WorkbenchText.text(
+                "仅对应本次输入；不是全工程覆盖率、运行时性能或帧率。无风险线索不等于检查通过。",
+                "This input only, not whole-project coverage, runtime performance or FPS. No findings does not mean a pass.")
+        ).joinToString("\n\n")
         distribution.isVisible = counts.sum() > 0
         distribution.toolTipText = WorkbenchText.text("当前风险线索的严重程度分布", "Severity distribution of current findings")
         distribution.accessibleContext?.accessibleName = listOf("high", "medium", "low").mapIndexed { i, key ->

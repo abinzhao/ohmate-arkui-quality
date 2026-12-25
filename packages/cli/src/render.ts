@@ -33,6 +33,7 @@ const titles: Record<string, string> = {
   config: '共享配置', memory: '工程记忆', evolution: '改进候选', runtime: '受管运行时',
   environment: '诊断环境', rules: '故障规则', heavy: '重型分析', deep: '深度分析', govern: '质量治理', appgallery: '上架审核',
   'design preview': '设计审阅', 'design generate': 'UI 设计', 'design brief': 'UI 需求评估', 'design component': 'ArkUI 组件生成',
+  preflight: '发布前体检',
   design: '设计审阅', assets: '发布素材', 'skill inspect': 'Skill 审核预检'
 };
 function titleOf(command: string): string {
@@ -106,6 +107,25 @@ function scanResult(lines: string[], data: unknown): boolean {
   const incremental = detail?.incremental as { status?: string; files?: number; hits?: number } | undefined;
   if (incremental?.status && incremental.status !== 'disabled')
     lines.push(`增量：${incremental.status} · 复用 ${incremental.hits ?? 0}/${incremental.files ?? 0} 个文件`);
+  return true;
+}
+function governanceResult(lines: string[], data: unknown): boolean {
+  const payload = toolPayload(data);
+  const matrix = payload?.matrixPage as { total: number; offset: number; end: number; nextOffset: number | null;
+    key: string; basis: string; rows: { page: string; locale: string; theme: string; font: string; input: string }[] } | undefined;
+  if (matrix) {
+    lines.push(`待验体验矩阵：${matrix.end > matrix.offset ? `${matrix.offset + 1}–${matrix.end}` : '0'} / ${matrix.total} 项`);
+    lines.push(matrix.basis);
+    for (const row of matrix.rows) lines.push(`  ${row.page} · ${row.locale} · ${row.theme} · ${row.font} · ${row.input} · 待确认`);
+    if (matrix.nextOffset !== null) lines.push(`保留原有筛选条件：--offset ${matrix.nextOffset} --page-key ${matrix.key}`);
+    return true;
+  }
+  const page = payload?.findingPage as { total: number; offset: number; end: number; nextOffset: number | null; key: string } | undefined;
+  if (!page || !Array.isArray(payload?.findings)) return false;
+  const range = page.end > page.offset ? `${page.offset + 1}–${page.end}` : '0';
+  lines.push(`本页：${range} / ${page.total} 项`);
+  findings(lines, payload.findings as Finding[], 50);
+  if (page.nextOffset !== null) lines.push(`保留原有参数，读取下一页：--offset ${page.nextOffset} --page-key ${page.key}`);
   return true;
 }
 function baselineWriteResult(lines: string[], data: unknown): boolean {
@@ -436,9 +456,23 @@ export function renderText(command: string, result: CliResult, version: string):
   // 报告分支已经渲染缺口；再打印 result.missing 会让同一列表出现两遍。
   let gapsShown = false;
   if (result.report) {
-    findings(lines, result.findings);
     const run = findRun(result.data);
     const data = run?.data as Record<string, unknown> | undefined;
+    const triage = data?.triage as { priorityFindingIds?: { blocking?: string[] } } | undefined;
+    if (result.report.kind === 'preflight' && triage) {
+      lines.push('任务状态不代表审核结论。');
+      const report = data?.report as Record<string, unknown> | undefined;
+      for (const section of ['official', 'local']) {
+        const entries = report?.[section];
+        if (Array.isArray(entries)) lines.push(...entries.map(item => terminalText(String(item))));
+      }
+      const blocking = new Set(triage.priorityFindingIds?.blocking ?? []);
+      const high = result.findings?.filter(item => item.severity === 'high' || blocking.has(item.id)) ?? [];
+      if (high.length) { lines.push('高风险与阻断候选'); findings(lines, high, 20); }
+      lines.push('完整候选、分层与原始来源可用 JSON 报告核对。');
+    } else {
+      findings(lines, result.findings);
+    }
     const baseline = data?.baseline as BaselineSummary | undefined;
     if (baseline?.present)
       lines.push(`基线：抑制 ${baseline.suppressed} 条已确认 · 新增 ${baseline.fresh} 条 · 过期 ${baseline.expired} · 失效 ${baseline.stale}`);
@@ -503,6 +537,8 @@ export function renderText(command: string, result: CliResult, version: string):
       for (const text of result.missing.slice(0, 8)) lines.push(`  - ${text}`);
       if (result.missing.length > 8) lines.push(`  … 其余 ${result.missing.length - 8} 项见 --format json`);
     }
+  } else if (command.startsWith('govern ') && governanceResult(lines, result.data)) {
+    // 当前发现页已展开；检查缺口仍由通用层单独列出。
   } else if (command === 'ci' && ciResult(lines, result.data)) {
     gapsShown = true;
   } else if (command === 'baseline write' && baselineWriteResult(lines, result.data)) {

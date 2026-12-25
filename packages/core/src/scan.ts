@@ -3,8 +3,7 @@ import { channel } from 'node:diagnostics_channel';
 import path from 'node:path';
 import { contentHash, LineIndex, positionAt, stableHash, stableHashWithArrayChunks, SCHEMA_VERSION, CORE_VERSION, type TextSnapshot, type QualityRun } from '@quallens/contracts';
 import { discoverParser, type ArkParser, type AstNode } from './parser.js';
-import { isTestPath } from './test-files.js';
-import { qualityExcludeMatch, qualityExcludeSummary, readQualityExclude, type QualityExcludeMatch, type QualityExcludeLoad } from './quality-exclude.js';
+import { readQualityExclude } from './quality-exclude.js';
 import { QualityAnalysis, type ScanQualityData } from './quality-analysis.js';
 import { analyzeScanArkUi } from './scan-arkui-rules.js';
 import { analyzeCrossFile, crossFileFacts, type CrossFileFacts } from './cross-file.js';
@@ -35,7 +34,7 @@ export interface ScanInput {
   batchFactCount?: number;
 }
 export const RULE_VERSION = '0.14.0';
-export const SCAN_AST_SEMANTICS = 7;
+export const SCAN_AST_SEMANTICS = 8;
 const MAX_RETAINED_SOURCE_ASTS = 512;
 const MAX_RETAINED_SOURCE_BYTES = 4 * 1024 * 1024;
 const memoryPhases = channel('quallens.scan.memory');
@@ -66,7 +65,7 @@ export async function scan(input: ScanInput, captureBuildInputs?: (inputs: ScanB
     environment: { coreVersion: CORE_VERSION, rulesVersion: RULE_VERSION, node: process.version, targetApi: input.targetApi === undefined ? 20 : input.targetApi },
     status: 'completed', startedAt, finishedAt: '', findings: [], evidence: [], missing: [], errors: []
   };
-  const quality = new QualityAnalysis(run, input.scanScope ?? 'current-file');
+  const quality = new QualityAnalysis(run, input.scanScope ?? 'current-file', exclusion?.config);
   if (input.moduleScope) quality.data.moduleScope = input.moduleScope;
   if (exclusion?.gap) run.missing.push(exclusion.gap);
   const finish = () => { quality.finish(); timings.totalMs = performance.now() - began;
@@ -95,7 +94,7 @@ export async function scan(input: ScanInput, captureBuildInputs?: (inputs: ScanB
   const reusable = new Map<string, CachedFileAnalysis>();
   if (cacheLoad) for (const snapshot of input.files) {
     const entry = cacheLoad.entries.get(snapshot.file);
-    if (entry && entry.contentHash === snapshot.contentHash && entry.revision === snapshot.revision)
+    if (entry && entry.contentHash === snapshot.contentHash && entry.revision === snapshot.revision && !quality.isExcluded(snapshot.file))
       reusable.set(snapshot.file, entry);
   }
   const parsed = new Map<string, AstNode>();
@@ -225,7 +224,7 @@ export async function scan(input: ScanInput, captureBuildInputs?: (inputs: ScanB
     Object.assign(quality.data, { batchCrossFileFacts: prefix.flatMap(({ file }) =>
       facts.has(file) ? [[file, facts.get(file)!]] : []) });
   }
-  completeSourceReport(input, quality, exclusion);
+  completeSourceReport(input, quality);
   if (cache && cacheIdentity) {
     const hits = reusable.size, misses = input.files.length - hits;
     const status: NonNullable<ScanQualityData['incremental']>['status'] = cacheInvalidated ? 'invalidated' :
@@ -277,8 +276,14 @@ async function analyzeSources(input: ScanInput, quality: QualityAnalysis, parser
       // Position is derived data: recompute so a cache written before line/column existed still annotates.
       if (cached.findings.length) {
         const lines = new LineIndex(snapshot.text);
-        for (const finding of cached.findings)
+        for (const finding of cached.findings) {
+          if (run.findings.length >= MAX_QUALITY_FINDINGS) {
+            quality.capacity(cached.dimensions.find(dimension => dimension.findingIds.includes(finding.id))?.id ??
+              'nesting', snapshot.file);
+            continue;
+          }
           run.findings.push({ ...structuredClone(finding), ...lines.at(finding.range.start) });
+        }
       }
       for (const id of cached.checked) quality.checked(id, snapshot.file);
       for (const item of cached.missing) quality.missing(item.id, item.zh, item.en);
@@ -322,7 +327,7 @@ async function analyzeSources(input: ScanInput, quality: QualityAnalysis, parser
     run.evidence.push({ id: evidenceId, source: snapshot.file, sourceVersion: snapshot.revision,
       inputHash, contentHash: snapshot.contentHash, createdAt: startedAt, environment: run.environment,
       result: file.parseDiagnostics.length ? 'incomplete' : 'parsed', missing: [] });
-    if (before && !file.parseDiagnostics.length) fresh.set(snapshot.file, {
+    if (before && !file.parseDiagnostics.length && !quality.isExcluded(snapshot.file)) fresh.set(snapshot.file, {
       contentHash: snapshot.contentHash, revision: snapshot.revision,
       names: [...sourceNames(parser, file).used].sort(),
       imports: importSummaries(parser, [file]),
@@ -346,7 +351,7 @@ async function analyzeSources(input: ScanInput, quality: QualityAnalysis, parser
   return { fresh, facts, reparseMs };
 }
 
-function completeSourceReport(input: ScanInput, quality: QualityAnalysis, exclusion: QualityExcludeLoad | undefined): void {
+function completeSourceReport(input: ScanInput, quality: QualityAnalysis): void {
   const run = quality.run;
   run.findings = [...new Map(run.findings.map(f => [f.id, f])).values()];
   const snapshotsByPath = new Map(input.files.map(file => [file.file, file]));
@@ -371,26 +376,6 @@ function completeSourceReport(input: ScanInput, quality: QualityAnalysis, exclus
   for (const finding of run.findings) if (finding.applicableVersions.startsWith('SDK')) finding.evidence.push(
     ...(finding.ruleId === 'ARKUI-API-VERSION' ? materialEvidence :
       finding.ruleId === 'ARKUI-SDK-DECLARATION-VERSION' ? declarationEvidence : metadataEvidence).map(e => e.id));
-  // A product scan reports product code: test sources, mocks and generated
-  // fixtures stay out, and the count is stated rather than dropped silently.
-  // The user's exclusion file is a separate, later filter so test semantics
-  // cannot be weakened by a configuration change. Apply it after every rule
-  // has run, otherwise AST findings added later would leak back in.
-  if (input.scanScope === 'project') {
-    const configuredMatches: QualityExcludeMatch[] = [];
-    let testRemoved = 0;
-    const kept = run.findings.filter(finding => {
-      if (isTestPath(finding.file)) { testRemoved += 1; return false; }
-      const match = qualityExcludeMatch(finding.file, exclusion?.config);
-      if (match) { configuredMatches.push(match); return false; }
-      return true;
-    });
-    const summary = qualityExcludeSummary(configuredMatches, testRemoved);
-    quality.data.excluded = summary;
-    run.findings = kept;
-    // 排除计数是“已陈述的信息项”，不是缺证：写入 data.excluded 供报告展示，
-    // 不进入 missing，否则质量门禁会把含测试文件的工程恒判为 incomplete。
-  }
   run.missing = [...new Set(run.missing)];
 }
 

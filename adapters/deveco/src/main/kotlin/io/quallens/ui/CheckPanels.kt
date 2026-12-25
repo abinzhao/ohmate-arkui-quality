@@ -511,6 +511,7 @@ class CheckResultPanel(private val openFinding: (FindingRow) -> Unit,
     }
 
     fun setReport(task: QualityTask?, report: ReportView?) {
+        if (report != null && this.task === task && this.view === report) return
         if (this.view?.report !== report?.report) {
             comparisonMode = "all"; comparisonIds = null; comparisonStatus.text = ""
             ruleIdField.text = ""

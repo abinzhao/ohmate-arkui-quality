@@ -11,6 +11,8 @@ import { PanelTheme } from './PanelTheme';
 export struct ExtensionPanel {
   @Require @Param registry: PanelExtensionRegistry;
   @Require @Param descriptor: ExtensionDescriptor;
+  @Require @Param extensionId: string;
+  @Param language: string = 'zh-CN';
   @Local snapshot: ExtensionSnapshot = new ExtensionSnapshot();
   @Local busy: boolean = false;
   @Local error: string = '';
@@ -18,23 +20,26 @@ export struct ExtensionPanel {
   @Local custom: WrappedBuilder<[]> | undefined = undefined;
   private revision: number = 0;
 
+  private text(chinese: string, english: string): string { return this.language === 'en' ? english : chinese; }
+
   aboutToAppear(): void {
     this.descriptorChanged();
   }
   aboutToDisappear(): void { this.revision++; this.busy = false; }
-  @Monitor('descriptor.id')
+  @Monitor('extensionId')
   descriptorChanged(): void {
     this.revision++;
     this.busy = false;
     this.custom = undefined;
     this.snapshot = new ExtensionSnapshot();
     this.retryRequired = false;
+    this.error = '';
     this.refresh();
   }
   private async refresh(): Promise<void> {
     if (this.busy) { return; }
     const revision = ++this.revision;
-    const id = this.descriptor.id;
+    const id = this.extensionId;
     this.busy = true; this.error = '';
     try {
       const next = await this.registry.refresh(id);
@@ -53,7 +58,7 @@ export struct ExtensionPanel {
     if (this.busy) { return; }
     const revision = ++this.revision;
     this.busy = true; this.error = '';
-    try { await this.registry.retry(this.descriptor.id); }
+    try { await this.registry.retry(this.extensionId); }
     catch (error) { if (revision === this.revision) { this.error = (error as Error).message || String(error); } }
     finally { if (revision === this.revision) { this.busy = false; } }
     // retry 只重建实例；还要再取一次快照才能恢复内容。
@@ -62,14 +67,14 @@ export struct ExtensionPanel {
   private async runAction(action: ExtensionAction): Promise<void> {
     if (this.busy) { return; }
     const revision = ++this.revision;
-    const id = this.descriptor.id;
+    const id = this.extensionId;
     this.busy = true; this.error = '';
     try {
       if (action.confirm) {
         const answer = await this.getUIContext().getPromptAction().showDialog({
           title: action.label, message: action.confirm,
-          buttons: [{ text: '取消', color: $r('sys.color.font_secondary') },
-            { text: '确认', color: $r('sys.color.font_emphasize') }]
+          buttons: [{ text: this.text('取消', 'Cancel'), color: $r('sys.color.font_secondary') },
+            { text: this.text('确认', 'Confirm'), color: $r('sys.color.font_emphasize') }]
         });
         if (revision !== this.revision || answer.index !== 1) { return; }
       }
@@ -115,7 +120,7 @@ export struct ExtensionPanel {
           DebugReadout({ label: row.key, value: row.value })
         }, (row: ExtensionRow, index: number) => row.key + ':' + String(index))
       } else if (section.kind === 'code') {
-        DebugReadout({ value: section.text || '无内容', code: true })
+        DebugReadout({ value: section.text || this.text('无内容', 'No content'), code: true })
       } else if (section.kind === 'json') {
         StructuredValue({ text: section.text ?? '', maxHeight: 260 })
       } else if (section.kind === 'actions' && section.actions) {
@@ -140,27 +145,27 @@ export struct ExtensionPanel {
         }.width('100%').alignItems(HorizontalAlign.Start)
         Flex({ wrap: FlexWrap.Wrap }) {
         if (this.busy) {
-          Text('扩展处理中…').fontSize(12).fontColor($r('sys.color.font_secondary'))
+          Text(this.text('扩展处理中…', 'Loading extension…')).fontSize(12).fontColor($r('sys.color.font_secondary'))
             .constraintSize({ minHeight: PanelTheme.touchHeight })
         }
         if (this.retryRequired) {
           Button({ type: ButtonType.Normal }) {
-            Text('重试').fontSize(12).fontColor(Color.White)
+            Text(this.text('重试', 'Retry')).fontSize(12).fontColor(Color.White)
           }.constraintSize({ minHeight: 44 }).padding({ left: 10, right: 10, top: 4, bottom: 4 })
             .borderRadius(8).backgroundColor($r('sys.color.background_emphasize'))
-            .enabled(!this.busy).onClick(() => this.retry()).accessibilityText('重试扩展')
+            .enabled(!this.busy).onClick(() => this.retry()).accessibilityText(this.text('重试扩展', 'Retry extension'))
         }
         if (!this.retryRequired) {
           Button({ type: ButtonType.Normal }) {
-          Text('刷新').fontSize(12).fontColor($r('sys.color.font_emphasize'))
+          Text(this.text('刷新', 'Refresh')).fontSize(12).fontColor($r('sys.color.font_emphasize'))
         }.constraintSize({ minHeight: 44 }).padding({ left: 10, right: 10, top: 4, bottom: 4 }).borderRadius(8)
           .backgroundColor($r('sys.color.comp_background_tertiary'))
-          .enabled(!this.busy).onClick(() => this.refresh()).accessibilityText('刷新扩展面板')
+          .enabled(!this.busy).onClick(() => this.refresh()).accessibilityText(this.text('刷新扩展面板', 'Refresh extension panel'))
         }
         }.width('100%')
       }.width('100%').constraintSize({ minHeight: 44 })
       if (this.error) {
-        Text((this.retryRequired ? '扩展失败，可重试：' : '扩展未完成：') + this.error)
+        Text((this.retryRequired ? this.text('扩展失败，可重试：', 'Extension failed. Retry available: ') : this.text('扩展未完成：', 'Extension action failed: ')) + this.error)
           .fontSize(13).fontColor($r('sys.color.warning')).width('100%').wordBreak(WordBreak.BREAK_ALL)
       }
       if (this.custom) {
@@ -169,7 +174,7 @@ export struct ExtensionPanel {
         Scroll() {
           Column({ space: 8 }) {
             if (!this.busy && !this.error && !this.snapshot.sections.length) {
-              Text('扩展未返回内容').fontSize(14).fontColor($r('sys.color.font_secondary'))
+              Text(this.text('扩展未返回内容', 'The extension returned no content')).fontSize(14).fontColor($r('sys.color.font_secondary'))
           .width('100%').padding({ top: 24, bottom: 24 }).textAlign(TextAlign.Center)
             } else if (!this.retryRequired) {
               ForEach(this.snapshot.sections, (section: ExtensionSection) => { this.section(section) },

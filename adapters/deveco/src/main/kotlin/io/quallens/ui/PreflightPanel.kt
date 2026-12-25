@@ -216,7 +216,7 @@ class PreflightPanel : JPanel(BorderLayout()) {
         val rule = finding.get("ruleId")?.asString.orEmpty()
         return when {
             rule.startsWith("DESIGN-") -> "design"
-            rule.startsWith("AG-") -> "appgallery"
+            rule.startsWith("AG-") || rule.startsWith("APPANALYZER-") -> "appgallery"
             else -> "code"
         }
     }

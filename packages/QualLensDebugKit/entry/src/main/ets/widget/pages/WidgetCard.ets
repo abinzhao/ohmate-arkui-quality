@@ -3,7 +3,9 @@
 // 渲染器把 ets/... 当作非相对路径解析，仍输出 InitializeForm 但首帧为空（白屏）。
 // formrendererservice 的 NativeCustomSpan/NativeGestureStyle ReferenceError 在该
 // 模拟器上对正常渲染的卡片同样出现，不是本卡片白屏的原因。
-@Entry
+const cardStorage: LocalStorage = new LocalStorage()
+
+@Entry(cardStorage)
 @Component
 struct WidgetCard {
   @LocalStorageProp('source') source: string = 'add'
@@ -23,11 +25,13 @@ struct WidgetCard {
       Row({ space: 8 }) {
         Button('刷新')
           .fontSize(11)
-          .height(26)
+          .constraintSize({ minWidth: 40, minHeight: 40 })
+          .accessibilityText('刷新 QualLens 卡片')
           .onClick(() => postCardAction(this, { action: 'message', params: { action: 'refresh' } }))
         Button('打开')
           .fontSize(11)
-          .height(26)
+          .constraintSize({ minWidth: 40, minHeight: 40 })
+          .accessibilityText('打开 QualLens')
           .onClick(() => postCardAction(this, { action: 'router', abilityName: 'EntryAbility' }))
       }
     }

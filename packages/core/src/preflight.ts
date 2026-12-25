@@ -25,6 +25,9 @@ export interface PreflightSection {
   detail: string;
 }
 
+type PreflightSource = 'code' | 'design' | 'appgallery';
+type PreflightPriority = 'blocking' | 'actionable' | 'manual';
+
 export interface PreflightData {
   schemaVersion: 'quallens.preflight/1.0';
   sections: {
@@ -37,25 +40,60 @@ export interface PreflightData {
   };
   /** 三段式结果：官方体检、QualLens 本地结论、待补证据。 */
   report: { official: string[]; local: string[]; pending: string[] };
+  triage: {
+    raw: number; unique: number; duplicates: number; pendingEvidence: number;
+    byPriority: Record<PreflightPriority, number>;
+    priorityFindingIds: Record<PreflightPriority, string[]>;
+    officialAnalyzer: 'imported' | 'not-imported';
+    review: 'not-evaluated';
+    duplicatesByFinding: { findingId: string; merged: { id: string; source: PreflightSource }[] }[];
+    officialLinks: { checkId: string; status: string; localRuleIds: string[]; findingIds: string[] }[];
+  };
   summary: string;
 }
 
-function rank(status: RunStatus): number {
-  return status === 'cancelled' ? 4 : status === 'failed' ? 3 : status === 'incomplete' ? 2 : 1;
-}
-
-function mergeFindings(runs: QualityRun[]): Finding[] {
-  const seen = new Map<string, Finding>();
-  for (const run of runs) for (const finding of run.findings) {
-    const key = `${finding.ruleId}|${finding.file}|${finding.range.start}|${finding.range.end}|${finding.message}`;
-    const existing = seen.get(key);
-    if (!existing) { seen.set(key, finding); continue; }
-    // 同一规则同一范围只保留一条；不同来源的规则 ID 不同，仍分别保留。
-    if ((finding.severity === 'high' && existing.severity !== 'high') ||
-      (finding.severity === existing.severity && finding.confidence > existing.confidence))
-      seen.set(key, finding);
+export function mergeFindings(runs: { source: PreflightSource; run: Pick<QualityRun, 'findings' | 'evidence'> }[]) {
+  type Group = { finding: Finding; sources: { id: string; source: PreflightSource }[] };
+  const seen = new Map<string, Group>();
+  const entries: Group[] = [];
+  const severity = { high: 3, medium: 2, low: 1 };
+  for (const { source, run } of runs) {
+    const snapshots = new Map<string, Set<string>>();
+    for (const evidence of run.evidence) {
+      if (!/^[a-f0-9]{64}$/.test(evidence.contentHash)) continue;
+      const hashes = snapshots.get(evidence.source) ?? new Set<string>();
+      hashes.add(evidence.contentHash);
+      snapshots.set(evidence.source, hashes);
+    }
+    for (const finding of run.findings) {
+      // 同一位置必须来自同一份完整源码。官检、带场景或缺证的记录不沿用静态身份。
+      const hashes = snapshots.get(finding.file);
+      const hash = hashes?.size === 1 ? hashes.values().next().value : undefined;
+      const ref = hash ? `source:${finding.file}:${hash.slice(0, 12)}` : undefined;
+      const staticSite = ref && finding.provenance !== 'official' && finding.provenance !== 'both' &&
+        finding.range.start >= 0 && finding.range.end > finding.range.start &&
+        finding.evidence.length > 0 && finding.evidence.every(item => item === ref);
+      const key = staticSite ? JSON.stringify([finding.ruleId, finding.file, hash,
+        finding.range.start, finding.range.end, finding.message]) : undefined;
+      const existing = key ? seen.get(key) : undefined;
+      if (!existing) {
+        const group = { finding, sources: [{ id: finding.id, source }] };
+        entries.push(group);
+        if (key) seen.set(key, group);
+        continue;
+      }
+      existing.sources.push({ id: finding.id, source });
+      const prior = existing.finding;
+      const best = severity[finding.severity] > severity[prior.severity] ||
+        (finding.severity === prior.severity && finding.confidence > prior.confidence) ? finding : prior;
+      existing.finding = { ...best, evidence: [...new Set([...prior.evidence, ...finding.evidence])] };
+    }
   }
-  return [...seen.values()];
+  return {
+    findings: entries.map(item => item.finding),
+    duplicates: entries.filter(item => item.sources.length > 1)
+      .map(item => ({ findingId: item.finding.id, merged: item.sources }))
+  };
 }
 
 /**
@@ -110,7 +148,9 @@ export async function preflight(input: PreflightInput): Promise<QualityRun> {
   const statuses = [scanRun.status, designRun.status, galleryRun.status];
   const status: RunStatus = statuses.includes('cancelled') ? 'cancelled' : statuses.includes('failed') ? 'failed' :
     statuses.includes('incomplete') ? 'incomplete' : 'completed';
-  const findings = mergeFindings([scanRun, designRun, galleryRun]);
+  const merged = mergeFindings([{ run: scanRun, source: 'code' }, { run: designRun, source: 'design' },
+    { run: galleryRun, source: 'appgallery' }]);
+  const findings = merged.findings;
   const evidence = [...new Map([...scanRun.evidence, ...designRun.evidence, ...galleryRun.evidence]
     .map(item => [item.id, item])).values()];
   const official: string[] = [];
@@ -125,8 +165,32 @@ export async function preflight(input: PreflightInput): Promise<QualityRun> {
   local.push(`上架：${gallery.review?.groups.fix.length ?? 0} 项需整改，${gallery.review?.groups.candidate.length ?? 0} 项候选`);
   pending.push(...new Set([...scanRun.missing, ...designRun.missing, ...galleryRun.missing]));
   pending.push(...crashSection.gaps);
+  const pendingEvidence = [...new Set(pending)];
+  const priorityFindingIds: Record<PreflightPriority, string[]> = { blocking: [], actionable: [], manual: [] };
+  const fixIds = new Set(gallery.review?.groups.fix.flatMap(item => item.findingIds) ?? []);
+  for (const group of merged.duplicates) {
+    if (group.merged.some(item => item.source === 'appgallery' && fixIds.has(item.id))) fixIds.add(group.findingId);
+  }
+  const officialFailures = new Set(gallery.officialAnalyzer?.checks.filter(item => item.severity === 'high' && item.status === 'fail')
+    .map(item => 'APPANALYZER-' + item.checkId) ?? []);
+  for (const item of findings) {
+    const confirmed = fixIds.has(item.id) || officialFailures.has(item.ruleId) ||
+      (item.fixCapability === 'safe-local' && item.confidence === 1);
+    priorityFindingIds[item.severity === 'high' && confirmed ? 'blocking' : confirmed ? 'actionable' : 'manual'].push(item.id);
+  }
+  const byPriority = { blocking: priorityFindingIds.blocking.length, actionable: priorityFindingIds.actionable.length,
+    manual: priorityFindingIds.manual.length };
+  const officialLinks = gallery.officialAnalyzer?.checks.filter(check => check.mapped).map(check => ({
+    checkId: check.checkId, status: check.status, localRuleIds: check.localRuleIds,
+    findingIds: findings.filter(item => item.ruleId === 'APPANALYZER-' + check.checkId).map(item => item.id)
+  })) ?? [];
+  const raw = scanRun.findings.length + designRun.findings.length + galleryRun.findings.length;
+  const triage: PreflightData['triage'] = { raw, unique: findings.length, duplicates: raw - findings.length,
+    pendingEvidence: pendingEvidence.length, byPriority, priorityFindingIds, officialAnalyzer: gallery.officialAnalyzer ? 'imported' : 'not-imported',
+    review: 'not-evaluated', duplicatesByFinding: merged.duplicates, officialLinks };
+  local.push(`候选 ${raw} 项、合并后 ${findings.length} 项；阻断候选 ${byPriority.blocking}、可行动 ${byPriority.actionable}、人工复核 ${byPriority.manual}，待补证据 ${pendingEvidence.length}。`);
   const data: PreflightData = { schemaVersion: 'quallens.preflight/1.0', sections,
-    report: { official, local, pending: [...new Set(pending)].slice(0, 60) },
+    report: { official, local, pending: pendingEvidence.slice(0, 60) }, triage,
     summary: `代码 ${scanRun.findings.length} · 设计 ${design.audit.groups.length} 组 · 上架 ${gallery.review?.groups.fix.length ?? 0} 需整改 · 故障证据待补` };
   const inputHash = stableHash({ context: context.inputHash, product: product?.name ?? null,
     scan: scanRun.inputHash, design: designRun.inputHash, gallery: galleryRun.inputHash,

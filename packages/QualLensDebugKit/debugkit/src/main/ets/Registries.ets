@@ -142,7 +142,10 @@ export class StorageRegistry {
     }
     this.disposed = true; this.plans.clear();
     for (const slot of this.resources.values()) {
-      try { await slot.resource.dispose(); } catch (error) { this.events.log('warn', 'storage', errorText(error as Error)); }
+      try {
+        const disposal: Promise<void> = slot.resource.dispose();
+        await disposal;
+      } catch (error) { this.events.log('warn', 'storage', errorText(error as Error)); }
     }
     this.resources.clear();
   }

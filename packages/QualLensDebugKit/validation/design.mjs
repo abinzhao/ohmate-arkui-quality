@@ -163,6 +163,27 @@ test('design review audits the current product and emits a report without design
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
+test('同一控件只记一条热区候选，未声明 RTL 不计入缺陷，已知避让仍需实测', async () => {
+  const root = await project();
+  try {
+    const file = 'entry/src/main/ets/pages/Index.ets';
+    await fs.writeFile(path.join(root, file), [
+      '@Entry @ComponentV2 struct Index {',
+      '  build() { Column() {',
+      "    Button('Action').width(24).height(24).onClick(() => {}).margin({ left: 8 })",
+      '  }.expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP]).safeAreaPadding({ top: 24 }) }',
+      '}'
+    ].join('\n'));
+    const run = await core.executeTask('design-review', { projectRoot: root });
+    const inPage = rule => run.findings.filter(item => item.file === file && item.ruleId === rule);
+    assert.equal(inPage('DESIGN-TOUCH-TARGET').length, 1);
+    assert.equal(inPage('DESIGN-RTL-DIRECTION').length, 0);
+    assert.equal(inPage('DESIGN-SAFE-AREA').length, 0);
+    assert.ok(run.data.audit.verification.some(item => item.id === 'VERIFY-SAFE-AREA' && item.status === 'unverified'));
+    assert.ok(run.data.audit.verification.some(item => item.id === 'VERIFY-RTL'));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('design review rejects invalid devices before reading the project', async () => {
   await assert.rejects(() => core.designReview({ projectRoot: '/tmp/not-read', devices: ['watch'] }), /DESIGN_DEVICES/);
 });
@@ -306,6 +327,12 @@ test('only evidence bound to the reviewed sources and device can mark a runtime 
     assert.equal(run.data.audit.summary.verifiedChecks, 1);
     assert.ok(run.data.markdown.includes('已通过 1'));
     assert.ok(run.data.markdown.includes('serial-1'));
+    evidence.entries.push({ ...legacy, id: 'VERIFY-SAFE-AREA', conclusion: 'failed', state: '编辑页 · 横屏',
+      note: '键盘遮挡底部按钮', recordedAt: '2026-12-24T02:00:00Z' });
+    evidence.entries.push({ ...legacy, id: 'VERIFY-SAFE-AREA', state: '首页 · 竖屏' });
+    const safe = (await review()).data.audit.verification.find(entry => entry.id === 'VERIFY-SAFE-AREA');
+    assert.equal(safe.status, 'failed');
+    assert.equal(safe.evidence.state, '编辑页 · 横屏');
     await fs.appendFile(path.join(root, 'entry/src/main/ets/pages/Index.ets'), '\n// changed after capture\n');
     const stale = contrast(await review());
     assert.equal(stale.status, 'unverified');
@@ -462,12 +489,14 @@ test('system bar overlap is detected from the window scene insets', () => {
       { type: 'Button', text: '正文操作', clickable: 'true', bounds: [40, 600, 400, 700] }
     ] }
   ] }];
-  const analysis = core.analyzeLayoutDump(dump, { device: 'serial-1' });
+  const analysis = core.analyzeLayoutDump(dump, { device: 'serial-1', state: '编辑页 · 键盘展开' });
   assert.deepEqual(analysis.insets, { top: 137, bottom: 80, left: 0, right: 0 });
   const overlaps = analysis.issues.filter(item => item.id === 'system-bar-overlap');
   assert.equal(overlaps.length, 2, '状态栏与导航条内的操作都要报出');
   const safe = analysis.evidence.find(entry => entry.id === 'VERIFY-SAFE-AREA');
   assert.equal(safe.conclusion, 'failed');
+  assert.equal(safe.state, '编辑页 · 键盘展开');
+  assert.match(safe.note, /1256×2760.*40,60,400,160/);
   const clean = core.analyzeLayoutDump([{ type: 'Stack', bounds: [0, 0, 1256, 2760], children: [
     { type: 'WindowScene', bounds: [0, 137, 1256, 2680], children: [
       { type: 'Button', text: '正文操作', clickable: 'true', bounds: [40, 600, 400, 700] }] }] }], { device: 'serial-1' });
@@ -478,6 +507,28 @@ test('device capture is only trusted when an app is foreground and unlocked', ()
   assert.equal(core.isTrustedDeviceCapture({ locked: false }, ['io.quallens.quality.validation']), true);
   assert.equal(core.isTrustedDeviceCapture({ locked: false }, []), false);
   assert.equal(core.isTrustedDeviceCapture({ locked: true }, ['io.quallens.quality.validation']), false);
+});
+
+test('布局快照保留侧边避让、零热区和读屏待测三种独立结论', () => {
+  const layout = [{ type: 'Stack', bounds: [100, 50, 1100, 650], children: [
+    { type: 'WindowScene', bounds: [165, 50, 1040, 650], children: [
+      { type: 'Button', text: '左侧操作', clickable: true, bounds: [120, 100, 186, 160] },
+      { type: 'Button', text: '右侧操作', clickable: true, bounds: [1000, 200, 1060, 258] },
+      { type: 'Button', text: '不可命中', clickable: true, bounds: [300, 300, 300, 350] },
+    ] },
+  ] }];
+  const result = core.analyzeLayoutDump(layout, { state: '横屏详情', density: 160 });
+  assert.equal(result.issues.filter(item => item.id === 'system-bar-overlap').length, 2);
+  const checks = new Map(core.mergeScreenEvidence([{ label: '横屏详情', evidence: result.evidence }])
+    .map(item => [item.id, item]));
+  assert.match(checks.get('VERIFY-SAFE-AREA').note, /横屏详情.*65px.*60px/);
+  assert.equal(checks.get('VERIFY-SAFE-AREA').conclusion, 'failed');
+  assert.equal(checks.get('VERIFY-TOUCH').conclusion, 'failed');
+  assert.equal(checks.get('VERIFY-SCREEN-READER').conclusion, 'unverified');
+  assert.match(checks.get('VERIFY-SCREEN-READER').note, /焦点/);
+  assert.deepEqual(core.mergeScreenEvidence([{ label: '未取到读屏', evidence: result.evidence },
+    { label: '已验证读屏', evidence: [{ ...checks.get('VERIFY-SCREEN-READER'), conclusion: 'passed' }] }])
+    .find(item => item.id === 'VERIFY-SCREEN-READER').conclusion, 'unverified');
 });
 
 test('multi-screen evidence lets failures win and never invents passes', () => {

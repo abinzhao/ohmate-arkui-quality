@@ -220,6 +220,39 @@ public class HostUiCheck {
         await("new task after " + control, () -> newest() != null && newest() != before);
         return ui(HostUiCheck::newest);
     }
+    private static List<?> crashTasks() {
+        try {
+            var service = field(field(root, "controller"), "service");
+            var tasks = (List<?>) service.getClass().getMethod("getTasks").invoke(service);
+            var matching = new ArrayList<>();
+            for (var task : tasks) {
+                if ("crash".equals(task.getClass().getMethod("getType").invoke(task)) &&
+                    !Boolean.TRUE.equals(task.getClass().getMethod("getArchived").invoke(task))) matching.add(task);
+            }
+            return matching;
+        } catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+    }
+    private static Object importedCrash(Path archive) throws Exception {
+        var before = ui(HostUiCheck::crashTasks);
+        String hash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+            .digest(Files.readAllBytes(archive)));
+        click("quallens.fault-start");
+        var matched = new ArrayList<>();
+        await("crash task for the selected ZIP", () -> {
+            for (var task : crashTasks()) {
+                if (before.contains(task)) continue;
+                try {
+                    var input = (JsonObject) task.getClass().getMethod("getCrashInput").invoke(task);
+                    if (input == null || !input.has("importPath")) continue;
+                    var copy = Path.of(input.get("importPath").getAsString());
+                    if (copy.getParent().getFileName().toString().equals(hash)) matched.add(task);
+                } catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+            }
+            return !matched.isEmpty();
+        });
+        check(matched.size() == 1, "expected one crash task for the selected ZIP");
+        return matched.getFirst();
+    }
     /** 高级任务仍可通过白名单命令触发，避免把内部工具重新铺回首页。 */
     private static void command(String text) throws Exception {
         ui(() -> { ((JTextArea) named(root, "quallens.command")).setText(text); return null; });
@@ -420,18 +453,31 @@ public class HostUiCheck {
         check(Files.isRegularFile(archive) && archive.toString().endsWith(".zip"), "an exported issue ZIP is required");
         check(Files.size(archive) <= 16L * 1024 * 1024, "issue ZIP exceeds the import limit");
         byte[] original = Files.readAllBytes(archive);
+        JsonObject manifest;
+        try (var zip = new java.util.zip.ZipFile(archive.toFile())) {
+            var manifestEntry = zip.getEntry("manifest.json");
+            check(manifestEntry != null && manifestEntry.getSize() <= 65536, "issue manifest required");
+            try (var input = zip.getInputStream(manifestEntry)) {
+                byte[] bytes = input.readNBytes(65537);
+                check(bytes.length <= 65536, "issue manifest exceeds the size limit");
+                manifest = com.google.gson.JsonParser.parseString(new String(bytes, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+            }
+        }
+        String scope = manifest.get("scope").getAsString();
+        check(Set.of("device-faultlog", "single-hap").contains(scope), "unknown issue scope");
+        boolean withSession = scope.equals("single-hap");
         // The existing project can restore a previous task instead of showing Home.
         ui(() -> {
             var controller = field(root, "controller");
             controller.getClass().getMethod("openFaultForm").invoke(controller);
             return null;
         });
-        Object before = ui(HostUiCheck::newest);
+        var before = ui(HostUiCheck::crashTasks);
         modalClick("quallens.fault-import");
         await("cancelable issue file chooser", () -> dialog(JFileChooser.class) != null);
         ui(() -> { dialog(JFileChooser.class).cancelSelection(); return null; });
         await("cancel closes chooser", () -> dialog(JFileChooser.class) == null);
-        check(ui(HostUiCheck::newest) == before, "cancel must not create a task");
+        check(ui(HostUiCheck::crashTasks).equals(before), "cancel must not create a crash task");
         passed.add("desktop-issue-chooser-cancel");
 
         modalClick("quallens.fault-import");
@@ -442,16 +488,23 @@ public class HostUiCheck {
             return null;
         });
         await("issue ZIP selected", () -> named(root, "quallens.fault-start").isEnabled());
-        Object task = startTask("quallens.fault-start");
+        Object task = importedCrash(archive);
         terminal(task, "incomplete");
         var report = result(task);
-        check(report != null && !report.getAsJsonArray("missing").isEmpty(), "missing evidence must remain visible in the report");
+        check(report != null && report.has("taskType") && report.get("taskType").getAsString().equals("crash"),
+            "issue import selected a different task: " + (report == null ? "no result" : report.get("taskType")));
+        check(!report.getAsJsonArray("missing").isEmpty(), "missing evidence must remain visible in the report");
         var data = report.getAsJsonObject("data");
         var issue = data.getAsJsonObject("issue");
         var facts = data.getAsJsonObject("facts");
-        check(issue != null && issue.getAsJsonArray("attachments").size() > 0, "archive attachments not projected");
-        check(facts.getAsJsonArray("frames").size() > 0 && facts.getAsJsonArray("timeline").size() > 0,
-            "the actual fault stack and persisted timeline were not projected");
+        check(issue != null && issue.getAsJsonArray("attachments").equals(manifest.getAsJsonArray("attachments")),
+            "archive attachments not projected; data fields=" + data.keySet());
+        check(facts.getAsJsonArray("frames").size() > 0, "the actual fault stack was not projected");
+        var timeline = facts.getAsJsonArray("timeline");
+        var association = data.getAsJsonObject("association");
+        check(withSession ? !timeline.isEmpty() && issue.get("session").equals(manifest.get("session")) :
+            timeline.isEmpty() && association.get("status").getAsString().equals("unavailable") &&
+                !association.getAsJsonArray("missing").isEmpty(), "timeline and association must match the archive scope");
         await("full fault report action ready", () -> {
             var action = named(root, "quallens.fault-full-report");
             return action != null && action.isShowing() && action.isEnabled();
@@ -462,8 +515,7 @@ public class HostUiCheck {
             return action != null && action.isShowing() && action.isEnabled();
         });
         click("quallens.show-reader");
-        var firstEvent = facts.getAsJsonArray("timeline").get(0).getAsJsonObject();
-        await("rendered issue and timeline in report", () -> {
+        await("rendered issue and context in report", () -> {
             var reader = named(root, "quallens.reader");
             if (!(reader instanceof JEditorPane pane) || !pane.isShowing()) return false;
             // HTML 序列化会把中文标题转换为实体。检查用户实际读到的文档文本。
@@ -471,13 +523,18 @@ public class HostUiCheck {
             String text;
             try { text = document.getText(0, document.getLength()); }
             catch (javax.swing.text.BadLocationException failure) { throw new AssertionError(failure); }
+            // 缺证文案也会包含“崩溃前时间线缺失”；只把独立标题算作时间线展示。
+            boolean timelineHeading = text.lines().map(String::strip)
+                .anyMatch(line -> line.equals("Pre-crash timeline") || line.equals("崩溃前时间线"));
             return text.contains(issue.get("bundle").getAsString()) &&
-                (text.contains("Pre-crash timeline") || text.contains("崩溃前时间线")) &&
-                text.contains(firstEvent.get("at").getAsString());
+                issue.getAsJsonArray("attachments").asList().stream().allMatch(attachment ->
+                    text.contains(attachment.getAsJsonObject().get("name").getAsString())) &&
+                (withSession ? timelineHeading && text.contains(timeline.get(0).getAsJsonObject().get("at").getAsString()) :
+                    !timelineHeading && (text.contains("Context association") || text.contains("上下文关联")));
         });
         snapshot("desktop-issue-report");
         check(Arrays.equals(original, Files.readAllBytes(archive)), "source archive was changed");
-        passed.add("desktop-issue-import: frames=" + facts.getAsJsonArray("frames").size() +
+        passed.add("desktop-issue-import: scope=" + scope + ", frames=" + facts.getAsJsonArray("frames").size() +
             ", timeline=" + facts.getAsJsonArray("timeline").size() + ", attachments=" + issue.getAsJsonArray("attachments").size() +
             ", missing=" + report.getAsJsonArray("missing").size());
 
@@ -498,12 +555,30 @@ public class HostUiCheck {
             return null;
         });
         await("invalid ZIP selected", () -> named(root, "quallens.fault-start").isEnabled());
-        Object invalid = startTask("quallens.fault-start");
+        Object invalid = importedCrash(malformed);
         terminal(invalid, "failed");
         check(previous.equals(result(task)), "a failed import must not change the previous report");
         check(Arrays.equals(original, Files.readAllBytes(archive)) &&
             Arrays.equals(badBytes, Files.readAllBytes(malformed)), "an import rewrote input bytes");
         passed.add("desktop-invalid-zip-keeps-previous-report");
+        ui(() -> {
+            var controller = field(root, "controller");
+            controller.getClass().getMethod("openFaultForm").invoke(controller);
+            return null;
+        });
+        modalClick("quallens.fault-import");
+        await("retry issue file chooser", () -> dialog(JFileChooser.class) != null);
+        ui(() -> {
+            var chooser = dialog(JFileChooser.class);
+            chooser.setSelectedFile(archive.toFile()); chooser.approveSelection();
+            return null;
+        });
+        await("retry issue selected", () -> named(root, "quallens.fault-start").isEnabled());
+        Object retry = importedCrash(archive);
+        terminal(retry, "incomplete");
+        check(result(retry).getAsJsonObject("data").getAsJsonObject("issue").equals(issue) &&
+            Arrays.equals(original, Files.readAllBytes(archive)), "retry must recover the same archive facts without modifying inputs");
+        passed.add("desktop-issue-retry");
     }
     private static void verify(String projectPath, Path issue) throws Exception {
         await("isolated HarmonyOS project open", () -> Arrays.stream(ProjectManager.getInstance().getOpenProjects())

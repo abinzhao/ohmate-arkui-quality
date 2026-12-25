@@ -52,6 +52,7 @@ export async function analyzeGovernance(input: GovernanceAnalysisInput) {
 }
 export interface GovernInput {
   projectRoot: string; operation: GovernanceOperation; changedFiles?: string[]; requiredLocales?: string[];
+  matrixDevice?: string; matrixSource?: string; matrixOffset?: number; matrixLimit?: number;
   report?: string; baseline?: string; archive?: string; baselineArchive?: string; product?: string; signal?: AbortSignal;
   archiveHash?: string; artifactReceipt?: unknown;
 }
@@ -137,6 +138,7 @@ export async function govern(input: GovernInput): Promise<QualityRun> {
   const inputs = [...reader.identities.map(f => ({ path: f.file, contentHash: f.contentHash, bytes: f.bytes })), ...files.identities]
     .sort((a, b) => a.path.localeCompare(b.path));
   const inputHash = stableHash({ operation: input.operation, inputs, changed: input.changedFiles, locales: input.requiredLocales,
+    matrixDevice: input.matrixDevice, matrixSource: input.matrixSource,
     product: product?.name, targetApi: product?.targetApi, compatibleApi: product?.compatibleApi, sdk: result.details.sdk,
     installation: result.details.installation, artifacts: result.details.artifacts, artifactBinding: result.details.artifactBinding,
     permissionHash, parserVersion: result.parserVersion, analyzer: 'governance/2' });

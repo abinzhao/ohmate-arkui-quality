@@ -415,15 +415,17 @@ function matchDeviceEvidence(entries: NonNullable<DesignEvidenceFile['entries']>
     const applicable = scoped.filter(entry => entry.device && entry.deviceType && devices.includes(entry.deviceType) &&
       entry.recordedAt && ['runtime', 'device', 'cross-device'].includes(entry.level));
     if (!applicable.length) return { evidenceGap: '已有证据缺少匹配的目标设备、采集时间或运行验证级别。' };
-    const latest = new Map<DesignDevice, typeof entries[number]>();
+    const latest = new Map<string, typeof entries[number]>();
     for (const entry of applicable.sort((a, b) => Date.parse(b.recordedAt!) - Date.parse(a.recordedAt!) ||
       Number(b.conclusion === 'failed') - Number(a.conclusion === 'failed'))) {
-      if (!latest.has(entry.deviceType!)) latest.set(entry.deviceType!, entry);
+      // 同设备的另一个页面、窗口状态或主题不能抹掉已观测到的失败。
+      const key = JSON.stringify([entry.deviceType, entry.device, entry.state, entry.theme]);
+      if (!latest.has(key)) latest.set(key, entry);
     }
     const results = [...latest.values()];
     const failed = results.find(entry => entry.conclusion === 'failed');
     if (failed) return { evidence: failed };
-    if (devices.length && devices.every(device => latest.get(device)?.conclusion === 'passed'))
+    if (devices.length && devices.every(device => results.some(entry => entry.deviceType === device && entry.conclusion === 'passed')))
       return { evidence: results[0] };
     return { evidenceGap: results.find(entry => entry.conclusion === 'unverified')?.note ??
       '已记录部分设备结果，其余目标设备或验证条件待补。' };
@@ -488,6 +490,8 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
   }
   const checked = new Set<string>();
   const evaluatedRules = new Map<string, Set<string>>();
+  const rtlDeclared = profile.locales.some(locale => /^(?:ar|fa|he|iw|ur|ps|yi|ug|sd|dv|ckb)(?:[-_]|$)/i.test(locale));
+  let rtlCandidates = 0;
   // 几何规则是静态近似：同一文件同一规则最多保留 3 条，避免长页面刷屏并保持可复核。
   const geometryCount = new Map<string, number>();
   const addGeometry = (ruleId: string, snapshot: TextSnapshot, start: number, end: number, message: string,
@@ -675,10 +679,12 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
     for (const match of source.matchAll(/[\u{1F300}-\u{1FAFF}]/gu))
       add('DESIGN-EMOJI-ICON', snapshot, match.index!, match.index! + match[0].length,
         '界面使用 Emoji 作为图标', '改用 HarmonyOS Symbol、HDS 图标或项目媒体资源，并提供无障碍名称。', 0.7);
-    if (/\.(?:margin|padding|position|offset)\(/.test(source)) applicable('DESIGN-RTL-DIRECTION', snapshot.file);
-    for (const match of source.matchAll(/\.(?:margin|padding|position|offset)\(\s*\{[^}]*\b(?:left|right)\s*:/g))
+    if (rtlDeclared && /\.(?:margin|padding|position|offset)\(/.test(source)) applicable('DESIGN-RTL-DIRECTION', snapshot.file);
+    for (const match of source.matchAll(/\.(?:margin|padding|position|offset)\(\s*\{[^}]*\b(?:left|right)\s*:/g)) {
+      if (!rtlDeclared) { rtlCandidates++; continue; }
       add('DESIGN-RTL-DIRECTION', snapshot, match.index!, match.index! + match[0].length,
         '布局使用固定左右方向属性', '核对 RTL 阅读顺序；需要随语言翻转时使用 start/end 或本地化边距。', 0.55);
+    }
     if (/\b(?:width|height|windowWidth|windowHeight)\s*(?:<|<=|>|>=)/.test(source)) applicable('DESIGN-HARDCODED-BREAKPOINT', snapshot.file);
     for (const match of source.matchAll(/\b(?:width|height|windowWidth|windowHeight)\s*(?:<|<=|>|>=)\s*(600|840|1200|1600)\b/g))
       add('DESIGN-HARDCODED-BREAKPOINT', snapshot, match.index!, match.index! + match[0].length,
@@ -903,13 +909,13 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
       if (interactive && focusable && astText(focusable, ast).trim() === 'false')
         add('DESIGN-FOCUS-VISIBLE', snapshot, attrs.get('focusable')!.getStart(ast), attrs.get('focusable')!.getEnd(),
           `${name} 可交互但禁止获得焦点`, '保留交互目标可聚焦，并为键盘、遥控器和辅助技术提供焦点反馈。', 0.8);
-      for (const key of ['width', 'height']) {
+      const undersized = interactive ? ['width', 'height'].flatMap(key => {
         const value = literalNumber(attrs.get(key)?.arguments?.[0], parser, ast);
-        if (interactive && value !== undefined && value < DESIGN_STYLE_BASELINE.minimumTouchTargetVp)
-          add('DESIGN-TOUCH-TARGET', snapshot, attrs.get(key)!.getStart(ast), attrs.get(key)!.getEnd(),
-            `${name} 的 ${key} 小于 ${DESIGN_STYLE_BASELINE.minimumTouchTargetVp}vp 内部审查底线`,
-            '优先扩大到 48vp 推荐热区，至少保证 40vp；电脑/智慧屏另按物理单位复测。', 0.65);
-      }
+        return value !== undefined && value < DESIGN_STYLE_BASELINE.minimumTouchTargetVp ? [key + '=' + value + 'vp'] : [];
+      }) : [];
+      if (undersized.length) add('DESIGN-TOUCH-TARGET', snapshot, node.getStart(ast), node.getEnd(),
+        `${name} 显式尺寸 ${undersized.join('、')} 小于 ${DESIGN_STYLE_BASELINE.minimumTouchTargetVp}vp 内部审查底线`,
+        '优先扩大到 48vp 推荐热区，至少保证 40vp；实际命中区仍以设备为准。', 0.65);
     });
   }
   for (const page of pages) {
@@ -1147,7 +1153,9 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
   }
   const verification = DESIGN_VERIFICATION_MATRIX.map(item => {
     const matched = findEvidence(item.id);
-    return { ...item, status: (matched.evidence?.conclusion ?? 'unverified') as DesignEvidenceConclusion, ...matched };
+    return { ...item, ...(item.id === 'VERIFY-RTL' && rtlCandidates ? {
+      reason: `未发现 RTL 语言资源声明；${rtlCandidates} 处固定方向只列为核对项。 ${item.reason}`
+    } : {}), status: (matched.evidence?.conclusion ?? 'unverified') as DesignEvidenceConclusion, ...matched };
   });
   summary.verifiedChecks = verification.filter(item => item.status === 'passed').length;
   summary.failedChecks = verification.filter(item => item.status === 'failed').length;

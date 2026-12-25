@@ -385,8 +385,8 @@ test('压力扫描单列预期覆盖截断，拒绝诊断、异机和结果漂�
     reportSha256: hash('8'), idleRssBytes: 245_000_000,
     samples: Array.from({ length: 30 }, () => ({ elapsedMs: 850, peakRssBytes }))
   });
-  const evaluate = async change => {
-    const baseline = run(hash('1'), 676_000_000), candidate = run(hash('2'));
+  const evaluate = async (change, baselineRss = 676_000_000) => {
+    const baseline = run(hash('1'), baselineRss), candidate = run(hash('2'));
     change?.(candidate);
     await fs.writeFile(file, JSON.stringify({ schemaVersion: 'quallens.scan-pressure-performance/1', baseline, candidate }));
     return spawnSync(process.execPath, ['scripts/performance-gate.mjs', '--scan-pressure', file], { encoding: 'utf8' });
@@ -400,10 +400,13 @@ test('压力扫描单列预期覆盖截断，拒绝诊断、异机和结果漂�
     assert.equal((await evaluate(run => { run.conditions.sdkSha256 = hash('7'); })).status, 2);
     assert.equal((await evaluate(run => { run.reportSha256 = hash('7'); })).status, 1);
     assert.equal((await evaluate(run => { run.coverage.findingLimitReached = false; })).status, 1);
-    assert.equal((await evaluate(run => { for (const s of run.samples) s.peakRssBytes = 319_000_000; })).status, 0,
-      '2026-12-17 授权后 320 MB 绝对预算应通过旧 300 MB 边界内的候选');
-    assert.equal((await evaluate(run => { run.samples[29].peakRssBytes = 321_000_000; })).status, 1,
-      '超过 320 MB 仍应失败');
+    const atRelativeLimit = await evaluate(run => { run.samples[29].peakRssBytes = 352_000_000; }, 320_000_000);
+    assert.equal(atRelativeLimit.status, 0, '超过参考线但恰好达到同条件基线 110% 时应通过');
+    assert.match(atRelativeLimit.stdout, /scan-peak-rss: 352\.00 MB; reference=350.*limit=352\.00 MB/);
+    assert.equal((await evaluate(run => { run.samples[29].peakRssBytes = 352_000_001; }, 320_000_000)).status, 1,
+      '比相对上限多一字节也应失败，不能以显示精度取整');
+    assert.equal((await evaluate(run => { run.samples[29].peakRssBytes = 340_000_000; }, 300_000_000)).status, 1,
+      '低于 350 MB 参考线仍不能超过基线 110%');
     assert.equal((await evaluate(run => { for (const s of run.samples) s.elapsedMs = 950; })).status, 1,
       '低于绝对预算仍需满足同条件基线 110%');
     // 0.8.0：规则版本与平台补丁进入内部 SDK 哈希后，以请求身份、SDK 文件指纹与结果语义保持同条件对照。
@@ -452,8 +455,8 @@ test('压力报告只接受源码证实的整句分号迁移，候选和基线�
   const check = async (change, setup) => {
     const actual = structuredClone(corrected); change?.(actual);
     const row = {schemaVersion: 'quallens.scan-pressure-performance/1',
-      baseline: {...sample, bundleSha256: stableHash('A'), resultSha256: stableHash(original)},
-      candidate: {...sample, bundleSha256: stableHash('B'), resultSha256: stableHash(actual)},
+      baseline: {...structuredClone(sample), bundleSha256: stableHash('A'), resultSha256: stableHash(original)},
+      candidate: {...structuredClone(sample), bundleSha256: stableHash('B'), resultSha256: stableHash(actual)},
       statementPlanProof: {schema: 'quallens.pressure-statement-plan/1',
         gzip: gzipSync(JSON.stringify(actual)).toString('base64')}};
     setup?.(row);
@@ -484,7 +487,8 @@ test('压力报告只接受源码证实的整句分号迁移，候选和基线�
   assert.equal((await check(undefined, r => { delete r.statementPlanProof; })).status, 1);
   assert.equal((await check(undefined, r => { r.statementPlanProof.gzip = 'bad'; })).status, 1);
   assert.equal((await check(undefined, r => { r.candidate.sdkFilesSha256 = stableHash('other SDK'); })).status, 2);
-  assert.equal((await check(undefined, r => { r.candidate.samples[0].peakRssBytes = 321_000_000; })).status, 1);
+  assert.equal((await check(undefined, r => { r.candidate.samples[0].peakRssBytes = 275_000_001; })).status, 1,
+    '语义迁移通过仍不能掩盖候选的 RSS 相对回退');
 });
 
 test('知识门禁从五个独立进程原始样本重算，不把缺身份或缺查询当通过', async () => {

@@ -6,7 +6,7 @@
 - 工程标记为 `build-profile.json5`、`oh-package.json5`、`hvigorfile.ts`、`AppScope/app.json5`；`debugkit` 的 srcPath 为 `./debugkit`、类型 har，`entry` 的 srcPath 为 `./entry`、类型 entry，目标均为 default。
 - 根配置另登记 `largefixture`（`./largefixture`，HAR），由 `large:generate` 维护，用于大型工程分析与构建夹具；无三方依赖，不作为可运行产品入口。
 - default 产品 target API26、compatible API20（6.0.0(20)）、HarmonyOS，debug/release 两种构建模式；模块采用 Stage。根工程没有签名配置。
-- AppScope bundleName 为 `io.quallens.quality.validation`，与历史临时 Demo 隔离。`entry` 是仅面向 phone 的持久消费与故障实验 HAP，启动 Ability 为 `EntryAbility`，首屏 `pages/Index`，使用 HDS Navigation 管理详情、Web、隐藏入口和 FaultLab。
+- AppScope bundleName 为 `io.quallens.quality.validation`，与历史临时 Demo 隔离。`entry` 是持久消费与故障实验 HAP，模块声明 phone、tablet、2in1；声明范围不代表设备已验收。启动 Ability 为 `EntryAbility`，首屏 `pages/Index`，使用 HDS Navigation 管理详情、Web、隐藏入口和 FaultLab。
 - 根 Hvigor 使用仓库生成的 `build/node/hvigor-plugin.cjs`；`debugkit` 使用 harTasks，`entry` 使用 hapTasks。`entry` 通过 `file:../debugkit` 消费 HAR。
 - `debugkit/src/ohosTest` 是持久 Instrument Test，根 devDependencies 使用 Hypium1.0.25 与 Hamock1.0.0；Hvigor 的 test 构建模式按 debug 非生产语义处理，测试 target 构建与设备执行分开报告。
 - API26 工具链生成 byteCodeHar，包含 modules.abc 与 Index.d.ets，metadata.debug=true；发行物最低 API20 必须核对 metadata，设备兼容另验。

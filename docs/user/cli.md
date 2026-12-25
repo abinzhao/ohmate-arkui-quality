@@ -1,6 +1,6 @@
 # QualLens CLI 使用指南
 
-适用于 QualLens 0.8.5。
+以下以 QualLens 0.8.6 本地候选为例。
 
 ## 目录
 
@@ -32,10 +32,10 @@ npm install --global --ignore-scripts @quallens/cli
 quallens --version
 ```
 
-离线安装可从本地构建目录取包，或从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载 `quallens-cli-0.8.5.tgz`，在包所在目录执行：
+离线安装可从本地候选目录 `dist/quallens-0.8.6/` 取包；已发布版本见 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases)。在包所在目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.8.5.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.8.6.tgz
 quallens --version
 quallens --help
 ```
@@ -47,7 +47,7 @@ quallens --help
 ```sh
 ql_prefix=$(mktemp -d)
 npm install --offline --ignore-scripts --no-audit --no-fund \
-  --global --prefix "$ql_prefix" ./quallens-cli-0.8.5.tgz
+  --global --prefix "$ql_prefix" ./quallens-cli-0.8.6.tgz
 "$ql_prefix/bin/quallens" --version
 ```
 
@@ -360,7 +360,7 @@ quallens rules catalog
 quallens rules read <规则ID>
 ```
 
-`docs generate` 只提取单个文件的组件与方法契约，不生成多页站点；未包含的页面会作为缺口返回 `incomplete`。完整站点仍由 IDE 的组件/方法文档页导出。
+`docs generate --file` 只提取指定文件的组件与方法契约；未选的其他页面不计缺口。文件确实缺失时会报告错误。完整站点仍由 IDE 的组件/方法文档页导出。
 
 资料和规则结果带来源、版本范围和内容哈希。内置资料查询可在开头指定平台，例如 `quallens docs search "OpenHarmony 14800014"`。显式 OpenHarmony 查询只使用标记为 OpenHarmony 的资料；对于本地没有的接口，会返回空结果。查询具体错误码时，直接以该编号为标题的条目优先于正文提及。
 
@@ -384,6 +384,10 @@ quallens govern web-security --project "/path/to/project"
 ```
 
 十四类治理均为只读分析。`release-config` 读取模块 `build-profile.json5`、`obfuscation-rules.txt` 与 `consumer-rules.txt`，只报告混淆开关、keep 线索和缺口，不修改构建配置；`multidevice` 检查断点、避让区、方向与 `deviceTypes`；`app-config` 检查 `app.json5`/`module.json5` 结构、入口和资源引用；`migration` 输出 V1→V2 清单；`architecture` 检查分层、跨层导入与导入环；`web-security` 检查 ArkWeb 明文、混合内容、JSBridge 与调试开关。报告只给出静态证据和缺口，不替代真实测试、设备交互或功耗测量。
+
+工具按文件和位置排序，每页最多返回 50 条发现，可用 `--limit` 缩小每页。JSON 中 `data.data.findingPage` 给出当前范围、总数、`nextOffset` 和 `key`；继续时保留原命令参数，加 `--offset <nextOffset> --page-key <key>`。输入变化会拒绝续页，请从第一页重新检查。真实扫描缺口仍单独报告。
+
+`govern accessibility --matrix-device phone --matrix-source entry/src/main/ets/pages/Index.ets` 读取待验体验矩阵；两个筛选条件可以单独使用。设备支持 `phone`、`foldable`、`tablet`、`pc`，依模块声明过滤；折叠屏匹配手机声明只表示待验范围。JSON 从 `data.data.matrixPage` 取行、来源和续页 key。保留设备和页面筛选再传 `--offset`、`--page-key`；换筛选条件、修改源码或重新选择产品后须从第一页重读。矩阵每行仍需设备核验。
 
 `govern dependencies` 以同模块或适用的统一锁为依据核对实际安装包，按文件逻辑字节统计。多个模块引用同一物理文件只计一次；缺锁、没有安装目录、链接出工程或读取超限时保留未知，统计不等于磁盘分配空间。
 

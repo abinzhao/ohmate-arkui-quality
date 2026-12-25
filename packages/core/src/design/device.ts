@@ -125,8 +125,8 @@ export function analyzeLayoutDump(dump: unknown,
   }
   // 根节点界定屏幕；越界节点不能反过来抬高屏幕尺寸。
   const root = measured[0]?.bounds;
-  const width = root && root.x2 > 0 ? root.x2 : Math.max(0, ...measured.map(item => item.bounds.x2));
-  const height = root && root.y2 > 0 ? root.y2 : Math.max(0, ...measured.map(item => item.bounds.y2));
+  const width = root ? root.x2 - root.x1 : 0;
+  const height = root ? root.y2 - root.y1 : 0;
   // 系统窗口（WindowScene）相对根节点的内缩就是状态栏/导航条区域。
   const scene = measured.find(item => item.node.type === 'WindowScene')?.bounds;
   const insets: DesignLayoutInsets = scene && root
@@ -146,7 +146,8 @@ export function analyzeLayoutDump(dump: unknown,
         detail: `可点击节点尺寸为 ${w}×${h}px`, bounds: [bounds.x1, bounds.y1, bounds.x2, bounds.y2] });
       continue;
     }
-    if (bounds.x1 < 0 || bounds.y1 < 0 || (width > 0 && bounds.x2 > width) || (height > 0 && bounds.y2 > height))
+    if (root && (bounds.x1 < root.x1 || bounds.y1 < root.y1 ||
+        (width > 0 && bounds.x2 > root.x2) || (height > 0 && bounds.y2 > root.y2)))
       issues.push({ id: 'outside-screen', severity: 'high', title: '可点击节点超出屏幕范围',
         detail: `节点 ${[bounds.x1, bounds.y1, bounds.x2, bounds.y2].join(',')} 超出 ${width}×${height}px 屏幕`,
         bounds: [bounds.x1, bounds.y1, bounds.x2, bounds.y2] });
@@ -154,17 +155,22 @@ export function analyzeLayoutDump(dump: unknown,
       issues.push({ id: 'unlabeled-clickable', severity: 'medium', title: '可点击节点缺少可读名称',
         detail: `节点 ${[bounds.x1, bounds.y1, bounds.x2, bounds.y2].join(',')} 没有 text/label/description`,
         bounds: [bounds.x1, bounds.y1, bounds.x2, bounds.y2] });
-    const inTopBar = insets.top > 0 && bounds.y1 < insets.top;
-    const inBottomBar = insets.bottom > 0 && bounds.y2 > height - insets.bottom;
-    if (inTopBar || inBottomBar)
-      issues.push({ id: 'system-bar-overlap', severity: 'high', title: '可点击节点与系统栏重叠',
-        detail: `${inTopBar ? '状态栏' : '导航条'}区域内的可点击节点 ${[bounds.x1, bounds.y1, bounds.x2, bounds.y2].join(',')}`,
+    if (scene) {
+      const edges = [
+        insets.top > 0 && bounds.y1 < scene.y1 ? '上' : '',
+        insets.bottom > 0 && bounds.y2 > scene.y2 ? '下' : '',
+        insets.left > 0 && bounds.x1 < scene.x1 ? '左' : '',
+        insets.right > 0 && bounds.x2 > scene.x2 ? '右' : '',
+      ].filter(Boolean);
+      if (edges.length) issues.push({ id: 'system-bar-overlap', severity: 'high', title: '可点击节点与系统避让区重叠',
+        detail: `${edges.join('、')}侧避让区内的可点击节点 ${[bounds.x1, bounds.y1, bounds.x2, bounds.y2].join(',')}`,
         bounds: [bounds.x1, bounds.y1, bounds.x2, bounds.y2] });
+    }
     if (density) {
-      const vpW = Math.round(w * 160 / density), vpH = Math.round(h * 160 / density);
+      const vpW = w * 160 / density, vpH = h * 160 / density;
       if (vpW < MIN_TOUCH_VP || vpH < MIN_TOUCH_VP)
         issues.push({ id: 'small-touch-target', severity: 'medium', title: '真机热区小于 40vp',
-          detail: `节点约 ${vpW}×${vpH}vp（密度 ${density}）`, bounds: [bounds.x1, bounds.y1, bounds.x2, bounds.y2] });
+          detail: `节点约 ${vpW.toFixed(1)}×${vpH.toFixed(1)}vp（密度 ${density}）`, bounds: [bounds.x1, bounds.y1, bounds.x2, bounds.y2] });
     }
   }
   const missing: string[] = [];
@@ -182,17 +188,22 @@ export function analyzeLayoutDump(dump: unknown,
   if (measured.length && !locked) {
     const outside = issues.filter(item => item.id === 'outside-screen').length;
     evidence.push(entry('VERIFY-WINDOW', outside ? 'failed' : 'passed', outside ? `${outside} 个可点击节点超出屏幕` : '未发现节点超出屏幕'));
-    if (insets.top || insets.bottom) {
-      const overlap = issues.filter(item => item.id === 'system-bar-overlap').length;
-      evidence.push(entry('VERIFY-SAFE-AREA', overlap ? 'failed' : 'passed',
-        overlap ? `${overlap} 个可点击节点落在系统栏区域` : `状态栏 ${insets.top}px / 导航条 ${insets.bottom}px 内无操作控件`));
+    if (Object.values(insets).some(inset => inset > 0)) {
+      const overlap = issues.filter(item => item.id === 'system-bar-overlap');
+      const geometry = `窗口 ${width}×${height}px；避让上 ${insets.top}px / 下 ${insets.bottom}px / 左 ${insets.left}px / 右 ${insets.right}px`;
+      evidence.push(entry('VERIFY-SAFE-AREA', overlap.length ? 'failed' : 'passed',
+        overlap.length ? `${overlap.length} 个可点击节点落在避让区；${geometry}；${overlap[0].detail}` :
+          `${geometry}；避让区内无操作控件`));
     }
-    const unlabeled = issues.filter(item => item.id === 'unlabeled-clickable').length;
-    if (clickable) evidence.push(entry('VERIFY-SCREEN-READER', unlabeled ? 'failed' : 'passed',
-      unlabeled ? `${unlabeled}/${clickable} 个可点击节点缺少可读名称` : `${clickable} 个可点击节点均有可读名称`));
-    if (density && clickable) {
-      const small = issues.filter(item => item.id === 'small-touch-target').length;
-      evidence.push(entry('VERIFY-TOUCH', small ? 'failed' : 'passed', small ? `${small} 个热区小于 40vp` : '热区均不小于 40vp'));
+    if (clickable) {
+      const unlabeled = issues.filter(item => item.id === 'unlabeled-clickable').length;
+      evidence.push(entry('VERIFY-SCREEN-READER', unlabeled ? 'failed' : 'unverified',
+        unlabeled ? `${unlabeled}/${clickable} 个可点击节点缺少可读名称` : '布局快照未验证实际播报及焦点顺序'));
+    }
+    if (clickable) {
+      const small = issues.filter(item => item.id === 'small-touch-target' || item.id === 'zero-size-clickable').length;
+      if (small || density) evidence.push(entry('VERIFY-TOUCH', small ? 'failed' : 'passed',
+        small ? `${small} 个热区小于 40vp` : '热区均不小于 40vp'));
     }
   }
   return { nodes: measured.length, clickable, labeled, locked, insets, issues, evidence, missing };
@@ -214,12 +225,15 @@ export function mergeScreenEvidence(screens: DesignScreenEvidence[], recordedAt?
   const merged = new Map<string, DesignEvidenceEntry>();
   const failedLabels = new Map<string, string[]>();
   const passedLabels = new Map<string, string[]>();
+  const unverifiedLabels = new Map<string, string[]>();
   for (const screen of screens) {
     for (const entry of screen.evidence) {
       if (entry.conclusion === 'failed') failedLabels.set(entry.id, [...(failedLabels.get(entry.id) ?? []), screen.label]);
       else if (entry.conclusion === 'passed') passedLabels.set(entry.id, [...(passedLabels.get(entry.id) ?? []), screen.label]);
+      else unverifiedLabels.set(entry.id, [...(unverifiedLabels.get(entry.id) ?? []), screen.label]);
       const previous = merged.get(entry.id);
-      if (!previous || entry.conclusion === 'failed') merged.set(entry.id, entry);
+      if (!previous || entry.conclusion === 'failed' ||
+          (entry.conclusion === 'unverified' && previous.conclusion === 'passed')) merged.set(entry.id, entry);
     }
   }
   const at = recordedAt ?? new Date().toISOString();
@@ -227,9 +241,12 @@ export function mergeScreenEvidence(screens: DesignScreenEvidence[], recordedAt?
   for (const [id, entry] of merged) {
     const failed = failedLabels.get(id) ?? [];
     const passed = passedLabels.get(id) ?? [];
+    const unverified = unverifiedLabels.get(id) ?? [];
     if (failed.length) {
       result.push({ ...entry, conclusion: 'failed', recordedAt: at,
         note: `${failed.join('、')}：${entry.note}` });
+    } else if (unverified.length) {
+      result.push({ ...entry, conclusion: 'unverified', recordedAt: at, note: `${unverified.join('、')}：${entry.note}` });
     } else if (passed.length) {
       result.push({ ...entry, conclusion: 'passed', recordedAt: at,
         note: passed.length > 1 ? `${passed.length} 个页面通过（${passed.join('、')}）` : entry.note });

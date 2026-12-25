@@ -6,7 +6,7 @@ export { verifyFix, fixPlanHash, type FixVerificationInput, type FixVerification
 export { qualityRuleSource, qualityRuleSources, type QualityRuleSource } from './quality-rule-sources.js';
 export { qualityRuleConfidence, qualityRuleSeverity, type QualityRuleSeverity } from './quality-rule-severity.js';
 export { mergeOfficialFindings, type OfficialMergeResult, type OfficialMergeSummary } from './quality-merge.js';
-export { projectContext, discoverFiles, withinRoot, type ProjectContext } from './context.js';
+export { projectContext, discoverFiles, withinRoot, requireKnownProduct, requireProductScanSelection, type ProjectContext } from './context.js';
 export { parseApiVersion, parseApiLevel, formatApiLevel, compareApiLevels, meetsApi, type ApiVersionInfo } from './api-version.js';
 export { resolveQualityScope, selectModulePaths, type ModuleScope, type ModuleScopeModule, type ModuleScopeMode,
   type ModuleScopeOptions, type ExcludedModule, type UnresolvedDependency, type ModuleDependencyEdge } from './module-scope.js';

@@ -144,7 +144,7 @@ internal object QuickFixUi {
                 if (!undo) verification.addAction(undoAction(project, record))
                 verification.addAction(object : NotificationAction("重新检查") {
                     override fun actionPerformed(event: AnActionEvent, source: Notification) {
-                        val next = QualLensProjectService.get(project).scanFiles(listOf(record.file), false)
+                        val next = QualLensProjectService.get(project).scanFiles(listOf(record.file), false, quickFixRecheck = true)
                         verifyLater(project, record, next, undo)
                     }
                 })
@@ -158,12 +158,13 @@ internal object QuickFixUi {
             override fun actionPerformed(event: AnActionEvent, source: Notification) {
                 ApplicationManager.getApplication().invokeLater {
                     val outcome = QuickFixService.get(project).undo(record)
-                    if (outcome.record == null) {
+                    val restored = outcome.record
+                    if (restored == null) {
                         notify(project, outcome.message, NotificationType.WARNING)
                     } else {
                         notification("QualLens 修复已撤销", "${record.ruleId} · ${outcome.message}",
                             NotificationType.INFORMATION).notify(project)
-                        verifyLater(project, record, outcome.task, true)
+                        verifyLater(project, restored, outcome.task, true)
                     }
                 }
             }

@@ -132,7 +132,7 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   'govern privacy': { about: '检查隐私与权限数据流', values: 'report product' },
   'govern size': { about: '分析包体积', values: 'archive report baseline baseline-archive product' },
   'govern dependencies': { about: '检查依赖质量', values: 'product' },
-  'govern accessibility': { about: '检查无障碍与本地化', values: 'locales product' },
+  'govern accessibility': { about: '检查无障碍与本地化；按设备或页面筛选待验体验矩阵', values: 'locales product matrix-device matrix-source' },
   'govern lifecycle': { about: '检查资源生命周期', values: 'report product' },
   'govern power': { about: '关联功耗时钟与 Trace', values: 'report baseline product' },
   'govern release-config': { about: '检查 release 构建的混淆开关与 keep 规则', values: 'product' },
@@ -188,8 +188,8 @@ export const commandGroups: { title: string; commands: string[] }[] = (() => {
 })();
 export const commonCommands = ['doctor', 'scan', 'diagnose', 'fix preview', 'test run', 'docs search'];
 export const commands = Object.keys(definitions);
-const reportValues = (name: string, current = '') => (name.startsWith('deep ') ||
-  (name.startsWith('heavy ') && name !== 'heavy status')) ? `${current} output report-format`.trim() : current;
+const reportValues = (name: string, current = '') => name.startsWith('govern ') ? `${current} offset limit page-key`.trim() :
+  (name.startsWith('deep ') || (name.startsWith('heavy ') && name !== 'heavy status')) ? `${current} output report-format`.trim() : current;
 export const commandOptions = Object.fromEntries(Object.entries(definitions).map(([name, definition]) =>
   [name, { flags: (definition.flags ?? '').split(' ').filter(Boolean),
     values: reportValues(name, definition.values).split(' ').filter(Boolean), positional: { min: definition.min ?? 0, max: definition.max ?? 0 } }]));

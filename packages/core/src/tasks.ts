@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { CORE_VERSION, SCHEMA_VERSION, stableHash, type QualityRun } from '@quallens/contracts';
-import { projectContext } from './context.js';
+import { projectContext, requireKnownProduct, requireProductScanSelection } from './context.js';
 import { docs, renderDocsOutputs, type DocsInput } from './docs.js';
 import { scan, type ScanInput } from './scan.js';
 import { crash, type CrashInput } from './crash.js';
@@ -64,6 +64,9 @@ export async function executeTask(type: string, payload: Record<string, unknown>
   const context = scanContext?.context ?? await projectContext(payload.projectRoot,
     (payload.configurationFiles ?? {}) as Record<string, string>);
   if (type === 'scan' || type === 'docs') {
+    if (type === 'scan' && payload.scanScope === 'project' && payload.scopeMode === 'product')
+      requireProductScanSelection(context, payload.product);
+    else requireKnownProduct(context, payload.product);
     const product = typeof payload.product === 'string' ? context.products.find(p => p.name === payload.product) :
       context.products.length === 1 ? context.products[0] : undefined;
     const moduleScope = type === 'scan' && payload.scanScope === 'project' ? await resolveQualityScope(payload.projectRoot, {
@@ -83,6 +86,7 @@ export async function executeTask(type: string, payload: Record<string, unknown>
       configurationHash: stableHash({ context: context.inputHash, caller: payload.configurationHash }) }, captureBuildInputs) :
       await docs({ ...payload as unknown as DocsInput, targetApi: product?.targetApi ?? null,
         roots: context.configuration.docsRoots, configurationHash: context.inputHash,
+        ...(payload.scanScope === 'current-file' ? { scope: 'current-file' as const } : {}),
         configurationFiles: configurations,
         ...(typeof payload.projectRoot === 'string' && (typeof payload.cacheDirectory !== 'string' || !payload.cacheDirectory)
           ? { cacheDirectory: path.join(payload.projectRoot, '.quallens/cache/docs') } : {}),

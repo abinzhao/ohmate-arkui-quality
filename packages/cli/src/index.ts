@@ -139,6 +139,12 @@ async function deterministic(command: Command, host: CliHost, io: CliIO, termina
   if (command.name.startsWith('govern ')) {
     const args: Record<string, unknown> = {};
     for (const key of ['report', 'baseline', 'archive', 'product']) if (o[key] !== undefined) args[key] = o[key];
+    if (o['matrix-device'] !== undefined) args.matrixDevice = o['matrix-device'];
+    if (o['matrix-source'] !== undefined) args.matrixSource = o['matrix-source'];
+    if (o.offset !== undefined) args.offset = integer(command, 'offset', 0,
+      args.matrixDevice !== undefined || args.matrixSource !== undefined ? Number.MAX_SAFE_INTEGER : 2000);
+    if (o.limit !== undefined) args.limit = integer(command, 'limit', 1, 50);
+    if (o['page-key'] !== undefined) args.pageKey = o['page-key'];
     if (o['baseline-archive']) args.baselineArchive = o['baseline-archive'];
     if (o.changed) args.changedFiles = String(o.changed).split(',').map(value => value.trim()).filter(Boolean);
     if (o.locales) args.requiredLocales = String(o.locales).split(',').map(value => value.trim()).filter(Boolean);

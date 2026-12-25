@@ -2,6 +2,7 @@ package io.quallens.service
 
 import com.google.gson.JsonObject
 import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileDocumentManager
@@ -41,18 +42,49 @@ data class QuickFixRecord(
     val appliedText: String,
     val fileUrl: String,
     val appliedStamp: Long,
-    val beforeCount: Int
+    val beforeCount: Int,
+    val restoredStamp: Long? = null
 )
 
 data class QuickFixOutcome(val record: QuickFixRecord?, val task: QualityTask?, val message: String)
 
 data class QuickFixVerification(val passed: Boolean, val remaining: Int, val message: String)
 
-internal fun quickFixRescanCount(task: QualityTask, run: JsonObject, relative: String, ruleId: String): Int {
-    // The file cache is shared by automatic and manual scans. Only the report
-    // published by this completed rescan can verify this edit.
-    if (task.type != "scan" || task.status != "completed" || task.result !== run) return -1
+internal fun quickFixRescanCount(task: QualityTask, input: InputIdentity, ruleId: String): Int {
+    // 自动扫描可覆盖缓存；复验只用对应任务实际解析过的同版文档。
+    if (task.type != "scan" || !task.quickFixRecheck || task.automatic || task.archived ||
+        task.status != "completed" || task.inputEpoch != input.epoch) return -1
+    val run = task.result ?: return -1
+    val scope = run.getAsJsonArray("scope") ?: return -1
+    if (scope.size() != 1 || scope[0].asString != input.relative ||
+        run.getAsJsonObject("data")?.get("scanScope")?.asString != "current-file") return -1
+    val parsed = run.getAsJsonArray("evidence")?.any { item ->
+        val evidence = item.asJsonObject
+        evidence.get("source")?.asString == input.relative &&
+            evidence.get("sourceVersion")?.asString == input.revision.toString() &&
+            evidence.get("contentHash")?.asString == input.hash && evidence.get("result")?.asString == "parsed"
+    } == true
+    if (!parsed) return -1
+    val relative = input.relative
     return countQuickFixFindings(run, relative, ruleId)
+}
+
+internal fun awaitQuickFixRescan(task: QualityTask, timeoutSeconds: Long = 60): Boolean {
+    if (!task.quickFixRecheck || task.automatic || task.archived) return false
+    val job = task.job ?: return false
+    try {
+        job.get(timeoutSeconds, TimeUnit.SECONDS)
+    } catch (_: InterruptedException) {
+        Thread.currentThread().interrupt()
+        return false
+    } catch (_: java.util.concurrent.TimeoutException) {
+        return false
+    } catch (_: java.util.concurrent.CancellationException) {
+        return false
+    } catch (_: java.util.concurrent.ExecutionException) {
+        return false
+    }
+    return task.status == "completed"
 }
 
 private fun countQuickFixFindings(run: JsonObject, relative: String, ruleId: String): Int {
@@ -63,7 +95,7 @@ private fun countQuickFixFindings(run: JsonObject, relative: String, ruleId: Str
     } ?: -1
 }
 
-/** IDE 内的受控安全修复：预览、执行、撤销和重新检查共享同一份缓存与输入身份。 */
+/** IDE 内的受控安全修复：预览、执行、撤销和重新检查均核对文档身份。 */
 @Service(Service.Level.PROJECT)
 class QuickFixService(private val project: Project) {
     companion object {
@@ -136,7 +168,12 @@ class QuickFixService(private val project: Project) {
         val candidate = preview.candidate
         val document = FileDocumentManager.getInstance().getDocument(candidate.file)
             ?: return QuickFixOutcome(null, null, "无法读取当前文档")
-        val beforeCount = countRule(candidate.file, candidate.ruleId)
+        val beforeCount = ReadAction.compute<Int, RuntimeException> {
+            val current = QualLensProjectService.get(project).currentForQuickFix(candidate.file)
+            if (current == null || current.snapshot.hash != candidate.contentHash ||
+                current.snapshot.revision.toString() != candidate.revision) -1
+            else countQuickFixFindings(current.run, candidate.relative, candidate.ruleId)
+        }
         var applied: QuickFixRecord? = null
         WriteCommandAction.writeCommandAction(project)
             .withName("QualLens 安全修复：${candidate.ruleId}")
@@ -164,7 +201,7 @@ class QuickFixService(private val project: Project) {
     fun undo(record: QuickFixRecord): QuickFixOutcome {
         val document = FileDocumentManager.getInstance().getDocument(record.file)
             ?: return QuickFixOutcome(null, null, "无法读取当前文档")
-        var restored = false
+        var restored: QuickFixRecord? = null
         WriteCommandAction.writeCommandAction(project)
             .withName("QualLens 撤销安全修复：${record.ruleId}")
             .withGlobalUndo()
@@ -175,11 +212,12 @@ class QuickFixService(private val project: Project) {
                 document.setText(record.originalText)
                 records.remove(record.token)
                 order.remove(record.token)
-                restored = true
                 PsiDocumentManager.getInstance(project).commitDocument(document)
+                restored = record.copy(restoredStamp = document.modificationStamp)
             }
-        if (!restored) return QuickFixOutcome(null, null, "源码已变化、文件不可写或撤销记录不可用，未自动撤销")
-        return recheck(record, "修复已撤销")
+        val restoredRecord = restored
+            ?: return QuickFixOutcome(null, null, "源码已变化、文件不可写或撤销记录不可用，未自动撤销")
+        return recheck(restoredRecord, "修复已撤销")
     }
 
     private fun recheck(record: QuickFixRecord, message: String): QuickFixOutcome {
@@ -191,10 +229,9 @@ class QuickFixService(private val project: Project) {
 
     fun verify(record: QuickFixRecord, task: QualityTask?): QuickFixVerification {
         if (task == null) return QuickFixVerification(false, -1, "缺少重新检查任务，请重新检查后再验证")
-        val waited = runCatching { task.job?.get(60, TimeUnit.SECONDS) }.isSuccess
-        if (!waited || task.status != "completed")
+        if (!awaitQuickFixRescan(task))
             return QuickFixVerification(false, -1, "重新检查未完成，请稍后重试")
-        val remaining = countRule(record.file, record.ruleId, record.appliedText, task)
+        val remaining = countRescan(record, record.appliedText, record.appliedStamp, task)
         if (remaining < 0 || record.beforeCount < 1)
             return QuickFixVerification(false, remaining, "缺少可对照的完整扫描结果，请重新检查")
         val passed = remaining < record.beforeCount
@@ -204,10 +241,9 @@ class QuickFixService(private val project: Project) {
 
     fun verifyUndo(record: QuickFixRecord, task: QualityTask?): QuickFixVerification {
         if (task == null) return QuickFixVerification(false, -1, "缺少重新检查任务，请重新检查后再验证")
-        val waited = runCatching { task.job?.get(60, TimeUnit.SECONDS) }.isSuccess
-        if (!waited || task.status != "completed")
+        if (!awaitQuickFixRescan(task))
             return QuickFixVerification(false, -1, "重新检查未完成，请稍后重试")
-        val remaining = countRule(record.file, record.ruleId, record.originalText, task)
+        val remaining = record.restoredStamp?.let { countRescan(record, record.originalText, it, task) } ?: -1
         if (remaining < 0 || record.beforeCount < 1)
             return QuickFixVerification(false, remaining, "缺少可对照的完整扫描结果，请重新检查")
         val passed = remaining >= record.beforeCount
@@ -215,11 +251,9 @@ class QuickFixService(private val project: Project) {
             if (passed) "撤销已验证：问题重新出现" else "撤销后未恢复原问题，请人工复核")
     }
 
-    private fun countRule(file: VirtualFile, ruleId: String, expected: String? = null, task: QualityTask? = null): Int {
-        val cached = QualLensProjectService.get(project).current(file) ?: return -1
-        if (expected != null && cached.snapshot.hash != Protocol.hash(expected)) return -1
-        return if (task == null) countQuickFixFindings(cached.run, cached.snapshot.relative, ruleId)
-        else quickFixRescanCount(task, cached.run, cached.snapshot.relative, ruleId)
+    private fun countRescan(record: QuickFixRecord, expected: String, revision: Long, task: QualityTask): Int {
+        val input = InputIdentity(record.fileUrl, record.relative, revision, Protocol.hash(expected), task.inputEpoch)
+        return QualLensProjectService.get(project).quickFixResultCount(task, record.file, input, record.ruleId)
     }
 
     private fun remember(record: QuickFixRecord) {

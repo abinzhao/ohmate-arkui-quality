@@ -384,6 +384,18 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
             }
         }
     }
+    private fun officialImportHint(data: JsonObject): String {
+        val error = string(data, "officialImportError")
+        val reason = when (error) {
+            "not-found" -> WorkbenchKit.text("报告不存在，请核对文件路径。", "Report not found. Check the file path.")
+            "invalid-path" -> WorkbenchKit.text("请选择工程内的普通文件。", "Select a regular file inside the project.")
+            "invalid-format" -> WorkbenchKit.text("报告格式无法识别，请选择有效的 JSON 报告。", "Choose a valid JSON report.")
+            "size-limit" -> WorkbenchKit.text("报告超过大小上限，请选择较小文件。", "The report exceeds the size limit. Choose a smaller file.")
+            "unreadable" -> WorkbenchKit.text("无法读取报告，请检查文件是否可读。", "Check that the report can be read.")
+            else -> return ""
+        }
+        return WorkbenchKit.text("AppAnalyzer 导入失败，已保留本地结果。", "AppAnalyzer import failed; local results were kept.") + " " + reason
+    }
     fun setReport(task: QualityTask?, view: ReportView?) {
         val run = view?.report ?: task?.result
         val identity = string(run, "runId")
@@ -405,8 +417,9 @@ class AppGalleryResultPanel(private val open: (FindingRow) -> Unit, export: () -
             val ai = label(data.getAsJsonObject("ai")?.get("status")?.asString)
             val confirmed = s?.get("confirmed")?.asInt ?: s?.get("nonCompliant")?.asInt ?: 0
             val materialGaps = s?.get("materialGaps")?.asInt ?: s?.get("missing")?.asInt ?: 0
-            WorkbenchKit.text("确定不符合 $confirmed · 待确认 ${s?.get("candidates")?.asInt ?: 0} · 材料缺口 $materialGaps · 待人工 ${s?.get("manual")?.asInt ?: 0} · 已通过 ${s?.get("passed")?.asInt ?: s?.get("compliant")?.asInt ?: 0} · AI $ai",
+            val counts = WorkbenchKit.text("确定不符合 $confirmed · 待确认 ${s?.get("candidates")?.asInt ?: 0} · 材料缺口 $materialGaps · 待人工 ${s?.get("manual")?.asInt ?: 0} · 已通过 ${s?.get("passed")?.asInt ?: s?.get("compliant")?.asInt ?: 0} · AI $ai",
                 "Confirmed $confirmed · Candidates ${s?.get("candidates")?.asInt ?: 0} · Material gaps $materialGaps · Manual ${s?.get("manual")?.asInt ?: 0} · Passed ${s?.get("passed")?.asInt ?: s?.get("compliant")?.asInt ?: 0} · AI $ai")
+            listOf(officialImportHint(data), counts).filter(String::isNotBlank).joinToString("\n")
         }
         coverage.text = data?.getAsJsonArray("dimensions")?.joinToString("\n") { element ->
             val d = element.asJsonObject; val m = d.getAsJsonObject("metrics")

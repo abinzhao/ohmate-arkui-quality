@@ -26,6 +26,7 @@ import java.awt.event.MouseEvent;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.*;
 import java.util.*;
+import java.util.List;
 import java.util.concurrent.*;
 import java.util.function.BooleanSupplier;
 
@@ -1578,9 +1579,7 @@ public class HostToolsCheck {
         var started = new java.util.concurrent.atomic.AtomicLong();
         var maxGap = new java.util.concurrent.atomic.AtomicLong();
         var pulseCount = new java.util.concurrent.atomic.AtomicInteger();
-        var edtThread = new java.util.concurrent.atomic.AtomicReference<Thread>();
         var timer = ui(() -> {
-            edtThread.set(Thread.currentThread());
             var last = new java.util.concurrent.atomic.AtomicLong(System.nanoTime());
             var poll = new javax.swing.Timer(8, e -> {
                 long now = System.nanoTime();
@@ -1636,11 +1635,8 @@ public class HostToolsCheck {
                 "edtPulses", pulseCount.get(), "firstPageRows", listSize, "scopeCount", report.getAsJsonArray("scope").size(), "status", status));
             largeReportStage("first-projection", evidence);
             check(pressure ? size > 8 * 1024 * 1024 : size == 5 * 1024 * 1024, "unexpected report size: " + size);
-            // 现有延迟合同针对 5 MiB；压力样本单独记录同阈值结果，继续验证所有页和末条证据。
-            if (!pressure && !perf) {
-                check(projection <= 200_000_000L, "first projection missed 200 ms: " + evidence);
-                check(maxGap.get() <= 100_000_000L, "EDT heartbeat exceeded 100 ms: " + evidence);
-            }
+            // 在原计时点保留冷态间隔，完成内容和路由断言后再应用相同的硬门槛。
+            var coldGap = maxGap.get();
             ui(() -> { timer.stop(); return null; });
             // 两侧在同一发现列表状态测取消；分页、证据和阅读完整性仍在随后逐项核对。
             // 不等待清空 EDT 队列，取消总时间继续包含入队、执行和回调。
@@ -1658,22 +1654,6 @@ public class HostToolsCheck {
                 var heldRequest = requestMethod.invoke(bridge, "scan", heldPayload, event, startedWork);
                 var heldResult = (CompletableFuture<?>) heldRequest.getClass().getMethod("getResult").invoke(heldRequest);
                 var id = heldRequest.getClass().getMethod("getId").invoke(heldRequest);
-                // S2：在独立线程采样 EDT；保留取消提交到终态的完整时间。
-                boolean edtDiagnostic = "1".equals(System.getenv("QUALLENS_EDT_DIAGNOSTICS"));
-                var stackHistory = new java.util.concurrent.ConcurrentLinkedDeque<Map<String, Object>>();
-                var sampling = new java.util.concurrent.atomic.AtomicBoolean(edtDiagnostic);
-                var sampler = edtDiagnostic ? new Thread(() -> {
-                    while (sampling.get()) {
-                        long at = System.nanoTime();
-                        var stack = edtThread.get().getStackTrace();
-                        stackHistory.add(Map.of("atNs", at, "state", edtThread.get().getState().name(),
-                            "stack", Arrays.stream(stack).limit(40).map(Object::toString).toList()));
-                        if (stackHistory.size() > 512) stackHistory.poll();
-                        try { Thread.sleep(2); } catch (InterruptedException stopped) { return; }
-                    }
-                }, "quallens-s2-edt-sampler") : null;
-                if (sampler != null) { sampler.setDaemon(true); sampler.start(); }
-                try {
                 running.get(15, TimeUnit.SECONDS);
                 check(!heldResult.isDone(), "controlled 5 MiB request must still be pending");
                 var stoppedAt = new CompletableFuture<Long>();
@@ -1695,22 +1675,14 @@ public class HostToolsCheck {
                 // 仅用于归因；原取消预算仍包含派发到 EDT 的等待。
                 evidence.put("cancelEdtQueueMs", (cancelEntered.get() - cancelAt) / 1e6);
                 evidence.put("cancelInEdtMs", (cancelledAt - cancelEntered.get()) / 1e6);
-                if (edtDiagnostic) {
-                    evidence.put("cancelSubmittedAtNs", cancelAt);
-                    evidence.put("cancelEnteredAtNs", cancelEntered.get());
-                    evidence.put("cancelFinishedAtNs", cancelledAt);
-                    evidence.put("cancelEdtStacks", new ArrayList<>(stackHistory));
-                }
                 evidence.put("cancelled", heldResult.isCancelled());
                 evidence.put("lateResults", 0);
                 evidence.put("realHost", true);
                 evidence.put("realBridge", true);
-                } finally {
-                    sampling.set(false);
-                    if (sampler != null) { sampler.interrupt(); sampler.join(1000); }
-                }
             }
             largeReportStage("integrity", evidence);
+            var replacement = !perf && !pressure ? report.deepCopy() : null;
+            if (replacement != null) replacement.addProperty("runId", "perf03-host-report-replacement");
             if (legacyReport) ui(() -> {
                 // 发行 0.7.1 的列表没有分页；保留相同的计时和发现顺序断言。
                 var model = ((JList<?>) named(root(), "quallens.findings", true)).getModel();
@@ -1725,6 +1697,19 @@ public class HostToolsCheck {
             });
             else ui(() -> {
                 check(listSize > 0 && listSize <= 25, "first page must limit rows: " + evidence);
+                if (!perf && !pressure) {
+                    var full = visiblePage("quallens.show-result");
+                    for (String name : new String[]{"quallens.evidence-panel", "quallens.conversation",
+                        "quallens.preflight", "quallens.reader", "quallens.finding-detail"})
+                        check(named(full, name, false) == null, "cold scan mounted unopened content: " + name);
+                    var list = (JList<?>) named(full, "quallens.findings", true);
+                    list.setSelectedIndex(0);
+                    var detail = (JEditorPane) named(full, "quallens.finding-detail", true);
+                    var firstRule = report.getAsJsonArray("findings").get(0).getAsJsonObject().get("ruleId").getAsString();
+                    check(detail != null && detail.getText().contains(firstRule), "first selection must render its finding detail");
+                    list.clearSelection();
+                    check(detail.getDocument().getLength() == 0, "clearing selection left stale finding detail");
+                }
                 var coverage = (javax.swing.text.JTextComponent) named(root(), "quallens.quality-coverage-text", true);
                 var document = coverage.getDocument();
                 var coverageWrites = new java.util.concurrent.atomic.AtomicInteger();
@@ -1769,8 +1754,37 @@ public class HostToolsCheck {
                 ((AbstractButton) named(root(), "quallens.report-reader-page-next", true)).doClick(0);
                 var second = reader.getDocument().getText(0, reader.getDocument().getLength());
                 check(second.contains("sample:15") && !second.contains("sample:0"), "reader next page did not replace old content");
+                if (!perf) {
+                    var hidden = (JList<?>) named(root(), "quallens.check-findings", false);
+                    check(hidden != null && !hidden.isShowing() && hidden.getModel().getSize() == 0,
+                        "opening the full report populated the hidden scan list");
+                    root().getClass().getMethod("showPage", String.class).invoke(root(), "check-result");
+                    var firstFinding = report.getAsJsonArray("findings").get(0).getAsJsonObject().get("id").getAsString();
+                    check(hidden.isShowing() && hidden.getModel().getSize() > 0 && firstFinding.equals(
+                        hidden.getModel().getElementAt(0).getClass().getMethod("getId").invoke(hidden.getModel().getElementAt(0))),
+                        "entering the scan page did not replay the prepared report");
+                    var recent = (Container) field(field(root(), "home"), "recent");
+                    var homeRows = recent.getComponents();
+                    check(homeRows.length > 0, "hidden home must have its recent report section");
+                    controller.getClass().getMethod("showFullReport").invoke(controller);
+                    check(reader.isShowing() && reader.getDocument().getText(0, reader.getDocument().getLength()).contains("sample:15"),
+                        "switching back from scan lost the full report reading position");
+                    check(Arrays.equals(homeRows, recent.getComponents()),
+                        "navigating within the same report rebuilt the hidden home report list");
+                    ((AbstractButton) named(root(), "quallens.show-result", true)).doClick(0);
+                    controller.getClass().getMethod("newTask").invoke(controller);
+                    taskType.getMethod("setResult", com.google.gson.JsonObject.class).invoke(task, replacement);
+                    controller.getClass().getMethod("selectTask", taskType).invoke(controller, task);
+                    controller.getClass().getMethod("showFullReport").invoke(controller);
+                    check(list.getModel().getSize() == 0, "the previous report remained actionable while the replacement was pending");
+                    evidence.put("routingVerified", true);
+                }
                 return null;
             });
+            if (!pressure && !perf) {
+                check(projection <= 200_000_000L, "first projection missed 200 ms: " + evidence);
+                check(coldGap <= 100_000_000L, "EDT heartbeat exceeded 100 ms: " + evidence);
+            }
             passed.add(pressure ? "5,000 snapshots through bundled Bridge: scope, all finding pages, last evidence and EDT"
                 : "5 MiB synthetic Bridge report: first projection, EDT, all finding pages, reader and last evidence");
             completed = true;
@@ -1794,6 +1808,36 @@ public class HostToolsCheck {
                 largeReportStage("completed", evidence);
             }
         }
+    }
+
+    private static void verifyReportDuringIndexing(Path projectPath) throws Exception {
+        var project = Arrays.stream(ProjectManager.getInstance().getOpenProjects())
+            .filter(p -> projectPath.toString().equals(p.getBasePath())).findFirst().orElseThrow();
+        var indexing = com.intellij.openapi.project.DumbService.getInstance(project);
+        awaitFor("initial indexes before controlled indexing", 120, () -> !indexing.isDumb());
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        ui(() -> {
+            indexing.queueTask(new com.intellij.openapi.project.DumbModeTask() {
+                @Override public void performInDumbMode(com.intellij.openapi.progress.ProgressIndicator indicator) {
+                    started.countDown();
+                    try { release.await(30, TimeUnit.SECONDS); }
+                    catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+                }
+            });
+            return null;
+        });
+        try {
+            check(started.await(15, TimeUnit.SECONDS), "controlled indexing must start");
+            ui(() -> {
+                check(indexing.isDumb(), "the report must open while DevEco is indexing");
+                check(root().isShowing(), "DevEco indexing hid the QualLens workbench before the report could open");
+                return null;
+            });
+            verifyLargeReport(projectPath, false, false, false);
+            check(indexing.isDumb(), "the complete report check must finish before DevEco leaves indexing mode");
+            passed.add("the 5 MiB report remains visible and usable during controlled DevEco indexing");
+        } finally { release.countDown(); }
     }
 
     private static String rootPage() {
@@ -1855,6 +1899,12 @@ public class HostToolsCheck {
             verifyUiDesign(projectPath);
             return;
         }
+        if (args.length == 4 && args[3].equals("design-revision-focus")) {
+            ui(() -> { activateWorkbench(); return null; });
+            awaitWorkbenchControl("quallens.home-ui-design");
+            workbenchDesignRevision();
+            return;
+        }
         if (args.length == 4 && args[3].equals("return-focus")) {
             ui(() -> { activateWorkbench(); return null; });
             awaitWorkbenchControl("quallens.home-check");
@@ -1900,9 +1950,9 @@ public class HostToolsCheck {
             return null;
         });
         await("tool content", () -> window.getContentManager().getContentCount() > 0);
-        if (args.length == 4 && args[3].equals("quickfix")) {
+        if (args.length == 4 && Set.of("quickfix", "quickfix-race").contains(args[3])) {
             // The same modal is used by editor intentions, even with the tool window collapsed.
-            workbenchQuickFix(projectPath);
+            workbenchQuickFix(projectPath, args[3].equals("quickfix-race"));
             return;
         }
         ui(() -> {
@@ -2006,6 +2056,10 @@ public class HostToolsCheck {
             } finally { reproduceReviewContentHide = false; }
             return;
         }
+        if (args.length == 4 && args[3].equals("large-report-indexing")) {
+            verifyReportDuringIndexing(projectPath);
+            return;
+        }
         if (args.length == 4 && Set.of("large-report", "pressure-report", "large-report-perf", "large-report-perf-v071").contains(args[3])) {
             if (args[3].startsWith("large-report-perf")) {
                 var samples = new java.util.ArrayList<Map<String, Object>>();
@@ -2062,6 +2116,20 @@ public class HostToolsCheck {
             workbenchReopenScan(args[3].substring("reopen-scan=".length()));
             return;
         }
+        if (args.length == 4 && args[3].equals("workbench-scan")) {
+            workbenchProjectScan(projectPath, true, true, false, false);
+            workbenchNativeMenu(null);
+            var deepRoot = deepDocsRoot(projectPath);
+            try {
+                regenerateDeepDocs(deepRoot, null);
+                var directory = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(deepRoot);
+                check(directory != null && directory.isDirectory(), "DevEco must observe the documentation fixture before deletion");
+                workbenchReturn();
+                workbenchProjectScan(projectPath, true, false, false, true, directory);
+            } finally { cleanDeepDocs(deepRoot); }
+            verifyScanInputCancellation(projectPath);
+            return;
+        }
         if (args.length == 4 && Set.of("workbench", "soak-workbench", "soak-workbench-legacy", "workbench-docs-trace", "soak-workbench-docs-trace").contains(args[3])) {
             legacySoakMode = args[3].equals("soak-workbench-legacy");
             var project = Arrays.stream(ProjectManager.getInstance().getOpenProjects())
@@ -2069,6 +2137,9 @@ public class HostToolsCheck {
             var trace = args[3].endsWith("-docs-trace") ? new DocsTransitionTrace(project,
                 args[3].startsWith("soak-") ? Integer.parseInt(outputPath.getFileName().toString().substring("soak-round-".length())) : 0,
                 System.nanoTime()) : null;
+            // 文档、历史和返回场景会挂载通用报告页；先在全新宿主验证首次打开。
+            if (!args[3].startsWith("soak-"))
+                workbenchProjectScan(projectPath, true, true, false, false);
             workbenchNativeMenu(trace);
             workbenchDeepDocs(projectPath, trace);
             workbenchReturn();
@@ -2083,7 +2154,7 @@ public class HostToolsCheck {
                 // 留出事件队列排空窗口，避免上一轮延迟的界面回调与本轮页面切换竞争。
                 Thread.sleep(300);
             }
-            workbenchProjectScan(projectPath, true, !args[3].startsWith("soak-"), args[3].equals("soak-workbench-legacy"),
+            workbenchProjectScan(projectPath, true, false, args[3].equals("soak-workbench-legacy"),
                 args[3].equals("workbench"));
             workbenchDesignRevision();
             workbenchNativeComponent(projectPath, !args[3].equals("soak-workbench-legacy"));
@@ -3273,6 +3344,51 @@ public class HostToolsCheck {
 
     private static void workbenchProjectScan(Path projectPath, boolean verifyFullReport, boolean verifyDeferredReport,
                                               boolean legacyBaseline, boolean verifyUnopened) throws Exception {
+        workbenchProjectScan(projectPath, verifyFullReport, verifyDeferredReport, legacyBaseline, verifyUnopened, null);
+    }
+
+    private static Object startScanWithDeletion(Object state, Object previous, VirtualFile removed) throws Exception {
+        var replay = new FutureTask<>(() -> {
+            // 先完成磁盘清理，再在同一个界面事件中启动扫描、交付延迟的刷新通知。
+            var path = Path.of(removed.getPath());
+            if (removed.isDirectory()) cleanDeepDocs(path);
+            else Files.delete(path);
+            var start = (AbstractButton) named(root(), "quallens.check-start", true);
+            check(start != null && start.isEnabled(), "project scan must be ready");
+            start.doClick(0);
+            var next = stateTask(state);
+            check(next != null && next != previous && Set.of("queued", "running").contains(status(next)),
+                "project scan must be in flight before the deferred deletion refresh");
+            com.intellij.openapi.vfs.newvfs.RefreshQueue.getInstance().processEvents(false, java.util.List.of(
+                new com.intellij.openapi.vfs.newvfs.events.VFileDeleteEvent(
+                    com.intellij.openapi.vfs.newvfs.events.VFileEvent.REFRESH_REQUESTOR, removed)));
+            check(!removed.isValid(), "DevEco must process the deferred deletion");
+            return next;
+        });
+        com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater(replay);
+        return replay.get(20, TimeUnit.SECONDS);
+    }
+
+    private static void verifyScanInputCancellation(Path projectPath) throws Exception {
+        var path = projectPath.resolve("entry/src/main/resources/base/element/scan_guard_" +
+            UUID.randomUUID().toString().replace("-", "") + ".json");
+        Files.writeString(path, "{\"string\":[]}\n", StandardOpenOption.CREATE_NEW);
+        try {
+            var input = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path);
+            check(input != null && !input.isDirectory(), "DevEco must observe the resource input before deletion");
+            var controller = ui(() -> field(root(), "controller"));
+            ui(() -> { controller.getClass().getMethod("openCheckForm").invoke(controller); return null; });
+            var state = ui(() -> controller.getClass().getMethod("getState").invoke(controller));
+            click("quallens.check-scope-project");
+            var task = startScanWithDeletion(state, ui(() -> stateTask(state)), input);
+            check(ui(() -> "cancelled".equals(status(task)) && task.getClass().getMethod("getResult").invoke(task) == null),
+                "deleting a real resource input must still cancel an active project scan without publishing a report");
+            passed.add("check: removing a project resource input still cancels the scan without publishing a stale report");
+        } finally { Files.deleteIfExists(path); }
+    }
+
+    private static void workbenchProjectScan(Path projectPath, boolean verifyFullReport, boolean verifyDeferredReport,
+                                              boolean legacyBaseline, boolean verifyUnopened, VirtualFile delayedDocsDeletion) throws Exception {
         var project = Arrays.stream(ProjectManager.getInstance().getOpenProjects())
             .filter(p -> projectPath.toString().equals(p.getBasePath())).findFirst().orElseThrow();
         var manager = FileEditorManager.getInstance(project);
@@ -3308,13 +3424,19 @@ public class HostToolsCheck {
         var locale = System.getenv("LANG");
         check((locale != null && locale.startsWith("zh") ? "开始检查" : "Start check").equals(label),
             "the real host renders the requested scan locale; label=" + label);
-        click("quallens.check-start");
+        if (delayedDocsDeletion == null) click("quallens.check-start");
+        else {
+            startScanWithDeletion(state, previous, delayedDocsDeletion);
+            passed.add("second scan: delivered a real documentation directory deletion after starting the scan");
+        }
         awaitFor("new selected project scan", 30, () -> stateTask(state) != null && stateTask(state) != previous);
         var task = ui(() -> stateTask(state));
         awaitFor("project scan result", 120, () -> !Set.of("queued", "running").contains(status(task)));
         var report = ui(() -> (com.google.gson.JsonObject) task.getClass().getMethod("getResult").invoke(task));
         check(report != null, "project scan missing result: " + status(task) + " · " +
             ui(() -> task.getClass().getMethod("getMessage").invoke(task)));
+        if (delayedDocsDeletion != null)
+            check("completed".equals(status(task)), "deferred documentation deletion affected the scan: " + status(task));
         Files.writeString(outputPath.resolve("project-scan.json"), report.toString());
         try {
             await("project scan finding list", () -> named(root(), "quallens.check-findings", true) instanceof JList<?> list
@@ -3327,8 +3449,9 @@ public class HostToolsCheck {
         if (verifyFullReport) {
             ui(() -> {
                 var cards = (Container) field(root(), "pages");
-                check(!verifyDeferredReport || Arrays.stream(cards.getComponents()).noneMatch(card -> card.getClass().getSimpleName().equals("TaskResultPanel")),
-                    "scan projection mounted an unopened full report");
+                boolean reportMounted = Arrays.stream(cards.getComponents()).anyMatch(card -> card.getClass().getSimpleName().equals("TaskResultPanel"));
+                check(verifyDeferredReport != reportMounted, verifyDeferredReport
+                    ? "scan projection mounted an unopened full report" : "expected an existing report card for the reuse round");
                 controller.getClass().getMethod("showFullReport").invoke(controller);
                 var reportCard = visiblePage("quallens.show-evidence");
                 var view = field(reportCard, "view");
@@ -3415,6 +3538,8 @@ public class HostToolsCheck {
             return null;
         });
         await("project scan result list restored", () -> named(root(), "quallens.check-findings", true) != null);
+        // 冷启动可能仍在同步依赖。首轮验证报告挂载和跳转；符号查询放在独立的复用轮完整检查。
+        if (verifyDeferredReport) return;
         var symbolRow = openProjectFinding("entry/src/main/ets/components/LabExamples.ets", "ARKUI-STATE-FANOUT",
             report.getAsJsonArray("findings").size());
         await("symbol finding detail", () -> named(root(), "quallens.check-jump", true) != null);
@@ -3516,7 +3641,17 @@ public class HostToolsCheck {
     }
     private static void reviewFixDialog(String relative, String rule, String before, String after,
                                         boolean apply, BooleanSupplier unchanged) throws Exception {
-        await("native preview for " + rule, () -> quickFixDialog() != null);
+        await("native preview for " + rule, () -> {
+            if (quickFixDialog() != null) return true;
+            for (var candidate : Window.getWindows()) {
+                if (candidate instanceof JDialog dialog && dialog.isShowing() && "QualLens".equals(dialog.getTitle())) {
+                    var message = allComponents(dialog).stream().filter(JOptionPane.class::isInstance)
+                        .map(component -> String.valueOf(((JOptionPane) component).getMessage())).findFirst();
+                    check(message.isEmpty(), "QualLens rejected preview of " + rule + ": " + message.orElse(""));
+                }
+            }
+            return false;
+        });
         var dialog = ui(HostToolsCheck::quickFixDialog);
         try {
             awaitOnEdt("visible full diff for " + rule, 20, () -> {
@@ -3638,7 +3773,7 @@ public class HostToolsCheck {
         });
     }
 
-    private static void workbenchQuickFix(Path projectPath) throws Exception {
+    private static void workbenchQuickFix(Path projectPath, boolean race) throws Exception {
         var project = Arrays.stream(ProjectManager.getInstance().getOpenProjects())
             .filter(p -> projectPath.toString().equals(p.getBasePath())).findFirst().orElseThrow();
         var fixture = projectPath.resolve("entry/src/main/ets").resolve("Fixture" +
@@ -3689,6 +3824,18 @@ public class HostToolsCheck {
             Callable<Object> readCandidate = () -> ui(() -> quickFixType
                 .getMethod("candidate", com.intellij.openapi.vfs.VirtualFile.class, int.class)
                 .invoke(quickFix, virtual, before.lastIndexOf(".width")));
+            if (race) {
+                var candidate = readCandidate.call();
+                check(candidate != null, "real scan did not offer the duplicate-attribute fix");
+                // 先走一次真实弹窗，避免把 DevEco 首次同步造成的失效混进竞态。
+                verifyFixCycle(project, document, candidate, service, projectPath.relativize(fixture).toString(),
+                    "ARKUI-DUPLICATE-ATTRIBUTE", before, after);
+                candidate = readCandidate.call();
+                check(candidate != null, "verified undo did not restore the fix candidate");
+                quickFixRace(service, quickFix, candidate, virtual);
+                check(after.equals(ui(document::getText)), "race or cancellation altered the applied edit");
+                return;
+            }
             String relative = projectPath.relativize(fixture).toString();
             record FixCase(String rule, int offset, String expected) {}
             for (var test : java.util.List.of(new FixCase("ARKUI-DUPLICATE-ATTRIBUTE", before.lastIndexOf(".width"), after),
@@ -3750,6 +3897,115 @@ public class HostToolsCheck {
             });
             Files.deleteIfExists(fixture);
         }
+    }
+
+    private record PendingFix(Object task, String requestId, CompletableFuture<?> result) {}
+
+    private static PendingFix pendingFix(Object bridge, Object task) throws Exception {
+        check(task != null, "scan did not create a task");
+        var requestId = task.getClass().getMethod("getRequestId");
+        var pending = (Map<?, ?>) field(bridge, "pending");
+        awaitOnEdt("scan pending in real Bridge", 10, () -> {
+            var state = status(task);
+            check(Set.of("queued", "running").contains(state), "scan ended before Bridge staging: " + state +
+                " · " + task.getClass().getMethod("getMessage").invoke(task));
+            var id = requestId.invoke(task);
+            return id != null && pending.containsKey(id) && "running".equals(state);
+        });
+        var id = (String) requestId.invoke(task);
+        var request = pending.get(id);
+        return new PendingFix(task, id, (CompletableFuture<?>) request.getClass().getMethod("getResult").invoke(request));
+    }
+
+    private static CountDownLatch holdBridgeWriter(Object bridge) throws Exception {
+        var held = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        ((Executor) field(bridge, "writer")).execute(() -> {
+            held.countDown();
+            try { release.await(25, TimeUnit.SECONDS); }
+            catch (InterruptedException stopped) { Thread.currentThread().interrupt(); }
+        });
+        check(held.await(5, TimeUnit.SECONDS), "could not hold Bridge writer");
+        return release;
+    }
+
+    private static Object awaitFixReport(Object task) throws Exception {
+        ((Future<?>) task.getClass().getMethod("getJob").invoke(task)).get(35, TimeUnit.SECONDS);
+        check("completed".equals(status(task)), "scan did not complete: " + status(task));
+        return task.getClass().getMethod("getResult").invoke(task);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void quickFixRace(Object service, Object quickFix, Object candidate, VirtualFile file) throws Exception {
+        var bridge = service.getClass().getMethod("getBridge").invoke(service);
+        var scan = service.getClass().getMethod("scanFiles", List.class, boolean.class, List.class, String.class, boolean.class);
+        var current = service.getClass().getMethod("current", VirtualFile.class);
+        var preview = ui(() -> quickFix.getClass().getMethod("preview", candidate.getClass()).invoke(quickFix, candidate));
+        check(preview != null, "real fix plan has no preview");
+        var apply = quickFix.getClass().getMethod("applyPreview", preview.getClass());
+        var writer = holdBridgeWriter(bridge);
+        Object record;
+        PendingFix recheck, automatic;
+        try {
+            var applying = new FutureTask<>(() -> apply.invoke(quickFix, preview));
+            com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater(applying,
+                com.intellij.openapi.application.ModalityState.nonModal());
+            var outcome = applying.get(15, TimeUnit.SECONDS);
+            record = outcome.getClass().getMethod("getRecord").invoke(outcome);
+            check(record != null, "race did not apply the fix");
+            recheck = pendingFix(bridge, outcome.getClass().getMethod("getTask").invoke(outcome));
+            automatic = pendingFix(bridge, ui(() -> scan.invoke(service, List.of(file), true, List.of(), "scan", false)));
+            check(!recheck.requestId().equals(automatic.requestId()) &&
+                !recheck.result().isDone() && !automatic.result().isDone(), "scans did not overlap");
+        } finally { writer.countDown(); }
+        var ownReport = awaitFixReport(recheck.task());
+        var competingReport = awaitFixReport(automatic.task());
+        var cache = ui(() -> current.invoke(service, file));
+        check(cache != null, "same-file reports did not populate the shared cache");
+        var getRun = cache.getClass().getMethod("getRun");
+        if (getRun.invoke(cache) != competingReport) {
+            // 若复验最后写入，再让同一自动扫描路径取得共享缓存；两次真实请求已证实重叠。
+            competingReport = awaitFixReport(ui(() -> scan.invoke(service, List.of(file), true, List.of(), "scan", false)));
+        }
+        check(ownReport != competingReport && getRun.invoke(ui(() -> current.invoke(service, file))) == competingReport,
+            "automatic scan did not replace the verification report in the shared cache");
+        var verify = quickFix.getClass().getMethod("verify", record.getClass(), recheck.task().getClass());
+        var raced = verify.invoke(quickFix, record, recheck.task());
+        var isPassed = raced.getClass().getMethod("getPassed");
+        passed.add("quick fix race: both same-file requests pending; automatic report replaced cache; verification accepted=" +
+            isPassed.invoke(raced) + "; remaining=" + raced.getClass().getMethod("getRemaining").invoke(raced));
+
+        var started = new CountDownLatch(1);
+        var releaseReply = new CountDownLatch(1);
+        var hold = holdBridgeWriter(bridge);
+        PendingFix cancelled;
+        try {
+            cancelled = pendingFix(bridge, ui(() -> scan.invoke(service, List.of(file), false, List.of(), "scan", true)));
+            var progress = (Map<String, kotlin.jvm.functions.Function1<Double, kotlin.Unit>>) field(bridge, "progress");
+            var previous = progress.get(cancelled.requestId());
+            check(previous != null, "missing Bridge progress listener");
+            // 读线程收到 Core 的 running 帧后暂停交付，让真实取消先于该请求的最终帧。
+            progress.put(cancelled.requestId(), value -> {
+                started.countDown();
+                try { releaseReply.await(20, TimeUnit.SECONDS); }
+                catch (InterruptedException stopped) { Thread.currentThread().interrupt(); }
+                return previous.invoke(value);
+            });
+        } finally { hold.countDown(); }
+        try {
+            check(started.await(10, TimeUnit.SECONDS) && !cancelled.result().isDone(), "Core did not start the in-flight scan");
+            ui(() -> { service.getClass().getMethod("cancel", cancelled.task().getClass()).invoke(service, cancelled.task()); return null; });
+            check(cancelled.result().isCancelled() && "cancelled".equals(status(cancelled.task())), "in-flight scan did not cancel");
+        } finally { releaseReply.countDown(); }
+        var retry = ui(() -> scan.invoke(service, List.of(file), false, List.of(), "scan", true));
+        var retryReport = awaitFixReport(retry);
+        check(cancelled.result().isCancelled() && cancelled.task().getClass().getMethod("getResult").invoke(cancelled.task()) == null &&
+            Boolean.FALSE.equals(isPassed.invoke(verify.invoke(quickFix, record, cancelled.task()))) &&
+            getRun.invoke(ui(() -> current.invoke(service, file))) == retryReport &&
+            Boolean.TRUE.equals(isPassed.invoke(verify.invoke(quickFix, record, retry))),
+            "cancelled request published evidence or blocked a fresh verification");
+        passed.add("quick fix cancel: real Core running frame observed; cancelled report absent after reader resumed; retry accepted");
+        check(Boolean.TRUE.equals(isPassed.invoke(raced)), "completed recheck rejected after an automatic scan replaced the cache");
     }
 
     private static Set<Object> fixRechecks(Object service) throws Exception {
@@ -4162,20 +4418,33 @@ public class HostToolsCheck {
             check(model != null && model.getSelectedIndex() == 0, "the fixture starts without a model");
             return null;
         });
+        var latest = ui(HostToolsCheck::newest);
         click("quallens.design-brief-submit");
         ui(() -> {
             var error = (JTextArea) named(root(), "quallens.command-error", false);
-            var action = (JButton) named(root(), "quallens.command-error-action", false);
-            check(action != null && action.isShowing() &&
-                (action.getText().contains("选择模型") || action.getText().contains("Select model")),
-                "short revision must show the model selection action; message=" + (error == null ? "<unavailable>" : error.getText()));
+            var action = (JButton) named(root(), "quallens.command-error-action", true);
+            check(rootPage().equals("design-brief") && newest() == latest && action != null &&
+                Set.of("选择模型", "Select model").contains(action.getText()),
+                "short revision must show the model selection action in the brief without creating a task; route=" + rootPage() +
+                    ", newTask=" + (newest() != latest) + ", message=" + (error == null ? "<unavailable>" : error.getText()));
+            return null;
+        });
+        click("quallens.command-error-action");
+        awaitWorkbenchControl("quallens.settings-model-add");
+        ui(() -> { root().getClass().getMethod("back").invoke(root()); return null; });
+        awaitWorkbenchControl("quallens.design-brief-revision");
+        ui(() -> {
+            var revision = (JTextArea) named(root(), "quallens.design-brief-revision", true);
+            check(revision.getText().equals("改成库存设置") && newest() == latest && allComponents(root()).stream().anyMatch(component ->
+                component instanceof JLabel label && label.getText() != null && label.getText().contains("Settings flow") && label.getText().contains("2")),
+                "returning from model settings must retain the text and pinned design version without sending it");
             return null;
         });
         check(ui(() -> named(root(), "quallens.design-brief-kept", true) != null),
             "revision card states which design parameters stay fixed");
         click("quallens.design-brief-close");
         awaitFor("closing design brief returns to result", 20, () -> named(root(), "quallens.design-brief", true) == null);
-        passed.add("workbench: selects a page, pins the revision in an in-conversation card, shows prior preview and preserves drafts without a model");
+        passed.add("workbench: unconfigured revision stays in its brief, opens model settings and returns with the same draft and pinned version");
     }
     private static Window nativeComponentDialog() {
         return Arrays.stream(Window.getWindows()).filter(Window::isShowing)
@@ -4326,35 +4595,50 @@ public class HostToolsCheck {
     }
 
     private static void workbenchDeepDocs(Path projectPath, DocsTransitionTrace trace) throws Exception {
-        Path deepRoot = projectPath.resolve(".quallens-docs-depth-" + UUID.randomUUID());
-        Path deepExamples = deepRoot.resolve("layer/".repeat(10) + "module/src/main/ets/quallens_examples");
+        var deepRoot = deepDocsRoot(projectPath);
+        try { regenerateDeepDocs(deepRoot, trace); }
+        finally { cleanDeepDocs(deepRoot); }
+    }
+
+    private static Path deepDocsRoot(Path projectPath) {
+        // 整棵夹具都放在受管示例范围内；延迟删除顶层目录也不会被识别为工程输入变化。
+        return projectPath.resolve("entry/src/main/ets/quallens_examples/.docs-depth-" + UUID.randomUUID());
+    }
+
+    private static Path deepExamples(Path deepRoot) {
+        return deepRoot.resolve("layer/".repeat(10) + "module/src/main/ets/quallens_examples");
+    }
+
+    private static void cleanDeepDocs(Path deepRoot) throws Exception {
+        var examples = deepExamples(deepRoot);
+        Files.deleteIfExists(examples.resolve("QualLens_deadbeefcafe.ets"));
+        Files.deleteIfExists(examples.resolve("keep-user-note.ets"));
+        for (var dir = examples; dir.startsWith(deepRoot); dir = dir.getParent()) Files.deleteIfExists(dir);
+    }
+
+    private static void regenerateDeepDocs(Path deepRoot, DocsTransitionTrace trace) throws Exception {
+        Path deepExamples = deepExamples(deepRoot);
         Path managed = deepExamples.resolve("QualLens_deadbeefcafe.ets");
         Path retained = deepExamples.resolve("keep-user-note.ets");
-        try {
-            Files.createDirectories(deepExamples);
-            Files.writeString(managed, "// stale managed example\n");
-            Files.writeString(retained, "// user-owned example\n");
-            ensureDocsCatalog(trace);
-            Object previous = ui(HostToolsCheck::newest);
-            if (trace != null) ui(() -> { trace.record("before-generate-lookup"); return null; });
-            try { click("quallens.docs-generate", trace); }
-            catch (Exception | AssertionError error) {
-                if (trace != null) ui(() -> { trace.record("generate-lookup-failed"); return null; });
-                throw error;
-            }
-            await("component docs regeneration", () -> newest() != previous);
-            Object task = ui(HostToolsCheck::newest);
-            awaitFor("component docs regeneration finishes", 180, () -> !Set.of("queued", "running").contains(status(task)));
-            check(Set.of("completed", "incomplete").contains(status(task)), "docs generation: " + status(task));
-            check(!Files.exists(managed), "regeneration must remove managed examples beyond twelve directory levels");
-            check(Files.exists(retained), "regeneration must preserve user files in deep example directories");
-            if (trace != null) ui(() -> { trace.record("generation-terminal"); return null; });
-            passed.add("documents: regenerate removes managed examples beyond depth 12 and preserves the user file");
-        } finally {
-            Files.deleteIfExists(managed);
-            Files.deleteIfExists(retained);
-            for (Path dir = deepExamples; dir.startsWith(deepRoot); dir = dir.getParent()) Files.deleteIfExists(dir);
+        Files.createDirectories(deepExamples);
+        Files.writeString(managed, "// stale managed example\n");
+        Files.writeString(retained, "// user-owned example\n");
+        ensureDocsCatalog(trace);
+        Object previous = ui(HostToolsCheck::newest);
+        if (trace != null) ui(() -> { trace.record("before-generate-lookup"); return null; });
+        try { click("quallens.docs-generate", trace); }
+        catch (Exception | AssertionError error) {
+            if (trace != null) ui(() -> { trace.record("generate-lookup-failed"); return null; });
+            throw error;
         }
+        await("component docs regeneration", () -> newest() != previous);
+        Object task = ui(HostToolsCheck::newest);
+        awaitFor("component docs regeneration finishes", 180, () -> !Set.of("queued", "running").contains(status(task)));
+        check(Set.of("completed", "incomplete").contains(status(task)), "docs generation: " + status(task));
+        check(!Files.exists(managed), "regeneration must remove managed examples beyond twelve directory levels");
+        check(Files.exists(retained), "regeneration must preserve user files in deep example directories");
+        if (trace != null) ui(() -> { trace.record("generation-terminal"); return null; });
+        passed.add("documents: regenerate removes managed examples beyond depth 12 and preserves the user file");
     }
 
     private static void workbenchNativeComponent(Path projectPath) throws Exception {
@@ -4852,7 +5136,7 @@ public class HostToolsCheck {
                 if (task == null || task == before || Set.of("queued", "running").contains(status(task))) return false;
                 var result = task.getClass().getMethod("getResult").invoke(task);
                 return result != null && "result".equals(root().getClass().getMethod("getPage").invoke(root())) &&
-                    named(root(), "quallens.task-summary", true) != null;
+                    named(root(), "quallens.preflight", true) != null;
             } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
         });
         var task = stateTask(state);
@@ -4868,8 +5152,12 @@ public class HostToolsCheck {
             data.getAsJsonObject("report").getAsJsonArray("local").size() > 0 &&
             data.getAsJsonObject("report").getAsJsonArray("pending").size() > 0,
             "preflight reports official/local/pending sections");
-        var summary = ((JTextArea) named(root(), "quallens.task-summary", true)).getText();
-        check(!summary.isBlank(), "preflight summary is visible");
+        // 体检使用专用结果卡；外层任务摘要在不同布局可为空，不能代替可见内容断言。
+        var overview = ui(() -> allComponents((Container) named(root(), "quallens.preflight", true)).stream()
+            .filter(component -> component instanceof JTextArea area && area.isShowing())
+            .map(component -> ((JTextArea) component).getText()).toList());
+        check(overview.stream().anyMatch(text -> text.contains("体检汇总") || text.contains("Preflight summary")) &&
+            overview.stream().anyMatch(text -> text.contains("未导入官方 AppAnalyzer")), "preflight summary and missing official report are visible");
         check(named(root(), "quallens.preflight", true) != null &&
             named(root(), "quallens.preflight-filter-high", true) instanceof AbstractButton &&
             named(root(), "quallens.preflight-source-design", true) instanceof AbstractButton,
@@ -4894,28 +5182,15 @@ public class HostToolsCheck {
         var before = ui(() -> stateTask(state));
         click("quallens.appgallery-start");
         awaitFor("AppAnalyzer failure surfaces", 60, () -> {
-            var error = (JTextArea) named(root(), "quallens.command-error", true);
-            if (error != null && error.isShowing() && !error.getText().isBlank()) return true;
             var task = stateTask(state);
-            return task != null && task != before && !Set.of("queued", "running").contains(status(task)) &&
-                Set.of("failed", "incomplete").contains(status(task));
-        });
-        var error = (JTextArea) named(root(), "quallens.command-error", true);
-        var message = error == null ? "" : error.getText();
-        if (message.isBlank()) {
             var summary = (JTextArea) named(root(), "quallens.appgallery-summary", true);
-            if (summary == null) summary = (JTextArea) named(root(), "quallens.task-summary", true);
-            if (summary != null) message = summary.getText();
-        }
-        if (message.isBlank()) {
-            var failedTask = stateTask(state);
-            var result = failedTask == null ? null : failedTask.getClass().getMethod("getResult").invoke(failedTask);
-            if (result instanceof com.google.gson.JsonObject run)
-                message = run.getAsJsonArray("missing") + " " + run.getAsJsonArray("errors");
-        }
-        check(!message.isBlank(), "AppAnalyzer failure reason is visible");
-        check(message.contains("APPANALYZER") || message.contains("ENOENT") || message.contains("No such file") ||
-            message.contains("不存在") || message.contains("报告"), "AppAnalyzer failure names the input problem");
+            return task != null && task != before && "incomplete".equals(status(task)) &&
+                summary != null && summary.isShowing() && summary.getText().contains("AppAnalyzer");
+        });
+        var message = ui(() -> ((JTextArea) named(root(), "quallens.appgallery-summary", true)).getText());
+        check(message.contains("报告不存在") || message.contains("Report not found"), "AppAnalyzer failure names the input problem");
+        check(message.contains("已保留本地结果") || message.contains("local results were kept"),
+            "AppAnalyzer failure explains what happened to local results");
         Files.writeString(outputPath.resolve("appanalyzer-failure.txt"), message);
         screenshot("appanalyzer-failure");
         // 失败后表单必须可恢复，而不是停留在不可操作状态。
@@ -5726,25 +6001,74 @@ public class HostToolsCheck {
     }
 
     private static void workbenchDesignReview(Path projectPath, String id, String hash) throws Exception {
+        var source = projectPath.resolve("entry/src/main/ets/pages/Index.ets");
+        var original = Files.readAllBytes(source);
+        var text = new String(original, java.nio.charset.StandardCharsets.UTF_8);
+        var anchor = ".fontSize(28).fontWeight(FontWeight.Bold)";
+        var offset = text.indexOf(anchor);
+        check(offset >= 0 && offset == text.lastIndexOf(anchor), "design review fixture has no unique heading");
+        // 单一受控高危正例：手机最低字号为 8fp；正常 Demo 不必人为保留高危问题。
+        var controlled = text.replace(anchor, ".fontSize(6).fontWeight(FontWeight.Bold)")
+            .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        var vfs = LocalFileSystem.getInstance();
+        Files.write(source, controlled);
+        try {
+            var file = vfs.refreshAndFindFileByNioFile(source);
+            check(file != null, "design review fixture is absent from VFS");
+            file.refresh(false, false);
+            workbenchDesignReview(projectPath, id, hash, source, offset);
+        } finally {
+            check(Arrays.equals(controlled, Files.readAllBytes(source)), "design review fixture changed concurrently");
+            Files.write(source, original);
+            var file = vfs.refreshAndFindFileByNioFile(source);
+            if (file != null) file.refresh(false, false);
+        }
+    }
+
+    private static void workbenchDesignReview(Path projectPath, String id, String hash, Path source, int offset) throws Exception {
         var previous = ui(HostToolsCheck::newest);
         click("quallens.design-review-" + id);
         awaitFor("design review ready", 120, () ->
             newest() != previous && named(root(), "quallens.design-review-repeat", true) instanceof AbstractButton button && button.isEnabled());
+        var firstReview = ui(HostToolsCheck::newest);
+        var firstResult = ui(() -> (com.google.gson.JsonObject) firstReview.getClass().getMethod("getResult").invoke(firstReview));
+        var findings = firstResult.getAsJsonArray("findings");
+        int ordinal = 0;
+        com.google.gson.JsonObject matched = null;
+        for (int i = 0; i < findings.size(); i++) {
+            var row = findings.get(i).getAsJsonObject();
+            if ("DESIGN-FONT-MINIMUM".equals(row.get("ruleId").getAsString()) &&
+                source.equals(projectPath.resolve(row.get("file").getAsString())) &&
+                row.getAsJsonObject("range").get("start").getAsInt() == offset) {
+                check(matched == null, "duplicate controlled font finding");
+                ordinal = i + 1; matched = row;
+            }
+        }
+        check(matched != null && "high".equals(matched.get("severity").getAsString()),
+            "controlled font size must produce a high finding at the exact source range");
+        var expected = "quallens.design-review-source-" + ordinal;
+        var proof = matched.deepCopy();
+        proof.addProperty("selectedFilter", "high");
+        Files.writeString(outputPath.resolve("design-review-location.json"), proof.toString() + "\n");
         var location = ui(() -> {
             var severity = (JComboBox<?>) named(root(), "quallens.design-review-severity", true);
             severity.setSelectedIndex(1);
             var locations = (Container) named(root(), "quallens.design-review-locations", true);
-            for (var child : locations.getComponents()) if (child instanceof AbstractButton button) return button.getName();
-            throw new AssertionError("high severity findings must expose a source location");
+            check(named(locations, expected, true) instanceof AbstractButton button && button.isEnabled(),
+                "high filter must expose the controlled finding's source location");
+            severity.setSelectedIndex(2);
+            check(named(locations, expected, false) == null, "medium filter exposed a high finding's source location");
+            severity.setSelectedIndex(1);
+            return expected;
         });
         click(location);
         awaitFor("design finding opens a source editor", 20, () -> Arrays.stream(ProjectManager.getInstance().getOpenProjects())
-            .filter(p -> projectPath.toString().equals(p.getBasePath()))
-            .flatMap(p -> Arrays.stream(com.intellij.openapi.fileEditor.FileEditorManager.getInstance(p).getSelectedFiles()))
-            .anyMatch(file -> file.getPath().startsWith(projectPath + "/src/") ||
-                (file.getPath().startsWith(projectPath + "/") && file.getPath().contains("/src/main/"))));
-        var firstReview = ui(HostToolsCheck::newest);
-        var firstResult = ui(() -> (com.google.gson.JsonObject) firstReview.getClass().getMethod("getResult").invoke(firstReview));
+            .filter(p -> projectPath.toString().equals(p.getBasePath())).anyMatch(p -> {
+                var editor = FileEditorManager.getInstance(p).getSelectedTextEditor();
+                return editor != null && editor.getVirtualFile() != null
+                    && source.toString().equals(editor.getVirtualFile().getPath())
+                    && editor.getCaretModel().getOffset() == offset;
+            }));
         var firstData = firstResult.getAsJsonObject("data");
         check(firstData.getAsJsonObject("reviewOptions").getAsJsonObject("contractArtifact").get("contentHash").getAsString().equals(hash),
             "the design review uses the exact contract of the component");
@@ -5760,7 +6084,7 @@ public class HostToolsCheck {
             "recheck preserves the same managed contract");
         Files.writeString(outputPath.resolve("design-review-linked.json"), secondResult.toString());
         screenshot("design-repeat");
-        passed.add("design review: high severity filter, source navigation, same-scope comparison");
+        passed.add("design review: controlled high finding, severity exclusion, exact source offset, same-scope comparison");
     }
 
     /** 设计审阅走命令与报告页；UI 设计走对话参数栏与需求完整性引导。 */

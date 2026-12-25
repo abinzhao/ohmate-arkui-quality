@@ -29,7 +29,9 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
                       reviewDesignContract: (JsonObject) -> Unit = {},
                       private val symbolLocate: (FindingRow, String) -> Unit = { _, _ -> }) : JPanel(BorderLayout(0, 8)) {
     private val approval = ApprovalPanel(decide)
-    private val evidenceBrowser = EvidencePanel(referenceEvidence)
+    // 检查报告首屏只挂载发现列表，打开其它页签时再创建其组件。
+    private val evidenceContent = lazy { EvidencePanel(referenceEvidence).also { content.add(it, "evidence") } }
+    private val evidenceBrowser by evidenceContent
     private var canReferenceEvidence = false
     private var runtimeReport: io.quallens.service.RuntimeReport? = null
     val title: JTextArea = QualityText(WorkbenchText.text("质量任务", "Quality task"), 17f, true).apply { foreground = WorkbenchStyles.text }
@@ -41,20 +43,24 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         accessibleContext.accessibleName = WorkbenchText.text("风险线索", "Findings"); background = WorkbenchStyles.canvas
         selectionBackground = WorkbenchStyles.selection; foreground = WorkbenchStyles.text
     }
-    val reader = WorkbenchHtmlPane().apply {
+    private val readerContent = lazy { WorkbenchHtmlPane().apply {
         name = "quallens.reader"; isEditable = false; background = WorkbenchStyles.canvas
-        putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, true)
-        putClientProperty(JEditorPane.W3C_LENGTH_UNITS, true)
+    } }
+    val reader: WorkbenchHtmlPane by readerContent
+    private val detailHost = WorkbenchSurface(5, outlined = false).apply {
+        background = WorkbenchStyles.card; layout = BorderLayout(); border = WorkbenchMetrics.inset(4, 6)
     }
-    private val detail = WorkbenchHtmlPane().apply {
-        name = "quallens.finding-detail"; isEditable = false; background = WorkbenchStyles.card
-        putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, true)
-        putClientProperty(JEditorPane.W3C_LENGTH_UNITS, true)
-    }
+    private val detailContent = lazy { WorkbenchHtmlPane().apply {
+        name = "quallens.finding-detail"
+    }.also { detailHost.add(it, BorderLayout.CENTER) } }
     private val findingsPager = ReportPager("quallens.report-findings-page") { filter(keepSelection = false) }
     private val readerPager = ReportPager("quallens.report-reader-page", 15) { renderReader() }
-    private val readerCard = JPanel(BorderLayout(0, WorkbenchMetrics.px(6))).apply {
+    private val readerCard = lazy { JPanel(BorderLayout(0, WorkbenchMetrics.px(6))).apply {
         isOpaque = false; add(readerPager, BorderLayout.NORTH); add(reader, BorderLayout.CENTER)
+    } }
+    private val scanPending = JPanel(BorderLayout()).apply {
+        isOpaque = false
+        add(QualityText(WorkbenchText.text("正在准备结果", "Preparing results"), 12f), BorderLayout.NORTH)
     }
     private val content = object : VisibleCardPanel() {
         override fun getPreferredSize(): Dimension {
@@ -155,9 +161,14 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     private var reading = "report"
     private var changing = false
     private var pendingText: String? = null
-    private val conversation = ConversationPanel(retry, openModelSettings, previewDesign, continueDesign, exportDesign,
-        openNativeComponent, reviewDesignContract)
-    private val preflight = PreflightPanel()
+    private var scanReportSelected = false
+    private val conversationContent = lazy {
+        ConversationPanel(retry, openModelSettings, previewDesign, continueDesign, exportDesign,
+            openNativeComponent, reviewDesignContract).also { content.add(it, "conversation") }
+    }
+    private val conversation by conversationContent
+    private val preflight by lazy { PreflightPanel().also { content.add(it, "preflight") } }
+    private var shownPreflight: JsonObject? = null
     private var conversationTask: io.quallens.service.QualityTask? = null
     private val meta = WorkbenchStyles.label("", -3).apply {
         name = "quallens.task-meta"; foreground = WorkbenchStyles.tertiary; horizontalAlignment = SwingConstants.RIGHT
@@ -310,16 +321,12 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
             }, BorderLayout.NORTH)
             add(JPanel(BorderLayout(0, 8)).apply {
                 isOpaque = false
-                add(WorkbenchSurface(5, outlined = false).apply {
-                    background = WorkbenchStyles.card; layout = BorderLayout(); border = WorkbenchMetrics.inset(4, 6)
-                    add(detail)
-                }, BorderLayout.CENTER)
+                add(detailHost, BorderLayout.CENTER)
                 add(JPanel(WrapLayout()).apply { isOpaque = false; (layout as FlowLayout).hgap = 0
                     add(navigateButton); add(definitionButton); add(referencesButton); add(callersButton) }, BorderLayout.SOUTH)
             }, BorderLayout.CENTER)
         }
-        content.add(scan, "scan"); content.add(readerCard, "reader"); content.add(conversation, "conversation")
-        content.add(preflight, "preflight"); content.add(evidenceBrowser, "evidence")
+        content.add(scan, "scan"); content.add(scanPending, "scan-pending")
         resultCard.add(JPanel(BorderLayout(0, WorkbenchMetrics.px(12))).apply {
             isOpaque = false; add(approval, BorderLayout.NORTH); add(content, BorderLayout.CENTER)
         }, BorderLayout.CENTER)
@@ -377,6 +384,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         badge.text = QualityPresentation.type(task?.type, task?.label)
         badge.accessibleContext.accessibleName = badge.text
         val run = state.report
+        val staleView = view != null && view?.report !== run
         buildTask = task?.takeIf { it.type in setOf("build", "sync") }
         val build = buildTask?.runtimeResult?.getAsJsonObject("data")?.takeIf { it.has("steps") }
         val first = build?.getAsJsonObject("firstDiagnostic")
@@ -426,7 +434,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         readTab.isVisible = runtimeReport == null
         evidenceTab.text = if (runtimeReport != null) WorkbenchText.text("技术详情", "Technical details") else WorkbenchText.text("证据", "Evidence")
         canReferenceEvidence = task?.archived == false && run != null && eligible(run)
-        evidenceBrowser.eligibility(canReferenceEvidence)
+        if (evidenceContent.isInitialized()) evidenceBrowser.eligibility(canReferenceEvidence)
         overview.update(run)
         timeline.update(run)
         status.foreground = QualityPresentation.color(task?.status)
@@ -468,27 +476,40 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         crashButton.isEnabled = crashButton.isVisible && !state.active && task?.archived == false
         associateButton.isVisible = crashButton.isVisible
         associateButton.isEnabled = crashButton.isEnabled && task?.crashInput != null
-        filters.isVisible = run?.get("taskType")?.asString == "scan"
+        scanReportSelected = run?.get("taskType")?.asString == "scan"
+        filters.isVisible = scanReportSelected
         val preflightRun = run?.takeIf { it.get("taskType")?.asString == "preflight" }
+        val newPreflight = preflightRun != null && preflightRun !== shownPreflight
+        shownPreflight = preflightRun
         if (preflightRun != null) {
             preflight.update(preflightRun)
+            // 运行中显示阅读页；收到新体检报告时首次切回结果，后续刷新尊重用户选择的页签。
+            if (newPreflight) resultTab.isSelected = true
             if (resultTab.isSelected) (content.layout as CardLayout).show(content, "preflight")
         }
-        if (run == null) {
+        if (run == null || staleView) {
             view = null; (findings.model as DefaultListModel).clear()
             readerPager.update(0, reset = true)
             if (buildDetails != null && reading == "evidence") { showEvidence(); return }
-            val text = if (task == null) WorkbenchText.text("等待任务结果", "Waiting for results")
-                else if (buildSummary != null) listOfNotNull(buildSummary, advice).joinToString("\n\n")
-                else if (!WorkbenchText.isChinese) englishSummary(task.type, task.status, null)
-                else WorkbenchText.localize(task.message)
-            if (pendingText != text) {
-                pendingText = text
-                reader.text = if (runtimeReport != null) WorkbenchStyles.html(TaskCommand.markdown(runtimeReport!!.markdown))
-                    else WorkbenchStyles.html(TaskCommand.markdown(text))
-                reader.caretPosition = 0
+            if (scanReportSelected) {
+                // 后台投影就绪后直接显示发现，无需先解析一个随即被替换的 HTML 文档。
+                pendingText = null
+                readTab.isSelected = true
+                showScanPending()
+            } else {
+                val text = if (run != null) WorkbenchText.text("正在准备结果", "Preparing results")
+                    else if (task == null) WorkbenchText.text("等待任务结果", "Waiting for results")
+                    else if (buildSummary != null) listOfNotNull(buildSummary, advice).joinToString("\n\n")
+                    else if (!WorkbenchText.isChinese) englishSummary(task.type, task.status, null)
+                    else WorkbenchText.localize(task.message)
+                if (pendingText != text) {
+                    pendingText = text
+                    reader.text = if (runtimeReport != null) WorkbenchStyles.html(TaskCommand.markdown(runtimeReport!!.markdown))
+                        else WorkbenchStyles.html(TaskCommand.markdown(text))
+                    reader.caretPosition = 0
+                }
+                if (preflightRun == null) showReader()
             }
-            showReader()
         }
         if (agent) {
             overview.isVisible = false
@@ -528,10 +549,8 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
                 val viewport = reportViewport()
                 viewport?.viewPosition = Point(0, 0)
                 // 停靠窗口较矮时页头可能占满可视区，最小滚动量让首条发现可见。
-                if (findingsPager.isShowing) {
-                    findings.topLevelAncestor?.validate()
-                    findings.getCellBounds(0, 0)?.let(findings::scrollRectToVisible)
-                }
+                // 列表已经请求布局；只滚动当前报告，不重新校验整个 IDE 窗口。
+                if (findingsPager.isShowing) findings.getCellBounds(0, 0)?.let(findings::scrollRectToVisible)
             }
         }
     }
@@ -553,7 +572,14 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     }
     private fun showReader() {
         if (reading == "evidence") evidenceTab.isSelected = true else readTab.isSelected = true
+        showReaderCard()
+    }
+    private fun showReaderCard() {
+        if (!readerCard.isInitialized()) content.add(readerCard.value, "reader")
         (content.layout as CardLayout).show(content, "reader"); revalidate()
+    }
+    private fun showScanPending() {
+        (content.layout as CardLayout).show(content, "scan-pending"); revalidate()
     }
     fun showReport() {
         resultTab.isSelected = true
@@ -570,8 +596,13 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         if (view?.report?.get("taskType")?.asString != "scan" && view != null) {
             reading = "report"; renderReader()
         }
-        (content.layout as CardLayout).show(content, if (view?.report?.get("taskType")?.asString == "scan") "scan" else "reader")
-        revalidate()
+        when {
+            view?.report?.get("taskType")?.asString == "scan" -> {
+                (content.layout as CardLayout).show(content, "scan"); revalidate()
+            }
+            view == null && scanReportSelected -> showScanPending()
+            else -> showReaderCard()
+        }
     }
     fun showEvidence() {
         reading = "evidence"; evidenceTab.isSelected = true
@@ -779,11 +810,15 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         definitionButton.isEnabled = row != null
         referencesButton.isEnabled = row != null
         callersButton.isEnabled = row != null
-        detail.accessibleContext.accessibleName = WorkbenchText.text("风险详情", "Finding details")
         if (row == null) {
-            if (detail.document.length > 0) detail.text = ""
+            if (detailContent.isInitialized()) {
+                val detail = detailContent.value
+                if (detail.document.length > 0) detail.text = ""
+            }
             return
         }
+        val detail = detailContent.value
+        detail.accessibleContext.accessibleName = WorkbenchText.text("风险详情", "Finding details")
         detail.text = run {
             val f = row.finding
             WorkbenchStyles.html(TaskCommand.markdown(
@@ -793,12 +828,14 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         detail.caretPosition = 0
     }
     fun themeChanged() {
-        conversation.update(conversationTask, true)
-        val caret = reader.caretPosition; val viewport = SwingUtilities.getAncestorOfClass(JViewport::class.java, reader) as? JViewport
-        val position = viewport?.viewPosition
-        if (view == null && runtimeReport == null) reader.text = WorkbenchStyles.html(TaskCommand.markdown(pendingText ?: WorkbenchText.text("等待任务结果", "Waiting for results"))) else renderReader()
-        reader.caretPosition = minOf(caret, reader.document.length)
-        if (position != null) viewport.viewPosition = position
+        if (conversationContent.isInitialized()) conversation.update(conversationTask, true)
+        if (readerContent.isInitialized()) {
+            val caret = reader.caretPosition; val viewport = SwingUtilities.getAncestorOfClass(JViewport::class.java, reader) as? JViewport
+            val position = viewport?.viewPosition
+            if (view == null && runtimeReport == null) reader.text = WorkbenchStyles.html(TaskCommand.markdown(pendingText ?: WorkbenchText.text("等待任务结果", "Waiting for results"))) else renderReader()
+            reader.caretPosition = minOf(caret, reader.document.length)
+            if (position != null) viewport.viewPosition = position
+        }
         overview.themeChanged(); renderDetail(); findings.fixedCellHeight = -1; findings.revalidate(); findings.repaint()
     }
 }

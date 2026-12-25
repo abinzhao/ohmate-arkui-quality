@@ -92,7 +92,8 @@ export function analyzeScanArkUi(quality: QualityAnalysis, parser: ArkParser, fi
   };
   function finding(ruleId: string, category: Finding['category'], n: AstNode, message: string, suggestion: string,
     start = n.getStart(file), end = n.getEnd()): Finding | undefined {
-    if (!quality.capacity(category === 'state' ? 'state-granularity' : category === 'attribute' ? 'common-attributes' : 'nesting')) return;
+    if (!quality.capacity(category === 'state' ? 'state-granularity' : category === 'attribute' ? 'common-attributes' : 'nesting',
+      snapshot.file)) return;
     const { severity, confidence } = qualityRuleMetadata(ruleId);
     const f: Finding = { id: stableHash([ruleId, snapshot.file, start, end]).slice(0, 24), ruleId, category,
       severity, confidence, file: snapshot.file,

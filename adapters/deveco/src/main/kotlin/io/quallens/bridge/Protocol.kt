@@ -2,6 +2,7 @@ package io.quallens.bridge
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import java.io.Reader
 import java.security.MessageDigest
 
 object Protocol {
@@ -21,7 +22,13 @@ object Protocol {
     }
     fun parse(line: String): JsonObject {
         require(line.toByteArray(Charsets.UTF_8).size <= MAX_BYTES) { "SIZE" }
-        val obj = JsonParser.parseString(line).asJsonObject
+        return validateMessage(JsonParser.parseString(line).asJsonObject)
+    }
+    /** 只接收已由管道按原始字节限长的整帧，无需再编码一次。 */
+    internal fun parseFrame(frame: Reader): JsonObject =
+        validateMessage(JsonParser.parseReader(frame).asJsonObject)
+
+    private fun validateMessage(obj: JsonObject): JsonObject {
         require(obj.keySet().all { it in setOf("schemaVersion", "requestId", "messageType", "taskType", "identity", "sequence",
             "status", "phase", "payload", "result", "error", "resultParts") }) { "SCHEMA field" }
         require(string(obj, "schemaVersion") == VERSION) { "VERSION" }

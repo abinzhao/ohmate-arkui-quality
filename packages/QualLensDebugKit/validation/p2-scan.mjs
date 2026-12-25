@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { discoverParser } from '../../core/src/parser.ts';
 import { contentHash } from '../../contracts/src/index.ts';
-import { archiveScan, buildCrossFileIndex, CrossFileBatchCoverage, executeTask, discoverFiles, planScanBatches, mergeScanRuns, qualityGate, scanBatched, ScanCache } from '../../core/src/index.ts';
+import { archiveScan, buildCrossFileIndex, CrossFileBatchCoverage, executeTask, discoverFiles, planScanBatches, mergeScanRuns, qualityGate, readArchivedReport, scan, scanBatched, ScanCache } from '../../core/src/index.ts';
 import { projectScanCacheDirectory, runProjectScan } from '../../agent-runtime/src/tools/project-scan.ts';
 import { mergeOfficialFindings } from '../../core/src/quality-merge.ts';
 
@@ -53,6 +53,88 @@ async function scanProject(root, cacheDirectory, overrides = {}) {
 const ids = run => run.findings.map(finding => finding.id).sort();
 const dimensions = run => (run.data.qualityDimensions ?? []).map(dimension =>
   [dimension.id, dimension.status, dimension.findingIds.length, dimension.checkedFiles.length]);
+
+test('无效产品不读取源码，也不把错误产品的发现投影成扫描结果', async () => {
+  const root = await project();
+  try {
+    const options = { product: 'does-not-exist' };
+    const message = /产品.*does-not-exist.*default/;
+    await assert.rejects(runProjectScan(root, options, new AbortController().signal,
+      async () => { assert.fail('无效产品不应执行扫描'); }), message);
+    await assert.rejects(executeTask('scan', { ...scanOptions(root), ...options, files: await snapshots(root) }), message);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('测试与配置排除的发现不会挤掉业务结果，且仍可对账', async () => {
+  const root = await fs.realpath(await project());
+  try {
+    await fs.mkdir(path.join(root, '.quallens'));
+    await fs.writeFile(path.join(root, '.quallens/quality-exclude.json'),
+      json({ schemaVersion: 'quallens.quality-exclude/1.0', globs: ['entry/src/main/ets/ignored/**'] }));
+    const business = await snapshots(root);
+    const text = "@ComponentV2 struct Fixture { build() { Text('sample').height(40).height(40) } }";
+    const excludedRoots = ['entry/src/ohosTest/ets/', 'entry/src/main/ets/mocks/',
+      'entry/src/main/ets/fixtures/generated/', 'entry/src/main/ets/ignored/'];
+    const ignored = Array.from({ length: 2100 }, (_, i) => ({
+      file: excludedRoots[i % excludedRoots.length] + `Sample${i}.ets`,
+      text, revision: 'fixture', contentHash: contentHash(text)
+    }));
+    const input = { ...scanOptions(root), targetApi: 26 };
+    const reference = await scanBatched({ ...input, files: business });
+    assert.ok(reference.findings.length > 0);
+    assert.equal(reference.findings.filter(item => item.ruleId === 'ARKUI-DUPLICATE-ATTRIBUTE').length, 2);
+    const findingOrder = run => run.findings.map(item => [item.id, item.file, item.range.start]);
+    const cache = path.join(root, 'case-cache');
+    for (const scenario of [
+      { files: [...ignored, ...business] },
+      { files: [...business, ...ignored].reverse(), limits: { maxFiles: 400 } },
+      { files: [...ignored, ...business], cache, expectedHit: false },
+      { files: [...ignored, ...business], cache, expectedHit: true }
+    ]) {
+      const request = { ...input, files: scenario.files, cacheDirectory: scenario.cache };
+      const run = await (scenario.limits ? scanBatched(request, scenario.limits) : scan(request));
+      assert.deepEqual(ids(run), ids(reference));
+      assert.ok(!run.missing.some(item => item.includes('达到 2000')));
+      assert.ok(run.data.excluded.test >= 1575);
+      assert.ok(run.data.excluded.configured >= 525);
+      assert.equal((run.environment.scanCache?.hits ?? 0) > 0, scenario.expectedHit ?? false);
+      if (scenario.expectedHit) {
+        await assert.rejects(archiveScan(root, run), /REPORT_ARCHIVE_CACHE/);
+        await assert.rejects(fs.stat(path.join(root, '.quallens/runs', `${run.runId}.json`)), { code: 'ENOENT' });
+      } else {
+        await archiveScan(root, run);
+        const archived = await readArchivedReport(root, run.runId);
+        assert.equal(archived.runId, run.runId);
+        assert.equal(archived.inputHash, run.inputHash);
+        assert.deepEqual(findingOrder(archived), findingOrder(run));
+      }
+    }
+
+    const overflowing = ignored.slice(0, 2001).map((snapshot, i) => ({
+      ...snapshot, file: `entry/src/main/ets/business/Rule${String(i).padStart(4, '0')}.ets`
+    }));
+    const truncated = await scan({ ...input, files: overflowing });
+    const samplesWithFinding = new Set(truncated.findings.filter(item => item.ruleId === 'ARKUI-DUPLICATE-ATTRIBUTE')
+      .map(item => item.file));
+    assert.equal(truncated.status, 'incomplete');
+    assert.equal(truncated.findings.length, 2000);
+    assert.equal(new Set(ids(truncated)).size, 2000);
+    assert.match(truncated.missing.join('\n'), /风险数量达到 2000 上限/);
+    const scope = new Set(truncated.scope);
+    assert.ok(overflowing.every(snapshot => scope.has(snapshot.file)), '保留全部业务文件的扫描范围');
+    const omitted = overflowing.find(snapshot => !samplesWithFinding.has(snapshot.file));
+    assert.ok(omitted, '业务文件被截断时仍应在已扫描范围内');
+    const isolated = await scan({ ...input, files: [omitted] });
+    assert.ok(isolated.findings.some(item => item.file === omitted.file && item.ruleId === 'ARKUI-DUPLICATE-ATTRIBUTE'));
+    await archiveScan(root, truncated);
+    const archived = await readArchivedReport(root, truncated.runId);
+    assert.equal(archived.runId, truncated.runId);
+    assert.equal(archived.inputHash, truncated.inputHash);
+    assert.equal(archived.status, truncated.status);
+    assert.deepEqual(archived.missing, truncated.missing);
+    assert.deepEqual(findingOrder(archived), findingOrder(truncated));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
 
 test('excluded test findings stay informational and do not make the gate incomplete', async () => {
   const root = await project();

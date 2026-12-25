@@ -10,6 +10,7 @@ import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.Toggleable
 import com.intellij.openapi.project.DumbAwareAction
+import com.intellij.openapi.project.DumbAware
 import com.intellij.util.ui.JBUI
 
 class WorkbenchTitleAction(val actionId: String, zh: String, en: String, icon: String,
@@ -25,7 +26,8 @@ class WorkbenchTitleAction(val actionId: String, zh: String, en: String, icon: S
 }
 
 /** 页面名称与唯一返回入口放在宿主工具窗标题栏；内容区不再绘制第二套头部。 */
-class QualLensToolWindowFactory : ToolWindowFactory {
+// 工作台使用本地报告和独立 Core；展示无需等待宿主索引。
+class QualLensToolWindowFactory : ToolWindowFactory, DumbAware {
     override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
         val controller = WorkbenchController(project)
         io.quallens.actions.QualLensWorkbenchService.getInstance(project).controller = controller

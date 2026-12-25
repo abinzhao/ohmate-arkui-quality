@@ -33,6 +33,7 @@ export class PanelMetrics {
 }
 
 export class PanelTheme {
+  static readonly wideAt: number = 640;
   static readonly headerHeight: number = 48;
   static readonly cardRadius: number = 14;
   static readonly sheetRadius: number = 20;

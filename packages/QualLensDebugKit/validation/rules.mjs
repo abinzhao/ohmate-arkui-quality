@@ -252,6 +252,31 @@ test('大型公共声明额度不放宽其它 SDK 声明，超限仍报告缺口
     assert.ok(!oversized.files.some(file => file.file === 'common.d.ts'));
   } finally { await fs.rm(work, { recursive: true, force: true }); }
 });
+test('SDK 声明内容相同才复用投影，即使同一文件改写后长度不变', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-sdk-projection-'));
+  const declarations = path.join(root, 'component');
+  try {
+    await fs.mkdir(declarations);
+    await fs.writeFile(path.join(root, 'oh-uni-package.json'), '{"version":"fixture","apiVersion":"26"}');
+    const common = path.join(declarations, 'common.d.ts');
+    const firstText = 'declare class CommonAttribute { oldMethod(value: number): this; }';
+    await fs.writeFile(common, firstText);
+    const base = discoverParser();
+    let parses = 0;
+    const parser = { ...base, parse(...args) { parses++; return base.parse(...args); } };
+    const first = await qualitySdk(parser, new Set(), declarations);
+    assert.equal(parses, 1);
+    const again = await qualitySdk(parser, new Set(), declarations);
+    assert.equal(again.hash, first.hash);
+    assert.equal(parses, 1);
+    await fs.writeFile(common, firstText.replace('oldMethod', 'newMethod'));
+    const changed = await qualitySdk(parser, new Set(), declarations);
+    assert.equal(parses, 2);
+    assert.notEqual(changed.hash, first.hash);
+    assert.equal(changed.supports('Common', 'oldMethod'), false);
+    assert.equal(changed.supports('Common', 'newMethod'), true);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
 test('SDK declaration index releases the backing source of names and versions', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-sdk-retention-'));
   const marker = '__quallensSdkRetentionIndex';
@@ -674,6 +699,41 @@ test('ArkUI extra rules cover rendering, container, Param and watcher contracts'
   assert.equal(oneMissing.findings.filter(item => item.ruleId === 'ARKUI-HIAPP-WATCHER-LEAK').length, 1);
   await has(page('Text("x").onTouch((event) => { const x = event.touches[0].screenX; })'), 'ARKUI-DEPRECATED-TOUCH-COORD');
   await has(page('Text("x").clip(true)'), 'ARKUI-DEPRECATED-CLIP-MASK');
+});
+
+test('watcher 规则区分真实 SDK 绑定、确定退订和无法证明的扩展分支', async () => {
+  const rule = 'ARKUI-HIAPP-WATCHER-LEAK';
+  const kit = 'import { hiAppEvent as events, FaultLogExtensionAbility } from "@kit.PerformanceAnalysisKit"; ';
+  const fields = 'private watcher = { name: "faults" }; private enabled: boolean = false;';
+  const setup = 'aboutToAppear() { events.addWatcher(this.watcher); }';
+  await has(kit + page('Text("x")', fields, 'aboutToAppear(events: Observer) { events.addWatcher(this.watcher); }'), rule, false);
+  await has(kit + page('Text("x")', fields, setup +
+    'aboutToDisappear() { const events = this.fake; events.removeWatcher(this.watcher); }'), rule);
+  await has(kit + page('Text("x")', fields, setup +
+    'aboutToDisappear() { this.defer(() => events.removeWatcher(this.watcher)); }'), rule);
+  await has(kit + page('Text("x")', fields, setup +
+    'aboutToDisappear() { const active = this.watcher; events.removeWatcher(active); }'), rule, false);
+  await has(kit + page('Text("x")', fields, setup +
+    'aboutToDisappear() { let active = this.watcher; active = this.other; events.removeWatcher(active); }'), rule);
+  const extension = cleanup => kit + `class Receiver extends FaultLogExtensionAbility { ${fields}
+    onFaultReportReady() { events.addWatcher(this.watcher); }
+    onDisconnect() { this.stop(); } private stop() { ${cleanup} } }`;
+  await has(extension('events.removeWatcher(this.watcher);'), rule, false);
+  const conditional = (await inspect(extension('if (this.enabled) { events.removeWatcher(this.watcher); }')))
+    .findings.filter(item => item.ruleId === rule);
+  assert.equal(conditional.length, 1);
+  assert.ok(conditional[0].confidence <= 0.65);
+  assert.match(conditional[0].message, /分支/);
+  await has(extension(''), rule);
+  const delayed = cleanup => kit + page('Text("x")',
+    fields + ' private delayed = { name: "delayed" }; private api: number = 20;',
+    `aboutToAppear() { events.addWatcher(this.watcher); if (this.api >= 21) events.addWatcher(this.delayed); }
+     aboutToDisappear() { events.removeWatcher(this.watcher); ${cleanup} }`);
+  const delayedGuard = (await inspect(delayed('if (this.api >= 21) events.removeWatcher(this.delayed);')))
+    .findings.filter(item => item.ruleId === rule);
+  assert.equal(delayedGuard.length, 1, '普通退订已证明，API 保护下的延迟分支单列待复核');
+  assert.ok(delayedGuard[0].confidence <= 0.65);
+  await has(delayed('events.removeWatcher(this.delayed);'), rule, false);
 });
 
 test('skill-derived rules carry source metadata without runtime skill reads', async () => {

@@ -35,6 +35,10 @@ const launch = metadata.launch.find(value => value.os === 'macOS');
 const java = path.join(studio, 'jbr/Contents/Home/bin/java');
 const issueArgument = process.argv.find(value => value.startsWith('--issue='));
 const issue = issueArgument ? await fs.realpath(issueArgument.slice('--issue='.length)) : undefined;
+const presentationOnly = process.argv.includes('--presentation-only');
+if (presentationOnly && process.argv.slice(2).some(value =>
+  !['--live-host', '--presentation-only'].includes(value) && !value.startsWith('--plugin-zip=')))
+  throw Error('--presentation-only is a standalone offline workflow');
 const reopenScan = process.argv.find(value => value.startsWith('--reopen-scan='))?.slice('--reopen-scan='.length);
 if (reopenScan !== undefined && (!/^[a-zA-Z0-9-]{1,128}$/.test(reopenScan) ||
     process.argv.some(value => ['--workbench', '--appgallery', '--live-model'].includes(value))))
@@ -45,10 +49,15 @@ if (issue) {
   const file = await fs.stat(issue);
   if (!file.isFile() || !issue.endsWith('.zip') || file.size > 16 * 1024 * 1024) throw Error('HOST_ISSUE_ZIP_REQUIRED');
 }
-const jar = path.join(root, 'adapters/deveco/build/libs', issue ? 'quallens-host-validation.jar' : 'quallens-host-tools.jar');
-const workbenchOnly = process.argv.includes('--workbench');
+const jar = path.join(root, 'adapters/deveco/build/libs', presentationOnly ? 'quallens-host-presentation.jar' :
+  issue ? 'quallens-host-validation.jar' : 'quallens-host-tools.jar');
+const workbenchScanOnly = process.argv.includes('--workbench-scan');
+const workbenchOnly = workbenchScanOnly || process.argv.includes('--workbench');
+if (workbenchScanOnly && process.argv.slice(2).some(value => !['--live-host', '--workbench-scan'].includes(value) &&
+    !value.startsWith('--plugin-zip='))) throw Error('--workbench-scan is a standalone offline workflow');
 const docsExportFocus = process.argv.includes('--docs-export-focus');
 const designReviewFocus = process.argv.includes('--design-review-focus');
+const designRevisionFocus = process.argv.includes('--design-revision-focus');
 const uiDesignFocus = process.argv.includes('--ui-design-focus');
 const docsGenerateFocus = process.argv.includes('--docs-generate-focus');
 const docsTitleInspect = process.argv.includes('--docs-title-inspect');
@@ -61,7 +70,7 @@ const governanceDocsFocus = process.argv.includes('--governance-docs-focus');
 if ((buildDiagnosticsFocus || governanceDocsFocus) && process.argv.slice(2).some(value => value.startsWith('--') &&
   !['--live-host', buildDiagnosticsFocus ? '--build-diagnostics-focus' : '--governance-docs-focus', '--evidence-output'].includes(value) &&
   !value.startsWith('--plugin-zip='))) throw Error('Build and governance focus scenarios are standalone offline workflows');
-if ((docsExportFocus || designReviewFocus || uiDesignFocus || docsGenerateFocus || docsTitleInspect || crashCompareFocus || knowledgeFocus || rulesFocus || returnFocus) &&
+if ((docsExportFocus || designReviewFocus || designRevisionFocus || uiDesignFocus || docsGenerateFocus || docsTitleInspect || crashCompareFocus || knowledgeFocus || rulesFocus || returnFocus) &&
     process.argv.length !== 4 + Number(Boolean(explicitPlugin)))
   throw Error('Focus regressions are standalone offline workflows');
 const soakAt = process.argv.indexOf('--soak-ms');
@@ -73,13 +82,12 @@ if (soakAt >= 0 && (!workbenchOnly || !Number.isSafeInteger(soakDuration) || soa
 if (traceDocsWait && (process.argv.length !== 7 + Number(Boolean(explicitPlugin)) || !workbenchOnly || !(soakDuration >= 180_000 && soakDuration <= 900_000)))
   throw Error('--trace-docs-wait requires --workbench --soak-ms and a diagnostic duration from 180000 to 900000');
 const pressureReport = process.argv.includes('--pressure-report');
+const indexedReport = process.argv.includes('--large-report-indexing');
 const reportPerf = process.argv.find(value => value.startsWith('--large-report-perf='))?.slice('--large-report-perf='.length);
-const edtDiagnostics = process.env.QUALLENS_EDT_DIAGNOSTICS === '1';
-if (edtDiagnostics && reportPerf === undefined) throw Error('EDT diagnostics require an explicit large-report plugin');
 if (reportPerf !== undefined && !path.isAbsolute(reportPerf)) throw Error('--large-report-perf requires an absolute plugin ZIP');
-const largeReport = process.argv.includes('--large-report') || pressureReport || reportPerf !== undefined;
+const largeReport = process.argv.includes('--large-report') || indexedReport || pressureReport || reportPerf !== undefined;
 if (largeReport && process.argv.length !== 4 + Number(Boolean(explicitPlugin)))
-  throw Error('--large-report/--pressure-report are standalone offline workflows');
+  throw Error('Large-report checks are standalone offline workflows');
 const previewOnly = process.argv.includes('--native-preview');
 if (previewOnly && process.argv.length !== 4 + Number(Boolean(explicitPlugin)))
   throw Error('--native-preview is a standalone offline workflow');
@@ -98,7 +106,10 @@ const concurrencyMode = hostConcurrency[0]?.slice(2);
 if (startupCatalogOnly && process.argv.slice(2).some(value => value.startsWith('--') &&
     !['--live-host', '--startup-catalog', '--evidence-output'].includes(value) && !value.startsWith('--plugin-zip=')))
   throw Error('--startup-catalog is a standalone offline workflow');
-const quickFixOnly = process.argv.includes('--quickfix');
+const quickFixRace = process.argv.includes('--quickfix-race');
+if (quickFixRace && process.argv.slice(2).some(value => !['--live-host', '--quickfix-race'].includes(value) &&
+    !value.startsWith('--plugin-zip='))) throw Error('--quickfix-race is a standalone offline workflow');
+const quickFixOnly = quickFixRace || process.argv.includes('--quickfix');
 const freezeOnly = process.argv.includes('--freeze-supplement');
 const preflightOnly = process.argv.includes('--preflight');
 const appAnalyzerErrorOnly = process.argv.includes('--appanalyzer-error');
@@ -241,7 +252,7 @@ hostRun: try {
         dockedExamples.set(file.name, await fs.readFile(path.join(dockedExampleDir, file.name)));
     }
   }
-  if (buildDiagnosticsFocus || governanceDocsFocus || modelSettings || issue || workbenchOnly || docsExportFocus || designReviewFocus || uiDesignFocus || docsGenerateFocus || docsTitleInspect || crashCompareFocus || knowledgeFocus || rulesFocus || perf || previewOnly || dockedOutputOnly || startupCatalogOnly || concurrencyMode || reopenScan || process.argv.includes('--appgallery') || process.argv.includes('--live-model')) {
+  if (buildDiagnosticsFocus || governanceDocsFocus || modelSettings || issue || workbenchOnly || docsExportFocus || designReviewFocus || designRevisionFocus || uiDesignFocus || docsGenerateFocus || docsTitleInspect || crashCompareFocus || knowledgeFocus || rulesFocus || perf || previewOnly || presentationOnly || preflightOnly || appAnalyzerErrorOnly || dockedOutputOnly || startupCatalogOnly || concurrencyMode || reopenScan || process.argv.includes('--appgallery') || process.argv.includes('--live-model')) {
     // 新能力验收使用临时有效配置；工程历史配置可能仍带旧产品迁移标记。
     // 原字节仅留在内存，并在宿主退出后恢复，不放进日志或截图证据。
     const stat = await fs.lstat(projectConfig).catch(error => { if (error.code !== 'ENOENT') throw error; });
@@ -316,7 +327,6 @@ hostRun: try {
     env: { PATH: process.env.PATH, HOME: paths.home, SHELL: process.env.SHELL || '/bin/zsh',
       QUALLENS_HOME: paths.home,
       LANG: locale === 'zh' ? 'zh_CN.UTF-8' : 'en_US.UTF-8', QUALLENS_MEMORY_EXTRACTION: 'off',
-      ...(edtDiagnostics ? { QUALLENS_EDT_DIAGNOSTICS: '1' } : {}),
       DEVECO_CLI_DISABLE_TELEMETRY: '1', DEVECO_CLI_DISABLE_UPDATE: 'all' },
     stdio: ['ignore', output.fd, output.fd] });
   console.log(`Isolated IDE PID ${host.pid}; artifacts ${stage}`);
@@ -327,25 +337,35 @@ hostRun: try {
     await delay(200);
   }
   const agent = spawn(java, ['-cp', `${jar}${path.delimiter}${path.join(studio, 'lib/*')}`,
-    issue ? 'HostUiCheck' : 'HostToolsCheck', String(host.pid), await fs.realpath(paths.output), paths.config, project,
+    presentationOnly ? 'HostPresentationCheck' : issue ? 'HostUiCheck' : 'HostToolsCheck',
+    String(host.pid), await fs.realpath(paths.output), paths.config, project,
     ...(liveModelSettings ? ['model-settings-live'] : localModelSettings ? ['model-settings-focus'] : []),
     ...(issue ? [`--issue=${issue}`] : []),
-    ...(buildDiagnosticsFocus ? ['build-diagnostics-focus'] : governanceDocsFocus ? ['governance-docs-focus'] : returnFocus ? ['return-focus'] : crashCompareFocus ? ['crash-compare-focus'] : knowledgeFocus ? ['knowledge-focus'] : rulesFocus ? ['rules-focus'] : freezeOnly ? ['freeze-supplement'] : quickFixOnly ? ['quickfix'] :
+    ...(buildDiagnosticsFocus ? ['build-diagnostics-focus'] : governanceDocsFocus ? ['governance-docs-focus'] : returnFocus ? ['return-focus'] : crashCompareFocus ? ['crash-compare-focus'] : knowledgeFocus ? ['knowledge-focus'] : rulesFocus ? ['rules-focus'] : freezeOnly ? ['freeze-supplement'] : quickFixOnly ? [quickFixRace ? 'quickfix-race' : 'quickfix'] :
       preflightOnly ? ['preflight'] : appAnalyzerErrorOnly ? ['appanalyzer-error'] :
       dockedOutputOnly ? ['docked-output'] : startupCatalogOnly ? ['startup-catalog'] : concurrencyMode ? [concurrencyMode] :
-      docsExportFocus ? ['docs-export-focus'] : designReviewFocus ? ['design-review-focus'] : uiDesignFocus ? ['ui-design-focus'] :
+      docsExportFocus ? ['docs-export-focus'] : designReviewFocus ? ['design-review-focus'] : designRevisionFocus ? ['design-revision-focus'] : uiDesignFocus ? ['ui-design-focus'] :
       docsGenerateFocus ? ['docs-generate-focus'] : docsTitleInspect ? ['docs-title-inspect'] :
-      workbenchOnly ? [soakDuration !== undefined && legacySoakWorkbench && !traceDocsWait ? 'soak-workbench-legacy' : traceDocsWait ? 'workbench-docs-trace' : 'workbench'] : previewOnly ? ['native-preview'] : largeReport ? [legacyReportPerf ? 'large-report-perf-v071' : reportPerf ? 'large-report-perf' : pressureReport ? 'pressure-report' : 'large-report'] :
+      workbenchScanOnly ? ['workbench-scan'] :
+      workbenchOnly ? [soakDuration !== undefined && legacySoakWorkbench && !traceDocsWait ? 'soak-workbench-legacy' : traceDocsWait ? 'workbench-docs-trace' : 'workbench'] : previewOnly ? ['native-preview'] : largeReport ? [legacyReportPerf ? 'large-report-perf-v071' : reportPerf ? 'large-report-perf' : pressureReport ? 'pressure-report' : indexedReport ? 'large-report-indexing' : 'large-report'] :
       perf ? [lazyPages ? 'startup-lazy' : 'startup-perf'] : reopenScan ? [`reopen-scan=${reopenScan}`] : []),
     ...(process.argv.includes('--appgallery') ? [process.argv.includes('--ui-refinement') ? 'appgallery-ui' : 'appgallery'] : []),
     ...(process.argv.includes('--live-model') ? ['live-model'] : [])], { stdio: 'inherit' });
   const code = await new Promise((resolve, reject) => { agent.once('error', reject); agent.once('exit', resolve); });
   if (code !== 0) throw Error(`HOST_TOOLS_FAILED: ${stage}`);
+  if (presentationOnly) {
+    const result = await fs.readFile(path.join(paths.output, 'result.txt'), 'utf8');
+    const [status, observedLocale] = result.split('\n', 2);
+    if (status !== 'PASS' || !new RegExp(`^locale=${locale}(?:-|$)`).test(observedLocale))
+      throw Error(`HOST_PRESENTATION_LOCALE: ${observedLocale || 'missing'}`);
+    console.log(`Displayed presentation passed; scoped evidence ${paths.output}`);
+    break hostRun;
+  }
   if (modelSettings) {
     console.log(`Isolated model settings checks passed; scoped evidence ${paths.output}`);
     break hostRun;
   }
-  if (buildDiagnosticsFocus || governanceDocsFocus || docsExportFocus || designReviewFocus || uiDesignFocus || docsGenerateFocus || docsTitleInspect || knowledgeFocus || rulesFocus || returnFocus) {
+  if (buildDiagnosticsFocus || governanceDocsFocus || docsExportFocus || designReviewFocus || designRevisionFocus || uiDesignFocus || docsGenerateFocus || docsTitleInspect || knowledgeFocus || rulesFocus || returnFocus) {
     console.log(`Workbench focus check passed; scoped evidence ${paths.output}`);
     break hostRun;
   }
@@ -368,8 +388,7 @@ hostRun: try {
       const samples = JSON.parse(await fs.readFile(path.join(paths.output, 'large-report-samples.json')));
       if (samples.length !== 31) throw Error('HOST_REPORT_SAMPLES_MISSING');
       await fs.writeFile(path.join(paths.output, 'large-report-perf.json'), JSON.stringify({
-        schemaVersion: edtDiagnostics ? 'quallens.host-report-diagnostic/1' : 'quallens.host-report-performance/1',
-        ...(edtDiagnostics ? {scoreable: false} : {}), conditions: reportIdentityBefore,
+        schemaVersion: 'quallens.host-report-performance/1', conditions: reportIdentityBefore,
         projectFixtureSha256: startupConditions.fixtureSha256, warmup: 1,
         samples: samples.slice(1).map((sample, i) => ({round: i + 1, ...sample}))
       }, null, 2) + '\n');
@@ -426,7 +445,7 @@ hostRun: try {
         process.off('SIGINT', stop); process.off('SIGTERM', stop);
       }
     }
-    console.log(`${reopenScan ? 'Archive reopening' : 'Workbench checks'} passed; scoped evidence ${paths.output}`);
+    console.log(`${reopenScan ? 'Archive reopening' : workbenchScanOnly ? 'Workbench scan checks' : 'Workbench checks'} passed; scoped evidence ${paths.output}`);
     break hostRun;
   }
   const evidenceRoot = await validationEvidence(root, 'host-tools');

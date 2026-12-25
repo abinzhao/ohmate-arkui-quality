@@ -127,10 +127,22 @@ async function waitSavePicker(timeout = 15000) {
   throw Error('System document save picker was not observed');
 }
 function tap(value, scroll = false) {
-  const scenario = ['network', 'success', 'empty', 'error', 'timeout', 'stale'].includes(value);
-  const node = findText(value, scroll || scenario, true) ?? (!scenario ? findText(value, scroll, false) : undefined);
+  const node = findText(value, scroll, true) ?? findText(value, scroll, false);
   if (!node) throw Error('Visible node missing: ' + value);
-  input(['click', String(Math.round((node.bounds[0] + node.bounds[2]) / 2)), String(Math.round((node.bounds[1] + node.bounds[3]) / 2))]);
+  tapNode(node);
+}
+function tapScenario(scenario) {
+  const node = findText('demo-request-' + scenario, true, true);
+  if (!node) throw Error('Demo request action missing: ' + scenario);
+  tapNode(node);
+}
+async function readCacheOrigin() {
+  top();
+  tapScenario('cache');
+  const node = await waitText('内存缓存 · 命中 #', 15000, true);
+  const origin = node.text.match(/内存缓存 · 命中 #(\d+)/)?.[1];
+  assert.ok(origin, 'The cache must expose the original successful request ID');
+  return origin;
 }
 function tapId(id) {
   const node = read().find(n => n.id === id && visible(n));
@@ -228,10 +240,10 @@ async function waitDemo(timeout = 30000) {
   }
   throw Error('Demo root did not appear');
 }
-function enableDebug() {
+async function enableDebug() {
   if (read().some(n => n.text === '启用调试' && visible(n))) {
     tap('启用调试');
-    waitText('停用采集', 20000);
+    await waitText('停用采集', 20000);
   }
 }
 async function openPanel() {
@@ -310,57 +322,91 @@ try {
     report.applicationBuildObserved = hap.buildId;
     record('installed-hap-identity');
   }
-  enableDebug();
+  if (read().some(node => node.text === '停用采集' && visible(node))) {
+    tap('停用采集');
+    await waitText('启用调试', 20000);
+  }
+  await waitText('启用调试后可打开面板。');
+  tapId('demo-open-panel');
+  const disabledPage = read();
+  assert.ok(disabledPage.some(node => node.id === 'demo-root') &&
+    !disabledPage.some(node => node.id === 'quallens.close' && visible(node)),
+  'Opening the panel before enabling must keep the demo visible without mounting the panel');
+  record('opening-disabled-panel-explains-next-step');
+  await enableDebug();
   record('launch-and-enable');
 
   top();
-  tap('success', true);
-  const successStatus = await waitStatus('mock · 200');
+  tapScenario('success');
+  const successStatus = await waitStatus('模拟响应 · HTTP 200');
   await waitText('本地示例', 15000, true);
   artifact('mock-success');
   record('scenario-success', { status: successStatus });
 
   top();
-  tap('empty', true);
+  tapScenario('empty');
   await waitText('[]', 15000, true);
+  const lastGood = await readCacheOrigin();
   artifact('mock-empty');
   record('scenario-empty', { status: demoStatus() });
 
   top();
-  tap('error', true);
-  const errorStatus = await waitStatus('mock · 503');
+  tapScenario('error');
+  const errorStatus = await waitStatus('模拟响应 · HTTP 503');
   artifact('mock-error');
-  record('scenario-error', { status: errorStatus });
+  assert.equal(await readCacheOrigin(), lastGood, 'HTTP 503 must preserve the last successful request');
+  await waitText('[]', 15000, true);
+  record('scenario-error', { status: errorStatus, lastGood });
 
   top();
-  tap('timeout', true);
-  const timeoutStatus = await waitStatus('NETWORK_TIMEOUT');
+  tapScenario('timeout');
+  const timeoutStatus = await waitStatus('请求超时');
   artifact('mock-timeout');
-  record('scenario-timeout', { status: timeoutStatus });
+  assert.equal(await readCacheOrigin(), lastGood, 'Timeout must preserve the last successful request');
+  await waitText('[]', 15000, true);
+  record('scenario-timeout', { status: timeoutStatus, lastGood });
 
   top();
-  tap('stale');
+  tapScenario('stale');
   const staleStatus = await waitStatus('已过期');
-  // The resource reset clears the cached value; the late response must not be written back.
-  await waitText('尚无缓存结果', 15000, true);
-  assert.ok(!findText('迟到响应'), 'Stale response must not be written to the demo repository');
+  // 仅切换 Mock 设置；请求所属环境及地址没变，应保留最后一次成功结果。
+  assert.equal(await readCacheOrigin(), lastGood, 'A late response must preserve the last successful request');
+  await waitText('[]', 15000, true);
   artifact('mock-stale');
-  record('scenario-stale', { status: staleStatus });
+  record('scenario-stale', { status: staleStatus, lastGood });
+
+  top();
+  tapScenario('success');
+  await waitStatus('模拟响应 · HTTP 200');
+  await waitText('请求已恢复', 15000, true);
+  await waitText('本地示例', 15000, true);
+  const recovered = await readCacheOrigin();
+  assert.notEqual(recovered, lastGood, 'A fresh success must replace the last successful request');
+  record('scenario-recovered', { lastGood, recovered });
 
   await openPanel();
   await module('environment');
   await waitText('环境与配置');
-  await waitText('当前环境：test');
+  await waitText('当前环境：测试');
   tap('预发', true);
   await waitText('切换环境');
   tap('确认');
-  await waitText('当前环境：staging');
+  await waitText('当前环境：预发');
   artifact('environment-staging');
   record('environment-switch-staging');
+  await closePanel();
+  await waitDemo();
+  top();
+  tapScenario('cache');
+  await waitText('内存缓存 · 未命中', 15000, true);
+  await waitText('尚无缓存结果', 15000, true);
+  record('environment-cache-isolated');
+  await openPanel();
+  await module('environment');
   tap('测试', true);
   await waitText('切换环境');
   tap('确认');
-  await waitText('当前环境：test');
+  await waitText('当前环境：测试');
   record('environment-switch-test');
 
   tap('下次启动', true);
@@ -398,8 +444,8 @@ try {
   await closePanel();
   await waitDemo();
   top();
-  tap('success');
-  await waitStatus('mock · 200');
+  tapScenario('success');
+  await waitStatus('模拟响应 · HTTP 200');
   await waitText('本地示例', 15000, true);
   await openPanel();
 
@@ -499,7 +545,7 @@ try {
     for (let i = 0; i < 12 && !appPid(); i++) await new Promise(resolve => setTimeout(resolve, 500));
     if (!appPid()) launch();
     await waitDemo(60000);
-    enableDebug();
+    await enableDebug();
     await openPanel();
     await module('timeline');
     tap('系统 Crash', true);
@@ -537,7 +583,7 @@ try {
   await new Promise(resolve => setTimeout(resolve, 2500));
   const demo = read();
   assert.ok(demo.some(n => n.id === 'demo-root'), 'Panel must close after restoring defaults');
-  assert.ok(demo.some(n => typeof n.text === 'string' && n.text.includes('当前环境：test')), 'Restore must return to the default environment');
+  assert.ok(demo.some(n => typeof n.text === 'string' && n.text.includes('当前环境：测试')), 'Restore must return to the default environment');
   assert.ok(demo.some(n => n.text === '启用调试' && visible(n)), 'Restore must stop debug collection');
   artifact('restore-defaults');
   record('restore-defaults');

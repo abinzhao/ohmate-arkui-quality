@@ -1274,6 +1274,31 @@ async function ciProject(root, source) {
   }
 }
 
+test('Hvigor distinguishes unknown products, missing selection and invalid configuration before writing a report', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-hvigor-product-'));
+  try {
+    await ciProject(root, "@Entry\n@ComponentV2\nstruct Index { build() { Text('ok') } }");
+    const configFile = path.join(root, 'build-profile.json5');
+    const reportDirectory = path.join(root, '.quallens', 'reports');
+    const run = async product => {
+      const registered = [];
+      quallensQuality({ required: false, product }).apply({ getNodeDir: () => ({ filePath: root }),
+        registerTask: task => registered.push(task) });
+      await registered.find(task => task.name === 'quallensScan').run();
+    };
+    await assert.rejects(run('missing-release'), /未知产品.*missing-release.*default/);
+    await fs.writeFile(configFile, JSON.stringify({ app: { products: ['default', 'review'].map(name => ({
+      name, targetSdkVersion: '26', compatibleSdkVersion: '20'
+    })), buildModeSet: [{ name: 'debug' }] }, modules: [{ name: 'entry', srcPath: './entry', targets: [
+      { name: 'default', applyToProducts: ['default', 'review'] }
+    ] }] }));
+    await assert.rejects(run(), /多产品.*选择产品.*default.*review/);
+    await fs.writeFile(configFile, '{ app:');
+    await assert.rejects(run('missing-release'), /配置不完整.*build-profile\.json5/);
+    await assert.rejects(fs.stat(reportDirectory), { code: 'ENOENT' });
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('Hvigor reuses only complete scan inputs without parsing', async () => {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-hvigor-cache-')));
   const oldParser = process.env.QUALLENS_ARKTS_PARSER, oldSdk = process.env.DEVECO_SDK_HOME;
@@ -1317,7 +1342,21 @@ module.exports = { ...real, count: () => calls, createSourceFile(...args) { call
       return elapsed;
     };
     await verify(true);
+    const output = path.join(root, '.quallens/reports');
+    const artifacts = ['scan.json', 'scan.cache.json', 'scan.md', 'scan.junit.xml', 'scan.sarif'];
+    const originalOutputs = await Promise.all(artifacts.map(name => fs.readFile(path.join(output, name))));
+    await Promise.all(artifacts.map(name => fs.utimes(path.join(output, name), roundedSecond, roundedSecond)));
     await verify(false);
+    assert.deepEqual(await Promise.all(artifacts.map(async name => (await fs.stat(path.join(output, name))).mtimeMs)),
+      artifacts.map(() => roundedSecond.getTime()), 'a cache hit must leave identical artifacts untouched');
+    await fs.unlink(path.join(output, 'scan.md'));
+    await fs.writeFile(path.join(output, 'scan.sarif'), 'invalid SARIF');
+    await verify(false);
+    assert.deepEqual(await Promise.all(artifacts.map(name => fs.readFile(path.join(output, name)))), originalOutputs);
+    for (const name of ['scan.json', 'scan.cache.json', 'scan.junit.xml']) {
+      assert.equal((await fs.stat(path.join(output, name))).mtimeMs, roundedSecond.getTime(),
+        'repairing one artifact must leave other valid artifacts untouched');
+    }
     // 按未绑定 AST 语义的基线算法重建整份缓存，报告字节和 SDK 身份均有效。
     const cachePath = path.join(root, '.quallens/reports/scan.cache.json');
     const cached = JSON.parse(await fs.readFile(cachePath, 'utf8'));
@@ -1554,7 +1593,7 @@ test('scan archives only by request and report reads reject modified envelopes',
   const env = await environment();
   try {
     const root = path.join(env.root, 'project');
-    await ciProject(root, "@Entry\n@Component\nstruct Index { build() { Column() { Text('ok') } } }");
+    await ciProject(root, "@Entry\n@Component\nstruct Index { build() { Column() { Text('one').width(10).width(10); Text('two').height(10).height(10) } } }");
     const run = await env.command(['scan', '--project', root]);
     assert.equal(run.code, 0);
     const folder = path.join(root, '.quallens/runs');
@@ -1565,7 +1604,13 @@ test('scan archives only by request and report reads reject modified envelopes',
     const list = await env.command(['report', 'list', '--project', root]);
     assert.equal(list.value.data.items[0].runId, id);
     const shown = await env.command(['report', 'show', id, '--project', root]);
+    assert.equal(shown.code, 0, shown.stdout);
     assert.equal(shown.value.data.runId, id);
+    const projection = report => report.findings.map(item => [item.id, item.file, item.range.start]);
+    assert.equal(run.value.data.data.findings.filter(item => item.ruleId === 'ARKUI-DUPLICATE-ATTRIBUTE').length, 2);
+    assert.deepEqual(projection(shown.value.data), projection(run.value.data.data));
+    assert.deepEqual(projection(shown.value.data), projection(saved.value.data.data));
+    assert.equal(shown.value.data.inputHash, saved.value.data.data.inputHash);
     const file = path.join(folder, `${id}.json`);
     const envelope = JSON.parse(await fs.readFile(file, 'utf8'));
     envelope.report.status = 'failed';

@@ -1292,6 +1292,18 @@ class QualLensProjectService(private val project: Project) : Disposable {
     /** 用户主动预览时可在后台短读锁内重新读取未打开文件的文档；装饰和 Inspection 仍只读缓存。 */
     fun currentForQuickFix(file: VirtualFile): CachedResult? = currentResult(file, loadUnopened = true)
 
+    internal fun quickFixResultCount(task: QualityTask, file: VirtualFile, input: InputIdentity, ruleId: String): Int =
+        ReadAction.compute<Int, RuntimeException> {
+            if (disposed || project.isDisposed || !file.isValid || file.url != input.url || !task.usesDependencyInputs ||
+                task.inputDependencies != dependencyEpoch.get() || input.epoch != epoch.get()) return@compute -1
+            val relative = project.basePath?.let { Path.of(it).relativize(Path.of(file.path)).toString().replace('\\', '/') }
+                ?: return@compute -1
+            val document = FileDocumentManager.getInstance().getDocument(file) ?: return@compute -1
+            if (!input.matches(file.url, relative, document.modificationStamp, document.immutableCharSequence.toString(), epoch.get()))
+                return@compute -1
+            quickFixRescanCount(task, input, ruleId)
+        }
+
     private fun currentResult(file: VirtualFile, loadUnopened: Boolean): CachedResult? {
         val result = cache[file.url] ?: return null
         val relative = project.basePath?.let { Path.of(it).relativize(Path.of(file.path)).toString().replace('\\', '/') } ?: return null
