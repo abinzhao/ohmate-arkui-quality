@@ -1,6 +1,6 @@
 # 当前验收出口
 
-当前改动见 [0.8.5 验收记录](0.8.5.md)。历史对照见 [0.8.5-rc.2](0.8.5-rc.2.md)、[0.8.5-rc.1](0.8.5-rc.1.md)、[0.8.4](0.8.4.md)、[0.8.3](0.8.3.md)、[0.8.2](0.8.2.md)、[0.8.2-rc.3](0.8.2-rc.3.md) 与 [0.8.2-rc.2](0.8.2-rc.2.md)。更早版本见 [0.8.1](0.8.1.md)、[0.8.0](0.8.0.md)、[0.7.1](0.7.1.md)、[0.7.0](0.7.0.md) 与 [0.6.0](0.6.0.md)。
+当前改动见 [0.8.5 验收记录](0.8.5.md)。
 
 [能力矩阵](STATUS.md) 和 [capabilities.json](capabilities.json) 按各自证据绑定的源码身份解释；[P4.json](P4.json) 保留其对应版本的源码证明，[DISTRIBUTION.json](DISTRIBUTION.json) 记录当前候选的发行包身份。
 
@@ -51,3 +51,8 @@ pnpm run test docs.mjs --live-build --production-compiler --project <已有真�
 生产编译入口在临时副本登记示例，读取实际生效的页面表，并以真实生成的编译源码映射核对 Entry 示例参与情况。HAR 直接编译源码。两个入口均执行类型错误负向控制。未支持的契约保持 unsupported；已生成的示例不得残留 failed 或 unverified。
 
 矩阵中历史宿主/设备结论只能按当前 artifact 与 evidence hash 核验；真实模型旧记录不会因为宿主记录重绑而升级。生成状态文件默认不执行模型、不操作设备、不写用户工程。
+
+## 历史验收
+
+- 正式版：[0.8.4](0.8.4.md)、[0.8.3](0.8.3.md)、[0.8.2](0.8.2.md)、[0.8.1](0.8.1.md)、[0.8.0](0.8.0.md)、[0.7.1 标签快照](https://atomgit.com/qq_44924880/ohmate-arkui-quality/blob/v0.7.1/docs/acceptance/0.7.1.md)、[0.7.0 标签快照](https://atomgit.com/qq_44924880/ohmate-arkui-quality/blob/v0.7.0/docs/acceptance/0.7.0.md)、[0.6.0](0.6.0.md)。
+- 候选版：[0.8.5-rc.2](0.8.5-rc.2.md)、[0.8.5-rc.1](0.8.5-rc.1.md)、[0.8.2-rc.3](0.8.2-rc.3.md)、[0.8.2-rc.2](0.8.2-rc.2.md)、[0.8.2-rc.1](0.8.2-rc.1.md)。

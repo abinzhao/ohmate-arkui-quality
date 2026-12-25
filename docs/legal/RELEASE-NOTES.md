@@ -36,11 +36,11 @@
 
 ## 0.7.1
 
-本版变更见[发行说明](../releases/0.7.1.md)，当前候选的证据与缺口见[0.7.1 验收记录](../acceptance/0.7.1.md)。平台可见性以实际发布回执为准。
+本版变更见[发行说明](../releases/0.7.1.md)，证据与缺口见[0.7.1 标签中的验收记录](https://atomgit.com/qq_44924880/ohmate-arkui-quality/blob/v0.7.1/docs/acceptance/0.7.1.md)。平台可见性以实际发布回执为准。
 
 ## 0.7.0
 
-本版变更见[发行说明](../releases/0.7.0.md)，当前候选的证据与缺口见[0.7.0 验收记录](../acceptance/0.7.0.md)。平台可见性以实际发布回执为准。
+本版变更见[发行说明](../releases/0.7.0.md)，证据与缺口见[0.7.0 标签中的验收记录](https://atomgit.com/qq_44924880/ohmate-arkui-quality/blob/v0.7.0/docs/acceptance/0.7.0.md)。平台可见性以实际发布回执为准。
 
 ## 0.6.0
 

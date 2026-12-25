@@ -44,21 +44,13 @@
 | 文档 | 内容 |
 |---|---|
 | [当前验收出口](acceptance/README.md) | 两个 P0 出口、命令、真实工程观察与复核记录 |
-| [0.8.2-rc.3 候选验证记录](acceptance/0.8.2-rc.3.md) | 正式版功能基线的构建和验证范围 |
-| [0.8.2-rc.3 候选发行说明](releases/0.8.2-rc.3.md) | RC2 之后的改动 |
 | [0.8.5 验收记录](acceptance/0.8.5.md) | 当前改动、验证结果和发行边界 |
 | [0.8.5 发行说明](releases/0.8.5.md) | 本版产品变更 |
-| [0.8.2 正式发行准备记录](acceptance/0.8.2.md) | 上一版本准备记录 |
-| [0.8.2 发行说明](releases/0.8.2.md) | 上一版本的产品变更 |
-| [0.8.2-rc.2 验收记录](acceptance/0.8.2-rc.2.md) | 已封存候选的验证范围 |
-| [0.7.1 验收记录](acceptance/0.7.1.md) | 上一版验证范围与证据边界 |
-| [0.7.0 验收记录](acceptance/0.7.0.md) | 上一版候选的验证范围 |
-| [0.6.0 验收记录](acceptance/0.6.0.md) | 历史发行证据 |
+| [历史验收索引](acceptance/README.md#历史验收) | 旧版本与候选的证据只适用于对应源码和产物 |
 | [能力矩阵](acceptance/STATUS.md) | 每项能力的逻辑、宿主、设备与独立评测状态 |
 | [课题 4 标准与证据](acceptance/TOPIC-4.md) | 五条验收标准、复算命令与独立真值边界 |
 | [通用回归与 API26 SDK 回归](ci.md) | AtomGit/GitHub 作业分线、跳过记录与发行物身份门禁 |
 | [验收报告](internals/acceptance-report.md) | 本版评审入口与边界 |
-| [DevEco 261 启动与回归证据](internals/iteration-0.8.0-startup-261.json) | 启动原始样本、宿主回归与证据边界 |
 | [独立复核](independent-review/README.md) · [状态](independent-review/STATUS.md) | 冻结套件、复核记录与准入状态 |
 
 ## 合规与发行
@@ -79,11 +71,9 @@
 |---|---|
 | [路线图](roadmap.md) | 方向、进行中事项与明确不做的范围 |
 | [0.8.2 迭代对账](internals/iteration-0.8.2.md) | 审查 35 项逐条状态、正式发行必需项和验收顺序 |
-| [0.8.0 迭代合同](internals/iteration-0.8.0.md) · [M0 基线](internals/iteration-0.8.0-m0-baseline.md) | 新旧宿主兼容矩阵、48 项需求、性能门禁与实施基线 |
-| [0.6.0 迭代方案](internals/iteration-0.6.0.md) | 0.6.0 的可信收口、工作台体验修复、验收结果与后续边界 |
+| [里程碑与历史版本](internals/milestones.md) | 当前版本、验收缺口与历史资料入口 |
 | [产品设计](internals/product-design.md) | 产品目标、本期边界与主路径 |
 | [技术方案](internals/technical-design.md) | 实现约束与模块设计 |
-| [里程碑计划](internals/milestones.md) | 阶段、出口与交付安排 |
 
 ## 参与贡献
 
