@@ -1,6 +1,6 @@
 # 当前验收出口
 
-当前改动见 [0.8.5 验收记录](0.8.5.md)。
+当前候选见 [0.8.6-rc.1 验收记录](0.8.6-rc.1.md)；最近正式版见 [0.8.5 验收记录](0.8.5.md)。
 
 [能力矩阵](STATUS.md) 和 [capabilities.json](capabilities.json) 按各自证据绑定的源码身份解释；[P4.json](P4.json) 保留其对应版本的源码证明，[DISTRIBUTION.json](DISTRIBUTION.json) 记录当前候选的发行包身份。
 
@@ -55,4 +55,4 @@ pnpm run test docs.mjs --live-build --production-compiler --project <已有真�
 ## 历史验收
 
 - 正式版：[0.8.4](0.8.4.md)、[0.8.3](0.8.3.md)、[0.8.2](0.8.2.md)、[0.8.1](0.8.1.md)、[0.8.0](0.8.0.md)、[0.7.1 标签快照](https://atomgit.com/qq_44924880/ohmate-arkui-quality/blob/v0.7.1/docs/acceptance/0.7.1.md)、[0.7.0 标签快照](https://atomgit.com/qq_44924880/ohmate-arkui-quality/blob/v0.7.0/docs/acceptance/0.7.0.md)、[0.6.0](0.6.0.md)。
-- 候选版：[0.8.5-rc.2](0.8.5-rc.2.md)、[0.8.5-rc.1](0.8.5-rc.1.md)、[0.8.2-rc.3](0.8.2-rc.3.md)、[0.8.2-rc.2](0.8.2-rc.2.md)、[0.8.2-rc.1](0.8.2-rc.1.md)。
+- 候选版：[0.8.6-rc.1](0.8.6-rc.1.md)、[0.8.5-rc.2](0.8.5-rc.2.md)、[0.8.5-rc.1](0.8.5-rc.1.md)、[0.8.2-rc.3](0.8.2-rc.3.md)、[0.8.2-rc.2](0.8.2-rc.2.md)、[0.8.2-rc.1](0.8.2-rc.1.md)。

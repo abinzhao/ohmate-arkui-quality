@@ -1,6 +1,6 @@
 {
   "name": "entry",
-  "version": "0.8.6",
+  "version": "0.8.6-rc.1",
   "description": "QualLens Debug Kit 示例与验证入口",
   "main": "",
   "author": "QualLens",

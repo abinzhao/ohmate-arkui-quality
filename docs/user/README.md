@@ -1,6 +1,6 @@
 # QualLens 质镜 用户文档
 
-QualLens（质镜）面向 HarmonyOS 开发者提供四个默认产物，以下以 0.8.6 本地候选为例：
+QualLens（质镜）面向 HarmonyOS 开发者提供四个默认产物，以下以 0.8.6-rc.1 本地候选为例：
 
 | 产物 | 适用场景 | 文档 |
 |---|---|---|
@@ -39,10 +39,10 @@ shasum -a 256 -c SHA256SUMS
 
 | 产物 | 安装方式 | 命令或入口 |
 |---|---|---|
-| IDE 插件 | 本地 ZIP | **Settings → Plugins → Install Plugin from Disk**，选择 `quallens-deveco-plugin-0.8.6.zip` |
-| CLI | npm 安装本地 TGZ | `npm install --global --ignore-scripts ./quallens-cli-0.8.6.tgz` |
-| Debug Kit HAR | 本地 HAR | 声明 `"@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.8.6.har"` 后执行 `ohpm install` |
-| DSH 插件 | 本地 TGZ | `dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.6.tgz` |
+| IDE 插件 | 本地 ZIP | **Settings → Plugins → Install Plugin from Disk**，选择 `quallens-deveco-plugin-0.8.6-rc.1.zip` |
+| CLI | npm 安装本地 TGZ | `npm install --global --ignore-scripts ./quallens-cli-0.8.6-rc.1.tgz` |
+| Debug Kit HAR | 本地 HAR | 声明 `"@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.8.6-rc.1.har"` 后执行 `ohpm install` |
+| DSH 插件 | 本地 TGZ | `dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.6-rc.1.tgz` |
 
 各产物的完整步骤、首次启动配置与卸载方式见对应文档。
 
@@ -62,13 +62,13 @@ pnpm release:atomgit --apply    # 真实 TTY + ATOMGIT_TOKEN；发布回执绑�
 
 ## 获取发行文件
 
-0.8.6 的同版本本地构建文件如下。正式渠道的可安装版本以平台实际状态为准。
+0.8.6-rc.1 的同版本本地构建文件如下。正式渠道的可安装版本以平台实际状态为准。
 
 ```text
-quallens-deveco-plugin-0.8.6.zip
-quallens-cli-0.8.6.tgz
-quallens-debug-kit-0.8.6.har
-quallens-dsh-plugin-0.8.6.tgz
+quallens-deveco-plugin-0.8.6-rc.1.zip
+quallens-cli-0.8.6-rc.1.tgz
+quallens-debug-kit-0.8.6-rc.1.har
+quallens-dsh-plugin-0.8.6-rc.1.tgz
 SHA256SUMS
 ```
 

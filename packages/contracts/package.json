@@ -1,6 +1,6 @@
 {
   "name": "@quallens/contracts",
-  "version": "0.8.6",
+  "version": "0.8.6-rc.1",
   "private": true,
   "type": "module",
   "exports": "./src/index.ts",
