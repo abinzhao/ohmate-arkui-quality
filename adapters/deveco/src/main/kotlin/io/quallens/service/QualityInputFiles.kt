@@ -8,7 +8,6 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.BasicFileAttributes
-import java.security.MessageDigest
 
 /** 工程质量输入的后台重核；逐级排除符号链接，限制读入字节，不在 EDT 调用。 */
 object QualityInputFiles {
@@ -53,9 +52,20 @@ object QualityInputFiles {
     }
     fun text(root: Path, relative: String, expectedBytes: Long, archive: Boolean = false): Pair<String?, String> {
         require(expectedBytes in 0..32L * 1024 * 1024 && (archive || expectedBytes <= 1024 * 1024)) { "SIZE" }
+        val bytes = readBytes(root, relative, expectedBytes)
+        val text = if (archive) null else bytes.toString(Charsets.UTF_8)
+        return text to (text?.let(Protocol::hash) ?: Protocol.hash(bytes))
+    }
+    /** 必须匹配本轮刷新观测的磁盘元数据；仅时间变化不足以判定内容是否变化。 */
+    fun dependencyHash(root: Path, relative: String, bytes: Long, timestamp: Long): String? = runCatching {
+        require(dependencies(relative) && bytes in 0..1024L * 1024) { "SIZE" }
+        Protocol.hash(readBytes(root, relative, bytes, timestamp))
+    }.getOrNull()
+    private fun readBytes(root: Path, relative: String, expectedBytes: Long, timestamp: Long? = null): ByteArray {
         val target = guarded(root, relative)
         val before = Files.readAttributes(target, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
-        require(before.isRegularFile && before.size() == expectedBytes) { "STALE" }
+        require(before.isRegularFile && before.size() == expectedBytes &&
+            (timestamp == null || before.lastModifiedTime().toMillis() == timestamp)) { "STALE" }
         val buffer = ByteBuffer.allocate(expectedBytes.toInt() + 1)
         FileChannel.open(target, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS).use { channel ->
             while (buffer.hasRemaining()) {
@@ -66,10 +76,6 @@ object QualityInputFiles {
         val after = Files.readAttributes(guarded(root, relative), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
         require(buffer.position().toLong() == expectedBytes && before.size() == after.size() &&
             before.lastModifiedTime() == after.lastModifiedTime() && before.fileKey() == after.fileKey()) { "STALE" }
-        val bytes = buffer.array().copyOf(expectedBytes.toInt())
-        val text = if (archive) null else bytes.toString(Charsets.UTF_8)
-        val hash = if (text != null) Protocol.hash(text) else MessageDigest.getInstance("SHA-256").digest(bytes)
-            .joinToString("") { "%02x".format(it) }
-        return text to hash
+        return buffer.array().copyOf(expectedBytes.toInt())
     }
 }

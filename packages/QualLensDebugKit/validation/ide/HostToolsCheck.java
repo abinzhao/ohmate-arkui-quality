@@ -2127,6 +2127,7 @@ public class HostToolsCheck {
                 workbenchReturn();
                 workbenchProjectScan(projectPath, true, false, false, true, directory);
             } finally { cleanDeepDocs(deepRoot); }
+            verifyDependencyLockRefresh(projectPath);
             verifyScanInputCancellation(projectPath);
             return;
         }
@@ -3387,6 +3388,68 @@ public class HostToolsCheck {
         } finally { Files.deleteIfExists(path); }
     }
 
+    private static void verifyDependencyLockRefresh(Path projectPath) throws Exception {
+        var path = projectPath.resolve("oh-package-lock.json5");
+        var file = LocalFileSystem.getInstance().findFileByNioFile(path);
+        check(file != null && file.isValid(), "DevEco must have observed the root lockfile");
+        var controller = ui(() -> field(root(), "controller"));
+        var state = ui(() -> controller.getClass().getMethod("getState").invoke(controller));
+        var task = ui(() -> stateTask(state));
+        var service = ui(() -> field(controller, "service"));
+        var report = (com.google.gson.JsonObject) task.getClass().getMethod("getResult").invoke(task);
+        check(eligible(service, report), "the completed project scan must start with current inputs");
+        byte[] original = Files.readAllBytes(path);
+        var originalTime = Files.getLastModifiedTime(path);
+        try {
+            var touched = java.nio.file.attribute.FileTime.fromMillis(originalTime.toMillis() + 2000);
+            long stamp = ui(file::getModificationStamp);
+            long timestamp = ui(file::getTimeStamp);
+            long length = ui(file::getLength);
+            Files.setLastModifiedTime(path, touched);
+            // 真实冷启动可能在同一旧 VFS 版本上准备两批刷新，随后依次交付。
+            var prepare = service.getClass().getDeclaredMethod("prepareDependencyRefresh", List.class);
+            prepare.setAccessible(true);
+            var duplicate = java.util.stream.IntStream.range(0, 2).mapToObj(index ->
+                new com.intellij.openapi.vfs.newvfs.events.VFileContentChangeEvent(
+                    com.intellij.openapi.vfs.newvfs.events.VFileEvent.REFRESH_REQUESTOR, file, stamp, -1,
+                    timestamp, touched.toMillis(), length, length)).toList();
+            var first = (com.intellij.openapi.vfs.AsyncFileListener.ChangeApplier) prepare.invoke(service, List.of(duplicate.get(0)));
+            var second = (com.intellij.openapi.vfs.AsyncFileListener.ChangeApplier) prepare.invoke(service, List.of(duplicate.get(1)));
+            check(first != null && second != null, "both lockfile refresh callbacks must be prepared");
+            ui(() -> { first.beforeVfsChange(); second.beforeVfsChange(); return null; });
+            check(eligible(service, report), "both callbacks for one same-byte refresh must keep the project report eligible");
+            refreshLock(file, touched.toMillis());
+            check(Arrays.equals(original, Files.readAllBytes(path)) && eligible(service, report),
+                "timestamp-only lock refresh must keep the completed project report eligible");
+            byte[] edited = original.clone();
+            check(edited[0] == '{' && edited[1] == '\n', "expected a formatted fixture lockfile");
+            edited[1] = ' ';
+            Files.write(path, edited);
+            var editedTime = java.nio.file.attribute.FileTime.fromMillis(touched.toMillis() + 2000);
+            Files.setLastModifiedTime(path, editedTime);
+            refreshLock(file, editedTime.toMillis());
+            check(!eligible(service, report), "same-size lockfile edit must invalidate the completed project report");
+            passed.add("check: duplicate callbacks and timestamp-only refresh kept the report eligible; same-size byte change invalidated it");
+        } finally {
+            Files.write(path, original);
+            Files.setLastModifiedTime(path, originalTime);
+            refreshLock(file, originalTime.toMillis());
+        }
+    }
+
+    private static void refreshLock(VirtualFile file, long expectedMillis) throws Exception {
+        var refreshed = new CountDownLatch(1);
+        ui(() -> {
+            // 不依赖系统文件监听器何时标记；由真实的后台刷新读取磁盘并投递 VFS 事件。
+            ((com.intellij.openapi.vfs.newvfs.NewVirtualFile) file).markDirty();
+            file.refresh(true, false, refreshed::countDown);
+            return null;
+        });
+        check(refreshed.await(20, TimeUnit.SECONDS), "DevEco did not finish refreshing the lockfile");
+        long actualMillis = ui(file::getTimeStamp);
+        check(actualMillis == expectedMillis, "DevEco lockfile timestamp: expected " + expectedMillis + ", got " + actualMillis);
+    }
+
     private static void workbenchProjectScan(Path projectPath, boolean verifyFullReport, boolean verifyDeferredReport,
                                               boolean legacyBaseline, boolean verifyUnopened, VirtualFile delayedDocsDeletion) throws Exception {
         var project = Arrays.stream(ProjectManager.getInstance().getOpenProjects())
@@ -3448,6 +3511,9 @@ public class HostToolsCheck {
         }
         if (verifyFullReport) {
             ui(() -> {
+                var initialList = (JList<?>) named(root(), "quallens.check-findings", true);
+                int initialCount = initialList.getModel().getSize();
+                Object initialFinding = initialList.getModel().getElementAt(0);
                 var cards = (Container) field(root(), "pages");
                 boolean reportMounted = Arrays.stream(cards.getComponents()).anyMatch(card -> card.getClass().getSimpleName().equals("TaskResultPanel"));
                 check(verifyDeferredReport != reportMounted, verifyDeferredReport
@@ -3462,7 +3528,10 @@ public class HostToolsCheck {
                     check(rootPage().equals("home"), "full report back goes directly home");
                     controller.getClass().getMethod("selectTask", task.getClass()).invoke(controller, task);
                 }
-                check(named(root(), "quallens.check-findings", true) != null, "the original scan can still be opened");
+                var reopenedList = (JList<?>) named(root(), "quallens.check-findings", true);
+                check(reopenedList != null && (legacyBaseline || (reopenedList.getModel().getSize() == initialCount &&
+                    reopenedList.getModel().getElementAt(0) == initialFinding)),
+                    "reopening the same completed report must retain the original findings immediately");
                 return null;
             });
             passed.add(verifyDeferredReport ? "report: unopened full report uses the finished scan on first entry; the scan remains available"
@@ -3516,11 +3585,22 @@ public class HostToolsCheck {
         click("quallens.check-jump");
         var expectedFile = projectPath.resolve(finding.get("file").getAsString()).toString();
         int expectedOffset = finding.getAsJsonObject("range").get("start").getAsInt();
-        await("project scan jump to source offset", () -> {
-            var editor = manager.getSelectedTextEditor();
-            return editor != null && editor.getVirtualFile() != null && expectedFile.equals(editor.getVirtualFile().getPath())
-                && editor.getCaretModel().getOffset() == expectedOffset;
-        });
+        try {
+            await("project scan jump to source offset", () -> {
+                var editor = manager.getSelectedTextEditor();
+                for (var window : Window.getWindows()) {
+                    if (window instanceof JDialog dialog && dialog.isShowing()) {
+                        var pane = optionPane(dialog);
+                        if (pane != null) throw new AssertionError("scan jump feedback: " + pane.getMessage());
+                    }
+                }
+                return editor != null && editor.getVirtualFile() != null && expectedFile.equals(editor.getVirtualFile().getPath())
+                    && editor.getCaretModel().getOffset() == expectedOffset;
+            });
+        } finally {
+            Files.writeString(outputPath.resolve("scan-jump-state.txt"), ui(() -> "file=" + finding.get("file").getAsString() +
+                ", " + symbolReportIdentity(field(controller, "service"), task)));
+        }
         Files.writeString(outputPath.resolve("project-scan-jump.json"), finding.toString());
         if (verifyUnopened) passed.add("report: jump opened the previously closed image source at its reported offset");
         passed.add("check: real project scan and navigation to the reported source offset");
@@ -3957,6 +4037,9 @@ public class HostToolsCheck {
             automatic = pendingFix(bridge, ui(() -> scan.invoke(service, List.of(file), true, List.of(), "scan", false)));
             check(!recheck.requestId().equals(automatic.requestId()) &&
                 !recheck.result().isDone() && !automatic.result().isDone(), "scans did not overlap");
+            ui(() -> { service.getClass().getMethod("dependencyInputsChanged").invoke(service); return null; });
+            check(!recheck.result().isDone() && !automatic.result().isDone(),
+                "a real lock input change must not interrupt current-file scans");
         } finally { writer.countDown(); }
         var ownReport = awaitFixReport(recheck.task());
         var competingReport = awaitFixReport(automatic.task());
@@ -3974,6 +4057,7 @@ public class HostToolsCheck {
         var isPassed = raced.getClass().getMethod("getPassed");
         passed.add("quick fix race: both same-file requests pending; automatic report replaced cache; verification accepted=" +
             isPassed.invoke(raced) + "; remaining=" + raced.getClass().getMethod("getRemaining").invoke(raced));
+        passed.add("quick fix: dependency invalidation did not interrupt either single-file scan");
 
         var started = new CountDownLatch(1);
         var releaseReply = new CountDownLatch(1);

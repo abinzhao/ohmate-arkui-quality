@@ -19,11 +19,16 @@ import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.FileEditorManagerListener
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.startup.ProjectActivity
+import com.intellij.openapi.vfs.AsyncFileListener
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VFileProperty
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
+import com.intellij.openapi.vfs.newvfs.events.VFileContentChangeEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
+import com.intellij.openapi.vfs.newvfs.events.VFileMoveEvent
+import com.intellij.openapi.vfs.newvfs.events.VFilePropertyChangeEvent
 import com.intellij.psi.PsiManager
 import com.intellij.psi.ExternalChangeActionUtil
 import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
@@ -58,7 +63,8 @@ internal class SettingsSaveFailure(val receipt: JsonObject, val confirmed: QualL
 
 data class Snapshot(val file: VirtualFile, val relative: String, val revision: Long, val text: String, val hash: String,
                     val identity: InputIdentity)
-data class CachedResult(val snapshot: Snapshot, val run: JsonObject, val projectSources: Long? = null)
+data class CachedResult(val snapshot: Snapshot, val run: JsonObject, val projectSources: Long? = null,
+                        val projectDependencies: Long? = null)
 
 /** 构造不扫描；初始化监听后，只在文档变化或明确用户任务时请求分析。 */
 @Service(Service.Level.PROJECT)
@@ -75,6 +81,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
     private val epoch = AtomicLong()
     private val sourceEpoch = AtomicLong()
     private val dependencyEpoch = AtomicLong()
+    private val dependencyLocks = ConcurrentHashMap<String, String>()
     private val docsEpoch = AtomicLong()
     private val waiting = ConcurrentHashMap<String, ScheduledFuture<*>>()
     private val running = ConcurrentHashMap<String, QualityTask>()
@@ -257,6 +264,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
         if (initialized || disposed) return
         initialized = true
         workers.submit {
+            rememberDependencyLock("oh-package-lock.json5")
             runCatching { bridge.configuredNode = AgentConfigCodec.bootstrapNode(Path.of(project.basePath ?: ".")) }
                 .onSuccess { refreshPreferences().whenComplete { _, _ -> discoverTools(); refreshEnvironmentStatus() } }
                 .onFailure { configurationError = it.message ?: "配置加载失败"; notifyUi() }
@@ -269,7 +277,10 @@ class QualLensProjectService(private val project: Project) : Disposable {
                 when {
                     QualityInputFiles.docsProfile(file.path) -> docsInputsChanged()
                     configurationFile(file) -> configurationChanged(ExternalChangeActionUtil.isExternalDocumentChangeInProgress())
-                    QualityInputFiles.dependencies(file.path) -> dependencyInputsChanged()
+                    QualityInputFiles.dependencies(file.path) -> {
+                        // 外部重载由 VFS 统一核对；用户在编辑器中实际修改仍立即失效。
+                        if (!ExternalChangeActionUtil.isExternalDocumentChangeInProgress()) dependencyInputsChanged()
+                    }
                     QualityInputFiles.source(file.path) -> invalidate(file)
                 }
             }
@@ -277,16 +288,15 @@ class QualLensProjectService(private val project: Project) : Disposable {
         project.messageBus.connect(this).subscribe(FileEditorManagerListener.FILE_EDITOR_MANAGER, object : FileEditorManagerListener {
             override fun fileOpened(source: FileEditorManager, file: VirtualFile) { schedule(file) }
         })
+        VirtualFileManager.getInstance().addAsyncFileListener(::prepareDependencyRefresh, this)
         project.messageBus.connect(this).subscribe(VirtualFileManager.VFS_CHANGES, object : BulkFileListener {
             override fun before(events: List<VFileEvent>) {
                 val relevant = events.filter { projectInput(it.path) }
                 if (relevant.any { QualityInputFiles.docsProfile(it.path) }) docsInputsChanged()
-                // 依赖锁只推进依赖世代；文档、工程配置与 Crash 报告不依赖锁内容。
-                if (relevant.any { QualityInputFiles.dependencies(it.path) }) dependencyInputsChanged()
                 if (relevant.any { QualityInputFiles.relevant(it.path) || it.file?.isDirectory == true })
                     configurationChanged(relevant.all { it.isFromRefresh })
                 // 只让源码或无法定位文件的变化失效；导出报告等产物写入工程时不应使当前报告失效。
-                else relevant.filter { it.file == null || QualityInputFiles.source(it.path) }
+                else relevant.filter { !QualityInputFiles.dependencies(it.path) && (it.file == null || QualityInputFiles.source(it.path)) }
                     .forEach { event -> event.file?.let(::invalidate) ?: sourceEpoch.incrementAndGet() }
             }
         })
@@ -399,10 +409,57 @@ class QualLensProjectService(private val project: Project) : Disposable {
         tasks.filter { it.type == "docs" && it.status in setOf("queued", "running") }.forEach(::cancel)
         notifyUi()
     }
+    private fun rememberDependencyLock(relative: String) {
+        if (relative in dependencyLocks.keys || dependencyLocks.size >= 128) return
+        val path = projectRoot.resolve(relative).normalize()
+        if (!projectInput(path.toString())) return
+        val file = LocalFileSystem.getInstance().findFileByNioFile(path) ?: return
+        val stamp = file.modificationStamp
+        val hash = QualityInputFiles.dependencyHash(projectRoot, relative, file.length, file.timeStamp) ?: return
+        ReadAction.run<RuntimeException> {
+            if (file.isValid && file.modificationStamp == stamp) dependencyLocks.putIfAbsent(relative, hash)
+        }
+    }
+
+    private fun prepareDependencyRefresh(events: List<VFileEvent>): AsyncFileListener.ChangeApplier? {
+        val root = project.basePath?.let { Path.of(it).normalize() } ?: return null
+        val app = ApplicationManager.getApplication()
+        val changes = events.flatMap { event ->
+            val paths = when {
+                event is VFileMoveEvent -> listOf(event.oldPath, event.newPath)
+                event is VFilePropertyChangeEvent && event.isRename -> listOf(event.oldPath, event.newPath)
+                else -> listOf(event.path)
+            }
+            paths.filter { QualityInputFiles.dependencies(it) && projectInput(it) }.map { path ->
+                val relative = root.relativize(Path.of(path).normalize()).toString().replace('\\', '/')
+                // 同步写入与未知内容继续失效；后台刷新只读取已有基线的锁文件。
+                val hash = if (relative in dependencyLocks.keys && event is VFileContentChangeEvent && event.isFromRefresh &&
+                    event.isLengthAndTimestampDiffProvided &&
+                    !app.isDispatchThread && !app.isWriteAccessAllowed)
+                    QualityInputFiles.dependencyHash(root, relative, event.newLength, event.newTimestamp)
+                else null
+                relative to hash
+            }
+        }
+        if (changes.isEmpty()) return null
+        return object : AsyncFileListener.ChangeApplier {
+            override fun beforeVfsChange() {
+                if (disposed) return
+                var changed = false
+                changes.forEach { (relative, hash) ->
+                    // 多批刷新可能从同一旧 VFS 版本准备；版本戳推进不能推翻已核对的字节身份。
+                    val previous = if (hash != null) dependencyLocks.replace(relative, hash) else dependencyLocks.remove(relative)
+                    if (hash == null || previous != hash) changed = true
+                }
+                if (changed) dependencyInputsChanged()
+            }
+        }
+    }
+
     /** 依赖锁刷新只淘汰依赖图结果；文档、工程配置、Crash 报告与只读引用保持有效。 */
     fun dependencyInputsChanged() {
         dependencyEpoch.incrementAndGet()
-        cache.clear()
+        cache.entries.removeIf { it.value.projectDependencies != null }
         tasks.filter { it.usesDependencyInputs && it.status in setOf("queued", "running") }.forEach(::cancel)
         notifyUi()
     }
@@ -464,15 +521,18 @@ class QualLensProjectService(private val project: Project) : Disposable {
         val task = QualityTask(if (type == "docs") "组件与工具文档" else "工程扫描", false, type)
         val inputEpoch = epoch.get()
         val inputSources = sourceEpoch.get()
-        val inputDependencies = dependencyEpoch.get()
         tasks.add(task); notifyUi()
         try { task.job = workers.submit {
             try {
                 if (!task.transition("running")) return@submit
                 task.message = "发现工程文件"; notifyUi()
                 val root = project.basePath ?: error("工程路径不可用")
+                if (type == "scan") rememberDependencyLock("oh-package-lock.json5")
                 val scope = if (type == "scan") resolveModuleScope() else null
                 moduleScope = scope
+                scope?.getAsJsonArray("selectedModules")?.forEach { item ->
+                    item.asJsonObject.get("path")?.asString?.let { rememberDependencyLock("$it/oh-package-lock.json5") }
+                }
                 val files = ArrayList<VirtualFile>()
                 val missing = ArrayList<String>()
                 if (type == "docs") cleanManagedExamples(root, missing)
@@ -506,7 +566,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
                 check(files.isNotEmpty()) { "没有可扫描的 ArkTS 文件" }
                 files.forEach { running[it.url] = task }
                 if (truncated) missing.add("文件范围达到 5000 上限，工程未全量检查")
-                analyzeFiles(task, files, missing, type, "project", scope, inputEpoch, inputSources, inputDependencies)
+                analyzeFiles(task, files, missing, type, "project", scope, inputEpoch, inputSources)
             } catch (e: Exception) {
                 task.message = e.message ?: "工程扫描失败"
                 task.transition(if (e is InterruptedException || disposed) "cancelled" else "failed")
@@ -1294,8 +1354,8 @@ class QualLensProjectService(private val project: Project) : Disposable {
 
     internal fun quickFixResultCount(task: QualityTask, file: VirtualFile, input: InputIdentity, ruleId: String): Int =
         ReadAction.compute<Int, RuntimeException> {
-            if (disposed || project.isDisposed || !file.isValid || file.url != input.url || !task.usesDependencyInputs ||
-                task.inputDependencies != dependencyEpoch.get() || input.epoch != epoch.get()) return@compute -1
+            if (disposed || project.isDisposed || !file.isValid || file.url != input.url ||
+                input.epoch != epoch.get()) return@compute -1
             val relative = project.basePath?.let { Path.of(it).relativize(Path.of(file.path)).toString().replace('\\', '/') }
                 ?: return@compute -1
             val document = FileDocumentManager.getInstance().getDocument(file) ?: return@compute -1
@@ -1312,6 +1372,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
         // 项目树装饰按节点调用本方法；先比较文档版本与世代，只有可能有效时才计算正文哈希。
         if (identity.url != file.url || identity.relative != relative || identity.epoch != epoch.get()) return null
         if (result.projectSources != null && result.projectSources != sourceEpoch.get()) return null
+        if (result.projectDependencies != null && result.projectDependencies != dependencyEpoch.get()) return null
         val documents = FileDocumentManager.getInstance()
         val document = documents.getCachedDocument(file) ?: (if (loadUnopened) documents.getDocument(file) else null) ?: return null
         return result.takeIf { identity.revision == document.modificationStamp &&
@@ -1333,14 +1394,12 @@ class QualLensProjectService(private val project: Project) : Disposable {
     }
     private fun analyzeFiles(task: QualityTask, files: List<VirtualFile>, missing: List<String>, type: String,
                              scope: String = "current-file", moduleScope: JsonObject? = null,
-                             inputEpoch: Long = epoch.get(), inputSources: Long = sourceEpoch.get(),
-                             inputDependencies: Long = dependencyEpoch.get()) {
+                             inputEpoch: Long = epoch.get(), inputSources: Long = sourceEpoch.get()) {
             val retainedDocuments = ArrayList<com.intellij.openapi.editor.Document>()
             try {
                 if (disposed || task.status == "cancelled") return
                 if (task.status == "queued" && !task.transition("running")) return
                 task.inputEpoch = inputEpoch; task.inputSources = inputSources
-                task.inputDependencies = inputDependencies; task.usesDependencyInputs = type == "scan"
                 if (type == "docs") task.docsEpoch = docsEpoch.get()
                 var bytes = 0
                 val snapshots = files.mapNotNull { file ->
@@ -1405,6 +1464,14 @@ class QualLensProjectService(private val project: Project) : Disposable {
                         addProperty("file", s.relative); addProperty("text", s.text); addProperty("revision", s.revision.toString()); addProperty("contentHash", s.hash)
                     }) } })
                 }
+                // 模块发现和源码取样不读锁文件，从 Core 即将消费锁内容时起才绑定依赖世代。
+                val inputDependencies = ReadAction.compute<Long, RuntimeException> {
+                    dependencyEpoch.get().also {
+                        task.inputDependencies = it
+                        task.usesDependencyInputs = type == "scan" && scope == "project"
+                    }
+                }
+                if (task.status == "cancelled" || disposed) return
                 val request = bridge.request(type, payload) { task.progress = it; notifyUi() }
                 task.requestId = request.id
                 if (task.status == "cancelled" || disposed) { bridge.cancel(request.id); return }
@@ -1418,7 +1485,7 @@ class QualLensProjectService(private val project: Project) : Disposable {
                     if (skipped > 0) result.getAsJsonArray("missing").add("$skipped 个文件无法获取有效快照")
                 }
                 var stale = epoch.get() != inputEpoch || (scope == "project" && sourceEpoch.get() != inputSources) ||
-                    (type == "scan" && dependencyEpoch.get() != inputDependencies) || (type == "docs" && task.docsEpoch != docsEpoch.get())
+                    (task.usesDependencyInputs && dependencyEpoch.get() != inputDependencies) || (type == "docs" && task.docsEpoch != docsEpoch.get())
                 val qualityInputs = result.getAsJsonObject("data")?.getAsJsonObject("qualityInputs")?.getAsJsonArray("files")
                 qualityInputs?.forEach { item ->
                     val identity = item.asJsonObject
@@ -1437,15 +1504,16 @@ class QualLensProjectService(private val project: Project) : Disposable {
                     synchronized(task) {
                         if (disposed || task.status == "cancelled" || project.isDisposed) return@run
                         stale = stale || epoch.get() != inputEpoch || scope == "project" && sourceEpoch.get() != inputSources ||
-                            type == "scan" && dependencyEpoch.get() != inputDependencies || type == "docs" && task.docsEpoch != docsEpoch.get()
+                            task.usesDependencyInputs && dependencyEpoch.get() != inputDependencies || type == "docs" && task.docsEpoch != docsEpoch.get()
                         if (!stale && type == "scan") snapshots.forEach { s ->
-                            cache[s.file.url] = CachedResult(s, result, if (scope == "project") inputSources else null)
+                            cache[s.file.url] = CachedResult(s, result, if (scope == "project") inputSources else null,
+                                if (task.usesDependencyInputs) inputDependencies else null)
                         }
                         if (stale) {
                             val reasons = buildList {
                                 if (epoch.get() != inputEpoch) add("工程配置已变化")
                                 if (scope == "project" && sourceEpoch.get() != inputSources) add("工程源码已变化")
-                                if (type == "scan" && dependencyEpoch.get() != inputDependencies) add("依赖锁已变化")
+                                if (task.usesDependencyInputs && dependencyEpoch.get() != inputDependencies) add("依赖锁已变化")
                                 if (type == "docs" && task.docsEpoch != docsEpoch.get()) add("文档页面表已变化")
                                 if (isEmpty()) add("扫描期间文件被修改")
                             }

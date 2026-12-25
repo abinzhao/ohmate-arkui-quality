@@ -315,7 +315,7 @@ class WorkbenchController(private val project: Project) : Disposable {
     fun selectTask(task: QualityTask) {
         if (!leaveSettings()) return
         runtimePages.cancelRead()
-        state.select(task); projected = null; panel.showPage(destination(task)); refresh()
+        state.select(task); panel.showPage(destination(task)); refresh()
     }
     /** 页面、重试与终态处理共用同一类型映射，避免三处漂移。 */
     private fun taskKind(task: QualityTask?): String? = when (task?.type) {
@@ -2261,10 +2261,15 @@ class WorkbenchController(private val project: Project) : Disposable {
         if (pendingEvidenceFor !== report) pendingEvidenceFor = null
         if (report == null) renderTaskReport(state.selectedTask, null)
         if (projected === report) return
-        preparedReport = null
         projected = report; projection?.cancel(true); val currentGeneration = ++generation
         if (report == null) return
         val task = state.selectedTask
+        // 回首页只解除选择；再打开同一份报告时可同步恢复列表和筛选状态。
+        preparedReport?.takeIf { it.report === report && task?.type == "scan" }?.let {
+            renderProjectedReport(task, it)
+            return
+        }
+        preparedReport = null
         projection = ApplicationManager.getApplication().executeOnPooledThread {
             val view = projectReport(report, task?.label ?: "QualLens")
             ApplicationManager.getApplication().invokeLater {
