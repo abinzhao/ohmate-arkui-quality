@@ -1,6 +1,8 @@
 # QualLens 官方变化核对台账
 
-最近核对日期：2026-12-25。适用版本：QualLens 0.6.0 至 0.8.6 候选 / HarmonyOS 7（API 26）。0.8.0 的宿主与 SDK 实测范围见 [M0 基线](https://atomgit.com/qq_44924880/ohmate-arkui-quality/blob/v0.8.0/docs/internals/iteration-0.8.0-m0-baseline.md)。
+最近核对日期：2026-12-26。适用版本：QualLens 0.6.0 至 0.8.6-rc.2 / HarmonyOS 7（API 26）。0.8.0 的宿主与 SDK 实测范围见 [M0 基线](https://atomgit.com/qq_44924880/ohmate-arkui-quality/blob/v0.8.0/docs/internals/iteration-0.8.0-m0-baseline.md)。
+
+0.8.6-rc.2 冻结前复核：[官方 DevEco CLI 标签](https://registry.npmjs.org/-/package/@deveco/deveco-cli/dist-tags)仍为 `1.3.14-alpha`（latest）和 `1.3.1-stable`（stable）；本轮使用已安装的 `1.3.14-alpha` 与 DevEco Studio 26.0.1.450（261）。SDK、API20 兼容下限与上架接口维持 12 月 25 日核对结论；262 的实机验收仍待补。
 状态含义：**已同步资料**表示仓内已有可校验快照或本地官方文档；**已实现**表示有真实代码与回归；**已验证**只表示对应证据范围内通过，不扩展到其他设备或审核结论；**暂不接入**记录原因与后续落点。
 
 | 日期 | 来源 | 适用版本 | 影响 | 处理结果 |

@@ -137,6 +137,50 @@ public class NativeComponentsCheck {
         try { component.paint(graphics); } finally { graphics.dispose(); }
         return image;
     }
+    static int[] iconPixels(Icon icon, int scale) {
+        int size = (icon.getIconWidth() + 8) * scale;
+        var image = new java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        var graphics = image.createGraphics();
+        try {
+            graphics.scale(scale, scale);
+            icon.paintIcon(null, graphics, 3, 4);
+        } finally { graphics.dispose(); }
+        return image.getRGB(0, 0, size, size, null, 0, size);
+    }
+    static void verifyTintedIconPaint() {
+        var icon = WorkbenchIcons.INSTANCE.get("arrow-up", 16, Color.RED);
+        var target = new java.awt.image.BufferedImage(128, 128, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        var screen = target.createGraphics();
+        try {
+            screen.scale(2, 2);
+            for (int i = 0; i < 32; i++) icon.paintIcon(null, screen, 0, 0);
+            var counters = java.lang.management.ManagementFactory.getThreadMXBean();
+            if (counters instanceof com.sun.management.ThreadMXBean jbr && jbr.isThreadAllocatedMemoryEnabled()) {
+                long edt = Thread.currentThread().threadId(), before = jbr.getThreadAllocatedBytes(edt);
+                for (int i = 0; i < 256; i++) icon.paintIcon(null, screen, 0, 0);
+                long allocated = jbr.getThreadAllocatedBytes(edt) - before;
+                check(allocated < 512L * 1024, "repainting one HiDPI icon allocates " + allocated + " bytes on EDT");
+                System.out.println("HiDPI icon allocations (256 draws): " + allocated + " bytes");
+            }
+        } finally { screen.dispose(); }
+
+        String highContrast = "quallens.highContrast";
+        var original = UIManager.get(highContrast);
+        var tone = WorkbenchTokens.INSTANCE.getHeaderIcon();
+        var themed = WorkbenchIcons.INSTANCE.get("arrow-up", 16, tone);
+        try {
+            UIManager.put(highContrast, false);
+            var normal = iconPixels(themed, 2);
+            UIManager.put(highContrast, true);
+            var fresh = WorkbenchIcons.INSTANCE.get("arrow-up", 16, tone);
+            var contrast = iconPixels(themed, 2);
+            check(!java.util.Arrays.equals(normal, contrast), "cached icon follows the active theme color");
+            check(java.util.Arrays.equals(contrast, iconPixels(fresh, 2)), "theme change renders the same pixels as a fresh icon");
+            var scaled = iconPixels(themed, 1);
+            check(java.util.Arrays.equals(scaled, iconPixels(WorkbenchIcons.INSTANCE.get("arrow-up", 16, tone), 1)),
+                "changing displays renders the same pixels as a fresh icon at the new scale");
+        } finally { UIManager.put(highContrast, original); }
+    }
     static int countNamed(Container root, String name) {
         int count = 0;
         for (var child : root.getComponents()) {
@@ -237,6 +281,10 @@ public class NativeComponentsCheck {
         }
     }
     public static void main(String[] args) throws Exception {
+        if (java.util.Arrays.equals(args, new String[]{"--icons-only"})) {
+            SwingUtilities.invokeAndWait(NativeComponentsCheck::verifyTintedIconPaint);
+            return;
+        }
         boolean recentOnly = java.util.Arrays.equals(args, new String[]{"--recent-reports-only"});
         if (!recentOnly) {
             verifyAtomicReportOutput();
@@ -246,6 +294,7 @@ public class NativeComponentsCheck {
             failure.printStackTrace(); System.exit(1);
         });
         SwingUtilities.invokeAndWait(() -> {
+            if (!recentOnly) verifyTintedIconPaint();
             var chosen = new AtomicInteger();
             var opened = new AtomicInteger();
             var home = new TaskHomePanel(command -> { chosen.incrementAndGet(); return kotlin.Unit.INSTANCE; },
@@ -638,6 +687,9 @@ public class NativeComponentsCheck {
                 var options = new QualLensPreferences.Options();
                 composer.update(false, "", options, false, false);
                 check(!composer.getSend().isEnabled(), "empty draft cannot send");
+                var idleIcon = composer.getSend().getIcon();
+                composer.update(false, "", options, false, false);
+                check(composer.getSend().getIcon() == idleIcon, "an unchanged composer refresh keeps its rendered icon");
                 var command = composer.getCommand();
                 command.setFont(command.getFont().deriveFont(command.getFont().getSize2D() * 1.5f));
                 command.setText("多行草稿\n".repeat(25));

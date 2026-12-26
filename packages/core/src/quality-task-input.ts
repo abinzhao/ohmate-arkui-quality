@@ -1,7 +1,7 @@
 import path from 'node:path';
 import JSON5 from 'json5';
 import { contentHash, stableHash } from '@quallens/contracts';
-import { projectContext, type ProjectContext } from './context.js';
+import { projectContext, projectContextFromDiskReads, type ProjectContext } from './context.js';
 import { QualityReader, qualityLimits, validateSnapshots, type QualityOptions } from './quality-inputs.js';
 
 /** Guard context inputs before the legacy context consumer can resolve project symlinks. */
@@ -32,7 +32,8 @@ export async function qualityTaskContext(root: string, configurationFiles: Recor
     empty.missing = reader.missing; empty.inputHash = stableHash({ files: reader.identities, missing: reader.missing });
     return { context: empty, qualityOptions: undefined, overrides };
   }
-  const context = await projectContext(root, Object.fromEntries(reader.files.map(file => [file.file, file.text])));
+  const context = overrides.length === 0 ? await projectContextFromDiskReads(reader) :
+    await projectContext(root, Object.fromEntries(reader.files.map(file => [file.file, file.text])));
   const config = reader.files.find(file => file.file === 'quallens.config.json5');
   let qualityOptions: QualityOptions | undefined;
   if (config) try {

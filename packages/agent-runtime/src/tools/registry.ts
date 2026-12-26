@@ -47,20 +47,38 @@ export interface ToolRegistryOptions {
   onApprovalWait?: (waiting: boolean) => void;
   configure?: (registry: ToolRegistry, signal: AbortSignal) => Promise<void>;
 }
+type ToolValidators = ReturnType<ReturnType<typeof createToolValidator>>;
+const builtinValidators = new Map<string, ToolValidators>();
+const MAX_BUILTIN_VALIDATORS = 64;
+
 /** 注册表只接收产品宿主装配的实现；模型输入不能增加工具或改变权限。 */
 export class ToolRegistry {
   private readonly tools = new Map<string, { descriptor: ToolDescriptor; handler: ToolHandler; binding?: ToolBinding;
-    validate: ReturnType<ReturnType<typeof createToolValidator>> }>();
-  private readonly validateTool = createToolValidator();
+    validate: ToolValidators }>();
+  private compileTool?: ReturnType<typeof createToolValidator>;
   private readonly executions = new Set<Promise<unknown>>();
   readonly usage = { approvalWaitMs: 0, toolWaitMs: 0 };
   constructor(private readonly options: ToolRegistryOptions = {}) {}
   register(descriptor: ToolDescriptor, handler: ToolHandler, binding?: ToolBinding): void {
+    this.add(descriptor, handler, binding, false);
+  }
+  /** 只接收产品代码内固定的只读 JSON 描述；执行器与工程状态仍按回合绑定。 */
+  registerBuiltin(descriptor: ToolDescriptor, handler: ToolHandler): void {
+    this.add(descriptor, handler, undefined, true);
+  }
+  private add(descriptor: ToolDescriptor, handler: ToolHandler, binding: ToolBinding | undefined, builtin: boolean): void {
     const copy = structuredClone(descriptor);
-    const validate = this.validateTool(copy);
     if (this.tools.has(copy.id)) throw Error('TOOL_DUPLICATE');
     if (this.tools.size >= 128) throw Error('TOOL_LIMIT');
-    this.tools.set(copy.id, { descriptor: copy, handler, validate,
+    // 用完整描述区分 schema 和诊断文案；AJV 生成的函数可复用，注册表及引用解析仍独立。
+    const key = builtin && copy.effect === 'read' ? JSON.stringify(copy) : undefined;
+    let validate = key === undefined ? undefined : builtinValidators.get(key);
+    if (!validate) {
+      validate = (this.compileTool ??= createToolValidator())(copy);
+      if (key !== undefined && builtinValidators.size < MAX_BUILTIN_VALIDATORS) builtinValidators.set(key, validate);
+    }
+    // 函数可复用，注册表上的诊断包装仍只属于本次注册。
+    this.tools.set(copy.id, { descriptor: copy, handler, validate: { ...validate },
       binding: binding ? { projectRoot: binding.projectRoot, targets: [...binding.targets],
         executableHash: binding.executableHash, configRevision: binding.configRevision, verify: binding.verify } : undefined });
   }

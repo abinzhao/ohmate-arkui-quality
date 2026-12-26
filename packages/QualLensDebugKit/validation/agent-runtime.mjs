@@ -135,6 +135,41 @@ test('shared Runtime preserves source observations and records the exact model s
   assert.notEqual(same.inputHash, other.inputHash, 'config revision belongs to actual input identity');
 });
 
+test('连续离线回合复用固定内置校验器，仍读取本轮工程并拒绝非法参数', async t => {
+  const roots = [];
+  t.after(async () => { await Promise.all(roots.map(root => fs.rm(root, { recursive: true, force: true }))); });
+  const read = name => [tool('source.read', { path: 'sample.ts' }), messages => final([lastCitation(messages)], name)];
+  for (const name of ['first', 'second']) {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-builtin-validation-'));
+    roots.push(root);
+    await fs.writeFile(path.join(root, 'sample.ts'), name);
+  }
+  assert.equal((await run(read('first'), { projectRoot: roots[0] })).status, 'completed');
+  const original = globalThis.Function;
+  let compilations = 0;
+  globalThis.Function = new Proxy(original, {
+    construct(target, args, newTarget) {
+      compilations++;
+      return Reflect.construct(target, args, newTarget);
+    },
+    apply(target, receiver, args) {
+      compilations++;
+      return Reflect.apply(target, receiver, args);
+    }
+  });
+  let current, rejected;
+  try {
+    current = await run(read('second'), { projectRoot: roots[1] });
+    rejected = await run([tool('source.read', { path: 'sample.ts', extra: true }), final()], { projectRoot: roots[1] });
+  } finally { globalThis.Function = original; }
+  assert.equal(current.status, 'completed');
+  assert.match(current.data.steps[0].observation, /second/);
+  assert.doesNotMatch(current.data.steps[0].observation, /first/);
+  assert.equal(rejected.status, 'incomplete');
+  assert.match(rejected.data.steps[0].observation, /TOOL_ARGUMENTS/);
+  assert.equal(compilations, 0, '固定内置工具的校验不应在后续回合重复生成代码');
+});
+
 test('byte-triggered spill includes the complete CJK observation once and keeps it readable', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-cjk-spill-'));
   try {

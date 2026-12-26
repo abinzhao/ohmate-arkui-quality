@@ -4,6 +4,7 @@ import path from 'node:path';
 import JSON5 from 'json5';
 import { contentHash, stableHash, type TextSnapshot } from '@quallens/contracts';
 import { parseApiLevel } from './api-version.js';
+import type { QualityReader } from './quality-inputs.js';
 
 export interface ProjectContext {
   root: string; projectId: string; inputHash: string; status: 'ready' | 'not-project' | 'incomplete';
@@ -38,11 +39,14 @@ interface BuildProfile {
 }
 const excluded = new Set(['build', 'oh_modules', 'node_modules', '.git', '.idea', '.quallens', '.preview', '.test', '.hvigor']);
 const generatedExamples = /(^|\/)src\/main\/ets\/quallens_examples(\/|$)/;
-/** 必须同时满足逻辑路径和实际路径边界；导出计划复用此校验。 */
-export async function withinRoot(root: string, relative: string): Promise<string> {
+function resolveRelative(root: string, relative: string): string {
   if (path.isAbsolute(relative) || relative.split(/[\\/]/).includes('..') || relative.includes('\0'))
     throw Error('PATH: 必须是工程内相对路径');
-  const candidate = path.resolve(root, relative);
+  return path.resolve(root, relative);
+}
+/** 必须同时满足逻辑路径和实际路径边界；导出计划复用此校验。 */
+export async function withinRoot(root: string, relative: string): Promise<string> {
+  const candidate = resolveRelative(root, relative);
   const actualRoot = await fs.realpath(root);
   const actual = await fs.realpath(candidate);
   if (actual !== actualRoot && !actual.startsWith(actualRoot + path.sep)) throw Error('PATH: 实际路径越界');
@@ -64,13 +68,27 @@ function api(value: unknown): number | undefined {
 }
 /** 只返回构建身份，不传播 signingConfigs、权限凭据等无关原始配置。 */
 export async function projectContext(root: string, overrides: Record<string, string> = {}, snapshotsOnly = false): Promise<ProjectContext> {
-  root = path.resolve(root);
+  return readProjectContext(path.resolve(root), overrides, snapshotsOnly);
+}
+
+/** 复用本轮已完成越界和文件类型校验的磁盘配置，不接受调用方覆盖。 */
+export function projectContextFromDiskReads(reader: QualityReader): Promise<ProjectContext> {
+  const diskFiles = new Set(reader.identities.filter(file => file.origin === 'disk' && file.kind === 'text').map(file => file.file));
+  const checked = new Map(reader.files.filter(file => diskFiles.has(file.file)).map(file => [file.file, file]));
+  return readProjectContext(reader.root, {}, true, checked);
+}
+
+async function readProjectContext(root: string, overrides: Record<string, string>, snapshotsOnly: boolean,
+  checked?: ReadonlyMap<string, TextSnapshot>): Promise<ProjectContext> {
   const result: ProjectContext = { root, projectId: contentHash(root), inputHash: '', status: 'ready',
     products: [], modules: [], buildModes: [], productionProducts: [], configurationHashes: {}, missing: [], errors: [],
     configuration: { maxDepth: 5, maxBuildComponents: 80, docsRoots: ['components', 'component', 'utils'], commitPolicy: 'advisory' } };
   const markers = ['build-profile.json5', 'oh-package.json5', 'hvigorfile.ts', 'AppScope/app.json5'];
   for (const marker of markers) {
-    try { const target = await withinRoot(root, marker); if (!(await fs.stat(target)).isFile()) throw Error('NOT_FILE'); }
+    try {
+      if (checked) { if (!checked.has(marker)) throw Error('CONFIG_UNREAD'); }
+      else if (!(await fs.stat(await withinRoot(root, marker))).isFile()) throw Error('NOT_FILE');
+    }
     catch { result.missing.push(marker); }
   }
   if (result.missing.length) { result.status = 'not-project'; result.inputHash = stableHash(result.missing); return result; }
@@ -79,6 +97,14 @@ export async function projectContext(root: string, overrides: Record<string, str
       path.isAbsolute(name) || name.split(/[\\/]/).includes('..') || !/\.(json5|ts)$/.test(name)))
       throw Error('CONFIG: 非法配置快照');
     const load = async (relative: string) => {
+      if (checked) {
+        const snapshot = checked.get(relative);
+        if (!snapshot) throw Error(`CONFIG_UNREAD: ${relative}`);
+        if (Buffer.byteLength(snapshot.text) > 1024 * 1024) throw Error(`CONFIG_SIZE: ${relative}`);
+        const value: unknown = JSON5.parse(snapshot.text);
+        result.configurationHashes[relative] = snapshot.contentHash;
+        return value;
+      }
       // 有界读取器的消费者不能绕过其排除的链接/超限文件，再从磁盘偷偷补读。
       if (snapshotsOnly && !Object.hasOwn(overrides, relative)) throw Error(`CONFIG_UNREAD: ${relative}`);
       const value = await readConfig(root, relative, overrides);
@@ -91,9 +117,12 @@ export async function projectContext(root: string, overrides: Record<string, str
     const app = await load('AppScope/app.json5') as { app?: { bundleType?: unknown } };
     // 元服务在 app.json5 声明 bundleType；保留原值，不推断免安装或上架限制。
     if (typeof app.app?.bundleType === 'string' && app.app.bundleType.trim()) result.bundleType = app.app.bundleType.trim();
-    if (snapshotsOnly && !Object.hasOwn(overrides, 'hvigorfile.ts')) throw Error('CONFIG_UNREAD: hvigorfile.ts');
-    result.configurationHashes['hvigorfile.ts'] = contentHash(overrides['hvigorfile.ts'] ??
-      await fs.readFile(await withinRoot(root, 'hvigorfile.ts'), 'utf8'));
+    if (checked) result.configurationHashes['hvigorfile.ts'] = checked.get('hvigorfile.ts')!.contentHash;
+    else {
+      if (snapshotsOnly && !Object.hasOwn(overrides, 'hvigorfile.ts')) throw Error('CONFIG_UNREAD: hvigorfile.ts');
+      result.configurationHashes['hvigorfile.ts'] = contentHash(overrides['hvigorfile.ts'] ??
+        await fs.readFile(await withinRoot(root, 'hvigorfile.ts'), 'utf8'));
+    }
     for (const product of profile.app?.products ?? []) {
       if (!product.name) { result.errors.push('product 缺少 name'); continue; }
       const targetApi = api(product.targetSdkVersion);
@@ -105,7 +134,8 @@ export async function projectContext(root: string, overrides: Record<string, str
     for (const module of profile.modules ?? []) {
       if (!module.name || !module.srcPath) { result.errors.push('module 缺少 name/srcPath'); continue; }
       try {
-        const moduleRoot = await withinRoot(root, module.srcPath);
+        // 磁盘快照的模块声明已经校验了各级父路径；这里仍拒绝原始 srcPath 越界。
+        const moduleRoot = checked ? resolveRelative(root, module.srcPath) : await withinRoot(root, module.srcPath);
         const modulePath = path.relative(root, moduleRoot).split(path.sep).join('/');
         const declaration = await load(`${modulePath}/src/main/module.json5`) as { module?: { type?: string } };
         if (!declaration.module?.type) throw Error('MODULE_TYPE');
@@ -115,7 +145,8 @@ export async function projectContext(root: string, overrides: Record<string, str
     }
     if (!result.products.length || !result.modules.length) result.missing.push('没有有效 product/module');
     const configFile = path.join(root, 'quallens.config.json5');
-    if (Object.hasOwn(overrides, 'quallens.config.json5') || await fs.lstat(configFile).then(() => true, () => false)) {
+    if (checked ? checked.has('quallens.config.json5') : Object.hasOwn(overrides, 'quallens.config.json5') ||
+      await fs.lstat(configFile).then(() => true, () => false)) {
       const config = await load('quallens.config.json5') as Record<string, unknown>;
       for (const key of ['maxDepth', 'maxBuildComponents'] as const)
         if (config[key] !== undefined) {

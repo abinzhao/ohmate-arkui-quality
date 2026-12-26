@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { contentHash, CORE_VERSION, type QualityRun } from '@quallens/contracts';
+import { contentHash, CORE_VERSION, type QualityRun, type ToolDescriptor } from '@quallens/contracts';
 import { executeTask, finalizeTask, projectTaskReport, KnowledgeIndex, type KnowledgeAccess, SKILL_CATALOG, analyzeDiagnostics, crash,
   queryFaultRules, queryAppGalleryRules, uiDesign,
   trendReport, type AppGalleryData, type UiDesignDocumentSpec, type UiDesignSpec } from '@quallens/core';
@@ -99,10 +99,14 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
   const loadKnowledge = async () => typeof knowledge === 'function' ? knowledge() : knowledge;
   const analyze = options.analysis ?? ((task, payload, signal) => executeTask(task, { ...payload, signal }));
   const add = (id: string, description: string, properties: Record<string, unknown>, required: string[], handler: ToolHandler,
-    timeoutMs = 180000) =>
-    tools.register({ id, version: CORE_VERSION, description,
+    timeoutMs = 180000) => {
+    const descriptor: ToolDescriptor = { id, version: CORE_VERSION, description,
       inputSchema: { type: 'object', additionalProperties: false, properties, required }, outputSchema: {},
-      effect: 'read', requiredCapabilities: [], timeoutMs, outputLimit: 1024 * 1024, resourceLocks: [] }, handler);
+      effect: 'read', requiredCapabilities: [], timeoutMs, outputLimit: 1024 * 1024, resourceLocks: [] };
+    // 页面目标和扩展诊断参数由当前调用决定，沿用注册表内的独立校验。
+    if (input.design || options.allowLargeCrashInputs) tools.register(descriptor, handler);
+    else tools.registerBuiltin(descriptor, handler);
+  };
   if (input.design) {
     // 设计模式只暴露一个结构化工具，避免模型读取工程上下文或把 HTML/CSS 塞进工具参数。
     const target = input.design.targetPageId;

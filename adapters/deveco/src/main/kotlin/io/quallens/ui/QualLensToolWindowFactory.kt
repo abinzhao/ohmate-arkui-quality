@@ -18,9 +18,12 @@ class WorkbenchTitleAction(val actionId: String, zh: String, en: String, icon: S
                            private val run: (AnActionEvent) -> Unit) :
     DumbAwareAction(WorkbenchText.text(zh, en), WorkbenchText.text(zh, en), WorkbenchIcons.get(icon, 16, WorkbenchTokens.headerIcon)) {
     override fun actionPerformed(e: AnActionEvent) = run(e)
+    internal fun presentationState() = visible() to selected()
+
     override fun update(e: AnActionEvent) {
-        e.presentation.isEnabledAndVisible = visible()
-        Toggleable.setSelected(e.presentation, selected())
+        val (shown, checked) = presentationState()
+        e.presentation.isEnabledAndVisible = shown
+        Toggleable.setSelected(e.presentation, checked)
     }
     override fun getActionUpdateThread() = ActionUpdateThread.EDT
 }
@@ -62,13 +65,18 @@ class QualLensToolWindowFactory : ToolWindowFactory, DumbAware {
                 { true }, { panel.page == "settings" }, controller::showSettings)
         )
         toolWindow.setTitleActions(titleActions)
+        var publishedActions = titleActions.map(WorkbenchTitleAction::presentationState)
         panel.navigationListener = { title ->
             // 首页标题与工具窗名称相同；重复展示会被宿主渲染成两次“QualLens”。
             val display = if (title == "QualLens") "" else title
             if (content.displayName != display) { content.displayName = display; content.description = display.ifEmpty { null } }
-            // 非活动宿主不一定消费 ActivityTracker 通知；公开入口为本工具窗显式请求动作刷新。
-            toolWindow.setTitleActions(titleActions)
-            ActivityTracker.getInstance().inc()
+            val state = titleActions.map(WorkbenchTitleAction::presentationState)
+            if (state != publishedActions) {
+                // 非活动宿主仍需显式刷新；仅改标题文字时，保留已注册的动作组。
+                toolWindow.setTitleActions(titleActions)
+                publishedActions = state
+                ActivityTracker.getInstance().inc()
+            }
         }
         toolWindow.setAdditionalGearActions(controller.supportActions())
         controller.initialize()

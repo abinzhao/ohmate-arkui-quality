@@ -172,6 +172,7 @@ QualLens 的四项核心能力固定，适用于所有迭代、发行和验收�
 - **发行准备与执行**：候选与正式各用绑定版本、提交、发行说明、渠道和产物哈希的准备回执，正式保留完整 CI、宿主/设备、性能、独立复核门禁。真实 TTY 下的 `release:all --apply`、`release:atomgit --apply`、`publish:dist --apply` 只消费已冻结的准备回执；缺证或身份失配先返回准备，不在执行阶段重建或重跑门禁。逐目标核对实际发布结果，单平台成功不代表整批完成。
 - 构建、发行打包及读取发行资源的验证必须串行；build:ide内含bundleCore，共用build/node，不与build:node或--bundle验收并行。
 - 0.8 起完整发行检查必须复算 REL-01 清单：`pnpm performance:gate --release <清单>` 按同一候选与同条件基线核对原始证据，缺测或身份失配返回 2，齐备但不达标返回 1，齐备且达标返回 0。专项或仅从源码构建的诊断样本不能替代发行结论；宿主专项与长测必须串行使用唯一验证工程。
+- REL-01 离线 Agent 本地峰值上限为 30 ms，工具调度 P95 取 50 ms 与同条件基线 P95 的 110% 中较小值。DevEco EDT 峰值上限为 100 ms；首屏和取消耗时仍同时受绝对上限与相对上限约束。指标细节见 [性能与稳定性验证](docs/performance.md)。
 - `scripts/build-knowledge.mjs` 校验并读取仓库内知识快照。维护者仅通过 `pnpm knowledge:import <资料目录>` 显式更新来源；同时提交快照与清单，不手改生成数据。跳过依赖、生成索引、操作脚本和符号链接；拒绝正文中的 LFS 指针，保留收录/跳过清单。压缩包24MiB/解压100MiB上限。错误码按压缩分组索引，普通查询只解压命中分组，覆盖统计只读目录，完整目录按原顺序读取；每次查询或完整读取的分组解压总预算为64MiB，保留旧包读取兼容。
 - `scripts/build-kit.mjs` 在唯一工程 `packages/QualLensDebugKit` 用官方 CLI 构建 debugkit HAR，缓存核对源码/工具/插件身份及 HAR hash；不复制第二个 HarmonyOS 工程。
 - `scripts/package-dist.mjs` 校验实际文件、manifest、内嵌资源与包身份，拒绝缺失、过期或多余内容。

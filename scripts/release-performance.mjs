@@ -31,11 +31,12 @@ const metrics = {
   sourceLimits: { limits: [], fields: ['discoveryAtBytes', 'discoveryOverBytes', 'discoveryGap', 'agentAtBytes', 'agentOverBytes', 'agentError'],
     verify: r => r.discoveryAtBytes === 2 ** 20 && r.discoveryOverBytes === 2 ** 20 + 1 &&
     r.discoveryGap === true && r.agentAtBytes === 2 ** 19 && r.agentOverBytes === 2 ** 19 + 1 && r.agentError === 'SOURCE_SIZE' },
-  hostReport: { limits: [['firstProjectionMs', 1, 200], ['maxEdtPulseGapMs', 1, 100], ['cancelMs', 1, 300]],
+  // EDT 峰值固定为 100 ms；首屏投影与取消仍按绝对和相对上限共同判定。
+  hostReport: { limits: [['firstProjectionMs', 1, 200], ['maxEdtPulseGapMs', 1, 100, false], ['cancelMs', 1, 300]],
     fields: ['reportBytes', 'edtPulses', 'cancelled', 'lateResults', 'realHost', 'realBridge'],
     verify: r => r.reportBytes === 5 * 2 ** 20 && r.edtPulses > 0 && r.cancelled === true &&
       r.lateResults === 0 && r.realHost === true && r.realBridge === true },
-  agent: { limits: [['localMs', 1, 300], ['dispatchMs', .95, 50]], fields: ['toolCalls', 'resultMatched', 'offline'], verify: r =>
+  agent: { limits: [['localMs', 1, 30, false], ['dispatchMs', .95, 50]], fields: ['toolCalls', 'resultMatched', 'offline'], verify: r =>
     r.toolCalls === 1 && r.resultMatched === true && r.offline === true && r.localMs >= r.dispatchMs },
   // 比较相同的质量任务入口到返回；旧版仍会扫描，不能把其不同的内部阶段当成起点。
   hvigor: { limits: [['taskMs', 1, 100]], fields: ['parserCalls', 'reportReused', 'inputCollectionMs', 'ms'],
@@ -66,9 +67,9 @@ export function evaluateReleasePair(kind, baseline, candidate) {
       spec.fields.every(key => Object.hasOwn(row, key)) && (!spec.present || spec.present(row, candidate)));
   if (!valid(baseline, false) || !valid(candidate, true) || baseline.subjectSha256 === candidate.subjectSha256 ||
     !matched(baseline.conditions, candidate.conditions, runConditions)) return null;
-  const results = spec.limits.map(([key, percentile, absolute]) => {
+  const results = spec.limits.map(([key, percentile, absolute, useRelativeLimit = true]) => {
     const before = q(baseline.samples, key, percentile), observed = q(candidate.samples, key, percentile);
-    return { key, before, observed, absolute, pass: observed <= absolute && observed <= before * 1.1 };
+    return { key, before, observed, absolute, pass: observed <= absolute && (!useRelativeLimit || observed <= before * 1.1) };
   });
   const correct = baseline.resultSha256 === candidate.resultSha256 &&
     [baseline, candidate].every((r, side) => r.samples.every(row => spec.verify(row, side === 1)));

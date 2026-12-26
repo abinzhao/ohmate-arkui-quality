@@ -249,6 +249,51 @@ test('两小时宿主门禁不信任旧通过标记，且从同一进程的原�
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
 
+test('REL-01 仅将宿主 EDT 最大间隔按固定 100 ms 判定', () => {
+  const h = char => char.repeat(64);
+  const conditions = {machineSha256: h('1'), sdkSha256: h('2'), fixtureSha256: h('3'), validationSha256: h('4')};
+  const run = (char, maxEdtPulseGapMs, overrides = {}) => ({
+    schemaVersion: 'quallens.release-performance-run/1', metric: 'hostReport', warmup: 1,
+    resultSha256: h('a'), subjectSha256: h(char), conditions: {...conditions},
+    samples: Array.from({length: 30}, (_, i) => ({round: i + 1, reportBytes: 5 * 2 ** 20, edtPulses: 3,
+      cancelled: true, lateResults: 0, realHost: true, realBridge: true, firstProjectionMs: 50, cancelMs: 1,
+      maxEdtPulseGapMs: i === 29 ? maxEdtPulseGapMs : 20, ...overrides}))
+  });
+  const baseline = run('b', 30);
+  const compare = (gap, overrides) => evaluateReleasePair('hostReport', baseline, run('c', gap, overrides));
+  assert.equal(compare(100).code, 0, 'EDT 不再受基线 30 ms × 110% 限制');
+  assert.equal(compare(100.001).code, 1, '超过 100 ms 即失败');
+  const higherBaseline = evaluateReleasePair('hostReport', run('b', 120), run('c', 100.001));
+  assert.equal(higherBaseline.code, 1, '较慢基线不能放宽固定上限');
+  for (const [key, value] of [['firstProjectionMs', 56], ['cancelMs', 1.11]]) {
+    const result = compare(99, {[key]: value});
+    assert.equal(result.code, 1);
+    assert.deepEqual(result.results.filter(row => !row.pass).map(row => row.key), [key]);
+  }
+  assert.equal(compare(90, {lateResults: 1}).correct, false);
+});
+
+test('REL-01 仅将离线 Agent 本地耗时峰值按固定 30 ms 判定', () => {
+  const h = char => char.repeat(64);
+  const conditions = {machineSha256: h('1'), sdkSha256: h('2'), fixtureSha256: h('3'), validationSha256: h('4')};
+  const run = (char, peak, overrides = {}) => ({
+    schemaVersion: 'quallens.release-performance-run/1', metric: 'agent', warmup: 1,
+    resultSha256: h('a'), subjectSha256: h(char), conditions: {...conditions},
+    samples: Array.from({length: 30}, (_, i) => ({round: i + 1, localMs: i === 29 ? peak : 10,
+      dispatchMs: 2, toolCalls: 1, resultMatched: true, offline: true, ...overrides}))
+  });
+  const baseline = run('b', 12);
+  const compare = (peak, overrides) => evaluateReleasePair('agent', baseline, run('c', peak, overrides));
+  assert.equal(compare(30).code, 0, '本地峰值不再受基线 12 ms × 110% 限制');
+  const above = evaluateReleasePair('agent', run('b', 40), run('c', 30.001));
+  assert.equal(above.code, 1);
+  assert.deepEqual(above.results.filter(row => !row.pass).map(row => row.key), ['localMs']);
+  const slowDispatch = compare(30, {dispatchMs: 2.201});
+  assert.equal(slowDispatch.code, 1);
+  assert.deepEqual(slowDispatch.results.filter(row => !row.pass).map(row => row.key), ['dispatchMs']);
+  assert.equal(compare(30, {resultMatched: false}).correct, false);
+});
+
 test('REL-01 使用同一 Hvigor 任务边界，但只有候选必须完全跳过解析', () => {
   const h = char => char.repeat(64);
   const run = (char, row) => ({

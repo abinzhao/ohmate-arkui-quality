@@ -94,7 +94,10 @@ class ComposerPanel @JvmOverloads constructor(private val submit: () -> Unit, pr
     }
     val choices = TaskCommand.choices
     val task = JComboBox(choices.keys.toTypedArray()).apply { name = "quallens.task-choice" }
-    val send = WorkbenchStyles.primary(WorkbenchStyles.icon(WorkbenchIcons.get("arrow-up", 16, WorkbenchStyles.onAccent),
+    private val sendIcon = WorkbenchIcons.get("arrow-up", 16, WorkbenchStyles.onAccent)
+    private val disabledSendIcon by lazy { WorkbenchIcons.get("arrow-up", 16, WorkbenchStyles.tertiary) }
+    private val stopIcon by lazy { WorkbenchIcons.get("stop", 12, WorkbenchStyles.onAccent) }
+    val send = WorkbenchStyles.primary(WorkbenchStyles.icon(sendIcon,
         WorkbenchText.text("发送 · Enter", "Send · Enter"), "quallens.execute") { primaryAction() }).apply {
         putClientProperty("quallens.idle-primary", true); putClientProperty("quallens.compact", Dimension(32, 32))
         border = JBUI.Borders.empty()
@@ -780,7 +783,11 @@ class ComposerPanel @JvmOverloads constructor(private val submit: () -> Unit, pr
         send.name = if (stopping) "quallens.stop" else "quallens.execute"
         val tone = if (stopping || send.isEnabled) WorkbenchStyles.onAccent else WorkbenchStyles.tertiary
         send.foreground = tone
-        send.icon = WorkbenchIcons.get(if (stopping) "stop" else "arrow-up", if (stopping) 12 else 16, tone)
+        send.icon = when {
+            stopping -> stopIcon
+            send.isEnabled -> sendIcon
+            else -> disabledSendIcon
+        }
         send.toolTipText = if (stopping) WorkbenchText.text("停止当前任务", "Stop current task")
             else WorkbenchText.text("Enter 发送；Shift+Enter 换行", "Enter sends; Shift+Enter for a new line")
         send.accessibleContext.accessibleName = if (stopping) WorkbenchText.text("停止当前任务", "Stop current task") else WorkbenchText.text("发送", "Send")

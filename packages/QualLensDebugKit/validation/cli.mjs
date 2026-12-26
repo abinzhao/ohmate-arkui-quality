@@ -1293,6 +1293,9 @@ test('Hvigor distinguishes unknown products, missing selection and invalid confi
       { name: 'default', applyToProducts: ['default', 'review'] }
     ] }] }));
     await assert.rejects(run(), /多产品.*选择产品.*default.*review/);
+    const profile = (await fs.readFile(configFile, 'utf8')).replace('./entry', 'missing/../entry');
+    await fs.writeFile(configFile, profile);
+    await assert.rejects(run(), /配置不完整.*模块路径/);
     await fs.writeFile(configFile, '{ app:');
     await assert.rejects(run('missing-release'), /配置不完整.*build-profile\.json5/);
     await assert.rejects(fs.stat(reportDirectory), { code: 'ENOENT' });
@@ -1346,7 +1349,14 @@ module.exports = { ...real, count: () => calls, createSourceFile(...args) { call
     const artifacts = ['scan.json', 'scan.cache.json', 'scan.md', 'scan.junit.xml', 'scan.sarif'];
     const originalOutputs = await Promise.all(artifacts.map(name => fs.readFile(path.join(output, name))));
     await Promise.all(artifacts.map(name => fs.utimes(path.join(output, name), roundedSecond, roundedSecond)));
-    await verify(false);
+    const realpath = fs.realpath;
+    let profileChecks = 0;
+    fs.realpath = function (file, ...args) {
+      if (file === path.join(root, 'build-profile.json5')) profileChecks++;
+      return realpath.call(this, file, ...args);
+    };
+    try { await verify(false); } finally { fs.realpath = realpath; }
+    assert.equal(profileChecks, 4, '热任务保留两次受保护读取的前后路径校验');
     assert.deepEqual(await Promise.all(artifacts.map(async name => (await fs.stat(path.join(output, name))).mtimeMs)),
       artifacts.map(() => roundedSecond.getTime()), 'a cache hit must leave identical artifacts untouched');
     await fs.unlink(path.join(output, 'scan.md'));
