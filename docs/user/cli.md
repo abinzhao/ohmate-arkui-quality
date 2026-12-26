@@ -1,6 +1,6 @@
 # QualLens CLI 使用指南
 
-以下以 QualLens 0.8.6-rc.2 本地候选为例。
+以下以 QualLens 0.8.6 本地发行包为例。
 
 ## 目录
 
@@ -32,10 +32,10 @@ npm install --global --ignore-scripts @quallens/cli
 quallens --version
 ```
 
-离线安装可从本地候选目录 `dist/quallens-0.8.6-rc.2/` 取包；已发布版本见 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases)。在包所在目录执行：
+离线安装可从本地发行包目录 `dist/quallens-0.8.6/` 取包；已发布版本见 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases)。在包所在目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.8.6-rc.2.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.8.6.tgz
 quallens --version
 quallens --help
 ```
@@ -47,7 +47,7 @@ quallens --help
 ```sh
 ql_prefix=$(mktemp -d)
 npm install --offline --ignore-scripts --no-audit --no-fund \
-  --global --prefix "$ql_prefix" ./quallens-cli-0.8.6-rc.2.tgz
+  --global --prefix "$ql_prefix" ./quallens-cli-0.8.6.tgz
 "$ql_prefix/bin/quallens" --version
 ```
 
