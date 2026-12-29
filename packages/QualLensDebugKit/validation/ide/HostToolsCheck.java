@@ -1550,6 +1550,7 @@ public class HostToolsCheck {
     }
 
     private static int largeReportRound;
+
     private static void largeReportStage(String stage, Map<String, Object> evidence) throws Exception {
         evidence.put("stage", stage);
         Files.writeString(outputPath.resolve("large-report-sample.json"), new com.google.gson.Gson().toJson(evidence) + "\n");
@@ -1579,6 +1580,9 @@ public class HostToolsCheck {
         var started = new java.util.concurrent.atomic.AtomicLong();
         var maxGap = new java.util.concurrent.atomic.AtomicLong();
         var pulseCount = new java.util.concurrent.atomic.AtomicInteger();
+        var selectedAt = new java.util.concurrent.atomic.AtomicLong();
+        var reportOpenedAt = new java.util.concurrent.atomic.AtomicLong();
+        var collectors = java.lang.management.ManagementFactory.getGarbageCollectorMXBeans();
         var timer = ui(() -> {
             var last = new java.util.concurrent.atomic.AtomicLong(System.nanoTime());
             var poll = new javax.swing.Timer(8, e -> {
@@ -1619,20 +1623,32 @@ public class HostToolsCheck {
             taskType.getMethod("setStatus", String.class).invoke(task, status);
             taskType.getMethod("setResult", com.google.gson.JsonObject.class).invoke(task, report);
             largeReportStage("projection", evidence);
+            long gcCountBefore = collectors.stream().mapToLong(java.lang.management.GarbageCollectorMXBean::getCollectionCount).sum();
+            long gcTimeBefore = collectors.stream().mapToLong(java.lang.management.GarbageCollectorMXBean::getCollectionTime).sum();
             ui(() -> {
                 maxGap.set(0); pulseCount.set(0);
                 started.set(System.nanoTime());
                 controller.getClass().getMethod("selectTask", taskType).invoke(controller, task);
+                selectedAt.set(System.nanoTime());
                 controller.getClass().getMethod("showFullReport").invoke(controller);
+                reportOpenedAt.set(System.nanoTime());
                 return null;
             });
             long projection = shown.get(20, TimeUnit.SECONDS);
+            long gcCountAfter = collectors.stream().mapToLong(java.lang.management.GarbageCollectorMXBean::getCollectionCount).sum();
+            long gcTimeAfter = collectors.stream().mapToLong(java.lang.management.GarbageCollectorMXBean::getCollectionTime).sum();
             var listSize = ui(() -> ((JList<?>) named(root(), "quallens.findings", true)).getModel().getSize());
             var size = report.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
             evidence.putAll(Map.of("reportBytes", size, "findings", report.getAsJsonArray("findings").size(),
                 "evidenceEntries", report.getAsJsonArray("evidence").size(), "bridgeMs", transport.get() / 1e6,
                 "firstProjectionMs", projection / 1e6, "maxEdtPulseGapMs", maxGap.get() / 1e6,
                 "edtPulses", pulseCount.get(), "firstPageRows", listSize, "scopeCount", report.getAsJsonArray("scope").size(), "status", status));
+            // 只记阶段，不改变首行可见条件或计分区间。GC 计数覆盖相邻采样点之间的整个 JVM。
+            evidence.put("projectionStages", Map.of(
+                "selectTaskMs", (selectedAt.get() - started.get()) / 1e6,
+                "showFullReportMs", (reportOpenedAt.get() - selectedAt.get()) / 1e6,
+                "afterOpenToVisibleMs", (started.get() + projection - reportOpenedAt.get()) / 1e6,
+                "gcCollections", gcCountAfter - gcCountBefore, "gcCollectionTimeMs", gcTimeAfter - gcTimeBefore));
             largeReportStage("first-projection", evidence);
             check(pressure ? size > 8 * 1024 * 1024 : size == 5 * 1024 * 1024, "unexpected report size: " + size);
             // 在原计时点保留冷态间隔，完成内容和路由断言后再应用相同的硬门槛。
@@ -2062,6 +2078,13 @@ public class HostToolsCheck {
         }
         if (args.length == 4 && Set.of("large-report", "pressure-report", "large-report-perf", "large-report-perf-v071").contains(args[3])) {
             if (args[3].startsWith("large-report-perf")) {
+                var project = Arrays.stream(ProjectManager.getInstance().getOpenProjects())
+                    .filter(p -> projectPath.toString().equals(p.getBasePath())).findFirst().orElseThrow();
+                // 热态配对不与 DevEco 首次索引重叠；索引期间的独立回归仍走 large-report-indexing。
+                awaitFor("initial DevEco indexes ready before hot report sampling", 150,
+                    () -> !com.intellij.openapi.project.DumbService.isDumb(project));
+                Files.writeString(outputPath.resolve("report-index-ready.json"), new com.google.gson.Gson().toJson(Map.of(
+                    "indexing", false, "observedAt", java.time.Instant.now().toString())) + "\n");
                 var samples = new java.util.ArrayList<Map<String, Object>>();
                 for (int i = 0; i <= 30; i++) {
                     largeReportRound = i;
@@ -2117,7 +2140,8 @@ public class HostToolsCheck {
             return;
         }
         if (args.length == 4 && args[3].equals("workbench-scan")) {
-            workbenchProjectScan(projectPath, true, true, false, false);
+            workbenchProjectScan(projectPath, true, true, false, true, null, true);
+            passed.add("cold scan: first report supports Quick Fix preview, definition, references and callers");
             workbenchNativeMenu(null);
             var deepRoot = deepDocsRoot(projectPath);
             try {
@@ -2125,10 +2149,12 @@ public class HostToolsCheck {
                 var directory = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(deepRoot);
                 check(directory != null && directory.isDirectory(), "DevEco must observe the documentation fixture before deletion");
                 workbenchReturn();
-                workbenchProjectScan(projectPath, true, false, false, true, directory);
+                workbenchProjectScan(projectPath, true, false, false, false, directory);
             } finally { cleanDeepDocs(deepRoot); }
             verifyDependencyLockRefresh(projectPath);
             verifyScanInputCancellation(projectPath);
+            workbenchProjectScan(projectPath);
+            passed.add("check: a fresh real scan and its navigation actions recover after cancellation");
             return;
         }
         if (args.length == 4 && Set.of("workbench", "soak-workbench", "soak-workbench-legacy", "workbench-docs-trace", "soak-workbench-docs-trace").contains(args[3])) {
@@ -3389,7 +3415,8 @@ public class HostToolsCheck {
     }
 
     private static void verifyDependencyLockRefresh(Path projectPath) throws Exception {
-        var path = projectPath.resolve("oh-package-lock.json5");
+        String relative = "oh-package-lock.json5";
+        var path = projectPath.resolve(relative);
         var file = LocalFileSystem.getInstance().findFileByNioFile(path);
         check(file != null && file.isValid(), "DevEco must have observed the root lockfile");
         var controller = ui(() -> field(root(), "controller"));
@@ -3421,6 +3448,7 @@ public class HostToolsCheck {
             refreshLock(file, touched.toMillis());
             check(Arrays.equals(original, Files.readAllBytes(path)) && eligible(service, report),
                 "timestamp-only lock refresh must keep the completed project report eligible");
+            passed.add("dependencies: " + relative + " · duplicate refresh and timestamp only · report current");
             byte[] edited = original.clone();
             check(edited[0] == '{' && edited[1] == '\n', "expected a formatted fixture lockfile");
             edited[1] = ' ';
@@ -3428,8 +3456,20 @@ public class HostToolsCheck {
             var editedTime = java.nio.file.attribute.FileTime.fromMillis(touched.toMillis() + 2000);
             Files.setLastModifiedTime(path, editedTime);
             refreshLock(file, editedTime.toMillis());
-            check(!eligible(service, report), "same-size lockfile edit must invalidate the completed project report");
-            passed.add("check: duplicate callbacks and timestamp-only refresh kept the report eligible; same-size byte change invalidated it");
+            check(eligible(service, report), "an equivalent lockfile rewrite must keep the completed project report eligible");
+            passed.add("dependencies: " + relative + " · equivalent serialization · report current");
+            var serialized = new String(edited, java.nio.charset.StandardCharsets.UTF_8);
+            String location = "hamock-1.0.0.har";
+            check(serialized.indexOf(location) >= 0 && serialized.indexOf(location) == serialized.lastIndexOf(location),
+                "expected one resolved package location in the fixture lockfile");
+            var changed = serialized.replace(location, "hamock-1.0.1.har");
+            Files.writeString(path, changed);
+            check(Files.size(path) == original.length, "the resolution change must preserve file length");
+            var changedTime = java.nio.file.attribute.FileTime.fromMillis(editedTime.toMillis() + 2000);
+            Files.setLastModifiedTime(path, changedTime);
+            refreshLock(file, changedTime.toMillis());
+            check(!eligible(service, report), "a changed package location must invalidate the completed project report");
+            passed.add("dependencies: " + relative + " · changed package resolution · old report blocked");
         } finally {
             Files.write(path, original);
             Files.setLastModifiedTime(path, originalTime);
@@ -3452,6 +3492,12 @@ public class HostToolsCheck {
 
     private static void workbenchProjectScan(Path projectPath, boolean verifyFullReport, boolean verifyDeferredReport,
                                               boolean legacyBaseline, boolean verifyUnopened, VirtualFile delayedDocsDeletion) throws Exception {
+        workbenchProjectScan(projectPath, verifyFullReport, verifyDeferredReport, legacyBaseline, verifyUnopened, delayedDocsDeletion, false);
+    }
+
+    private static void workbenchProjectScan(Path projectPath, boolean verifyFullReport, boolean verifyDeferredReport,
+                                              boolean legacyBaseline, boolean verifyUnopened, VirtualFile delayedDocsDeletion,
+                                              boolean verifyColdSymbols) throws Exception {
         var project = Arrays.stream(ProjectManager.getInstance().getOpenProjects())
             .filter(p -> projectPath.toString().equals(p.getBasePath())).findFirst().orElseThrow();
         var manager = FileEditorManager.getInstance(project);
@@ -3618,8 +3664,8 @@ public class HostToolsCheck {
             return null;
         });
         await("project scan result list restored", () -> named(root(), "quallens.check-findings", true) != null);
-        // 冷启动可能仍在同步依赖。首轮验证报告挂载和跳转；符号查询放在独立的复用轮完整检查。
-        if (verifyDeferredReport) return;
+        // 全工作台场景会在复用轮检查符号，冷开专项直接对第一份报告验证。
+        if (verifyDeferredReport && !verifyColdSymbols) return;
         var symbolRow = openProjectFinding("entry/src/main/ets/components/LabExamples.ets", "ARKUI-STATE-FANOUT",
             report.getAsJsonArray("findings").size());
         await("symbol finding detail", () -> named(root(), "quallens.check-jump", true) != null);

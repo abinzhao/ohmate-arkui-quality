@@ -362,7 +362,9 @@ function smoke() {
   locate('lab-section-performance');
   tap('lab-work-cpu', true);
   top();
-  assert.ok(read().some(n => n.text?.includes('cpu:')), 'CPU workload must publish its measured result');
+  // 结果卡展示本地化名称和实测耗时，旧内部标识已不再出现在界面。
+  locateWhere(n => /^(?:CPU 短时负载|Short CPU load) · \d+(?:\.\d+)? ms$/.test(n.text ?? ''),
+    'measured CPU workload duration');
   record('lab-bounded-cpu');
   screenshot('fault-lab');
   tap('lab-section-components', true);

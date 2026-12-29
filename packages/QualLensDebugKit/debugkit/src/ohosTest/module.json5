@@ -2,8 +2,17 @@
   "module": {
     "name": "debugkit_test",
     "type": "feature",
-    "deviceTypes": ["phone"],
+    "mainElement": "WindowDesignTestAbility",
+    "deviceTypes": ["phone", "tablet", "2in1"],
     "deliveryWithInstall": true,
-    "installationFree": false
+    "installationFree": false,
+    "pages": "$profile:window_test_pages",
+    "abilities": [{
+      "name": "WindowDesignTestAbility",
+      "srcEntry": "./ets/testability/WindowDesignTestAbility.ets",
+      "startWindowIcon": "$media:layered_image",
+      "startWindowBackground": "$color:window_test_background",
+      "exported": false
+    }]
   }
 }

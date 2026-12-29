@@ -1,5 +1,9 @@
 package io.quallens.service
 
+import com.google.gson.JsonArray
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import io.quallens.bridge.Protocol
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
@@ -56,11 +60,36 @@ object QualityInputFiles {
         val text = if (archive) null else bytes.toString(Charsets.UTF_8)
         return text to (text?.let(Protocol::hash) ?: Protocol.hash(bytes))
     }
-    /** 必须匹配本轮刷新观测的磁盘元数据；仅时间变化不足以判定内容是否变化。 */
+    /** 核对磁盘元数据后比较依赖图；无法解析时保留字节级判断。 */
     fun dependencyHash(root: Path, relative: String, bytes: Long, timestamp: Long): String? = runCatching {
         require(dependencies(relative) && bytes in 0..1024L * 1024) { "SIZE" }
-        Protocol.hash(readBytes(root, relative, bytes, timestamp))
+        val raw = readBytes(root, relative, bytes, timestamp)
+        val canonical = runCatching {
+            val lock = JsonParser.parseString(raw.toString(Charsets.UTF_8)).asJsonObject
+            check(lock.get("lockfileVersion").asInt in 2..3)
+            val packages = lock.getAsJsonObject("packages")
+            packages.entrySet().forEach { (_, value) ->
+                if (value.isJsonObject) {
+                    val pkg = value.asJsonObject
+                    val bookkeeping = pkg.get("maskedByOverrideDependencyMap")
+                    // 本地包的这项记录不改变 specifier、实际路径或包内容；其它输入照常纳入比较。
+                    if (pkg.get("registryType")?.takeIf { it.isJsonPrimitive }?.asString == "local" &&
+                        bookkeeping?.isJsonPrimitive == true && bookkeeping.asJsonPrimitive.isBoolean) {
+                        pkg.remove("maskedByOverrideDependencyMap")
+                    }
+                }
+            }
+            ordered(lock).toString()
+        }.getOrNull()
+        if (canonical == null) "raw:" + Protocol.hash(raw) else "lock:" + Protocol.hash(canonical)
     }.getOrNull()
+    private fun ordered(value: JsonElement): JsonElement = when {
+        value.isJsonObject -> JsonObject().apply {
+            value.asJsonObject.entrySet().sortedBy { it.key }.forEach { (key, item) -> add(key, ordered(item)) }
+        }
+        value.isJsonArray -> JsonArray().apply { value.asJsonArray.forEach { add(ordered(it)) } }
+        else -> value
+    }
     private fun readBytes(root: Path, relative: String, expectedBytes: Long, timestamp: Long? = null): ByteArray {
         val target = guarded(root, relative)
         val before = Files.readAttributes(target, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)

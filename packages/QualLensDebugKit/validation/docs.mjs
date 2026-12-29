@@ -14,18 +14,19 @@ import { exampleCompilePlan, attributeExampleBuild, recordExampleCompilation, ve
 import * as compiler from '../../hvigor-plugin/src/examples.ts';
 
 // Real docs extraction over this project's components/utils. Compilation itself runs only with --live-build.
+const fixtureProject = path.resolve('packages/QualLensDebugKit');
 const projectAt = process.argv.indexOf('--project');
-const project = path.resolve(projectAt >= 0 ? process.argv[projectAt + 1] : 'packages/QualLensDebugKit');
 if (projectAt >= 0 && (!process.argv[projectAt + 1] || !process.argv.includes('--live-build')))
   throw Error('A real --project requires --live-build');
+const project = projectAt >= 0 ? path.resolve(process.argv[projectAt + 1]) : fixtureProject;
 
 const cacheDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-docs-suite-'));
 after(() => fs.rm(cacheDirectory, { recursive: true, force: true }));
 
 test('单文件文档不把未选择的页面或卡片当作缺失', async () => {
   const file = 'entry/src/main/ets/components/LabExamples.ets';
-  const text = await fs.readFile(path.join(project, file), 'utf8');
-  const input = { projectRoot: project, files: [{ file, text, revision: 'single', contentHash: contentHash(text) }],
+  const text = await fs.readFile(path.join(fixtureProject, file), 'utf8');
+  const input = { projectRoot: fixtureProject, files: [{ file, text, revision: 'single', contentHash: contentHash(text) }],
     cacheDirectory };
   const single = await executeTask('docs', { ...input, scanScope: 'current-file' });
   assert.equal(single.status, 'completed', single.missing.join('; '));
@@ -41,7 +42,7 @@ test('公共欠账独立计算说明和可编译示例，保留受控重导出�
   const snapshot = (file, text) => ({ file, text, revision: 'fixture', contentHash: contentHash(text) });
   const file = 'entry/src/main/ets/components/Public.ets';
   const entry = 'entry/src/main/ets/components/Index.ets';
-  const run = await docs({ projectRoot: project, targetApi: 26, files: [
+  const run = await docs({ projectRoot: project, targetApi: 24, files: [
     snapshot(file, `/** 展示公开组件。 */
       @Component export struct Legacy { @Prop caption: string = 'seed'; build() { Text(this.caption) } }
       @ComponentV2 export struct Required { @BuilderParam @Require content: () => void; build() { this.content() } }
@@ -62,8 +63,14 @@ test('公共欠账独立计算说明和可编译示例，保留受控重导出�
   const sample = run.data.examples.find(item => item.symbolId === slot.id);
   const sdk = compiler.exampleCompilerSdk({ sdkInfo: 'false:26:26.0.0.105:Release', compileSdkVersion: 26,
     compatibleSdkVersion: 20, etsLoaderVersion: '26.0.0.105', etsLoaderReleaseType: 'Release' });
-  recordExampleCompilation(run, [sample], { targetApi: 26, sdk, exitCode: 0 }, '');
+  const receipt = recordExampleCompilation(run, [sample], { targetApi: 24, sdk, exitCode: 0 }, '');
   assert.equal(run.data.debt.rows.find(item => item.id === slot.id).exampleStatus, 'passed');
+  assert.equal(receipt.targetApi, 24);
+  assert.equal(receipt.sdk.compileApi, 26);
+  receipt.targetApi = 25;
+  renderDocsOutputs(run);
+  assert.equal(run.data.debt.rows.find(item => item.id === slot.id).exampleStatus, 'stale');
+  receipt.targetApi = 24;
   sample.text += '\n// changed example';
   renderDocsOutputs(run);
   assert.equal(run.data.debt.rows.find(item => item.id === slot.id).exampleStatus, 'stale');
@@ -347,7 +354,9 @@ test('Markdown keeps the same source version and return contract as the machine 
 async function compileHere(run, symbolIds) {
   if (process.argv.includes('--production-compiler')) {
     const built = await verifyExamples(project, run, { product: 'default', buildMode: 'debug', symbolIds });
-    assert.equal(built.environment.sdk.status, 'observed', 'production compilation must record the actual SDK');
+    assert.equal(built.environment.sdk.status, 'observed', '实编没有可核对的 SDK：\n' +
+      redact(built.log.replace(/\u001b\[[0-9;]*m/g, '')).split('\n')
+        .filter(line => /ERROR|Error Message|FATAL|Unable|not found|BUILD FAILED/i.test(line)).slice(0, 16).join('\n'));
     assert.equal(built.environment.inputHash, run.inputHash, 'receipt must bind the docs input');
     return { exitCode: built.exitCode, log: built.log, firstErrors: built.environment.firstErrors };
   }
@@ -454,15 +463,26 @@ if (projectAt >= 0) {
     }
     assert.equal(result.exitCode, 0, result.log.split('\n').filter(line => /ERROR|error:/.test(line)).slice(0, 20).join('\n'));
     assert.equal(manifest.summary.examples.failed + manifest.summary.examples.unverified, 0);
+    assert.equal(manifest.debt.summary.compiledExamples, manifest.summary.examples.passed,
+      'the displayed per-symbol statuses must agree with the real build receipt');
     console.log(JSON.stringify({ project: path.basename(project), inputHash: run.inputHash,
       exitCode: result.exitCode, summary: manifest.summary, compilation: run.environment.exampleCompilation }));
     const broken = await generate();
     const target = broken.data.examples.find(example => example.status !== 'unsupported');
     assert.ok(target);
-    target.text = target.text.replace('build() {', "private broken: number = 'not a number';\n  build() {");
+    const injectedLine = injectTypeError(target);
     const failed = await compileHere(broken);
     assert.notEqual(failed.exitCode, 0);
     assert.equal(target.status, 'failed');
+    const first = failed.firstErrors.find(item => item.symbolId === target.symbolId);
+    assert.equal(first?.file, target.file);
+    assert.equal(first?.line, injectedLine);
+    const row = broken.data.debt.rows.find(item => item.id === target.symbolId);
+    assert.equal(row?.exampleStatus, 'failed');
+    assert.equal(row?.firstError?.file, target.file);
+    assert.ok(row.file.startsWith('entry/') || row.file.includes('/src/main/ets/'));
+    console.log(JSON.stringify({ scenario: 'consumer-negative', exitCode: failed.exitCode, inputHash: broken.inputHash,
+      compilerError: first, source: row.file }));
   });
 } else {
 test('required literal-union parameters receive a declared literal instead of an unsupported placeholder', async () => {
@@ -788,6 +808,76 @@ export function b3WithCallback(value: B3Value, respond: (size: number) => void):
       assert.equal(await fs.readFile(file, 'utf8'), text, '并发改动时保留现场源文件');
       await fs.unlink(file);
     }
+  }
+});
+
+if (process.argv.includes('--live-build') && process.argv.includes('--production-compiler') && projectAt < 0)
+test('真实 Entry 经本地 HAR 编译两跳依赖并保留类型缺证', async () => {
+  const relative = 'entry/src/main/ets/components/Qd08RelayContract.ets';
+  const relay = path.join(project, 'qd08relay');
+  const directories = [], changes = [];
+  async function createDirectory(file) {
+    await fs.mkdir(file);
+    directories.push(file);
+  }
+  async function write(file, text, before) {
+    await fs.writeFile(file, text, { flag: before === undefined ? 'wx' : 'w' });
+    changes.push({ file, text, before });
+  }
+  try {
+    await createDirectory(relay);
+    await createDirectory(path.join(relay, 'src'));
+    await createDirectory(path.join(relay, 'src/main'));
+    await write(path.join(relay, 'build-profile.json5'), await fs.readFile(path.join(project, 'largefixture/build-profile.json5'), 'utf8'));
+    await write(path.join(relay, 'hvigorfile.ts'), await fs.readFile(path.join(project, 'largefixture/hvigorfile.ts'), 'utf8'));
+    await write(path.join(relay, 'oh-package.json5'), JSON.stringify({ name: 'qd08relay', version: '1.0.0',
+      main: 'Index.ets', dependencies: { largefixture: 'file:../largefixture' } }));
+    await write(path.join(relay, 'src/main/module.json5'), JSON.stringify({
+      module: { name: 'qd08relay', type: 'har', deviceTypes: ['phone', 'tablet', '2in1'] }
+    }));
+    await write(path.join(relay, 'Index.ets'), `import { largeFixtureVersion } from 'largefixture';
+export interface Qd08VersionReader { read(): string; }
+export function qd08DefaultVersion(): string { return largeFixtureVersion; }
+`);
+    await write(path.join(project, relative), `import { qd08DefaultVersion, Qd08VersionReader } from 'qd08relay';
+/** 返回经中间 HAR 读取的上游版本。 */
+export function qd08Version(): string { return qd08DefaultVersion(); }
+/** 调用由 HAR 提供的必选行为契约。 */
+export function qd08ReadWith(reader: Qd08VersionReader): string { return reader.read(); }
+`);
+    const rootProfile = path.join(project, 'build-profile.json5');
+    const rootBefore = await fs.readFile(rootProfile, 'utf8');
+    assert.match(rootBefore, /"modules":\s*\[/);
+    await write(rootProfile, rootBefore.replace(/"modules":\s*\[/, '$&{"name":"qd08relay","srcPath":"./qd08relay"},'), rootBefore);
+    const entryPackage = path.join(project, 'entry/oh-package.json5');
+    const entryBefore = await fs.readFile(entryPackage, 'utf8');
+    assert.match(entryBefore, /"dependencies":\s*\{/);
+    await write(entryPackage, entryBefore.replace(/"dependencies":\s*\{/, '$&"qd08relay":"file:../qd08relay",'), entryBefore);
+    const run = await generate();
+    const supported = run.data.debt.rows.find(row => row.file === relative && row.name === 'qd08Version');
+    const unsupported = run.data.debt.rows.find(row => row.file === relative && row.name === 'qd08ReadWith');
+    assert.equal(supported?.exampleStatus, 'unverified');
+    assert.equal(unsupported?.exampleStatus, 'unsupported');
+    assert.ok(unsupported.reason?.trim());
+    const edges = [{ from: 'entry', to: 'qd08relay' }, { from: 'qd08relay', to: 'largefixture' }];
+    for (const { from, to } of edges)
+      assert.ok(run.data.dependencies.edges.some(edge => edge.from === from && edge.to === to), from + ' → ' + to);
+    const result = await compileHere(run, [supported.id]);
+    assert.equal(result.exitCode, 0, result.log.split('\n').filter(line => /ERROR|Error Message/.test(line)).slice(0, 20).join('\n'));
+    const compilation = run.environment.exampleCompilation;
+    const compiled = compilation.examples.find(example => example.symbolId === supported.id);
+    assert.equal(compiled?.status, 'passed');
+    assert.equal(compilation.sdk.status, 'observed');
+    assert.ok(compilation.inputs.some(input => input.file === supported.exampleFile && input.compilerObserved === true));
+    console.log(JSON.stringify({ scenario: 'entry-har-contract', edges, inputHash: run.inputHash,
+      sdk: compilation.sdk, compiled, unsupported: { symbolId: unsupported.id, reason: unsupported.reason } }));
+  } finally {
+    for (const { file, text, before } of changes.reverse()) {
+      assert.equal(await fs.readFile(file, 'utf8'), text, '并发修改时保留现场');
+      if (before !== undefined) await fs.writeFile(file, before);
+      else await fs.unlink(file);
+    }
+    for (const directory of directories.reverse()) await fs.rmdir(directory);
   }
 });
 

@@ -3,13 +3,13 @@ import type { Stats } from 'node:fs';
 import path from 'node:path';
 import JSON5 from 'json5';
 import { contentHash, stableHash, type TextSnapshot } from '@quallens/contracts';
-import { parseApiLevel } from './api-version.js';
+import { parseApiLevel, parseApiVersion } from './api-version.js';
 import type { QualityReader } from './quality-inputs.js';
 
 export interface ProjectContext {
   root: string; projectId: string; inputHash: string; status: 'ready' | 'not-project' | 'incomplete';
   bundleType?: string;
-  products: { name: string; targetApi?: number; compatibleApi?: number }[];
+  products: { name: string; targetApi?: number; targetSdkVersion?: string; compatibleApi?: number }[];
   modules: { name: string; path: string; type: string; targets: { name: string; products: string[] }[] }[];
   buildModes: string[]; productionProducts: string[];
   configurationHashes: Record<string, string>;
@@ -125,10 +125,10 @@ async function readProjectContext(root: string, overrides: Record<string, string
     }
     for (const product of profile.app?.products ?? []) {
       if (!product.name) { result.errors.push('product 缺少 name'); continue; }
-      const targetApi = api(product.targetSdkVersion);
+      const target = parseApiVersion(product.targetSdkVersion);
       const compatibleApi = api(product.compatibleSdkVersion);
-      if (!targetApi) result.missing.push(`${product.name}: targetSdkVersion 未知`);
-      result.products.push({ name: product.name, targetApi, compatibleApi });
+      if (!target) result.missing.push(`${product.name}: targetSdkVersion 未知`);
+      result.products.push({ name: product.name, targetApi: target?.level, targetSdkVersion: target?.raw, compatibleApi });
     }
     result.buildModes = (profile.app?.buildModeSet ?? []).flatMap(mode => mode.name ? [mode.name] : []);
     for (const module of profile.modules ?? []) {

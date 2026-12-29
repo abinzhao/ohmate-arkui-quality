@@ -3,6 +3,7 @@ import { AbilityConstant, common } from '@kit.AbilityKit';
 import { DebugRuntime, RuntimeSurface } from './DebugRuntime';
 import { ComponentRecord } from './ComponentInspector';
 import { DebugPanelModel } from './DebugPanelModel';
+import { resolveContextWindow } from './DesignProbe';
 import lazy { DebugPanel } from './DebugPanel';
 import { SafeBounds, constrainEntry, localSafeBounds } from './PanelLogic';
 
@@ -146,7 +147,7 @@ export class DebugOverlay implements RuntimeSurface {
     this.avoidListener = () => this.resize();
   }
   static async attach(runtime: DebugRuntime, ui: UIContext, context: common.UIAbilityContext, options: OverlayOptions): Promise<DebugOverlay> {
-    const hostWindow = await window.getLastWindow(context);
+    const hostWindow = resolveContextWindow(ui);
     const overlay = new DebugOverlay(runtime, ui, context, hostWindow, options);
     try {
       hostWindow.on('windowSizeChange', overlay.sizeListener);

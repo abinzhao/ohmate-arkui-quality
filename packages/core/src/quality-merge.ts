@@ -10,6 +10,7 @@ export interface OfficialMergeSummary {
   deduped: number;
   conflicts: number;
   missing: string[];
+  truncated?: boolean;
 }
 
 export interface OfficialMergeResult { run: QualityRun; summary: OfficialMergeSummary }
@@ -26,11 +27,12 @@ const lineKey = (finding: Finding) => `${finding.file}|${finding.range.start}`;
  * SARIF and the report can distinguish local rules from DevEco CLI rules.
  */
 export function mergeOfficialFindings(run: QualityRun, official: Finding[],
-  metadata: { status?: OfficialMergeSummary['status']; missing?: string[]; sources?: string[] } = {}): OfficialMergeResult {
+  metadata: { status?: OfficialMergeSummary['status']; missing?: string[]; sources?: string[]; truncated?: boolean } = {}): OfficialMergeResult {
   const summary: OfficialMergeSummary = {
     status: metadata.status ?? (official.length ? 'completed' : 'incomplete'),
     sources: metadata.sources ?? ['lint', 'arkts'], diagnostics: official.length,
-    added: 0, deduped: 0, conflicts: 0, missing: [...(metadata.missing ?? [])]
+    added: 0, deduped: 0, conflicts: 0, missing: [...(metadata.missing ?? [])],
+    ...(metadata.truncated !== undefined ? { truncated: metadata.truncated } : {})
   };
   const byKey = new Map<string, Finding>(), byLine = new Map<string, Finding[]>();
   for (const finding of run.findings) {
@@ -71,6 +73,6 @@ export function mergeOfficialFindings(run: QualityRun, official: Finding[],
     (data.officialSources ??= {})[summary.sources.join('+')] = summary;
   }
   run.missing = [...new Set([...run.missing, ...summary.missing.map(text => `官方检查：${text}`)])];
-  if (summary.added || summary.deduped) run.report = projectTaskReport(run);
+  if (summary.added || summary.deduped || summary.missing.length) run.report = projectTaskReport(run);
   return { run, summary };
 }

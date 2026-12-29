@@ -89,11 +89,13 @@ export function compatTitle(value: unknown): string {
 /** One upgrade can return thousands of records; the tool result budget must stay bounded. */
 export const COMPAT_RECORD_LIMIT = 500;
 
-export function parseCompatReport(text: string, root: string): DevecoDiagnostic[] {
-  let value: { records?: Array<Record<string, unknown>> };
+function compatReport(text: string, root: string): { diagnostics: DevecoDiagnostic[]; recordCount: number } {
+  let value: { records?: Array<Record<string, unknown>>; count?: number };
   try { value = JSON.parse(text.replace(/^\uFEFF/, '')) as typeof value; } catch { throw Error('DEVECO_COMPAT_JSON'); }
-  if (!Array.isArray(value.records)) throw Error('DEVECO_COMPAT_JSON');
-  return value.records.slice(0, COMPAT_RECORD_LIMIT).map((record, index) => {
+  if (!Array.isArray(value?.records) || value.records.some(record => !record || typeof record !== 'object' || Array.isArray(record)) ||
+    (value.count !== undefined && (!Number.isSafeInteger(value.count) || value.count < value.records.length)))
+    throw Error('DEVECO_COMPAT_JSON');
+  const diagnostics = value.records.slice(0, COMPAT_RECORD_LIMIT).map((record, index): DevecoDiagnostic => {
     const location = String(record.codeLocation ?? '');
     const match = /^(.*?):(\d+)(?::(\d+))?$/.exec(location);
     const file = safeRelative(root, match?.[1] ?? String(record.apiDefinition ?? `compat-${index + 1}`));
@@ -108,6 +110,11 @@ export function parseCompatReport(text: string, root: string): DevecoDiagnostic[
       source: 'compat' as const
     };
   }).filter(item => item.file);
+  return { diagnostics, recordCount: value.count ?? value.records.length };
+}
+
+export function parseCompatReport(text: string, root: string): DevecoDiagnostic[] {
+  return compatReport(text, root).diagnostics;
 }
 
 async function readText(root: string, file: string): Promise<string> {
@@ -162,7 +169,9 @@ export async function devecoArkts(resolver: ToolchainResolver, snapshot: Toolcha
 }
 
 export async function devecoCompat(resolver: ToolchainResolver, snapshot: ToolchainSnapshot, root: string,
-  sourceVersion: string, targetVersion: string, signal: AbortSignal): Promise<DevecoCheckResult> {
+  sourceVersion: string, targetVersion: string, signal: AbortSignal): Promise<DevecoCheckResult & {
+    recordCount: number | null; report: 'parsed' | 'missing' | 'invalid';
+  }> {
   const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-deveco-compat-'));
   try {
     const report = path.join(temporary, 'compat.json');
@@ -174,7 +183,9 @@ export async function devecoCompat(resolver: ToolchainResolver, snapshot: Toolch
       const start = result.stdout.indexOf('{'), end = result.stdout.lastIndexOf('}');
       text = start >= 0 && end > start ? result.stdout.slice(start, end + 1) : '';
     }
-    return { result, diagnostics: text ? parseCompatReport(text, root) : [] };
+    if (!text.trim()) return { result, diagnostics: [], recordCount: null, report: 'missing' };
+    try { return { result, ...compatReport(text, root), report: 'parsed' }; }
+    catch { return { result, diagnostics: [], recordCount: null, report: 'invalid' }; }
   } finally { await fs.rm(temporary, { recursive: true, force: true }).catch(() => undefined); }
 }
 

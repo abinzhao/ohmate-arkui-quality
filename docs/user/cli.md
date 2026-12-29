@@ -1,6 +1,6 @@
 # QualLens CLI 使用指南
 
-以下以 QualLens 0.8.6 本地发行包为例。
+以下以 QualLens 0.8.7-rc.1 本地构建包为例。
 
 ## 目录
 
@@ -32,10 +32,10 @@ npm install --global --ignore-scripts @quallens/cli
 quallens --version
 ```
 
-离线安装可从本地发行包目录 `dist/quallens-0.8.6/` 取包；已发布版本见 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases)。在包所在目录执行：
+离线安装可从本地构建目录 `dist/quallens-0.8.7-rc.1/` 取包；已发布版本见 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases)。在包所在目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.8.6.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.8.7-rc.1.tgz
 quallens --version
 quallens --help
 ```
@@ -47,7 +47,7 @@ quallens --help
 ```sh
 ql_prefix=$(mktemp -d)
 npm install --offline --ignore-scripts --no-audit --no-fund \
-  --global --prefix "$ql_prefix" ./quallens-cli-0.8.6.tgz
+  --global --prefix "$ql_prefix" ./quallens-cli-0.8.7-rc.1.tgz
 "$ql_prefix/bin/quallens" --version
 ```
 
@@ -65,7 +65,8 @@ quallens project --project "/path/to/project"
 quallens environment check --project "/path/to/project"
 quallens environment install --apply --project "/path/to/project"
 quallens check --project "/path/to/project" --check-mode both
-quallens check compat --project "/path/to/project" --source-version "<当前版本>" --target-version "<目标版本>"
+quallens check compat versions --project "/path/to/project"
+quallens check compat --project "/path/to/project" --source-version 'HarmonyOS_6.0.0(20)_Release' --target-version 'HarmonyOS_26.0.1_Release'
 quallens crash analyze --project "/path/to/project" --path ".quallens/crash/<时间戳>/jscrash-xxx.log"
 quallens crash analyze --project "/path/to/project" --path "diagnostics/sample-stack.txt" --mode stack --limit 20
 quallens scan --project "/path/to/project"
@@ -79,6 +80,10 @@ quallens docs search "ArkUI 状态管理"
 需要试用指定版本（包括预发布版）时，可用 `quallens environment install --version <准确版本>` 预览；计划通过依赖检查后再加 `--apply` 审批安装。含生命周期安装脚本的依赖会被拒绝。默认安装和 `environment download` 使用 QualLens 随包固定的稳定版与依赖清单；npm 的 `latest`、`stable` 标签及版本范围都不是有效的显式版本。结构化状态保留 `latest` 字段供既有消费者读取，其值表示推荐的受管版本。
 
 `quallens check` 调用官方 DevEco CLI 的 Code Linter / ArkTS 检查，返回文件、行、列、规则和修复建议；`quallens check compat` 读取官方 API 兼容性记录并定位到 `codeLocation`。两者都不修改源码。
+
+兼容性检查仅支持目标版本晚于源版本的升级比较。用 `check compat versions` 获取原始版本名；`scan --compat-target` 按 `--product` 选择的产品匹配 `targetSdkVersion`，未找到对应 Release 或只有 API 号且有多个 Release 时，使用 `--compat-source` 指定。验证应用在较早系统上的运行情况，需核对该系统的 SDK、API 和 SysCap，并在对应系统上运行。
+
+独立检查退出码 0 表示报告完整，零记录表示本次未检出；退出 1 表示版本参数或官方检查失败；退出 2 表示结果不完整，例如报告缺失或截断。JSON 中可用 `stage`、`processStatus`、`recordCount` 和 `truncated` 区分原因。联合扫描会保留本地结果，兼容阶段失败或覆盖不完整时整体退出 2。
 
 `quallens crash analyze` 调用官方 `devecocli log --crash|--stack --format json` 分析工程内 faultlog 或采样栈文件，保留崩溃类型、故障线程帧和工程内文件/行号；工程外系统库路径只保留原始帧文本，不当作可跳转位置。
 

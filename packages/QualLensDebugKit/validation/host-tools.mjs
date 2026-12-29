@@ -194,6 +194,7 @@ if (perf || reportPerf || soakDuration !== undefined) {
   }
 }
 const hostReportIdentity = async () => ({...startupConditions, fixtureSha256: await sha256(path.join(project, 'validation/ide/report-fixture.mjs')),
+  validationSha256: createHash('sha256').update(JSON.stringify([await sha256(jar), await sha256(import.meta.filename)])).digest('hex'),
   pluginSha256: await sha256(plugin)});
 const reportIdentityBefore = reportPerf ? await hostReportIdentity() : undefined;
 const legacyReportPerf = reportIdentityBefore?.pluginSha256 === 'f44a6ff84c1db5ef0db19b04dff3b3f126a4bdbf4795803d176714fa6e6f7dfb';
@@ -232,6 +233,15 @@ const dockedExamples = new Map();
 const dockedExampleDir = path.join(project, 'entry/src/main/ets/quallens_examples');
 const fixtureLock = path.join(project, 'entry/oh-package-lock.json5');
 let fixtureLockBefore;
+function lockWithoutLocalBookkeeping(bytes) {
+  const lock = JSON.parse(bytes.toString('utf8'));
+  if (![2, 3].includes(lock.lockfileVersion) || !lock.packages || Array.isArray(lock.packages))
+    throw Error('HOST_REPORT_LOCK_SHAPE');
+  for (const pkg of Object.values(lock.packages))
+    if (pkg.registryType === 'local' && typeof pkg.maskedByOverrideDependencyMap === 'boolean')
+      delete pkg.maskedByOverrideDependencyMap;
+  return JSON.stringify(lock);
+}
 hostRun: try {
   if (pressureReport) await fs.writeFile(path.join(paths.output, 'scan-pressure-input.json'), JSON.stringify(await scanPressure(root, stage)));
   // DevEco 打开工程时就可能刷新锁文件；只走查工作台也须恢复原始字节。
@@ -335,6 +345,30 @@ hostRun: try {
   while (!await fs.access(path.join(paths.log, 'idea.log')).then(() => true, () => false)) {
     if (host.exitCode !== null || Date.now() > deadline) throw Error(`HOST_STARTUP: ${stage}`);
     await delay(200);
+  }
+  if (reportPerf) {
+    // 热态报告采样从官方首轮同步之后开始，不把 OHPM/Hvigor 并发工作计入报告长尾。
+    const syncDeadline = Date.now() + 90_000;
+    const hostLog = path.join(paths.log, 'idea.log');
+    while (true) {
+      const log = await fs.readFile(hostLog, 'utf8');
+      if (/AppAnalyzerSyncListener\s+-\s+project sync success\b/.test(log)) break;
+      if (host.exitCode !== null || Date.now() > syncDeadline) throw Error('HOST_REPORT_PROJECT_SYNC');
+      await delay(250);
+    }
+    const synced = await fs.readFile(fixtureLock);
+    const restored = !synced.equals(fixtureLockBefore);
+    if (restored) {
+      // 本地包记账位可被 IDE 增删。只还原已知等价的原字节，真实依赖变化直接阻断采样。
+      if (lockWithoutLocalBookkeeping(synced) !== lockWithoutLocalBookkeeping(fixtureLockBefore))
+        throw Error('HOST_REPORT_SYNC_CHANGED_DEPENDENCIES');
+      await fs.writeFile(fixtureLock, fixtureLockBefore);
+    }
+    if (await fixtureDigest() !== startupConditions.fixtureSha256) throw Error('HOST_REPORT_SYNC_CHANGED_INPUT');
+    await fs.writeFile(path.join(paths.output, 'report-preflight.json'), JSON.stringify({
+      projectSyncObserved: true, restoredEquivalentLock: restored,
+      projectFixtureSha256: startupConditions.fixtureSha256
+    }, null, 2) + '\n');
   }
   const agent = spawn(java, ['-cp', `${jar}${path.delimiter}${path.join(studio, 'lib/*')}`,
     presentationOnly ? 'HostPresentationCheck' : issue ? 'HostUiCheck' : 'HostToolsCheck',

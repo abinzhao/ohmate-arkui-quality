@@ -1263,10 +1263,37 @@ public class NativeComponentsCheck {
                 var timelineTask = new QualityTask("scan", false, "scan", false);
                 timelineTask.setStatus("incomplete"); timelineTask.setResult(timelineRun);
                 var timelineState = new WorkbenchUiState(); timelineState.select(timelineTask);
-                resultPanel.setReport(new ReportView(timelineRun, java.util.List.of(), "",
+                var timelineView = new ReportView(timelineRun, java.util.List.of(), "",
                     java.util.List.of(new EvidenceEntry("source:entry/src/main/ets/Index.ets:abc", "证据 · Index", "{}",
-                        "source:entry/src/main/ets/Index.ets:abc"))));
+                        "source:entry/src/main/ets/Index.ets:abc")));
                 resultPanel.update(timelineState, true, null);
+                var readTab = (AbstractButton) named(resultPanel, "quallens.show-reader");
+                readTab.doClick(0);
+                resultPanel.update(timelineState, true, null);
+                resultPanel.setReport(timelineView);
+                check(readTab.isSelected() && !resultPanel.getReader().getText().contains("Preparing report") &&
+                    !resultPanel.getReader().getText().contains("报告准备中"), "first Read click must survive the scan projection");
+                var nextScan = timelineRun.deepCopy();
+                timelineTask.setResult(nextScan);
+                resultPanel.update(timelineState, true, null);
+                var evidenceTab = (AbstractButton) named(resultPanel, "quallens.show-evidence");
+                evidenceTab.doClick(0);
+                resultPanel.setReport(new ReportView(nextScan, java.util.List.of(), "", timelineView.getEvidenceEntries()));
+                check(evidenceTab.isSelected() &&
+                    ((JComboBox<?>) named(resultPanel, "quallens.evidence-entries")).getItemCount() == 1,
+                    "first Evidence click must show the projected entries");
+                timelineTask.setResult(timelineRun);
+                resultPanel.update(timelineState, true, null);
+                readTab.doClick(0);
+                var newerScan = timelineRun.deepCopy();
+                timelineTask.setResult(newerScan);
+                resultPanel.update(timelineState, true, null);
+                resultPanel.setReport(new ReportView(newerScan, java.util.List.of(), "", timelineView.getEvidenceEntries()));
+                check(((AbstractButton) named(resultPanel, "quallens.show-result")).isSelected(),
+                    "a reading click cannot carry over to another scan report");
+                timelineTask.setResult(timelineRun);
+                resultPanel.update(timelineState, true, null);
+                resultPanel.setReport(timelineView);
                 frame.setContentPane(resultPanel); frame.setSize(520, 760); frame.validate(); layout(resultPanel);
                 check(named(resultPanel, "quallens.timeline-panel").isVisible(), "timeline panel renders the reading path");
                 check(named(resultPanel, "quallens.timeline-step-scope") != null, "timeline keeps the scope step");

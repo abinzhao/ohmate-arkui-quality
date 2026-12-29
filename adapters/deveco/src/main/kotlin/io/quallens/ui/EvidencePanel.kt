@@ -1,6 +1,7 @@
 package io.quallens.ui
 
 import com.google.gson.GsonBuilder
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.intellij.util.ui.JBUI
 import java.awt.BorderLayout
@@ -12,29 +13,49 @@ class EvidenceEntry(val id: String, val label: String, val referenceId: String?,
     val text: String by lazy(LazyThreadSafetyMode.NONE, resolve)
     override fun toString() = label
 }
-/** 后台投影；来源分类只依赖已登记字段，不从正文推断事实身份。 */
+/** 证据目录保留原报告顺序，只给当前页生成展示项。 */
 object EvidenceIndex {
+    private class ReportEntries(
+        private val input: EvidenceEntry,
+        private val rows: JsonArray?,
+        private val extra: List<EvidenceEntry>,
+        private val makeEntry: (JsonObject) -> EvidenceEntry
+    ) : AbstractList<EvidenceEntry>() {
+        private val rowCount = rows?.size() ?: 0
+        override val size = rowCount + extra.size + 1
+
+        override fun get(index: Int): EvidenceEntry {
+            if (index !in indices) throw IndexOutOfBoundsException(index)
+            return when {
+                index == 0 -> input
+                index <= rowCount -> makeEntry(rows!![index - 1].asJsonObject)
+                else -> extra[index - rowCount - 1]
+            }
+        }
+
+        fun indexFor(id: String): Int {
+            if (id == input.id) return 0
+            for (index in 0 until rowCount) {
+                if (rows!![index].asJsonObject.get("id").asString == id) return index + 1
+            }
+            val suffix = extra.indexOfFirst { it.id == id }
+            return if (suffix >= 0) rowCount + suffix + 1 else -1
+        }
+    }
+
+    fun indexFor(items: List<EvidenceEntry>, id: String): Int =
+        if (items is ReportEntries) items.indexFor(id) else items.indexOfFirst { it.id == id }
+
     fun entries(report: JsonObject): List<EvidenceEntry> {
         val json = GsonBuilder().setPrettyPrinting().create()
         fun bounded(text: String) = if (text.length > 64000) text.take(64000) +
             "\n[显示已截断；完整内容请导出 JSON / Display truncated; export JSON for full content]" else text
-        return buildList {
-            add(EvidenceEntry("input", WorkbenchText.text("输入与环境", "Input & environment"), null) {
-                bounded(json.toJson(JsonObject().apply {
-                    add("runId", report.get("runId")); add("inputHash", report.get("inputHash")); add("environment", report.get("environment"))
-                }))
-            })
-            report.getAsJsonArray("evidence")?.forEach { item ->
-                val value = item.asJsonObject; val id = value.get("id").asString; val source = value.get("source")?.asString.orEmpty()
-                val label = when {
-                    source.startsWith("knowledge.") || source.startsWith("localDocs.") -> WorkbenchText.text("资料引用", "Reference")
-                    value.get("sourceVersion")?.asString == "user-selected-current-source" ->
-                        WorkbenchText.text("用户关联的当前源码", "User-associated current source")
-                    id.startsWith("fact:") -> WorkbenchText.text("日志事实（导入）", "Imported log fact")
-                    else -> WorkbenchText.text("检查 / 工具观察", "Check / tool observation")
-                }
-                add(EvidenceEntry(id, "$label · $id", id) { bounded(json.toJson(value)) })
-            }
+        val input = EvidenceEntry("input", WorkbenchText.text("输入与环境", "Input & environment"), null) {
+            bounded(json.toJson(JsonObject().apply {
+                add("runId", report.get("runId")); add("inputHash", report.get("inputHash")); add("environment", report.get("environment"))
+            }))
+        }
+        val extra = buildList {
             val data = report.getAsJsonObject("data")
             data?.get("redactedLog")?.takeIf { it.isJsonPrimitive }?.asString?.let {
                 add(EvidenceEntry("log", WorkbenchText.text("导入日志原文（脱敏）", "Imported log (redacted)"), null) { bounded(it) })
@@ -45,6 +66,18 @@ object EvidenceIndex {
                         (item.asJsonObject.get("heading")?.asString ?: "$key $index"), null) { bounded(json.toJson(item)) })
                 }
             }
+        }
+        return ReportEntries(input, report.getAsJsonArray("evidence"), extra) { value ->
+            val id = value.get("id").asString
+            val source = value.get("source")?.asString.orEmpty()
+            val label = when {
+                source.startsWith("knowledge.") || source.startsWith("localDocs.") -> WorkbenchText.text("资料引用", "Reference")
+                value.get("sourceVersion")?.asString == "user-selected-current-source" ->
+                    WorkbenchText.text("用户关联的当前源码", "User-associated current source")
+                id.startsWith("fact:") -> WorkbenchText.text("日志事实（导入）", "Imported log fact")
+                else -> WorkbenchText.text("检查 / 工具观察", "Check / tool observation")
+            }
+            EvidenceEntry(id, "$label · $id", id) { bounded(json.toJson(value)) }
         }
     }
 }
@@ -84,7 +117,7 @@ class EvidencePanel(private val reference: (String) -> Unit) : JPanel(BorderLayo
     fun eligibility(value: Boolean) { eligible = value; render() }
     /** Select one recorded evidence entry by id; no-op when the report no longer holds it. */
     fun select(id: String) {
-        val index = items.indexOfFirst { it.id == id }
+        val index = EvidenceIndex.indexFor(items, id)
         if (index >= 0) {
             pager.update(items.size, anchor = index)
             showPage(pager.localIndex(index))

@@ -203,6 +203,79 @@ public class HostPresentationCheck {
         var field = root.getClass().getDeclaredField("controller"); field.setAccessible(true); return field.get(root);
     }
     private static void invoke(Object target, String method) throws Exception { target.getClass().getMethod(method).invoke(target); }
+    private record ScanReport(Object task, String inputHash, String firstRule) {}
+    private static AbstractButton readyButton(Container root, String name) {
+        var target = named(root, name);
+        return target instanceof AbstractButton button && button.isShowing() && button.isEnabled() &&
+            button.getWidth() > 0 && button.getHeight() > 0 && inSelectedCard(button) ? button : null;
+    }
+    private static void press(Container root, String name) throws Exception {
+        settled(() -> readyButton(root, name) != null, "control ready: " + name);
+        ui(() -> {
+            var button = readyButton(root, name);
+            check(button != null, "control disappeared before click: " + name);
+            button.doClick(0);
+            return null;
+        });
+    }
+    private static void reportStage(Path output, String scenario, String stage) throws Exception {
+        Files.writeString(output.resolve("report-opening.tsv"), scenario + "\t" + stage + "\n",
+            StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+    }
+    private static ScanReport scanForPresentation(Container root, Path output) throws Exception {
+        var controller = ui(() -> controller(root));
+        ui(() -> { invoke(controller, "openCheckForm"); return null; });
+        press(root, "quallens.check-scope-project");
+        press(root, "quallens.check-start");
+        var state = ui(() -> controller.getClass().getMethod("getState").invoke(controller));
+        var selected = state.getClass().getMethod("getSelectedTask");
+        var task = ui(() -> selected.invoke(state));
+        check(task != null, "the project scan did not start");
+        waitFor(() -> !Set.of("queued", "running").contains(task.getClass().getMethod("getStatus").invoke(task)),
+            "project scan terminal state");
+        var report = (com.google.gson.JsonObject) task.getClass().getMethod("getResult").invoke(task);
+        check(report != null && "scan".equals(report.get("taskType").getAsString()) &&
+            !report.getAsJsonArray("findings").isEmpty() && !report.getAsJsonArray("evidence").isEmpty(),
+            "a new real scan with findings and evidence is required");
+        settled(() -> named(root, "quallens.check-findings") instanceof JList<?> list &&
+            list.isShowing() && list.getModel().getSize() > 0, "real scan summary displayed");
+        var target = new ScanReport(task, report.get("inputHash").getAsString(),
+            report.getAsJsonArray("findings").get(0).getAsJsonObject().get("ruleId").getAsString());
+        reportStage(output, "scan", "result-mounted\t" + target.inputHash());
+        return target;
+    }
+    private static void openReport(Container root, ScanReport scan, String page, Path output, String scenario) throws Exception {
+        ui(() -> {
+            var controller = controller(root);
+            controller.getClass().getMethod("selectTask", scan.task().getClass()).invoke(controller, scan.task());
+            invoke(controller, "showFullReport");
+            check("result".equals(pageOf(root)), "full report route is not mounted");
+            return null;
+        });
+        reportStage(output, scenario, "report-mounted");
+        String action = page.equals("result") ? "quallens.show-reader" : "quallens.show-evidence";
+        settled(() -> readyButton(root, action) != null, "report control ready: " + scenario);
+        reportStage(output, scenario, "control-ready\t" + action);
+        ui(() -> {
+            var button = readyButton(root, action);
+            check(button != null, "first report action became unavailable");
+            button.doClick(0);
+            return null;
+        });
+        settled(() -> {
+            if (!pageReady(root, page)) return false;
+            if (page.equals("result")) {
+                var reader = (JEditorPane) named(root, "quallens.reader");
+                var document = reader.getDocument();
+                return document.getText(0, document.getLength()).contains(scan.firstRule());
+            }
+            var entries = named(root, "quallens.evidence-entries");
+            var original = named(root, "quallens.evidence-original");
+            return entries instanceof JComboBox<?> list && list.getItemCount() > 0 &&
+                original instanceof JTextArea text && !text.getText().isBlank();
+        }, "first click opened actual report content: " + scenario);
+        reportStage(output, scenario, "first-click-content-visible");
+    }
     private static void open(Container root, String page) throws Exception {
         // The resized floating tool window can lose activation between matrix iterations.
         // Reactivate the displayed window before asking the controller to switch pages.
@@ -217,20 +290,7 @@ public class HostPresentationCheck {
         else if (page.equals("history")) {
             if (!(Boolean) root.getClass().getMethod("historyVisible").invoke(root)) invoke(controller, "showHistory");
         }
-        else if (page.startsWith("result")) {
-            var serviceField = controller.getClass().getDeclaredField("service"); serviceField.setAccessible(true);
-            var service = serviceField.get(controller);
-            var tasks = (java.util.List<?>) service.getClass().getMethod("getTasks").invoke(service);
-            check(!tasks.isEmpty(), "real task result required");
-            var task = tasks.getLast();
-            controller.getClass().getMethod("selectTask", task.getClass()).invoke(controller, task);
-            invoke(controller, "showFullReport");
-            ((AbstractButton) named(root, page.equals("result-details") ? "quallens.show-evidence" : "quallens.show-result")).doClick(0);
-            if (page.equals("result")) {
-                var reader = named(root, "quallens.show-reader");
-                if (reader instanceof AbstractButton button) button.doClick(0);
-            }
-        } else {
+        else {
             String destination = page.startsWith("tools-") ? "runtime-tools" : page;
             controller.getClass().getMethod("settingsTool", String.class).invoke(controller, destination);
             if (page.startsWith("tools-"))
@@ -378,6 +438,7 @@ public class HostPresentationCheck {
         var originalOptions = ui(() -> preferencesClass.getMethod("getState").invoke(preferences));
         Throwable primary = null;
         try {
+            var scan = scanForPresentation(root, output);
             var layoutOptions = ui(() -> {
                 var options = preferencesClass.getMethod("getState").invoke(preferences);
                 var modelClass = Class.forName("io.quallens.service.QualLensPreferences$ModelOptions", true, pluginLoader);
@@ -478,7 +539,9 @@ public class HostPresentationCheck {
                     for (String page : new String[]{"settings-0", "settings-1", "settings-2", "settings-3", "settings-4",
                             "tools-0", "tools-1", "tools-2",
                             "knowledge", "evolution", "docs", "result", "result-details", "history"}) {
-                        ui(() -> { open(root, page); return null; });
+                        String scenario = name + "/" + page;
+                        if (page.startsWith("result")) openReport(root, scan, page, output, scenario);
+                        else ui(() -> { open(root, page); return null; });
                         var target = new Container[1];
                         settled(() -> {
                             var current = presentationTarget(root, page);
@@ -496,6 +559,7 @@ public class HostPresentationCheck {
                             screenshot(target[0], output.resolve(name + "-" + page + ".png"));
                             passed.add(name + "/" + page); return null;
                         });
+                        if (page.startsWith("result")) reportStage(output, scenario, "layout-verified");
                     }
                 }
             }

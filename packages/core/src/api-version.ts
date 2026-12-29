@@ -114,3 +114,21 @@ export function meetsPlatformVersion(available: unknown, required: unknown): boo
   const comparison = comparePlatformVersions(available, required);
   return comparison === undefined ? undefined : comparison >= 0;
 }
+
+/** 只解释官方列表中已知的命名；其它命名交由 DevEco CLI 判断。 */
+export function parseCompatSdkVersion(value: string) {
+  const match = /^HarmonyOS_(\d+\.\d+\.\d+(?:\(\d+\))?)_(Release|Beta(\d+))$/.exec(value);
+  if (!match) return undefined;
+  const version = parseApiVersion(match[1]);
+  return version?.platform ? { api: version.level, platform: version.platform,
+    beta: match[3] === undefined ? null : Number(match[3]) } : undefined;
+}
+
+export function compareCompatSdkVersions(left: string, right: string): number | undefined {
+  const a = parseCompatSdkVersion(left), b = parseCompatSdkVersion(right);
+  if (!a || !b) return left === right ? 0 : undefined;
+  const platformOrder = comparePlatformVersions(a.platform, b.platform);
+  if (platformOrder === undefined) return undefined;
+  return a.api - b.api || platformOrder ||
+    (a.beta === null ? Number.MAX_SAFE_INTEGER : a.beta) - (b.beta === null ? Number.MAX_SAFE_INTEGER : b.beta);
+}

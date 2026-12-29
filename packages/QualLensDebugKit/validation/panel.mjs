@@ -73,7 +73,7 @@ const { build } = createRequire(path.resolve('package.json'))('esbuild');
 // Execute the actual model. Only device services and ArkUI decorators are replaced;
 // these tests make no claim about rendering, native focus or platform file pickers.
 const deviceStubs = {
-  '@kit.ArkUI': 'export class FrameCallback {}\nexport const window = {};',
+  '@kit.ArkUI': 'export class FrameCallback {}\nexport const window = globalThis.testWindow;',
   '@kit.PerformanceAnalysisKit': 'export class FaultLogExtensionAbility {} export const hiAppEvent = globalThis.appEvents; export const hidebug = {}; export const hilog = globalThis.testHilog;',
   '@kit.ArkTS': 'export const taskpool = {}; export const util = globalThis.testUtil;',
   '@kit.ArkData': 'export const preferences = {}; export const relationalStore = {};',
@@ -95,6 +95,7 @@ const deviceStubs = {
 };
 const bundle = await build({
   stdin: { contents: `export { DebugPanelModel } from './DebugPanelModel';
+    export { DesignProbe } from './DesignProbe';
     export { Network } from './Network';
     export { WebDebug } from './WebDebug';
     export { MockRule } from './MockRules';
@@ -135,6 +136,7 @@ const sandbox = {
   testUtil: { TextEncoder: class { encodeInto(value) { return Uint8Array.from(Buffer.from(value)); } },
     generateRandomUUID: () => 'staged-test' },
   testDeviceInfo: {},
+  testWindow: { AvoidAreaType: { TYPE_SYSTEM: 0, TYPE_CUTOUT: 1, TYPE_NAVIGATION_INDICATOR: 2, TYPE_KEYBOARD: 3 } },
   testAccessibility: { isScreenReaderOpenSync: () => false, async sendAccessibilityEvent() {} },
   testHilog: { info() {}, warn() {} },
   ObservedV2: value => value, Trace: () => {}, $r: name => name,
@@ -146,8 +148,42 @@ const sandbox = {
   Scroller: class { scrollTo() {} scrollBy() {} }
 };
 vm.runInNewContext(bundle.outputFiles[0].text, sandbox);
-const { DebugPanelModel, EventStore, SessionJournal, IssueArchive, SystemFaultCollector, PanelFiles } = sandbox.module.exports;
+const { DebugPanelModel, DesignProbe, EventStore, SessionJournal, IssueArchive, SystemFaultCollector, PanelFiles } = sandbox.module.exports;
 const { StateRegistry } = sandbox.module.exports;
+
+test('design evidence uses the inspected window after focus moves and reports missing evidence after it closes', async () => {
+  const probe = new DesignProbe();
+  const context = { config: { fontSizeScale: 1 } };
+  const ui = { getWindowName: () => 'A', px2vp: value => value };
+  let keyboard = false;
+  const rect = (width = 0, height = 0, top = 0) => ({ left: 0, top, width, height });
+  const host = (id, width, height) => ({
+    getWindowProperties: () => ({ id, windowRect: rect(width, height), drawableRect: rect(width, height) }),
+    getWindowAvoidArea: type => ({ topRect: rect(), leftRect: rect(), rightRect: rect(),
+      bottomRect: id === 1 && keyboard && type === 3 ? rect(width, 200, height - 200) : rect() })
+  });
+  const windows = new Map([['A', host(1, 360, 520)], ['B', host(2, 800, 680)]]);
+  let top = 'A';
+  sandbox.testWindow.getLastWindow = async () => windows.get(top);
+  sandbox.testWindow.findWindow = name => {
+    if (!windows.has(name)) throw Error('target window closed');
+    return windows.get(name);
+  };
+  const tree = { nodes: [{ x: 350, y: 400, width: 20, height: 30, visible: true, attributes: [] }], missing: [] };
+  const field = (snapshot, label) => snapshot.fields.find(row => row.label === label)?.value;
+  const first = await probe.capture(context, ui, tree);
+  assert.equal(field(first, '窗口尺寸'), '360 vp × 520 vp');
+  top = 'B';
+  keyboard = true;
+  const afterFocus = await probe.capture(context, ui, tree);
+  assert.equal(field(afterFocus, '窗口尺寸'), '360 vp × 520 vp');
+  assert.equal(field(afterFocus, '布局溢出'), '1 个节点');
+  assert.equal(field(afterFocus, '安全区偏差'), '1 个节点');
+  windows.delete('A');
+  const closed = await probe.capture(context, ui, tree);
+  assert.equal(field(closed, '窗口尺寸'), undefined);
+  assert.ok(closed.missing.some(reason => reason.startsWith('窗口:')));
+});
 
 test('HTTP and Web Mock honor the saved master flag, including HTTP failure fallback', async () => {
   const { Network, WebDebug, MockRule } = sandbox.module.exports;

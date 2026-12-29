@@ -9,8 +9,8 @@ import { promisify } from 'node:util';
 const run = promisify(execFile);
 const root = process.cwd();
 const project = path.join(root, 'packages/QualLensDebugKit');
-const cpp = path.join(project, 'entry/src/main/cpp');
-const source = path.join(cpp, 'napi_init.cpp');
+const modulePath = 'entry/src/main/cpp';
+const source = path.join(project, modulePath, 'napi_init.cpp');
 const agent = '/Applications/DevEco-Studio.app/Contents/plugins/codescanner/code-scanner-agent/index.js';
 const sdk = '/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony';
 
@@ -18,18 +18,23 @@ test('官方 CodeScanner 在唯一验证工程的真实 C++ 模块检出资源�
   await fs.access(agent);
   const text = await fs.readFile(source, 'utf8');
   assert.match(text, /napi_create_reference\(env, args\[0\], 1, &jsRef\);/);
-  const commands = [{
-    directory: cpp,
-    file: source,
-    command: `/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/native/llvm/bin/clang++ --target=aarch64-linux-ohos --gcc-toolchain=${sdk}/native/llvm --sysroot=${sdk}/native/sysroot -I${sdk}/native/sysroot/usr/include -I/Applications/DevEco-Studio.app/Contents/sdk/default/hms/native/sysroot/usr/include -std=c++17 -c napi_init.cpp`
-  }];
   const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-cpp-'));
-  const commandsFile = path.join(cpp, 'compile_commands.json');
   try {
-    await fs.writeFile(commandsFile, JSON.stringify(commands, null, 1));
-    await run(process.execPath, [agent, '--sdkPath', sdk, '--projectPath', project, '--scope', cpp,
+    // 官方扫描器在扫描范围内刷新编译索引；将同一原生源码放进临时目录以保留工程输入。
+    const isolated = path.join(temporary, 'project');
+    const cpp = path.join(isolated, modulePath);
+    await fs.mkdir(cpp, { recursive: true });
+    const input = path.join(cpp, path.basename(source));
+    await fs.copyFile(source, input);
+    const commands = [{
+      directory: cpp,
+      file: input,
+      command: `/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/native/llvm/bin/clang++ --target=aarch64-linux-ohos --gcc-toolchain=${sdk}/native/llvm --sysroot=${sdk}/native/sysroot -I${sdk}/native/sysroot/usr/include -I/Applications/DevEco-Studio.app/Contents/sdk/default/hms/native/sysroot/usr/include -std=c++17 -c napi_init.cpp`
+    }];
+    await fs.writeFile(path.join(cpp, 'compile_commands.json'), JSON.stringify(commands, null, 1));
+    await run(process.execPath, [agent, '--sdkPath', sdk, '--projectPath', isolated, '--scope', cpp,
       '--outputDir', path.join(temporary, 'out'), '--logDir', path.join(temporary, 'log'),
-      '--nodePath', process.execPath, '--no-arktsRules'], { timeout: 120000, maxBuffer: 8 * 1024 * 1024 });
+      '--nodePath', process.execPath, '--no-arktsRules'], { cwd: isolated, timeout: 120000, maxBuffer: 8 * 1024 * 1024 });
     const sarif = JSON.parse(await fs.readFile(path.join(temporary, 'out/merged.sarif'), 'utf8'));
     const results = sarif.runs.flatMap(run => run.results ?? []);
     const leak = results.find(result => result.ruleId === 'MEM.LEAK');
@@ -39,7 +44,6 @@ test('官方 CodeScanner 在唯一验证工程的真实 C++ 模块检出资源�
     assert.equal(location.region.startLine, 13);
     assert.match(leak.message.text, /jsRef/);
   } finally {
-    await fs.rm(commandsFile, { force: true });
     await fs.rm(temporary, { recursive: true, force: true });
   }
 });

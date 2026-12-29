@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { CORE_VERSION, CRASH_COMPARE_CAPABILITY, CRASH_REVIEW_CAPABILITY, type Finding, type QualityRun, type ToolResult } from '@quallens/contracts';
 import { ConfigStore, ModelSettingsStore, projectSettingsView, projectSettingsCandidate, probeModel,
   redactSecretsValue, registerConfigOperation, validateConfig } from '@quallens/agent-runtime';
-import { AnalysisInputs, applyBaseline, archiveReport, archiveScan, buildBaseline, compareArchivedReport, compareArchivedScan, crash, finalizeTask, listArchivedReports, mergeOfficialFindings, projectContext, readArchivedReport,
+import { AnalysisInputs, applyBaseline, archiveReport, archiveScan, buildBaseline, compareArchivedReport, compareArchivedScan, crash, finalizeTask, listArchivedReports, mergeOfficialFindings,
+  parseApiVersion, parseCompatSdkVersion, projectContext, readArchivedReport,
   readBaseline, testGuidance, writeBaseline, type QualityGatePolicy } from '@quallens/core';
 import { parseArguments, commands, commandGroups, commonCommands, commandOptions, commandAbout, commandUsage, required, integer, duration, type Command } from './arguments.js';
 import { CliHost, type CliResources } from './host.js';
@@ -246,33 +247,44 @@ async function deterministic(command: Command, host: CliHost, io: CliIO, termina
       const gaps: string[] = [];
       if (!source) {
         const context = await projectContext(host.root);
-        const api = context.products.find(product => product.targetApi)?.targetApi;
-        if (!api) gaps.push('无法从工程上下文确定 source SDK 版本；请传 --compat-source');
+        const product = context.products.find(item => item.name === scan.environment.product) ??
+          (context.products.length === 1 ? context.products[0] : undefined);
+        const api = product?.targetApi;
+        if (!api) gaps.push('无法确定当前产品的源 SDK 版本；请传 --compat-source');
         else {
           const listed = await call('quality.devecoCompatVersions', {});
-          const versions = ((listed.data as ToolResult | null)?.data as { versions?: string[] } | undefined)?.versions ?? [];
-          const candidate = versions.find(version => new RegExp(`\\(${api}\\)`).test(version) && /_Release$/.test(version));
-          if (candidate) source = candidate;
-          else gaps.push(`兼容版本列表中没有 API ${api} 的 Release 版本；请传 --compat-source`);
+          const listing = listed.data as ToolResult | null;
+          const versions = (listing?.data as { versions?: string[] } | undefined)?.versions ?? [];
+          const platform = parseApiVersion(product?.targetSdkVersion)?.platform;
+          const candidates = [...new Set(versions)].filter(name => {
+            const version = parseCompatSdkVersion(name);
+            return version?.api === api && version.beta === null && (!platform || version.platform === platform);
+          });
+          if (listed.status !== 'completed' || !versions.length) {
+            gaps.push(...listed.missing, '未取得可用的官方兼容版本列表；请传 --compat-source');
+          } else if (candidates.length === 1) source = candidates[0]!;
+          else if (candidates.length > 1) {
+            gaps.push(`API ${api} 对应多个 Release 版本（${candidates.slice(0, 8).join('、')}）；请传 --compat-source`);
+          } else gaps.push(`官方兼容版本列表中没有与 ${platform ? `${platform}（API ${api}）` : `API ${api}`} 匹配的 Release；请传 --compat-source`);
         }
       }
-      if (source) {
-        const compat = await call('quality.devecoCompat', { sourceVersion: source, targetVersion: target });
-        const toolResult = compat.data as ToolResult | null;
-        const data = toolResult?.data as { findings?: Finding[] } | undefined;
-        const merged = mergeOfficialFindings(scan, Array.isArray(data?.findings) ? data.findings : [], {
-          status: !toolResult || toolResult.status !== 'completed' ? 'unavailable' :
-            data?.findings?.length ? 'completed' : 'incomplete',
-          sources: ['compat'],
-          missing: [...(toolResult?.missing ?? []), ...compat.missing,
-            ...(!data?.findings?.length ? ['API 兼容性检查未返回变更记录时只表示未检出，不代表目标版本已通过'] : [])]
-        });
-        if (raw.data && typeof raw.data === 'object') (raw.data as ToolResult).data = merged.run;
-        raw = { ...raw, status: merged.run.status === 'completed' ? raw.status : 'incomplete',
-          missing: [...new Set([...raw.missing, ...merged.summary.missing])] };
-      } else {
-        raw = { ...raw, status: 'incomplete', missing: [...new Set([...raw.missing, ...gaps])] };
+      const compat = source ? await call('quality.devecoCompat', { sourceVersion: source, targetVersion: target }) : undefined;
+      const toolResult = compat?.data as ToolResult | undefined;
+      const data = toolResult?.data as { findings?: Finding[] } | undefined;
+      const merged = mergeOfficialFindings(scan, Array.isArray(data?.findings) ? data.findings : [], {
+        status: toolResult?.status === 'completed' ? 'completed' : toolResult?.status === 'incomplete' ? 'incomplete' : 'unavailable',
+        sources: ['compat'], truncated: toolResult?.truncated,
+        missing: [...new Set([...gaps, ...(compat?.missing ?? []), ...(toolResult?.error ? [toolResult.error.message] : [])])]
+      });
+      const status = merged.run.status === 'completed' ? raw.status : 'incomplete';
+      if (raw.data && typeof raw.data === 'object') {
+        const tool = raw.data as ToolResult;
+        tool.data = merged.run;
+        if (status === 'incomplete' && tool.status === 'completed') tool.status = 'incomplete';
+        if (toolResult?.truncated) tool.truncated = true;
       }
+      raw = { ...raw, status, code: status === 'incomplete' && raw.code === 'OK' ? 'INCOMPLETE' : raw.code,
+        missing: [...new Set([...raw.missing, ...merged.summary.missing])] };
     }
     const run = scanRun(raw);
     const result = await scanWithBaseline(raw, host.root, o);

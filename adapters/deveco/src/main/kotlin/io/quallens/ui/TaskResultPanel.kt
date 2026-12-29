@@ -28,6 +28,10 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
                       openNativeComponent: (JsonObject, String, List<String>) -> Unit = { _, _, _ -> },
                       reviewDesignContract: (JsonObject) -> Unit = {},
                       private val symbolLocate: (FindingRow, String) -> Unit = { _, _ -> }) : JPanel(BorderLayout(0, 8)) {
+    private enum class ReportTab { READ, EVIDENCE }
+    private data class PendingTab(val tab: ReportTab, val entryId: String? = null)
+    private var scanInput: JsonObject? = null
+    private var pendingTab: PendingTab? = null
     private val approval = ApprovalPanel(decide)
     // 检查报告首屏只挂载发现列表，打开其它页签时再创建其组件。
     private val evidenceContent = lazy { EvidencePanel(referenceEvidence).also { content.add(it, "evidence") } }
@@ -113,7 +117,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         name = "quallens.show-result"; addActionListener { showReport() }
     }
     private val readTab = WorkbenchStyles.toggle(WorkbenchText.text("阅读", "Read")).apply {
-        name = "quallens.show-reader"; addActionListener { reading = "report"; renderReader(); showReader() }
+        name = "quallens.show-reader"; addActionListener { showReading() }
     }
     private val evidenceTab = WorkbenchStyles.toggle(WorkbenchText.text("Evidence", "Evidence")).apply {
         name = "quallens.show-evidence"; addActionListener { showEvidence() }
@@ -476,7 +480,12 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         crashButton.isEnabled = crashButton.isVisible && !state.active && task?.archived == false
         associateButton.isVisible = crashButton.isVisible
         associateButton.isEnabled = crashButton.isEnabled && task?.crashInput != null
-        scanReportSelected = run?.get("taskType")?.asString == "scan"
+        val scan = run?.takeIf { it.get("taskType")?.asString == "scan" }
+        if (scanInput !== scan) {
+            scanInput = scan
+            pendingTab = null
+        }
+        scanReportSelected = scan != null
         filters.isVisible = scanReportSelected
         val preflightRun = run?.takeIf { it.get("taskType")?.asString == "preflight" }
         val newPreflight = preflightRun != null && preflightRun !== shownPreflight
@@ -494,7 +503,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
             if (scanReportSelected) {
                 // 后台投影就绪后直接显示发现，无需先解析一个随即被替换的 HTML 文档。
                 pendingText = null
-                readTab.isSelected = true
+                if (pendingTab == null) resultTab.isSelected = true
                 showScanPending()
             } else {
                 val text = if (run != null) WorkbenchText.text("正在准备结果", "Preparing results")
@@ -543,7 +552,15 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         pendingText = null; view = next
         filter(reset = true)
         readerPager.update(0, reset = true)
-        reading = "report"; showReport()
+        // 只回放当前扫描的首击；任务切换、取消选择或主动返回结果都会丢弃等待中的请求。
+        val requested = pendingTab.takeIf { scanInput === next.report }
+        pendingTab = null
+        reading = "report"
+        when (requested?.tab) {
+            ReportTab.READ -> showReading()
+            ReportTab.EVIDENCE -> showEvidence(requested.entryId)
+            null -> showReport()
+        }
         SwingUtilities.invokeLater {
             if (view === next && resultTab.isSelected) {
                 val viewport = reportViewport()
@@ -581,7 +598,20 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
     private fun showScanPending() {
         (content.layout as CardLayout).show(content, "scan-pending"); revalidate()
     }
+    private fun deferScanTab(tab: ReportTab, entryId: String? = null): Boolean {
+        val scan = scanInput ?: return false
+        if (view?.report === scan) return false
+        pendingTab = PendingTab(tab, entryId)
+        if (tab == ReportTab.READ) readTab.isSelected = true else evidenceTab.isSelected = true
+        showScanPending()
+        return true
+    }
+    private fun showReading() {
+        if (deferScanTab(ReportTab.READ)) return
+        reading = "report"; renderReader(); showReader()
+    }
     fun showReport() {
+        pendingTab = null
         resultTab.isSelected = true
         if (runtimeReport != null) { reading = "report"; renderReader(); showReader(); return }
         if (conversationTask != null) {
@@ -604,7 +634,9 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
             else -> showReaderCard()
         }
     }
-    fun showEvidence() {
+    fun showEvidence() = showEvidence(null)
+    private fun showEvidence(entryId: String?) {
+        if (deferScanTab(ReportTab.EVIDENCE, entryId)) return
         reading = "evidence"; evidenceTab.isSelected = true
         if (buildDetails != null) {
             val details = buildDetails.orEmpty()
@@ -619,13 +651,11 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         }
         if (runtimeReport != null) { renderReader(); showReader(); return }
         evidenceBrowser.showEntries(view?.evidenceEntries.orEmpty(), canReferenceEvidence)
+        if (entryId != null) evidenceBrowser.select(entryId)
         (content.layout as CardLayout).show(content, "evidence"); revalidate()
     }
     /** Open one evidence entry from a timeline badge, keeping the reader on the same report. */
-    fun showEvidenceEntry(id: String) {
-        showEvidence()
-        evidenceBrowser.select(id)
-    }
+    fun showEvidenceEntry(id: String) = showEvidence(id)
     private fun renderReader() {
         val run = view?.report
         readerPager.update(if (reading == "report" && run?.get("taskType")?.asString == "scan") (view?.rows?.size ?: 0) else 0)

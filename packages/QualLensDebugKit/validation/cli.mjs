@@ -1274,6 +1274,128 @@ async function ciProject(root, source) {
   }
 }
 
+const compatApi20 = 'HarmonyOS_6.0.0(20)_Release';
+const compatApi26 = 'HarmonyOS_26.0.0_Release';
+const compatApi261 = 'HarmonyOS_26.0.1_Release';
+
+async function compatibilityFixture() {
+  const overrides = {};
+  const context = await environment(overrides);
+  try {
+    const cli = path.join(context.assets, 'devecocli.mjs');
+    await fs.writeFile(cli, `
+import fs from 'node:fs';
+const args = process.argv.slice(2);
+const value = name => args[args.indexOf(name) + 1];
+if (args[0] === '--version') console.log('1.3.12');
+else if (args.includes('--help')) console.log('Usage: devecocli ' + args.slice(0, -1).join(' ') +
+  '\\n --format --source-version --target-version --output-path');
+else if (args[2] === 'versions') console.log(JSON.stringify({
+  versions: ${JSON.stringify([compatApi261, compatApi20, 'HarmonyOS_26.0.0_Beta2', compatApi26])}
+}));
+else {
+  const source = value('--source-version'), target = value('--target-version');
+  const output = value('--output-path');
+  if (target === '${compatApi20}') {
+    console.error('目标版本必须晚于源版本');
+    process.exitCode = 8;
+  } else if (target === 'HarmonyOS_27.0.0_Release') {
+    console.error('Error: SDK definition not indexed; password=quallens-fixture-secret');
+    process.exitCode = 9;
+  } else if (target !== 'HarmonyOS_26.0.4_Release') {
+    const count = target === 'HarmonyOS_26.0.3_Release' ? 0 :
+      target === 'HarmonyOS_26.0.2_Release' ? 500 : source === '${compatApi20}' ? 501 : 1;
+    const records = Array.from({ length: count }, (_, i) => ({
+      changeId: i + 1, title: source, changeType: 'Changed', codeLocation: 'entry/src/main/ets/pages/Index.ets:2:1'
+    }));
+    fs.writeFileSync(output, JSON.stringify({ count, records }));
+  }
+}
+`);
+    overrides.QUALLENS_DEVECO_CLI = cli;
+    await ciProject(context.root, "@Entry\n@ComponentV2\nstruct Index { build() { Text('ok') } }");
+    return context;
+  } catch (error) { await context.close(); throw error; }
+}
+
+test('compatibility refuses a downgrade and explains an official process failure safely', async () => {
+  const context = await compatibilityFixture();
+  try {
+    const check = target => context.command(['check', 'compat', '--source-version', compatApi26,
+      '--target-version', target, '--format', 'json']);
+    const reverse = await check(compatApi20);
+    assert.equal(reverse.code, 1);
+    assert.equal(reverse.value.data.data.stage, 'version-order');
+    assert.equal(reverse.value.data.exitCode, null);
+    assert.match(reverse.value.missing.join(' '), /目标版本必须晚于源版本/);
+    const failure = await check('HarmonyOS_27.0.0_Release');
+    assert.equal(failure.code, 1);
+    assert.equal(failure.value.data.data.stage, 'official-check');
+    assert.equal(failure.value.data.exitCode, 9);
+    assert.match(failure.value.missing.join(' '), /SDK definition not indexed/);
+    assert.doesNotMatch(failure.stdout, /quallens-fixture-secret/);
+  } finally { await context.close(); }
+});
+
+test('compatibility distinguishes truncated, complete empty and absent reports in the CLI', async () => {
+  const context = await compatibilityFixture();
+  try {
+    const check = target => context.command(['check', 'compat', '--source-version', compatApi20,
+      '--target-version', target, '--format', 'json']);
+    const truncated = await check(compatApi261);
+    assert.equal(truncated.code, 2);
+    assert.equal(truncated.value.status, 'incomplete');
+    assert.equal(truncated.value.data.exitCode, 0);
+    assert.equal(truncated.value.data.truncated, true);
+    assert.equal(truncated.value.data.data.recordCount, 501);
+    assert.equal(truncated.value.data.data.diagnostics.length, 500);
+    assert.equal(truncated.value.data.data.diagnostics[0].line, 2);
+    const exact = await check('HarmonyOS_26.0.2_Release');
+    assert.equal(exact.code, 0);
+    assert.equal(exact.value.data.truncated, false);
+    assert.equal(exact.value.data.data.recordCount, 500);
+    const empty = await check('HarmonyOS_26.0.3_Release');
+    assert.equal(empty.code, 0);
+    assert.equal(empty.value.data.data.recordCount, 0);
+    const absent = await check('HarmonyOS_26.0.4_Release');
+    assert.equal(absent.code, 2);
+    assert.equal(absent.value.data.data.stage, 'report');
+    assert.equal(absent.value.data.data.recordCount, null);
+  } finally { await context.close(); }
+});
+
+test('scan uses the selected SDK patch, preserves truncated coverage, and reports ambiguous Release names', async () => {
+  const context = await compatibilityFixture();
+  const profile = path.join(context.root, 'build-profile.json5');
+  const select = async targetSdkVersion => fs.writeFile(profile, JSON.stringify({
+    app: { products: [{ name: 'default', targetSdkVersion: '6.0.0(20)', compatibleSdkVersion: '6.0.0(20)' },
+      { name: 'review', targetSdkVersion, compatibleSdkVersion: '6.0.0(20)' }] },
+    modules: [{ name: 'entry', srcPath: './entry', targets: [{ name: 'default', applyToProducts: ['default', 'review'] }] }]
+  }));
+  try {
+    const scan = (product, ...extra) => context.command(['scan', '--product', product,
+      '--compat-target', compatApi261, '--format', 'json', ...extra]);
+    await select('26.0.0');
+    const selected = await scan('review');
+    assert.equal(selected.value.data.data.data.officialSources.compat.status, 'completed');
+    assert.ok(selected.value.data.data.findings.some(finding => finding.ruleId.startsWith('DEVECO-COMPAT-') &&
+      finding.message.includes(compatApi26)));
+    const oldFormat = await scan('default');
+    assert.equal(oldFormat.code, 2);
+    assert.equal(oldFormat.value.code, 'INCOMPLETE');
+    assert.equal(oldFormat.value.data.data.data.officialSources.compat.status, 'incomplete');
+    assert.equal(oldFormat.value.data.data.data.officialSources.compat.truncated, true);
+    await select(26);
+    const ambiguous = await scan('review');
+    assert.equal(ambiguous.code, 2);
+    assert.match(ambiguous.value.missing.join(' '), /多个.*Release.*--compat-source/);
+    assert.match(ambiguous.value.missing.join(' '), /HarmonyOS_26\.0\.1_Release/);
+    const explicit = await scan('review', '--compat-source', compatApi261);
+    assert.equal(explicit.code, 2);
+    assert.match(explicit.value.missing.join(' '), /目标版本必须晚于源版本/);
+  } finally { await context.close(); }
+});
+
 test('Hvigor distinguishes unknown products, missing selection and invalid configuration before writing a report', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-hvigor-product-'));
   try {

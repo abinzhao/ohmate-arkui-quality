@@ -153,7 +153,8 @@ function docsDebt(run: QualityRun, data: DocsData): DocsDebt {
         (receipt.exampleHash !== undefined && receipt.exampleHash !== createHash('sha256').update(example.text).digest('hex')) ||
         (build.contextHash && run.environment.contextHash && build.contextHash !== run.environment.contextHash) ||
         (build.parserVersion && run.environment.parserVersion && build.parserVersion !== run.environment.parserVersion) ||
-        (build.targetApi != null && build.sdk?.status === 'observed' && build.targetApi !== build.sdk.compileApi);
+        // 目标 API 属于工程配置；实际编译 SDK 可能更新，两项分别展示。
+        (build.targetApi != null && run.environment.targetApi != null && build.targetApi !== run.environment.targetApi);
       exampleStatus = mismatch ? 'stale' : receipt.exampleHash ? receipt.status : 'unverified';
     }
     summary.publicSymbols++;

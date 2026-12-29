@@ -1,6 +1,10 @@
 # QualLens 官方变化核对台账
 
-最近核对日期：2026-12-26。适用版本：QualLens 0.6.0 至 0.8.6 / HarmonyOS 7（API 26）。0.8.0 的宿主与 SDK 实测范围见 [M0 基线](https://atomgit.com/qq_44924880/ohmate-arkui-quality/blob/v0.8.0/docs/internals/iteration-0.8.0-m0-baseline.md)。
+最近核对日期：2026-12-30。适用版本：QualLens 0.6.0 至 0.8.7-rc.1 / HarmonyOS 7（API 26）。0.8.0 的宿主与 SDK 实测范围见 [M0 基线](https://atomgit.com/qq_44924880/ohmate-arkui-quality/blob/v0.8.0/docs/internals/iteration-0.8.0-m0-baseline.md)。
+
+2026-12-29 补充核对 0.8.7 涉及的 DevEco CLI 兼容命令：本机 1.3.12 同时列出 `6.0.0(20)` 和 `26.0.x` 两种命名；实测升级方向、报告总数与官方失败原因。处理结果见 [0.8.7 本地验收](../acceptance/0.8.7.md)。
+
+2026-12-30 候选冻结复核：[DevEco CLI 官方标签](https://registry.npmjs.org/-/package/@deveco/deveco-cli/dist-tags)仍为 `latest=1.3.14-alpha`、`stable=1.3.1-stable`。候选使用本机 CLI 1.3.12、Studio 26.0.1.450（261）、SDK 26.0.1.130（API26）、OHPM 26.0.1.220，保持 API20 兼容声明。SDK 声明窗口名接口 `UIContext.getWindowName()` 自 API12 提供。HarmonyOS、ArkTS、ArkUI、JS Crash 检测、Hvigor 和 AppGallery 的下列官方入口均可达；静态响应只返回文档页框架，未将其当成本日政策或 API 正文的变化证据。未升级依赖、未扩大上架支持范围。
 
 0.8.6-rc.2 冻结前复核：[官方 DevEco CLI 标签](https://registry.npmjs.org/-/package/@deveco/deveco-cli/dist-tags)仍为 `1.3.14-alpha`（latest）和 `1.3.1-stable`（stable）；本轮使用已安装的 `1.3.14-alpha` 与 DevEco Studio 26.0.1.450（261）。SDK、API20 兼容下限与上架接口维持 12 月 25 日核对结论；262 的实机验收仍待补。
 状态含义：**已同步资料**表示仓内已有可校验快照或本地官方文档；**已实现**表示有真实代码与回归；**已验证**只表示对应证据范围内通过，不扩展到其他设备或审核结论；**暂不接入**记录原因与后续落点。

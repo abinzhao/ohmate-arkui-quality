@@ -2296,6 +2296,8 @@ class WorkbenchController(private val project: Project) : Disposable {
             FindingRow(finding, index + 1, location)
         }
         val data = report.getAsJsonObject("data")
+        // 检查正文已经按发现分页渲染；导出使用原报告，不需要在首屏之前拼接全文。
+        if (report.get("taskType").asString == "scan") return ReportView(report, rows, "", EvidenceIndex.entries(report))
         val markdown = data?.get("markdown")?.asString?.let { text ->
             if (report.get("taskType").asString == "docs") text.replace("示例：unverified", "示例：尚未编译")
                 .replace("示例：passed", "示例：编译通过").replace("示例：failed", "示例：编译失败")

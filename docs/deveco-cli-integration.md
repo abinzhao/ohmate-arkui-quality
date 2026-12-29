@@ -75,17 +75,17 @@
 
 ### `quality.devecoCompat`
 
-- 调用 `devecocli check compat --source-version <v> --target-version <v> --format json`。
-- 读取 `records[].codeLocation`，解析为文件、行、列；单次最多保留 2,000 条记录，避免工程级升级扫描撑爆工具结果。
+- 调用 `devecocli check compat --source-version <v> --target-version <v> --format json`。目标必须晚于源版本，进程失败时返回脱敏原因与失败阶段。
+- 从报告读取 `records[].codeLocation` 及总数。单次最多保留 500 条诊断，截断和缺少报告均记为不完整；完整零记录只说明本次未检出。
 - 将 `Removed` / `Break` 等变更标为高严重度，其余为中等。
 - 适合在 SDK 升级、API 替换和跨版本兼容评审中使用。
 
 ### `quality.devecoCompatVersions`
 
 - 调用 `devecocli check compat versions --format json`，解析 `versions` 数组并剔除尾部升级提示。
-- 版本字符串形如 `HarmonyOS_6.0.0(20)_Release`，包含括号；在 zsh 中传给 compat 时必须加引号。
+- 版本字符串有 `HarmonyOS_6.0.0(20)_Release` 与 `HarmonyOS_26.0.0_Release` 两种格式。传给 compat 时用引号包住原始名称。
 - `quallens check compat versions [--format json]` 直接输出版本列表。
-- `scan --compat-target <version>` 会先读取工程 `targetSdkVersion`，在版本列表中匹配同 API 的 Release 版本作为 source；也可显式传 `--compat-source`。未找到 source 或未返回记录时只标记缺口/不完整，不写成“兼容通过”。
+- `scan --compat-target <version>` 会读取所选产品的 `targetSdkVersion`，匹配对应 Release。只有 API 号且有多个 Release、找不到精确版本或版本列表不可用时，提示传 `--compat-source` 并保留本地扫描结果。
 
 ### `crash.collect`（官方 `log` 分析）
 

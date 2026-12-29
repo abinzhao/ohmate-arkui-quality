@@ -16,6 +16,7 @@ export class DesignSnapshot {
 }
 
 class DesignBaseline {
+  windowId: number = -1;
   width: number = 0;
   height: number = 0;
   widthBreakpoint: string = '';
@@ -53,6 +54,13 @@ function heightBreakpointText(value: HeightBreakpoint): string {
   return 'LG (≥1.2)';
 }
 
+/** UIContext 的窗口名由系统提供；无法解析时不得退回到当前置顶窗口。 */
+export function resolveContextWindow(ui: UIContext): window.Window {
+  const name = ui.getWindowName();
+  if (!name) { throw new Error('无法确认 UIContext 所属窗口'); }
+  return window.findWindow(name);
+}
+
 /** 只读取当前窗口与 UIContext；不截图、不修改宿主样式，也不推断未提供的对比度。 */
 export class DesignProbe {
   private baseline: DesignBaseline | undefined = undefined;
@@ -66,18 +74,19 @@ export class DesignProbe {
     this.add(snapshot, '字体缩放', String(fontSizeScale), 'UIAbilityContext.config');
     this.add(snapshot, '颜色模式', colorMode(context.config.colorMode), 'UIAbilityContext.config');
     try {
-      widthBreakpoint = widthBreakpointText(ui.getWindowWidthBreakpoint());
-      heightBreakpoint = heightBreakpointText(ui.getWindowHeightBreakpoint());
-      this.add(snapshot, '横向断点', widthBreakpoint, 'UIContext');
-      this.add(snapshot, '纵向断点', heightBreakpoint, 'UIContext');
-    } catch (error) {
-      snapshot.missing.push('断点: ' + errorText(error as Error));
-    }
-    try {
-      const host = await window.getLastWindow(context);
+      const host = resolveContextWindow(ui);
       const properties = host.getWindowProperties();
+      try {
+        widthBreakpoint = widthBreakpointText(ui.getWindowWidthBreakpoint());
+        heightBreakpoint = heightBreakpointText(ui.getWindowHeightBreakpoint());
+        this.add(snapshot, '横向断点', widthBreakpoint, 'UIContext');
+        this.add(snapshot, '纵向断点', heightBreakpoint, 'UIContext');
+      } catch (error) {
+        snapshot.missing.push('断点: ' + errorText(error as Error));
+      }
       const windowWidth = ui.px2vp(properties.windowRect.width);
       const windowHeight = ui.px2vp(properties.windowRect.height);
+      this.add(snapshot, '窗口标识', String(properties.id), 'UIContext.getWindowName() → WindowProperties.id');
       this.add(snapshot, '窗口尺寸', vp(windowWidth) + ' × ' + vp(windowHeight),
         'window.getWindowProperties().windowRect（px→vp）');
       this.add(snapshot, '可绘制区域', vp(ui.px2vp(properties.drawableRect.width)) + ' × ' +
@@ -91,6 +100,7 @@ export class DesignProbe {
       this.add(snapshot, '导航条避让', this.area(indicator, ui), 'getWindowAvoidArea(TYPE_NAVIGATION_INDICATOR)（px→vp）');
       this.add(snapshot, '键盘避让', this.area(keyboard, ui), 'getWindowAvoidArea(TYPE_KEYBOARD)（px→vp）');
       const current = new DesignBaseline();
+      current.windowId = properties.id;
       current.width = windowWidth; current.height = windowHeight;
       current.widthBreakpoint = widthBreakpoint; current.heightBreakpoint = heightBreakpoint;
       current.fontSizeScale = fontSizeScale;
@@ -130,7 +140,7 @@ export class DesignProbe {
       } else {
         snapshot.missing.push('布局证据: 组件树未采集');
       }
-      if (this.baseline) {
+      if (this.baseline?.windowId === current.windowId) {
         const changed = this.baseline.widthBreakpoint !== current.widthBreakpoint ||
           this.baseline.heightBreakpoint !== current.heightBreakpoint ||
           Math.abs(this.baseline.width - current.width) >= 1 || Math.abs(this.baseline.height - current.height) >= 1;
@@ -155,6 +165,7 @@ export class DesignProbe {
       snapshot.missing.push('对比度: 需截图/像素采样或人工设计核验');
       snapshot.missing.push('读屏顺序: 需无障碍树或人工操作验证');
     } catch (error) {
+      this.baseline = undefined;
       snapshot.missing.push('窗口: ' + errorText(error as Error));
     }
     if (!snapshot.fields.length) { snapshot.missing.push('没有取得可展示的设计证据'); }
