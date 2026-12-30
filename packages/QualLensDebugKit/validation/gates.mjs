@@ -245,7 +245,7 @@ test('两小时宿主门禁不信任旧通过标记，且从同一进程的原�
       agent: {localMs: 20, dispatchMs: 10, toolCalls: 1, resultMatched: true, offline: true},
       hvigor: {taskMs: 8, ms: 2, inputCollectionMs: 5, parserCalls: 0, reportReused: true}
     };
-    const rawNode = async (side, slow = false) => ref(side + '-node.json', {
+    const rawNode = async (side, slow = false) => ref(side + (slow ? '-slow' : '') + '-node.json', {
       schemaVersion: 'quallens.release-node-collection/1', sourceProductSha256: release[side].sourceSha256,
       bundleSha256: release[side].artifacts.nodeBenchmark.sha256, subjectSha256: subjects[side],
       reports: Object.fromEntries(Object.entries(data).map(([metric, row]) => [metric, {
@@ -296,6 +296,31 @@ test('两小时宿主门禁不信任旧通过标记，且从同一进程的原�
     const full = await run(release, '--release');
     assert.equal(full.status, 0, full.stderr);
     const slowNode = await rawNode('candidate', true);
+    const forward = { ...release, order: 'forward', physicalOrder: ['baseline', 'candidate'] };
+    const reverse = { ...release, reports: { ...release.reports }, order: 'reverse', physicalOrder: ['candidate', 'baseline'] };
+    const normal = reverse.reports.singleCold;
+    const slowReceipt = JSON.parse(await fs.readFile(path.join(dir, normal.path), 'utf8'));
+    reverse.reports.singleCold = await ref('reverse-single-cold.json', { ...slowReceipt, candidate: slowNode });
+    const paired = async second => run({ ...forward, companionOrder: await ref('reverse-order.json', second) }, '--release');
+    const split = await paired(reverse);
+    assert.equal(split.status, 1, '正序达标、反序超预算时，主清单必须返回性能失败');
+    assert.match(split.stdout, /REL01_ORDER_RESULT: forward 0/);
+    assert.match(split.stdout, /REL01_ORDER_RESULT: reverse 1/);
+    reverse.reports.singleCold = normal;
+    assert.equal((await paired(reverse)).status, 0);
+    assert.equal((await paired({ ...reverse, physicalOrder: forward.physicalOrder })).status, 2);
+    assert.equal((await paired({ ...reverse, machineSha256: h('e') })).status, 2);
+    assert.equal((await paired({ ...reverse, baseline: reverse.candidate })).status, 2);
+    assert.equal((await paired({ ...reverse, reports: {} })).status, 2);
+    const strict = (...args) => spawnSync(process.execPath, ['scripts/performance-gate.mjs', '--release', file,
+      '--require-both-orders', ...args], { encoding: 'utf8' });
+    await fs.writeFile(file, JSON.stringify(forward));
+    assert.equal(strict().status, 2, '候选准备必须收到两种物理采集顺序');
+    const companionOrder = await ref('reverse-order.json', reverse);
+    await fs.writeFile(file, JSON.stringify({ ...forward, companionOrder }));
+    assert.equal(strict().status, 0);
+    await fs.writeFile(file, JSON.stringify({ ...forward, companionOrder: companionOrder.path }));
+    assert.equal(strict().status, 2, '仅记录旧路径不能证明本候选反序原件身份');
     await record('singleCold', {baseline: baselineNode, candidate: slowNode});
     // 同一收集文件被其它收据引用；保留原件以免把预算失败变成摘要失配。
     for (const metric of Object.keys(data).filter(key => key !== 'singleCold'))
@@ -635,6 +660,9 @@ test('M6 C-REL 准备检查区分 ready、pending 与 failed，不把缺证当�
   assert.equal(classifyPerformanceGate({ manifestExists: true, exitCode: 2, openItems: ['长测缺测'] }).reason,
     'REL01_RECEIPTS_INCOMPLETE');
   assert.equal(classifyPerformanceGate({ manifestExists: true, exitCode: 1 }).status, 'failed');
+  const split = classifyPerformanceGate({ manifestExists: true, exitCode: 1,
+    stdout: 'REL01_ORDER_RESULT: forward 0\nREL01_ORDER_RESULT: reverse 1\n' });
+  assert.deepEqual(split.details.orders, { forward: 0, reverse: 1 });
   assert.equal(classifyPerformanceGate({ manifestExists: true, exitCode: 0 }).status, 'ready');
   const releaseBase = { status: 'passed', errors: [], version: '0.8.0', artifacts: [{}, {}, {}, {}] };
   assert.equal(classifyReleaseCheck({ result: releaseBase, targetVersion: '0.8.0', currentVersion: '0.8.0',

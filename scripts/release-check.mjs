@@ -211,7 +211,7 @@ if (!writeReceipt) {
         knowledgeSha256: hashBytes(tarMember(artifactBytes.cli, 'package/runtime/knowledge.json.gz')),
         hvigorSha256: hashBytes(tarMember(artifactBytes.cli, 'package/runtime/hvigor-plugin.cjs'))};
       const perf = releasePerformance(path.join(root, 'docs/internals', `iteration-${version}-release-performance.json`),
-        path.join(root, 'scripts/performance-gate.mjs'), expected, process.stderr);
+        path.join(root, 'scripts/performance-gate.mjs'), expected, process.stderr, { requireBothOrders: true });
       check(perf === 0, `REL01_PERFORMANCE:${perf}`);
     } catch { errors.push('REL01_PERFORMANCE:2'); }
   }

@@ -70,12 +70,14 @@ export function classifyReleaseCheck({ result, targetVersion, currentVersion, no
     details: { version: result.version, artifacts: Array.isArray(result.artifacts) ? result.artifacts.length : 0 } };
 }
 
-export function classifyPerformanceGate({ manifestExists, openItems = [], exitCode, stderr = '' }) {
+export function classifyPerformanceGate({ manifestExists, openItems = [], exitCode, stdout = '', stderr = '' }) {
   if (!manifestExists) return { status: 'pending', reason: 'PERFORMANCE_MANIFEST_MISSING',
     action: '为该目标版本建立 release-performance 清单并装配 12 类正式收据' };
-  const detail = { openItems: Array.isArray(openItems) ? openItems.map(item => bound(item, 300)).slice(0, 8) : [],
+  const orders = Object.fromEntries(Array.from(stdout.matchAll(/^REL01_ORDER_RESULT: (forward|reverse) ([012])$/gm),
+    ([, order, code]) => [order, Number(code)]));
+  const detail = { orders, openItems: Array.isArray(openItems) ? openItems.map(item => bound(item, 300)).slice(0, 8) : [],
     output: bound(String(stderr).trim().split('\n')[0] ?? '', 300) };
-  if (exitCode === 0) return { status: 'ready', reason: 'REL01_PERFORMANCE_PASSED' };
+  if (exitCode === 0) return { status: 'ready', reason: 'REL01_PERFORMANCE_PASSED', details: detail };
   if (exitCode === 1) return { status: 'failed', reason: 'REL01_PERFORMANCE_FAILED', details: detail };
   if (exitCode === 2) return { status: 'pending', reason: 'REL01_RECEIPTS_INCOMPLETE', details: detail,
     action: '装配其余正式收据后复算 REL-01' };
@@ -274,10 +276,10 @@ export function collectReadiness(targetVersion = DEFAULT_TARGET_VERSION, options
   } else {
     let openItems = [];
     try { openItems = JSON.parse(fs.readFileSync(manifestFile, 'utf8')).openItems ?? []; } catch { /* 由门禁报告错误 */ }
-    const gateRun = spawnSync(process.execPath, [path.join(root, 'scripts/performance-gate.mjs'), '--release', manifestFile],
+    const gateRun = spawnSync(process.execPath, [path.join(root, 'scripts/performance-gate.mjs'), '--release', manifestFile, '--require-both-orders'],
       { cwd: root, encoding: 'utf8', timeout: 120000, maxBuffer: 4 * 1024 * 1024 });
     checks.push(check('performance-receipts', classifyPerformanceGate({
-      manifestExists: true, openItems, exitCode: gateRun.error ? 3 : gateRun.status,
+      manifestExists: true, openItems, exitCode: gateRun.error ? 3 : gateRun.status, stdout: gateRun.stdout ?? '',
       stderr: `${gateRun.stderr ?? ''}${gateRun.error ? `\n${gateRun.error.message}` : ''}`
     })));
   }

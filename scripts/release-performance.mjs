@@ -76,21 +76,30 @@ export function evaluateReleasePair(kind, baseline, candidate) {
   return { code: correct && results.every(r => r.pass) ? 0 : 1, correct, results };
 }
 
-/** 发行收据必须在采样时绑定；旧专项不能事后换绑到新候选。 */
-export function releasePerformance(file, gateScript, expected, output = process.stdout, kinds = reportKinds) {
+function readReference(file, entry) {
+  if (!isHash(entry?.sha256) || typeof entry.path !== 'string' || !entry.path) throw Error('未登记原件摘要');
+  const raw = readFileSync(path.resolve(path.dirname(file), entry.path));
+  if (hash(raw) !== entry.sha256) throw Error('原件摘要不符');
+  return raw;
+}
+
+function incomplete(reason) { console.error('REL01_INCOMPLETE:', reason); return 2; }
+
+function physicalOrderIs(manifest, first, second) {
+  return Array.isArray(manifest?.physicalOrder) && manifest.physicalOrder.length === 2 &&
+    manifest.physicalOrder[0] === first && manifest.physicalOrder[1] === second;
+}
+
+/** 单一实际采集顺序：从该清单所在目录解析并复算其原始收据。 */
+function evaluateOrder(file, manifest, gateScript, expected, output, kinds) {
   const log = (...parts) => output.write(parts.join(' ') + '\n');
-  const read = filename => JSON.parse(readFileSync(filename, 'utf8'));
   const resolve = name => path.resolve(path.dirname(file), name);
   const ref = (entry, json = false) => {
-    if (!isHash(entry?.sha256) || typeof entry.path !== 'string' || !entry.path) throw Error('未登记原件摘要');
-    const raw = readFileSync(resolve(entry.path));
-    if (hash(raw) !== entry.sha256) throw Error('原件摘要不符');
+    const raw = readReference(file, entry);
     return json ? JSON.parse(raw) : raw;
   };
-  const incomplete = reason => { console.error('REL01_INCOMPLETE:', reason); return 2; };
-  let manifest, ids;
+  let ids;
   try {
-    manifest = read(file);
     if (manifest.schemaVersion !== 'quallens.release-performance/1' || !manifest.reports ||
       !isHash(manifest.machineSha256) || !isHash(manifest.sdkSha256)) return incomplete('发行清单或环境身份缺失');
     ids = ['baseline', 'candidate'].map(side => {
@@ -183,6 +192,33 @@ export function releasePerformance(file, gateScript, expected, output = process.
     } catch (error) { missing = true; incomplete(`${kind}：${error.message}`); }
   }
   return missing ? 2 : failed ? 1 : 0;
+}
+
+/** 发行准备要求双序；单项收据装配只复算正在写入的那一序。 */
+export function releasePerformance(file, gateScript, expected, output = process.stdout, options = {}) {
+  let primary;
+  try { primary = JSON.parse(readFileSync(file, 'utf8')); } catch (error) { return incomplete(error.message); }
+  if (Array.isArray(options)) return evaluateOrder(file, primary, gateScript, expected, output, options);
+  const forward = evaluateOrder(file, primary, gateScript, expected, output, reportKinds);
+  if (primary?.companionOrder === undefined && !options.requireBothOrders) return forward;
+  output.write(`REL01_ORDER_RESULT: forward ${forward}\n`);
+  let reverse;
+  try {
+    if (primary?.order !== 'forward' || !physicalOrderIs(primary, 'baseline', 'candidate'))
+      throw Error('正序清单需登记基线先于候选');
+    const binding = primary.companionOrder;
+    if (!binding || typeof binding !== 'object') throw Error('缺少绑定摘要的反序清单');
+    const companion = JSON.parse(readReference(file, binding));
+    if (companion?.order !== 'reverse' || !physicalOrderIs(companion, 'candidate', 'baseline') ||
+      Object.hasOwn(companion, 'companionOrder')) throw Error('反序清单需登记候选先于基线');
+    if (!matched(primary, companion, ['machineSha256', 'sdkSha256', 'hostBuild']) ||
+      ['baseline', 'candidate'].some(side => subjectIdentity(primary[side]) !== subjectIdentity(companion[side])))
+      throw Error('正反序的发行对象、SDK、机器或宿主不同');
+    const companionFile = path.resolve(path.dirname(file), binding.path);
+    reverse = evaluateOrder(companionFile, companion, gateScript, expected, output, reportKinds);
+  } catch (error) { reverse = incomplete(error.message); }
+  output.write(`REL01_ORDER_RESULT: reverse ${reverse}\n`);
+  return Math.max(forward, reverse);
 }
 
 /** 本地装配复用正式校验器；原始样本只读，缺测或身份失配不登记收据。 */

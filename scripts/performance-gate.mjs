@@ -10,11 +10,12 @@ import { compareStatementProof } from './scan-pressure-statement-proof.mjs';
 const root = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
 if (args[0] === '--release') {
-  if (args.length !== 2 || args[1].startsWith('--')) {
-    console.error('REL01_INPUT: 需要一份发行性能清单');
+  const requireBothOrders = args.length === 3 && args[2] === '--require-both-orders';
+  if ((!requireBothOrders && args.length !== 2) || !args[1] || args[1].startsWith('--')) {
+    console.error('REL01_INPUT: --release <发行清单> [--require-both-orders]');
     process.exit(2);
   }
-  process.exit(releasePerformance(path.resolve(args[1]), import.meta.filename));
+  process.exit(releasePerformance(path.resolve(args[1]), import.meta.filename, undefined, process.stdout, { requireBothOrders }));
 }
 const startup = args.includes('--startup');
 const knowledge = args.includes('--knowledge');
