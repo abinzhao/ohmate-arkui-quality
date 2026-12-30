@@ -1,5 +1,6 @@
 import { HdsNavigation, HdsNavDestination } from '@kit.UIDesignKit';
 import { pasteboard } from '@kit.BasicServicesKit';
+import { KIT_VERSION } from './DebugKit';
 import { DebugPanelModel, PANEL_MODULES, PanelModule, RELATED_PAGE_SIZE } from './DebugPanelModel';
 import { PanelMetrics, PanelTheme, PanelPreference, panelPreference } from './PanelTheme';
 import { PerformanceChart } from './PerformanceChart';
@@ -590,7 +591,8 @@ export struct DebugPanel {
   private overview() {
     Column({ space: 8 }) {
       this.heading(this.text('本次调试会话', 'This debug session'))
-      this.note(this.text('QualLens 0.3.0 · 允许调试的非生产构建\n', 'QualLens 0.3.0 · Debug-enabled non-production build\n') + this.model.runtime.identity.build)
+      this.note('QualLens ' + KIT_VERSION + this.text(' · 允许调试的非生产构建\n', ' · Debug-enabled non-production build\n') +
+        this.model.runtime.identity.build)
       Flex({ wrap: FlexWrap.Wrap }) {
         this.action(this.text('刷新', 'Refresh'), () => this.model.run(async () => { await this.model.runtime.refreshInfo(); }))
         this.action(this.text('复制提单模板', 'Copy issue template'), () => this.model.run(async () => {

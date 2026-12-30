@@ -34,6 +34,8 @@ const textFiles = [
   'sbom.json'
 ];
 const appScope = 'packages/QualLensDebugKit/AppScope/app.json5';
+const kitVersionFile = 'packages/QualLensDebugKit/debugkit/src/main/ets/DebugKit.ets';
+const kitVersionLine = /^(export const KIT_VERSION: string = ')([^']+)(';)$/m;
 const changes = [];
 const mismatch = [];
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
@@ -48,19 +50,24 @@ if (flag('check')) {
   }
   const app = JSON.parse(read(appScope));
   if (app.app?.versionName !== target) mismatch.push(`${appScope}: ${app.app?.versionName}`);
+  const kitVersion = read(kitVersionFile).match(kitVersionLine)?.[2];
+  if (kitVersion !== target) mismatch.push(`${kitVersionFile}: ${kitVersion ?? '缺少 KIT_VERSION'}`);
   for (const file of textFiles) {
     if (!read(file).includes(target)) mismatch.push(`${file}: 缺少 ${target}`);
   }
   if (mismatch.length) throw Error(`VERSION_MISMATCH\n${mismatch.join('\n')}`);
-  console.log(JSON.stringify({ status: 'ok', version: target, files: files.length + textFiles.length + 1 }, null, 2));
+  console.log(JSON.stringify({ status: 'ok', version: target, files: files.length + textFiles.length + 2 }, null, 2));
   process.exit(0);
 }
 
+const kitSource = read(kitVersionFile);
+if (!kitVersionLine.test(kitSource)) throw Error(`VERSION_MISMATCH: ${kitVersionFile} 缺少 KIT_VERSION`);
 for (const file of files) {
   const data = read(file);
   const next = data.replaceAll(`"version": "${previous}"`, `"version": "${target}"`);
   write(file, next);
 }
+write(kitVersionFile, kitSource.replace(kitVersionLine, (_, prefix, _version, suffix) => prefix + target + suffix));
 const app = JSON.parse(read(appScope));
 if (app.app) {
   app.app.versionName = target;

@@ -1,4 +1,5 @@
 import { Configuration } from './Configuration';
+import { KIT_VERSION } from './DebugKit';
 import { EventStore, redact } from './EventStore';
 import { MockRule, MockRuleCheckpoint, MockRuleEngine } from './MockRules';
 import { bytesText, statusText } from './PanelLogic';
@@ -569,7 +570,7 @@ export class Network {
     this.history.push(copy); this.bytes += size;
   }
   exportHar(): string {
-    const file: HarFile = { log: { version: '1.2', creator: { name: 'QualLens Debug Kit', version: '0.3.0' },
+    const file: HarFile = { log: { version: '1.2', creator: { name: 'QualLens Debug Kit', version: KIT_VERSION },
       entries: this.history.map((record: NetworkRecord): HarEntry => {
         return { startedDateTime: new Date(record.timestamp).toISOString(), time: record.durationMs,
           request: { method: record.request.method, url: record.request.url, httpVersion: '',

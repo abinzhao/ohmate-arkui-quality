@@ -17,6 +17,8 @@ import { ResourceEventRecorder } from '../debugkit/src/main/ets/ResourceEventRec
 import { delayedFault, faultBatchFits } from '../debugkit/src/main/ets/FaultInbox.ets';
 import { parseRequestHeaders } from '../debugkit/src/main/ets/PanelLogic.ets';
 
+const kitPackageVersion = JSON.parse(fsSync.readFileSync('packages/QualLensDebugKit/debugkit/oh-package.json5', 'utf8')).version;
+
 test('请求头校验的英文提示保留原有拒绝边界', () => {
   assert.throws(() => parseRequestHeaders('Invalid row', true), /Invalid request header/);
   assert.throws(() => parseRequestHeaders('Example: value\nexample: again', true), /Duplicate request header/);
@@ -714,7 +716,7 @@ test('journal reports a failed initial write, and retries on the same runtime', 
   assert.equal(journal.lastError, '');
 });
 
-test('actual issue export reopens the last committed session, not a newer capture timestamp', async () => {
+test('actual issue export records the installed Kit version and the last committed session', async () => {
   let now = 200, zip;
   const storage = memoryFiles(), events = new EventStore('bounded', () => now);
   const journal = new SessionJournal(storage, events, fixtureIdentity, () => now);
@@ -726,6 +728,7 @@ test('actual issue export reopens the last committed session, not a newer captur
   const perf = { samples: () => [], timings: () => [], snapshots: () => [] };
   await exporter.create(journal, events, { exportHar: () => '{}' }, perf, { list: () => [] }, { missing: [] });
   const opened = await exporter.open(zip);
+  assert.equal(opened.manifest.kitVersion, kitPackageVersion);
   assert.equal(JSON.stringify(opened.session), storage.files.get('current.json'));
   assert.equal(opened.session.flushedAt, journal.lastFlushedAt);
 });
@@ -1530,8 +1533,9 @@ test('Web summaries preserve unknown timing while keeping measured zero and expo
   assert.equal(records.find(r => r.request.url.endsWith('/invalid')).durationMs, -1);
   assert.equal(records.find(r => r.request.url.endsWith('/zero')).durationMs, 0);
   assert.equal(records.find(r => r.request.url.endsWith('/measured')).durationMs, 12.5);
-  const exported = JSON.parse(value.exportHar()).log.entries;
-  assert.equal(exported.find(r => r.request.url.endsWith('/unknown')).time, -1);
+  const exported = JSON.parse(value.exportHar()).log;
+  assert.equal(exported.creator.version, kitPackageVersion);
+  assert.equal(exported.entries.find(r => r.request.url.endsWith('/unknown')).time, -1);
   assert.ok(records.every(r => r.source === 'web' && r.request.headers.length === 0 && r.response.body === ''));
 });
 test('HAR import keeps valid entries, redacts credentials and skips invalid ones', () => {
