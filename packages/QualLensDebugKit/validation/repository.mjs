@@ -137,12 +137,11 @@ test('AtomGit release dry-run plans a frozen receipt, tag and four artifacts wit
   assert.ok(plan.steps.some(step => step.includes('准备回执')));
   assert.ok(plan.steps.every(step => !step.includes('build:dist')));
   if (plan.artifacts.length) {
-    const products = plan.artifacts.filter(item => !item.name.startsWith('dsh-market-index'));
-    assert.equal(products.length, 4, 'release attaches the four product artifacts');
-    assert.ok(plan.artifacts.length === products.length ||
-      plan.artifacts.length === products.length + 1 && plan.artifacts.some(item => item.name === 'dsh-market-index.json'),
-      'only the optional DSH market index may accompany the four products');
-    assert.ok(plan.artifacts.some(item => item.name.startsWith('quallens-dsh-plugin-')));
+    const names = plan.artifacts.map(item => item.name).sort();
+    const expected = ['SHA256SUMS', `quallens-deveco-plugin-${plan.version}.zip`, `quallens-cli-${plan.version}.tgz`,
+      `quallens-debug-kit-${plan.version}.har`, `quallens-dsh-plugin-${plan.version}.tgz`];
+    if (names.includes('dsh-market-index.json')) expected.push('dsh-market-index.json');
+    assert.deepEqual(names, expected.sort());
   }
 });
 test('clean preserves new documentation; repository check rejects broken and escaping local links', async () => {
