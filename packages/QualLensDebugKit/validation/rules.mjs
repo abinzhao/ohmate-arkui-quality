@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { writeHeapSnapshot } from 'node:v8';
+import { channel } from 'node:diagnostics_channel';
 import * as core from '../../core/src/index.ts';
 import { WorkbenchQueries } from '../../agent-runtime/src/index.ts';
 import { contentHash } from '../../contracts/src/index.ts';
@@ -252,6 +253,25 @@ test('大型公共声明额度不放宽其它 SDK 声明，超限仍报告缺口
     assert.ok(!oversized.files.some(file => file.file === 'common.d.ts'));
   } finally { await fs.rm(work, { recursive: true, force: true }); }
 });
+test('SDK 废弃接口扫描取消后不写增量缓存，下一次扫描仍返回真实结果', async t => {
+  const cacheDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-deprecated-cancel-'));
+  t.after(() => fs.rm(cacheDirectory, { recursive: true, force: true }));
+  const text = "import fileio from '@ohos.fileio';\nexport function f() { fileio.openSync('/x', 0); }";
+  const files = [{ file: 'src/Use.ets', revision: 'cancel-check', text, contentHash: contentHash(text) }];
+  const phases = channel('quallens.scan.memory');
+  const controller = new AbortController();
+  const cancel = event => { if (event.stage === 'sdk-ready') controller.abort(); };
+  phases.subscribe(cancel);
+  try {
+    const stopped = await core.scan({ projectRoot, files, cacheDirectory, signal: controller.signal });
+    assert.equal(stopped.status, 'cancelled');
+    assert.equal(stopped.findings.length, 0);
+    assert.deepEqual(await fs.readdir(cacheDirectory), []);
+  } finally { phases.unsubscribe(cancel); }
+  const retried = await core.scan({ projectRoot, files, cacheDirectory });
+  assert.ok(retried.findings.some(finding => finding.ruleId === 'ARKTS-DEPRECATED-API' && finding.file === 'src/Use.ets'));
+});
+
 test('SDK 声明内容相同才复用投影，即使同一文件改写后长度不变', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-sdk-projection-'));
   const declarations = path.join(root, 'component');
