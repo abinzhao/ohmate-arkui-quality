@@ -18,7 +18,8 @@ export interface CrashReviewSendPlan {
     origin: string; configHash: string; configRevision: number }>;
   samples: number;
   dataCategories: typeof CRASH_REVIEW_DATA_CATEGORIES;
-  payloads: readonly Readonly<{ caseId: string; payloadHash: string; bytes: number; evidenceIds?: readonly string[] }>[];
+  payloads: readonly Readonly<{ caseId: string; payloadHash: string; bytes: number; evidenceIds?: readonly string[];
+    candidateIds?: readonly string[] }>[];
 }
 
 export interface CrashReviewDisclosure {
@@ -54,6 +55,9 @@ export interface CrashComparisonRule {
 }
 export type CrashComparisonModelStatus = 'completed' | 'timeout' | 'unavailable' | 'invalid' | 'skipped' | 'cancelled' | 'not-run';
 export interface CrashComparisonModel {
+  /** 实际请求中的候选；空数组表示未发出。旧报告缺失时不推定为全部规则候选。 */
+  sentCandidateIds?: readonly string[];
+  measurement?: { firstResponseMs: number | null; inputTokens: number | null; outputTokens: number | null };
   inputHash: string | null;
   status: CrashComparisonModelStatus;
   reason: 'deadline' | 'transport' | 'invalid-output' | 'policy' | 'insufficient-evidence' | 'cancelled' | 'batch-budget' | 'input' |
@@ -105,9 +109,12 @@ export interface CrashComparisonSummary {
   modelStatuses: Record<CrashComparisonModelStatus, number>;
   accuracy: { samples: number; ruleHits: number; modelHits: number; ruleRate: number | null; modelRate: number | null };
   netGain?: number | null;
+  /** 按样本而非重试次数统计；labeled 沿用非重复标注样本的冻结分母。旧报告不补造覆盖。 */
+  coverage?: { all: CrashComparisonCoverage; labeled: CrashComparisonCoverage; sentCandidateMisses: number };
   changes: { improved: number; regressed: number; changedWrong: number; unchanged: number; unscored: number; notCovered: number };
   timing: { rule: CrashComparisonTiming; enhanced: CrashComparisonTiming; additional: CrashComparisonTiming };
 }
+export interface CrashComparisonCoverage { sent: number; paired: number; answered: number }
 interface CrashComparisonReportBase {
   reportId: string;
   status: 'completed' | 'incomplete' | 'cancelled';
@@ -122,7 +129,8 @@ interface CrashComparisonReportBase {
   summary: CrashComparisonSummary;
 }
 
-export interface CrashComparisonModelRecord { configId: string; modelId: string; actualVersion: string | null; configHash: string }
+export interface CrashComparisonModelRecord { configId: string; modelId: string; actualVersion: string | null; configHash: string;
+  provider?: string; contextTokens?: number | null }
 export interface CrashComparisonReportV1 extends CrashComparisonReportBase {
   schemaVersion: typeof CRASH_COMPARE_SCHEMA;
   model: CrashComparisonModelRecord;

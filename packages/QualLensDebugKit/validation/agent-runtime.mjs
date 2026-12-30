@@ -70,6 +70,30 @@ const knowledge = new KnowledgeIndex({ schemaVersion: '1.0', sources: [
 ] });
 const tool = (name, args = {}) => ({ type: 'tool', text: '读取证据', tool: name, arguments: args, citations: [] });
 const final = (citations = [], text = '根据所列证据回答。') => ({ type: 'final', text, tool: '', arguments: {}, citations });
+
+test('首轮的知识预算同时约束自动和显式来源，原生和 JSON 适配器一致', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-knowledge-window-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const marks = ['岭','湘','榕','浔'];
+  const hits = marks.map((m,i) => ({id:'record-'+i,source:'guide',heading:'heading',sourceHash:contentHash(m),excerpt:m.repeat(1800)}));
+  for (const tokens of [8192, 32768]) for (const native of [false,true]) for (const mode of ['auto','explicit','both','none']) {
+    const index = new KnowledgeIndex({schemaVersion:'1.0',sources:[]});
+    index.search = () => ['auto','both'].includes(mode) ? hits.slice(1) : [];
+    let observed;
+    const record = messages => { const body = messages.at(-1).content; observed = marks.map(m => (body.match(new RegExp(m + '+')) ?? [''])[0].length); };
+    const model = {capabilities:{contextTokens:tokens,toolCalling:native,streaming:native,inputModalities:['text'],reasoningLevels:[]},
+      async complete(messages) { record(messages); return final(); },
+      async *stream(messages) { record(messages); yield {type:'text-delta',text:'已核对'}; yield {type:'finish',reason:'stop'}; }};
+    const run = await runtime.runAgent({projectRoot:root,prompt:'ArkUI 状态管理',
+      ...(['explicit','both'].includes(mode) ? {knowledgeContext:{reason:'explicit', hits:mode === 'both' ? hits.slice(0,1) : hits}} : {})},
+      {knowledge:index,model});
+    assert.equal(run.status,'completed',JSON.stringify(run.missing));
+    const expected = mode === 'none' ? [] : (mode === 'auto' ? hits.slice(1) : hits).slice(0,tokens === 8192 ? 2 : 3);
+    assert.deepEqual(run.data.knowledge?.hits.map(h=>h.id) ?? [],expected.map(h=>h.id),mode);
+    assert.deepEqual(observed, hits.map(h=>expected.includes(h) ? (tokens === 8192 ? 600 : 1400) : 0),mode);
+    if (expected.length) assert.ok(run.data.knowledge.budget.clipped > 0, 'report records omitted excerpt text');
+  }
+});
 const lastCitation = messages => /工具观察 ([^\s]+) /.exec(messages.at(-1).content)?.[1];
 const snapshot = runtime.modelSnapshot({ type: 'local', endpoint: 'http://127.0.0.1:11434/v1', model: 'fixture' }, 7);
 test('Runtime acknowledges only validated, locked and journaled turns before calling model', async () => {

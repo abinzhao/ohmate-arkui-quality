@@ -582,16 +582,99 @@ test('official Lint coverage cannot pass a clean-looking zero-file run or missin
   assert.equal(empty.status, 'incomplete');
   assert.equal(empty.inputCount, 1);
   assert.equal(empty.reportedFiles, 0);
-  assert.equal(lintCoverage(dir, inputs, result(1, []), [[file, rule, 6]]).status, 'failed');
+  const positive = { file, rule, line: 6, column: 2, positive: true };
+  assert.equal(lintCoverage(dir, inputs, result(1, []), [positive]).status, 'failed');
   const warning = { file: path.join(dir, file), line: 6, column: 2, rule, severity: 'Warning' };
-  const good = lintCoverage(dir, inputs, result(1, [warning]), [[file, rule, 6]]);
+  const good = lintCoverage(dir, inputs, result(1, [warning]), [positive]);
   assert.equal(good.status, 'passed');
+  assert.equal(lintCoverage(dir, inputs, result(1, [{ ...warning, column: 3 }]), [positive]).status, 'failed',
+    'a warning on the wrong column is not the positive control');
   assert.deepEqual(good.diagnostics, [{ file, line: 6, column: 2, rule, severity: 'Warning' }]);
   assert.equal(lintCoverage(dir, [[file, 'b'.repeat(64)]], result(1, [])).inputHash === good.inputHash, false);
   assert.equal(lintCoverage(dir, inputs, result(1, [{ ...warning, file: '/private/other.ets' }])).status, 'failed');
   // 无逐文件清单时，有一条发现只证明这一份文件参与检查。
   assert.equal(lintCoverage(dir, [...inputs, ['Else.ets', 'd'.repeat(64)]], result(2, [warning])).status,
     'incomplete');
+});
+test('official Lint fixture controls follow distinct declarations, not old line numbers or other components', async () => {
+  const root = path.resolve('packages/QualLensDebugKit');
+  const file = 'entry/src/main/ets/components/LabExamples.ets';
+  const rule = '@performance/avoid-overusing-custom-component-check';
+  const source = await fs.readFile(path.join(root, file), 'utf8');
+  const probe = (text, diagnostics) => {
+    const checks = officialLint.componentControls(file, text);
+    const issues = diagnostics.map(([name, columnDelta = 0]) => {
+      const rows = text.split('\n');
+      const row = rows.findIndex(line => line.startsWith('export struct ' + name + ' {'));
+      assert.notEqual(row, -1, name);
+      return { file, rule, severity: 'Warning', line: row + 1, column: rows[row].indexOf(name) + 1 + columnDelta };
+    });
+    return officialLint.lintCoverage(root, [[file, contentHash(text)]], {
+      summary: { filesChecked: 1, issues: issues.length, warnings: issues.length, errors: 0, suggestions: 0 }, issues
+    }, checks);
+  };
+  const positives = [['NestedLabLayout'], ['OfficialLintLeaf']];
+  for (const text of [source, '// unrelated line\n\n' + source]) {
+    assert.equal(probe(text, positives).status, 'passed');
+    assert.ok(probe(text, positives.slice(0, 1)).gaps.includes('LINT_POSITIVE_CONTROL_MISSING'));
+    assert.ok(probe(text, [...positives, ['FanoutLabSummary']]).gaps.includes('LINT_NEGATIVE_CONTROL_HIT'));
+    assert.ok(probe(text, [...positives, ['StableLabRows']]).gaps.includes('LINT_NEGATIVE_CONTROL_HIT'));
+  }
+  assert.equal(probe(source.replace('struct OfficialLintLeaf {', 'struct RemovedLeaf {'), positives.slice(0, 1)).status,
+    'failed', 'removing the fixture itself must not shrink the gate');
+  assert.equal(probe(source + '\nexport struct StableLabRows {\n}\n', positives).status, 'failed',
+    'an ambiguous negative anchor is not a clean control');
+});
+test('official Lint DemoSession registration rollback waits in reverse order and preserves the registration error', async () => {
+  // 只执行产品类的存储初始化路径；系统文件与数据库由已备齐的测试资源替代。
+  const ts = createRequire(path.resolve('package.json'))('typescript');
+  const { runInNewContext } = await import('node:vm');
+  const source = await fs.readFile('packages/QualLensDebugKit/entry/src/main/ets/DemoSession.ets', 'utf8');
+  const ast = ts.createSourceFile('DemoSession.ts', source, ts.ScriptTarget.Latest, true);
+  const actual = ast.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'DemoSession');
+  const js = ts.transpileModule(actual.getText(ast).replace(/^export /, ''), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const session = runInNewContext(js + '\nDemoSession.prototype', {
+    preferences: { getPreferences: async () => ({ has: async () => true }) },
+    fileIo: { access: async () => true }
+  });
+  const kit = { createPreferencesResource: () => 'prefs', createDatabaseTableResource: () => 'notes',
+    createCacheDirectoryResource: () => 'cache' };
+  for (const failedAt of [2, 3, 0]) {
+    const registered = [], events = [], pending = [];
+    const failure = Error('registration'), cleanup = Error('cleanup');
+    const runtime = { storage: { register(id) {
+      if (registered.length + 1 === failedAt) throw failure;
+      registered.push(id);
+      return async () => {
+        events.push('start:' + id);
+        await new Promise(resolve => pending.push(resolve));
+        events.push('end:' + id);
+        if (id === 'notes') throw cleanup;
+      };
+    } } };
+    let outcome;
+    const instance = Object.assign(Object.create(session), { context: { cacheDir: 'cache' },
+      database: { executeSql: async () => {} }, report: error => events.push(error) });
+    const finished = instance.initializeStorage(kit, runtime).then(() => { outcome = 'ok'; }, error => { outcome = error; });
+    await new Promise(resolve => setImmediate(resolve));
+    const order = [...registered].reverse();
+    assert.deepEqual(registered, ['prefs', 'notes', 'cache'].slice(0, failedAt ? failedAt - 1 : 3));
+    const expected = [];
+    for (const id of failedAt ? order : []) {
+      expected.push('start:' + id);
+      assert.deepEqual(events, expected);
+      assert.equal(outcome, undefined, 'registration failure must wait for each release');
+      pending.shift()();
+      await new Promise(resolve => setImmediate(resolve));
+      expected.push('end:' + id);
+      if (id === 'notes') expected.push(cleanup);
+    }
+    await finished;
+    assert.deepEqual(events, expected);
+    assert.equal(outcome, failedAt ? failure : 'ok');
+  }
 });
 test('official Lint trace proves clean files only from one completed pass over the exact inputs', () => {
   const dir = path.resolve('packages/QualLensDebugKit');
@@ -616,6 +699,64 @@ test('official Lint trace proves clean files only from one completed pass over t
   assert.equal(result(start + row(file) + row(other) + entry('hpauditor completed, exitCode:1')).status, 'failed');
   assert.equal(result(start + row(file) + row(other) + finish, nativeExit(file) + nativeExit(other, 1)).status, 'failed');
   assert.equal(result(start + row(file) + row(other) + finish, '').status, 'incomplete');
+});
+test('official Lint reports a failed native input separately from verified siblings in the same process', () => {
+  const root = path.resolve('packages/QualLensDebugKit');
+  const [good, failed] = ['Good.ets', 'Failed.ets'];
+  const inputs = [good, failed].map(name => [name, 'a'.repeat(64)]);
+  const log = ['hpauditor scanning start', ...inputs.map(([f]) => 'Executing on: ' + path.join(root, f)),
+    'hpauditor completed, exitCode:0'].map(s => '[time] [INFO] [101] - ' + s).join('\n');
+  const report = { summary: { filesChecked: 1, issues: 1, warnings: 1, errors: 0, suggestions: 0 },
+    issues: [{ file: failed, rule: 'other-engine', severity: 'Warning', line: 2, column: 3 }] };
+  const ok = { pid: 101, file: path.join(root, good), code: 0, signal: null };
+  const bad = { ...ok, file: path.join(root, failed), code: 1, errors: [
+    { code: 'TXL0127E', limitCycles: 121000000 }, { code: 'TXL0192E', line: 631 }
+  ] };
+  const run = (exits, lines = log) => officialLint.lintCoverage(root, inputs, report, [],
+    { log: lines, exits: exits.map(x => JSON.stringify(x)).join('\n') });
+  const observed = run([ok, bad]);
+  assert.equal(observed.status, 'failed');
+  assert.deepEqual(observed.executionFiles, [good], 'a genuine failure does not erase independent successful exits');
+  assert.equal(observed.observedFiles, 1, 'a warning cannot stand in for the failed native execution');
+  assert.deepEqual(observed.executionFailures, [{ file: failed, code: 1, signal: null, errors: bad.errors }]);
+  assert.ok(observed.gaps.includes('LINT_NATIVE_FILE_FAILED'));
+  assert.ok(!observed.gaps.includes('LINT_EXECUTION_INVALID'), 'the trace is valid evidence of failure');
+  assert.deepEqual(run([ok, { ...bad, code: null, signal: 'SIGTERM', errors: [] }]).executionFailures,
+    [{ file: failed, code: null, signal: 'SIGTERM', errors: [] }]);
+  assert.equal(run([ok]).status, 'incomplete', 'missing native close even with a warning');
+  assert.equal(run([ok, bad], log.replace('hpauditor completed, exitCode:0', '')).observedFiles, 0);
+  for (const exits of [[ok, bad, bad], [ok, { ...bad, pid: 102 }], [ok, { ...bad, file: failed }],
+    [ok, { ...bad, code: '1' }], [ok, { ...bad, code: null }], [ok, { ...bad, code: 0, signal: 'SIGKILL' }]]) {
+    const invalid = run(exits);
+    assert.equal(invalid.status, 'failed');
+    assert.ok(invalid.gaps.includes('LINT_EXECUTION_INVALID'));
+    assert.deepEqual(invalid.executionFiles, []);
+    assert.deepEqual(invalid.executionFailures, []);
+  }
+});
+test('official Lint observer retains native diagnostic codes and numbers but never raw source or stderr', async () => {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-observer-test-'));
+  const trace = path.join(folder, 'native-exit.jsonl'), file = path.join(folder, 'Fixture.ets');
+  const observer = path.resolve('scripts/lint-native-observer.cjs');
+  const native = `const f = process.argv[1];
+    process.stderr.write("[" + f + ", tool] : TXL0127E Parse time ");
+    setImmediate(() => {
+      process.stderr.write("limit (121000000 cycles) exceeded\\n[" + f + ", tool] : TXL0192E line 631 of " + f +
+        " - Syntax error\\nRAW_FIXTURE_SOURCE TXL0000E\\n");
+      process.exitCode = 1;
+    });`;
+  try {
+    const wrapper = 'const c=require("node:child_process").spawn(process.execPath, ["-e", ' +
+      JSON.stringify(native) + ', process.argv[1]]); c.stderr.resume();';
+    const child = spawnSync(process.execPath, ['--require', observer, '-e', wrapper, file], {
+      timeout: 10000, env: { ...process.env, QUALLENS_LINT_BINARY: process.execPath, QUALLENS_LINT_EXIT_TRACE: trace }
+    });
+    assert.equal(child.status, 0);
+    const text = await fs.readFile(trace, 'utf8'), row = JSON.parse(text);
+    assert.equal(row.code, 1);
+    assert.deepEqual(row.errors, [{ code: 'TXL0127E', limitCycles: 121000000 }, { code: 'TXL0192E', line: 631 }]);
+    assert.doesNotMatch(text, /RAW_FIXTURE_SOURCE|TXL0000E|Syntax error|Parse time/);
+  } finally { await fs.rm(folder, { recursive: true, force: true }); }
 });
 async function rules(text) {
   const run = await scan({ projectRoot: 'packages/QualLensDebugKit', files: [

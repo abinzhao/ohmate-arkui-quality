@@ -88,6 +88,56 @@ function completeness(run: QualityRun, data: unknown): ToolOutput {
   return { data, status: run.status === 'completed' ? 'completed' : 'incomplete',
     missing: [...run.missing, ...run.errors] };
 }
+
+/** 原始报告仍可由确定性 CLI 导出。工具观察只传一份行数据，保留截断前的分母和各维度结论。 */
+function scanObservation(run: QualityRun, fileHash?: string): ToolOutput {
+  const source = run.data as Record<string, unknown> | undefined;
+  const actions = source?.actionSummary as { rawFindingCount: number; actionCount: number } | undefined;
+  const original = run.report ?? projectTaskReport(run);
+  const { findings: _findings, evidence: _evidence, ...report } = original;
+  const observation = { schemaVersion: 'quallens.scan-observation/1', findings: run.findings.length,
+    evidence: run.evidence.length, scope: run.scope.length };
+  let findings = run.findings.slice(0, fileHash ? run.findings.length : 50);
+  let evidence = run.evidence.slice(0, fileHash ? run.evidence.length : 20);
+  let scope = run.scope.slice(0, 500);
+  const build = () => {
+    const omitted: string[] = [];
+    if (findings.length < observation.findings) omitted.push(`发现仅展示 ${findings.length}/${observation.findings} 条`);
+    if (evidence.length < observation.evidence) omitted.push(`证据仅展示 ${evidence.length}/${observation.evidence} 条`);
+    if (scope.length < observation.scope) omitted.push(`范围仅展示 ${scope.length}/${observation.scope} 个路径`);
+    const truncated = omitted.length > 0;
+    const status = truncated && run.status === 'completed' ? 'incomplete' : run.status;
+    const gap = truncated ? `工具观察已截断：${omitted.join('；')}。全部位置请用确定性 CLI 导出。` : undefined;
+    const ids = new Set(findings.map(f => f.id));
+    const compact = { schemaVersion: run.schemaVersion, runId: run.runId, taskType: run.taskType, producer: run.producer,
+      projectId: run.projectId, scope, inputHash: run.inputHash, environment: run.environment, status,
+      startedAt: run.startedAt, finishedAt: run.finishedAt, ...(fileHash ? { contentHash: fileHash } : {}),
+      findings, evidence, errors: run.errors, missing: [...(gap ? [gap] : []), ...run.missing],
+      ...(run.specHash ? { specHash: run.specHash } : {}),
+      data: { observation, scanScope: source?.scanScope, moduleScope: source?.moduleScope,
+        ...(source?.excluded ? { excluded: source.excluded } : {}),
+        ...(source?.incremental ? { incremental: source.incremental } : {}),
+        ...(source?.batches ? { batches: source.batches } : {}),
+        ...(actions ? { actionSummary: { rawFindingCount: actions.rawFindingCount, actionCount: actions.actionCount } } : {}) },
+      report: { ...report, status,
+        coverage: report.coverage.map(row => ({ ...row, findingIds: row.findingIds?.filter(id => ids.has(id)) })),
+        ...(gap ? { gaps: [{ kind: 'truncated' as const, text: gap }, ...report.gaps],
+          execution: { ...report.execution, truncated: true },
+          ...(report.reading ? { reading: { ...report.reading, execution: status,
+            coverage: status === 'incomplete' ? 'partial' : 'unknown' } } : {}) } : {}) } };
+    return { data: compact, status: status === 'completed' || status === 'cancelled' || status === 'failed' ? status : 'incomplete' as const,
+      missing: [...compact.missing, ...run.errors], truncated: truncated || original.execution.truncated };
+  };
+  let result = build();
+  // 位置和修复建议的长度取决于源码，不能用行数代替注册表的字节上限。
+  while (Buffer.byteLength(JSON.stringify(result.data)) > 900 * 1024 && (findings.length || evidence.length || scope.length)) {
+    findings = findings.slice(0, Math.floor(findings.length / 2));
+    evidence = evidence.slice(0, Math.floor(evidence.length / 2));
+    scope = scope.slice(0, Math.floor(scope.length / 2));
+    result = build();
+  }
+  return result;
+}
 export function createBuiltinTools(input: PreparedInput, knowledge: KnowledgeAccess, sources: SourceReader, ledger: EvidenceLedger,
   options: ToolRegistryOptions = {}): ToolRegistry {
   const tools = new ToolRegistry(options);
@@ -251,10 +301,13 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
     return { ...completeness(compact, compact), artifacts, truncated: true };
   });
   add('design.review', '按 H7 设计基线审阅当前工程的主题、对比度、排版、热区、无障碍、本地化、响应式、安全区、弹窗、列表和状态风险；同类问题聚合，给出整改与复检建议；不生成设计稿', {
+    includeTests: { type: 'boolean' },
     product: stringSchema(200), pages: { type: 'array', maxItems: 64, items: stringSchema(1024) },
     devices: { type: 'array', maxItems: 6, items: { enum: ['phone', 'foldable', 'tablet', 'pc', 'wearable', 'tv'] } }
   }, [], async (args, signal) => {
-    const run = await analyze('design-review', { ...args, projectRoot: input.projectRoot, product: input.product ?? args.product }, signal);
+    const pages = (args.pages as string[] | undefined)?.flatMap(value => value.split(/[,，\n]/).map(page => page.trim()).filter(Boolean));
+    const run = await analyze('design-review', { ...args, ...(pages ? { pages: [...new Set(pages)] } : {}),
+      projectRoot: input.projectRoot, product: input.product ?? args.product }, signal);
     return completeness(run, run);
   });
   add('assets.generate', '按设备生成宣传海报（SVG/HTML/PNG 与 manifest）；每设备 3–10 页。没有截图时先调用 device.capture，把返回的工程内图片路径作为 shots；不把预览当作商店审核通过', {
@@ -294,6 +347,7 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
         files: [snapshot], scanScope: 'current-file' }, signal);
       if (name === 'scan' && args.fullReport === true) return completeness(result, result);
       const data = result.data as Record<string, unknown> | undefined;
+      if (name === 'scan') return scanObservation(result, snapshot.contentHash);
       return completeness(result, { status: result.status, runId: result.runId, contentHash: snapshot.contentHash,
         findings: result.findings, symbols: data?.symbols,
         missing: result.missing, errors: result.errors });
@@ -305,41 +359,7 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
     const { run: result, missing } = await runProjectScan(input.projectRoot, { product: input.product,
       cache: args.cache === true, batch: typeof args.batch === 'number' ? args.batch : undefined }, signal, analyze, sources);
     if (!result) return { data: { findings: [] }, status: 'incomplete', missing };
-    // 大型工程可能产生数千条发现；工具输出必须保持有界，不能因 TOOL_OUTPUT_LIMIT 整体失败。
-    // 截断后保留总数与前 50 条，剩余项可通过 CI 报告或按文件扫描获取。
-    const maxFindings = 50, maxScope = 500;
-    if (result.findings.length > maxFindings) {
-      const total = result.findings.length;
-      result.findings = result.findings.slice(0, maxFindings);
-      if (result.report) result.report.findings = result.report.findings.slice(0, maxFindings);
-      result.missing.push(`发现 ${total} 项，超过工具输出上限；已保留前 ${maxFindings} 项，其余请使用按文件扫描或 CI 报告`);
-      result.status = 'incomplete';
-    }
-    if (result.scope.length > maxScope) {
-      const total = result.scope.length;
-      result.scope = result.scope.slice(0, maxScope);
-      result.missing.push(`扫描范围 ${total} 个文件，超过单次输出上限；已保留前 ${maxScope} 个路径`);
-      result.status = 'incomplete';
-    }
-    // 工具输出只保留一次 QualityRun 投影，避免 data 与顶层重复导致大型工程超过 1MiB。
-    // report 先于 scope 截断生成，coverageSummary 才能保留真实总数；其余字段保持有界。
-    const report = result.report ?? projectTaskReport(result);
-    const scanData = result.data as Record<string, unknown> | undefined;
-    const compact = {
-      schemaVersion: result.schemaVersion, runId: result.runId, taskType: result.taskType, producer: result.producer,
-      projectId: result.projectId, scope: result.scope, inputHash: result.inputHash, environment: result.environment,
-      status: result.status, startedAt: result.startedAt, finishedAt: result.finishedAt,
-      findings: result.findings, evidence: result.evidence.slice(0, 20),
-      missing: result.missing.slice(0, 20), errors: result.errors,
-      data: { moduleScope: scanData?.moduleScope, scanScope: scanData?.scanScope ?? 'project', ...(scanData?.excluded ? { excluded: scanData.excluded } : {}),
-        ...(scanData?.incremental ? { incremental: scanData.incremental } : {}),
-        ...(scanData?.batches ? { batches: scanData.batches } : {}) },
-      ...(result.specHash ? { specHash: result.specHash } : {}),
-      report: { ...report, findings: result.findings,
-        coverage: report.coverage.map(item => ({ ...item, checkedFiles: [] })),
-        evidence: report.evidence.slice(0, 20), gaps: report.gaps.slice(0, 20) },
-    };
-    return completeness(result, compact);
+    return scanObservation(result);
   });
   add('quality.trend', '聚合 .quallens/runs 中已归档的终态报告，输出跨次规则趋势、新增/消失与复发计数；只读，不证明真实修复', {
     limit: { type: 'integer', minimum: 1, maximum: 100 }

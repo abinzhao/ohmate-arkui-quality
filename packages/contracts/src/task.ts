@@ -9,6 +9,13 @@ export type TaskInputOrigin = 'workspace' | 'imported' | 'produced';
 export type TaskReportKind = TaskType | 'diagnosis' | 'doctor';
 export type TaskCoverageStatus = 'checked' | 'partial' | 'skipped' | 'failed' | 'missing';
 export type TaskVerificationStatus = 'not-run' | 'verified' | 'stale' | 'partial';
+/** 各宿主共用同一结论；旧报告未提供的事实不补为已完成或零。 */
+export interface TaskReading {
+  scope: NonNullable<TaskScope['scanScope']> | 'unknown';
+  execution: RunStatus;
+  coverage: 'complete' | 'partial' | 'unknown';
+  verification: TaskVerificationStatus | 'unknown';
+}
 
 export interface TaskInputRef {
   role: TaskInputRole;
@@ -124,6 +131,7 @@ export interface TaskReport {
   taskId: string;
   kind: TaskReportKind;
   status: RunStatus;
+  reading?: TaskReading;
   execution: { startedAt: string; finishedAt: string; cancelled: boolean; truncated: boolean };
   coverage: TaskCoverage[];
   coverageSummary: TaskCoverageSummary;

@@ -94,7 +94,18 @@ for (const name of onDisk.filter(file => file.endsWith('.md'))) {
   }
 }
 for (const key of known) if (!seenDangling.has(key)) errors.push(`登记的死链已消失，请更新 selection.json：${key}`);
+const review = selection.linkReview;
+if (review?.revision !== sources.revision || !/^\d{4}-\d\d-\d\d$/.test(review?.reviewedOn ?? '') || !review?.scope)
+  errors.push('技能快照已变化或缺少适用范围、复核日期，请复核所有断链处置');
+for (const key of new Set([...known, ...Object.keys(review?.dispositions ?? {})])) {
+  const row = review?.dispositions?.[key];
+  if (!known.has(key) || !row?.reason || !(row.status === 'retired' && !row.replacement ||
+    row.status === 'alternative' && onDisk.includes(row.replacement))) errors.push('断链处置缺失或替代文件不可用：' + key);
+}
 
 if (errors.length) throw Error(`SKILL_CHECK\n${[...new Set(errors)].slice(0, 40).join('\n')}`);
-console.log(`技能检查通过：${catalogued.size} 个技能，${onDisk.length} 个文件，` +
+if (process.argv.includes('--validity')) console.log(JSON.stringify({ reviewedOn: review.reviewedOn, source: sources.source,
+  revision: review.revision, scope: review.scope, links: review.dispositions,
+  teamRules: { classification: 'procedure', detector: null, countsAsAutomatic: false, limit: 100 } }, null, 2));
+else console.log(`技能检查通过：${catalogued.size} 个技能，${onDisk.length} 个文件，` +
   `${catalog.skills.reduce((sum, skill) => sum + skill.ruleIds.length, 0)} 条规则绑定，${bound} 条技能依据，${known.size} 条上游已知死链`);

@@ -98,17 +98,26 @@ export async function runAgent(rawInput: AgentInput, options: AgentOptions): Pro
   const skill = routed.length ? await buildSkillContext(routed, options.knowledge) : { text: '', used: [], missing: [] };
   input.skillSelections = skill.used.map(item => ({ id: item.id, name: item.name, score: item.score, reasons: item.reasons }));
   if (skill.text) input.skillContext = skill.text.slice(0, (capabilities?.contextTokens ?? 65536) <= 8192 ? 1600 : 5000);
-  if ((capabilities?.contextTokens ?? 65536) <= 8192 && input.knowledgeContext)
-    input.knowledgeContext.hits = input.knowledgeContext.hits.slice(0, 2)
-      .map(hit => ({ ...hit, excerpt: hit.excerpt.slice(0, 600) }));
-  if (!input.design) {
-    const plan = planKnowledge(input.prompt);
-    if (plan) {
-      const hits = options.knowledge.search(plan.query, 3);
-      if (hits.length) input.knowledgeContext = { reason: plan.reason, hits: hits.map(hit => ({
-        id: hit.id, source: hit.source, heading: hit.heading, sourceHash: hit.sourceHash,
-        excerpt: hit.excerpt.slice(0, 1400) })) };
+  const supplied = input.knowledgeContext;
+  const plan = input.design ? null : planKnowledge(input.prompt, input.snapshots.map(s => s.file));
+  const automatic = plan ? options.knowledge.search(plan.query, 3) : [];
+  if (supplied || automatic.length) {
+    const small = (capabilities?.contextTokens ?? 65536) <= 8192, seen = new Set<string>();
+    const hits = [], budget = { omitted: 0, clipped: 0, duplicates: 0 };
+    let available = 4800;
+    for (const hit of [...(supplied?.hits ?? []), ...automatic]) {
+      if (seen.has(hit.id)) { budget.duplicates++; continue; }
+      seen.add(hit.id);
+      const header = `[${hit.id}] ${hit.source} · ${hit.heading}\n`;
+      if (hits.length >= (small ? 2 : 3) || available <= header.length + 2) { budget.omitted++; continue; }
+      const length = Math.min(small ? 600 : 1400, available - header.length - 2);
+      let excerpt = hit.excerpt.slice(0,length);
+      if (endsWithHighSurrogate(excerpt)) excerpt = excerpt.slice(0,-1);
+      if (excerpt.length < hit.excerpt.length) budget.clipped++;
+      hits.push({ id: hit.id, source: hit.source, heading: hit.heading, sourceHash: hit.sourceHash, excerpt });
+      available -= header.length + 2 + excerpt.length;
     }
+    input.knowledgeContext = { hits, budget, reason: [supplied?.reason, automatic.length && plan?.reason].filter(Boolean).join(';') };
   }
   options.control?.begin();
   const run = createAgentReport(input, options.knowledge.identity, model);

@@ -6,9 +6,12 @@ import { scanChildWalker, type ArkParser, type AstNode } from './parser.js';
 import { QualityReader, qualityLimits, checkCancelled } from './quality-inputs.js';
 import { firstStudioRoot } from './studio.js';
 import { meetsPlatformVersion, parseApiLevel } from './api-version.js';
+import { simpleTypeNames } from './quality-arguments.js';
 
+interface ValueOverload { types?: string[]; deprecated: boolean }
 interface AttributeDeclaration {
   name: string; file: string; since?: string; methods: ReadonlySet<string>; methodSince: ReadonlyMap<string, string>; bases: readonly string[];
+  valueOverloads?: ReadonlyMap<string, ValueOverload[]>;
 }
 // 只保留最近一次小型声明投影，不保留 AST 或原始文本。重新读取文件后用字节哈希判断是否还可复用。
 let recentProjection: { kinds: ArkParser['SyntaxKind']; parserVersion: string; filesHash: string;
@@ -25,6 +28,7 @@ export interface QualitySdk {
   files: Omit<TextSnapshot, 'text'>[];
   missing: string[]; missingEn: string[]; declarations: ReadonlyMap<string, AttributeDeclaration>;
   supports(component: string, property: string): boolean | undefined;
+  valueOverloads(component: string, property: string): { file: string; signatures: readonly ValueOverload[] } | undefined;
   memberVersion(component: string, property: string): { since: string; file: string } | undefined;
   memberCompatible(component: string, property: string): boolean | undefined;
 }
@@ -160,9 +164,18 @@ export async function qualitySdk(parser: ArkParser, names: Set<string>, explicit
         for (const node of source.statements ?? []) {
           if (node.kind !== parser.SyntaxKind.ClassDeclaration || !node.name) continue;
           const methodSince = new Map<string, string>(), methods = new Set<string>();
+          let overloads: Map<string, ValueOverload[]> | undefined;
           for (const member of node.members ?? []) if (member.kind === parser.SyntaxKind.MethodDeclaration && member.name) {
             const version = since(member), name = declarationText(member.name.getText(source));
             methods.add(name);
+            if (name === 'clip' || name === 'mask') {
+              const list = (overloads ??= new Map()).get(name) ?? [];
+              const types = member.parameters.length === 1 ?
+                simpleTypeNames(member.parameters[0].type, parser.SyntaxKind, () => true)?.map(declarationText) : undefined;
+              list.push({ types, deprecated: (member.jsDoc ?? []).some((doc: AstNode) =>
+                doc.tags?.some((tag: AstNode) => tag.tagName?.text === 'deprecated')) });
+              overloads.set(name, list);
+            }
             if (version && (!methodSince.has(name) ||
               (parseApiLevel(version) ?? Number.MAX_SAFE_INTEGER) <
               (parseApiLevel(methodSince.get(name)!) ?? Number.MAX_SAFE_INTEGER)))
@@ -171,6 +184,7 @@ export async function qualitySdk(parser: ArkParser, names: Set<string>, explicit
           const name = declarationText(node.name.text), version = since(node);
           projected.set(name, { name, file: snapshot.file,
             since: version === undefined ? undefined : declarationText(version), methodSince, methods,
+            ...(overloads ? { valueOverloads: overloads } : {}),
             bases: (node.heritageClauses ?? []).flatMap((clause: AstNode) =>
               clause.types.map((base: AstNode) => declarationText(base.expression.getText(source)))) });
         }
@@ -209,6 +223,17 @@ export async function qualitySdk(parser: ArkParser, names: Set<string>, explicit
     }
     return unknown ? undefined : false;
   }
+  function valueOverloads(name: string, property: string, visited = new Set<string>()): ReturnType<QualitySdk['valueOverloads']> {
+    const declaration = declarations.get(name);
+    if (!declaration || visited.has(name)) return;
+    visited.add(name);
+    const signatures = declaration.valueOverloads?.get(property);
+    if (signatures) return { file: declaration.file, signatures };
+    for (const base of declaration.bases) {
+      const result = valueOverloads(base, property, visited);
+      if (result) return result;
+    }
+  }
   const memoryPhases = channel('quallens.scan.memory');
   if (memoryPhases.hasSubscribers) memoryPhases.publish({ stage: 'sdk-declarations-parsed', sdkFiles: reader.files.length,
     sdkTextBytes: reader.files.reduce((bytes, snapshot) => bytes + Buffer.byteLength(snapshot.text), 0) });
@@ -218,6 +243,7 @@ export async function qualitySdk(parser: ArkParser, names: Set<string>, explicit
     files: reader.files.map(({ file, revision, contentHash }) => ({ file, revision, contentHash })),
     missing: reader.missing, missingEn: reader.missingEn, declarations,
     supports: (component, property) => has(`${component}Attribute`, property),
+    valueOverloads: (component, property) => valueOverloads(`${component}Attribute`, property),
     memberVersion: (component, property) => memberVersion(`${component}Attribute`, property),
     memberCompatible: (component, property) => {
       const declaration = memberVersion(`${component}Attribute`, property);

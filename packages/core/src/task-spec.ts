@@ -7,8 +7,10 @@ import type { AssetsData } from './assets/assets-types.js';
 import type { FreezeSupplement } from './freeze-supplement.js';
 import type { PreflightData } from './preflight.js';
 import { buildReportTimeline } from './report-timeline.js';
+import type { TaskReading } from '@quallens/contracts';
 
 interface ScanData {
+  qualitySchemaVersion?: string;
   scanScope?: string;
   qualityInputs?: { files?: { file: string }[]; missing?: string[] };
   moduleScope?: { selectedModules: { path: string }[] };
@@ -51,7 +53,8 @@ function scanCoverage(run: QualityRun, data: ScanData): TaskCoverage[] {
   return (data.qualityDimensions ?? []).map(dimension => ({
     id: dimension.id,
     label: dimension.title,
-    status: coverageStatus(dimension.status),
+    status: dimension.status === 'risk' && dimension.checkedFiles?.length && !dimension.missing?.length
+      ? 'checked' : coverageStatus(dimension.status),
     checkedFiles: dimension.checkedFiles?.length ?? 0,
     totalFiles: total,
     findingIds: dimension.findingIds ?? [],
@@ -222,6 +225,18 @@ function reportStages(run: QualityRun, verification: TaskVerification): TaskStag
     { id: 'verify', status: verify, detail: verification.status }
   ];
 }
+function taskReading(scope: unknown, report: TaskReport): TaskReading {
+  const execution = report.execution.cancelled ? 'cancelled' : report.status;
+  const rows = report.coverage;
+  const incomplete = report.gaps.some(gap => gap.kind !== 'suggestion') || report.execution.truncated ||
+    rows.some(row => row.status !== 'checked' || Boolean(row.missing?.length)) ||
+    report.coverageSummary.missing > 0 || report.coverageSummary.checked < report.coverageSummary.total;
+  return { scope: scope === 'project' || scope === 'current-file' || scope === 'changed' ? scope : 'unknown',
+    execution, coverage: execution === 'incomplete' ? 'partial' : execution !== 'completed' ? 'unknown' :
+      incomplete ? 'partial' : rows.length && report.coverageSummary.checked > 0 ? 'complete' : 'unknown',
+    verification: report.verification.status };
+}
+
 /** 统一报告投影：只读取已存在的 run，不改变任务结论或证据边界。 */
 export function projectTaskReport(run: QualityRun): TaskReport {
   const data = (run.data ?? {}) as Record<string, unknown>;
@@ -239,7 +254,7 @@ export function projectTaskReport(run: QualityRun): TaskReport {
     method: '本次报告未执行同条件复验；请用新报告比较',
     note: '完成不代表复验通过'
   };
-  return {
+  const report: TaskReport = {
     schemaVersion: 'quallens.task-report/1.0',
     taskId: run.runId,
     kind: run.taskType,
@@ -261,6 +276,16 @@ export function projectTaskReport(run: QualityRun): TaskReport {
     timeline: buildReportTimeline(run),
     stages: reportStages(run, verification)
   };
+  if (run.taskType === 'scan') {
+    report.reading = taskReading(data.scanScope ?? run.spec?.scope.scanScope, report);
+    const scan = data as ScanData;
+    if (run.status === 'completed' && scan.qualitySchemaVersion === '1.0' && Array.isArray(scan.qualityInputs?.missing)) {
+      // 范围覆盖只回答“请求的静态输入是否查完”。每个维度缺少的运行证据仍留在 coverage，不升级为验证通过。
+      report.reading.coverage = report.gaps.length || scan.qualityInputs.missing.length ? 'partial' :
+        report.coverageSummary.checked > 0 && report.coverage.some(row => (row.checkedFiles ?? 0) > 0) ? 'complete' : 'unknown';
+    }
+  }
+  return report;
 }
 
 /** 将投影附加到 QualityRun；重复调用保持幂等。 */
@@ -275,6 +300,7 @@ export interface CoverageReportInput {
   scope: string[]; findings: Finding[]; evidence: Evidence[]; missing: string[]; errors: string[];
   coverage?: { id: string; title: string; status: string; findings?: number; evidence?: number; missing?: string[] }[];
   summary?: string; artifacts?: TaskArtifact[];
+  scanScope?: TaskReading['scope'];
 }
 export function projectCoverageReport(input: CoverageReportInput): TaskReport {
   const coverage: TaskCoverage[] = (input.coverage ?? []).map(item => ({
@@ -288,7 +314,7 @@ export function projectCoverageReport(input: CoverageReportInput): TaskReport {
   }));
   const checked = coverage.filter(item => item.status === 'checked').length;
   const verification: TaskVerification = { status: 'not-run', method: '聚合诊断未执行同条件复验', note: '完成不代表复验通过' };
-  return {
+  const report: TaskReport = {
     schemaVersion: 'quallens.task-report/1.0',
     taskId: input.taskId,
     kind: input.kind,
@@ -306,6 +332,8 @@ export function projectCoverageReport(input: CoverageReportInput): TaskReport {
     summary: input.summary ?? `${input.kind} · ${input.status}`,
     stages: reportStages({ taskType: input.kind, status: input.status, missing: input.missing } as QualityRun, verification)
   };
+  if (input.kind === 'diagnosis') report.reading = taskReading(input.scanScope, report);
+  return report;
 }
 
 export interface TaskSpecInput {

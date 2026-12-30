@@ -8,7 +8,8 @@ import { CORE_VERSION, CRASH_COMPARE_MANIFEST, CRASH_COMPARE_SCHEMA, CRASH_REVIE
   type CrashComparisonTruth, type CrashReviewDisclosure, type CrashReviewSendPlan } from '@quallens/contracts';
 import { AnalysisInputs, analysisInputName, compareCrash, CRASH_COMPARISON_RULES_HASH, decodeCrashBytes, evidencedCrashPattern, MAX_CRASH_ARCHIVE_BYTES,
   MAX_LOG_BYTES, PATTERNS, prepareCrashComparison, redact, type CrashInput, type KnowledgeAccess } from '@quallens/core';
-import { createTextModel, localCrashComparisonModel } from '../providers/index.js';
+import { createTextModel, localCrashComparisonModel, providerCapabilities } from '../providers/index.js';
+import type { ProviderConfig } from '@quallens/contracts';
 import { ModelSettingsStore } from '../storage/model-settings.js';
 import { providerCredential } from '../providers/credentials.js';
 
@@ -94,35 +95,74 @@ function timings(values: (number | null | undefined)[]): CrashComparisonTiming {
   return { samples: sorted.length, p50Ms: at(0.5), p95Ms: at(0.95) };
 }
 
+function sentSample(row: CrashComparisonCase): boolean {
+  return Number.isSafeInteger(row.model.attempts) && row.model.attempts > 0 && !!row.model.sentCandidateIds?.length;
+}
+
+function citedPattern(row: CrashComparisonCase, side: 'rule' | 'model'): string | undefined {
+  const answer = row[side]?.answer;
+  const candidates = side === 'rule' ? row.candidateIds : row.model.sentCandidateIds;
+  return answer && candidates?.includes(answer.patternId) && answer.evidenceIds?.every(id => row.evidence.some(e => e.id === id))
+    ? evidencedCrashPattern(answer.patternId, answer.evidenceIds) : undefined;
+}
+
+function comparableInput(row: CrashComparisonCase): boolean {
+  return row.inputStatus === 'ready' && !!row.inputHash && row.rule?.inputHash === row.inputHash &&
+    row.model.inputHash === row.inputHash && row.model.reason !== 'approval-stale' &&
+    row.model.status !== 'not-run' && row.model.status !== 'skipped' && (!row.rule.answer || !!citedPattern(row, 'rule'));
+}
+
 export function summarizeCrashComparison(rows: readonly CrashComparisonCase[], modelRequested = true,
-  legacyScoring = false): CrashComparisonSummary {
+  legacyScoring: boolean | 'historical-net' = false): CrashComparisonSummary {
   const inputStatuses = { ready: 0, invalid: 0, duplicate: 0, 'not-run': 0 };
   const modelStatuses = { completed: 0, timeout: 0, unavailable: 0, invalid: 0, skipped: 0, cancelled: 0, 'not-run': 0 };
   const changes = { improved: 0, regressed: 0, changedWrong: 0, unchanged: 0, unscored: 0, notCovered: 0 };
-  let samples = 0, ruleHits = 0, modelHits = 0;
+  const pairedScoring = legacyScoring === false;
+  const coverage = { all: { sent: 0, paired: 0, answered: 0 }, labeled: { sent: 0, paired: 0, answered: 0 },
+    sentCandidateMisses: 0 };
+  let samples = 0, ruleHits = 0, modelHits = 0, pairedGain = 0;
   for (const row of rows) {
     inputStatuses[row.inputStatus]++;
     modelStatuses[row.model.status]++;
     const expected = row.inputStatus === 'duplicate' ? undefined : row.truth?.expectedPattern;
-    const baseline = evidencedCrashPattern(row.rule?.answer?.patternId, row.rule?.answer?.evidenceIds);
-    const reviewed = row.model.status === 'completed'
-      ? evidencedCrashPattern(row.model.answer?.patternId, row.model.answer?.evidenceIds) : undefined;
+    let baseline: string | undefined, reviewed: string | undefined;
+    if (pairedScoring) {
+      baseline = row.inputStatus === 'ready' && row.inputHash && row.rule?.inputHash === row.inputHash
+        ? citedPattern(row, 'rule') : undefined;
+      const sent = modelRequested && sentSample(row), paired = sent && comparableInput(row);
+      reviewed = paired && row.model.status === 'completed' ? citedPattern(row, 'model') : undefined;
+      for (const counters of expected ? [coverage.all, coverage.labeled] : [coverage.all]) {
+        if (sent) counters.sent++;
+        if (paired) counters.paired++;
+        if (reviewed) counters.answered++;
+      }
+      if (expected && paired) {
+        pairedGain += Number(reviewed === expected) - Number(baseline === expected);
+        if (!row.model.sentCandidateIds!.includes(expected)) coverage.sentCandidateMisses++;
+      }
+    } else {
+      // 仅供归档读回。老包没有实际候选集，必须用原口径验证其既存摘要。
+      baseline = evidencedCrashPattern(row.rule?.answer?.patternId, row.rule?.answer?.evidenceIds);
+      reviewed = row.model.status === 'completed'
+        ? evidencedCrashPattern(row.model.answer?.patternId, row.model.answer?.evidenceIds) : undefined;
+    }
     if (expected) {
       samples++;
       if (baseline === expected) ruleHits++;
       if (reviewed === expected) modelHits++;
       if (row.inputStatus === 'ready' && !row.candidateIds.includes(expected)) changes.notCovered++;
     }
-    if (!expected || !reviewed || legacyScoring && !baseline) changes.unscored++;
+    if (!expected || !reviewed || legacyScoring === true && !baseline) changes.unscored++;
     else if (baseline === reviewed) changes.unchanged++;
     else if (reviewed === expected) changes.improved++;
     else if (baseline === expected) changes.regressed++;
     else changes.changedWrong++;
   }
   return { samples: rows.length, inputStatuses, modelStatuses, changes,
-    ...(legacyScoring ? {} : { netGain: modelRequested && samples ? modelHits - ruleHits : null }),
+    ...(pairedScoring ? { coverage, netGain: coverage.labeled.paired ? pairedGain : null }
+      : legacyScoring === 'historical-net' ? { netGain: modelRequested && samples ? modelHits - ruleHits : null } : {}),
     accuracy: { samples, ruleHits, modelHits, ruleRate: samples ? ruleHits / samples : null,
-      modelRate: modelRequested && samples ? modelHits / samples : null },
+      modelRate: (pairedScoring ? coverage.labeled.paired : modelRequested && samples) ? modelHits / samples : null },
     timing: { rule: timings(rows.map(row => row.rule?.elapsedMs)), enhanced: timings(rows.map(row => row.model.totalMs)),
       additional: timings(rows.map(row => row.model.elapsedMs)) } };
 }
@@ -134,12 +174,11 @@ function evidenceDelta(row: CrashComparisonCase): NonNullable<CrashComparisonCas
     return { status: 'no-model-answer', retained: [], added: [], ruleOnly };
   }
   const reviewed = [...new Set(row.model.answer.evidenceIds)];
-  if (!row.inputHash || row.rule?.inputHash !== row.inputHash || row.model.inputHash !== row.inputHash ||
-    !reviewed.length || reviewed.some(id => !known.has(id))) {
+  if (!sentSample(row) || !comparableInput(row) || !citedPattern(row, 'model')) {
     return { status: 'incomparable', retained: [], added: [], ruleOnly };
   }
   return {
-    status: !row.rule.answer ? 'added' : row.rule.answer.patternId === row.model.answer.patternId ? 'same' : 'changed',
+    status: !row.rule?.answer ? 'added' : row.rule.answer.patternId === row.model.answer.patternId ? 'same' : 'changed',
     retained: ruleOnly.filter(id => reviewed.includes(id)),
     added: reviewed.filter(id => !ruleOnly.includes(id)),
     ruleOnly: ruleOnly.filter(id => !reviewed.includes(id))
@@ -149,7 +188,8 @@ function evidenceDelta(row: CrashComparisonCase): NonNullable<CrashComparisonCas
 function unobserved({ caseId, truth, truthHash }: CaseSpec): CrashComparisonCase {
   return { caseId, inputStatus: 'not-run', sourceHash: null, inputHash: null, candidateIds: [],
     truth, truthHash, rule: null, evidence: [],
-    model: { status: 'not-run', reason: 'batch-budget', inputHash: null, location: null, answer: null, elapsedMs: null, totalMs: null, attempts: 0 } };
+    model: { status: 'not-run', reason: 'batch-budget', inputHash: null, location: null, answer: null, elapsedMs: null, totalMs: null,
+      attempts: 0, sentCandidateIds: [] } };
 }
 
 interface ComparisonApproval {
@@ -180,8 +220,9 @@ interface PendingReview {
   verify(): Promise<void>;
 }
 
-function modelRecord(id: string, configHash: string, model: string): CrashComparisonModelRecord {
-  return { configId: id, modelId: redact(model), actualVersion: null, configHash };
+function modelRecord(id: string, configHash: string, provider: ProviderConfig): CrashComparisonModelRecord {
+  return { configId: id, modelId: redact(provider.model), actualVersion: null, configHash,
+    provider: provider.type, contextTokens: providerCapabilities(provider).contextTokens };
 }
 
 async function verifySelection(store: ModelSettingsStore, revision: number, entry: { id: string }): Promise<void> {
@@ -228,7 +269,7 @@ async function runPlannedReview(projectRoot: string, selection: CrashReviewSelec
   if (!entry) return finish('not-configured', 'not-configured');
   const provider = entry.provider;
   const configHash = stableHash({ id: entry.id, revision: config.revision, provider });
-  model = modelRecord(entry.id, configHash, provider.model);
+  model = modelRecord(entry.id, configHash, provider);
   // 发起宿主审批前核对凭据。不可读时保留已完成的规则分析。
   if (authorize) {
     try { await providerCredential(provider, signal, config.revision); }
@@ -244,7 +285,8 @@ async function runPlannedReview(projectRoot: string, selection: CrashReviewSelec
       origin: new URL(provider.endpoint).origin, configHash, configRevision: config.revision }),
     samples: pending.length, dataCategories: Object.freeze(CRASH_REVIEW_DATA_CATEGORIES),
     payloads: Object.freeze(pending.map(({ row, request }) => Object.freeze({
-      caseId: row.caseId, payloadHash: request.payloadHash, bytes: request.bytes, evidenceIds: request.evidenceIds
+      caseId: row.caseId, payloadHash: request.payloadHash, bytes: request.bytes, evidenceIds: request.evidenceIds,
+      candidateIds: request.candidateIds
     })))
   } as const;
   plan = Object.freeze({ ...scope, planHash: stableHash(scope) });
@@ -453,6 +495,6 @@ async function legacyReview(_projectRoot: string, modelId: string | undefined, r
   if (entry?.provider.type !== 'local') throw Error('CRASH_COMPARE_LOCAL_MODEL: 请通过 --model 选择已配置的本机模型');
   const { credential: _reference, ...provider } = entry.provider;
   const configHash = stableHash({ id: entry.id, revision: config.revision, provider });
-  return { transport: localCrashComparisonModel(entry.provider, config.revision), model: modelRecord(entry.id, configHash, provider.model),
+  return { transport: localCrashComparisonModel(entry.provider, config.revision), model: modelRecord(entry.id, configHash, provider),
     revision: config.revision, verify: () => verifySelection(store, config.revision, entry) };
 }

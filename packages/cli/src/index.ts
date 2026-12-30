@@ -200,12 +200,18 @@ async function deterministic(command: Command, host: CliHost, io: CliIO, termina
   }
   if (command.name === 'scan') {
     let raw = o.file ? await call('quality.scan', {
-      path: o.file, ...(o.archive || o.output ? { fullReport: true } : {})
+      path: o.file, ...(o.archive || o.output || o.official || o.codescanner || o['compat-target'] || o.baseline || o['baseline-file'] ? { fullReport: true } : {})
     }) : fromTool(await host.projectScan({
       // 归档结果必须来自本次冷扫描，不能复用可写磁盘缓存中的发现。
       ...(o.cache === true && o.archive !== true ? { cache: true } : {}),
       ...(o.batch !== undefined ? { batch: integer(command, 'batch', 1, 5000) } : {})
     }, io.signal));
+    const observed = scanRun(raw);
+    const marker = (observed?.data as { observation?: { schemaVersion?: string } } | undefined)?.observation;
+    if (observed?.report && marker?.schemaVersion === 'quallens.scan-observation/1') {
+      // CLI 的 TaskReport 可独立读取；工具传输只存一份行数据，在离开工具预算后恢复同一份行。
+      observed.report = { ...observed.report, findings: observed.findings, evidence: observed.evidence };
+    }
     if (o.official === true) {
       const scan = scanRun(raw);
       if (!scan) throw Error('OFFICIAL_TARGET: 当前结果不是质量扫描报告；--official 仅用于 scan');

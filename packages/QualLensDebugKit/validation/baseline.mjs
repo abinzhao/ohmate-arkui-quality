@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { contentHash } from '../../contracts/src/index.ts';
 import { applyBaseline, baselineKey, buildBaseline, readBaseline, writeBaseline, BASELINE_RELATIVE_PATH } from '../../core/src/index.ts';
+import { scanActionSummary } from '../../core/src/quality-actions.ts';
 import { parseArguments } from '../../cli/src/arguments.ts';
 
 const PROJECT = '/tmp/quallens-baseline-project';
@@ -64,6 +65,36 @@ test('过期条目不再抑制，并单独计数', () => {
   assert.equal(expired.summary.expired, 1);
   assert.equal(expired.summary.fresh, 1);
   assert.equal(expired.run.findings.length, 1);
+});
+
+test('QL-44 基线投影仅归并剩余位置，抑制前的原始发现分母不变', () => {
+  const render = finding('render', { ruleId: 'ARKUI-RENDER-SERIALIZATION' });
+  const key = finding('key', { ruleId: 'ARKUI-KEY-SERIALIZATION' });
+  const independent = finding('other', { ruleId: 'ARKUI-RENDER-SERIALIZATION', start: 220 });
+  const source = run([render, key, independent]);
+  source.data.actionSummary = scanActionSummary(source.findings);
+  for (const [accepted, groups] of [
+    [[key], [['render'], ['other']]],
+    [[render, key], [['other']]],
+    [source.findings, []]
+  ]) {
+    const applied = applyBaseline(source, buildBaseline(run(accepted)));
+    const summary = applied.run.data.actionSummary;
+    assert.deepEqual(summary.groups.map(g => g.findingIds), groups);
+    assert.deepEqual(summary.groups.map(g => g.primaryFindingId), groups.flat());
+    assert.equal(summary.actionCount, groups.length);
+    assert.equal(summary.rawFindingCount, applied.run.findings.length);
+    assert.equal(applied.summary.preBaselineRawFindingCount, 3);
+    assert.equal(applied.summary.suppressed + applied.summary.fresh, 3);
+  }
+  assert.deepEqual(source.data.actionSummary, scanActionSummary([render, key, independent]));
+  const sample = run([key], { data: { actionSummary: { rawFindingCount: 3, actionCount: 2 } } });
+  const partial = applyBaseline(sample, buildBaseline(run([key])));
+  assert.equal(partial.summary.preBaselineRawFindingCount, 3);
+  assert.equal(partial.run.data.actionSummary, undefined, '不能把仅展示的一条当全部命中重算');
+  const legacy = applyBaseline(run([key]), buildBaseline(run([key])));
+  assert.equal(legacy.run.data.actionSummary, undefined);
+  assert.equal(legacy.summary.preBaselineRawFindingCount, undefined);
 });
 
 test('已消失的条目计为失效，可用重新生成修剪', () => {

@@ -1,6 +1,10 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { DesignEvidenceEntry } from './design-types.js';
+import { randomUUID } from 'node:crypto';
+import { contentHash } from '@quallens/contracts';
+import { platformDesignDevice, type DesignEvidenceEntry, type DesignEvidenceFile } from './design-types.js';
+import { MAX_EVIDENCE_BYTES, normalizeDesignEvidence } from './evidence.js';
+export { mergeDesignEvidence } from './evidence.js';
 
 export interface DesignLayoutIssue {
   id: 'outside-screen' | 'zero-size-clickable' | 'unlabeled-clickable' | 'small-touch-target' | 'system-bar-overlap';
@@ -112,7 +116,7 @@ function marker(node: Record<string, unknown>): string {
  * (with a supplied density) touch-target sizes.
  */
 export function analyzeLayoutDump(dump: unknown,
-  options: { density?: number; device?: string; state?: string; theme?: 'light' | 'dark';
+  options: { density?: number; device?: string; deviceType?: string; state?: string; theme?: 'light' | 'dark';
     recordedAt?: string } = {}): DesignLayoutAnalysis {
   const nodes: Record<string, unknown>[] = [];
   flatten(dump, nodes);
@@ -178,8 +182,10 @@ export function analyzeLayoutDump(dump: unknown,
   if (!measured.length) missing.push('布局 dump 未包含 bounds，未生成真机证据');
   if (clickable && !density) missing.push('缺少设备密度，热区尺寸未判定');
   const at = options.recordedAt ?? new Date().toISOString();
+  const deviceType = platformDesignDevice(options.deviceType);
   const entry = (id: string, conclusion: DesignEvidenceEntry['conclusion'], note: string): DesignEvidenceEntry => ({
     id, level: 'device', conclusion, ...(options.device ? { device: options.device } : {}),
+    ...(deviceType ? { deviceType } : {}),
     ...(options.state ? { state: options.state } : {}),
     ...(options.theme ? { theme: options.theme } : {}),
     command: 'devecocli ui layout --format json', note, recordedAt: at
@@ -237,14 +243,18 @@ export function mergeScreenEvidence(screens: DesignScreenEvidence[], recordedAt?
     }
   }
   const at = recordedAt ?? new Date().toISOString();
+  const pageScopeHash = contentHash(JSON.stringify([...new Set(screens.map(s => s.label))].sort()));
   const result: DesignEvidenceEntry[] = [];
-  for (const [id, entry] of merged) {
+  for (const [id, original] of merged) {
+    const entry = { ...original, pageScopeHash };
     const failed = failedLabels.get(id) ?? [];
     const passed = passedLabels.get(id) ?? [];
     const unverified = unverifiedLabels.get(id) ?? [];
     if (failed.length) {
       result.push({ ...entry, conclusion: 'failed', recordedAt: at,
         note: `${failed.join('、')}：${entry.note}` });
+    } else if (screens.some(screen => !screen.evidence.some(row => row.id === id))) {
+      result.push({ ...entry, conclusion: 'unverified', recordedAt: at, note: '部分已采页面没有该检查的观察，不能判为整组通过。' });
     } else if (unverified.length) {
       result.push({ ...entry, conclusion: 'unverified', recordedAt: at, note: `${unverified.join('、')}：${entry.note}` });
     } else if (passed.length) {
@@ -255,31 +265,40 @@ export function mergeScreenEvidence(screens: DesignScreenEvidence[], recordedAt?
   return result.sort((a, b) => a.id.localeCompare(b.id));
 }
 
-/** Merges new device evidence into an existing file, keeping the newest entry per id. */
-export function mergeDesignEvidence(existing: DesignEvidenceEntry[] | undefined, next: DesignEvidenceEntry[]): DesignEvidenceEntry[] {
-  const merged = new Map<string, DesignEvidenceEntry>();
-  for (const entry of [...(existing ?? []), ...next]) {
-    const previous = merged.get(entry.id);
-    if (!previous || (entry.recordedAt ?? '') >= (previous.recordedAt ?? '')) merged.set(entry.id, entry);
-  }
-  return [...merged.values()].sort((a, b) => a.id.localeCompare(b.id));
-}
-
 export const DESIGN_EVIDENCE_RELATIVE_PATH = '.quallens/design-evidence.json';
 
+async function existingEvidence(actualRoot: string): Promise<DesignEvidenceFile | undefined> {
+  const file = path.join(actualRoot, DESIGN_EVIDENCE_RELATIVE_PATH);
+  const stat = await fs.lstat(file).catch(error => { if (error.code !== 'ENOENT') throw error; });
+  if (!stat) return;
+  if (!stat.isFile() || await fs.realpath(file) !== file || stat.size > MAX_EVIDENCE_BYTES)
+    throw Error('DESIGN_EVIDENCE: 已有证据不是工程内普通文件或超过 512 KiB，未覆盖');
+  const raw = await fs.readFile(file, 'utf8');
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch { throw Error('DESIGN_EVIDENCE: 已有文件不是合法 JSON，未覆盖'); }
+  const evidence = normalizeDesignEvidence(parsed);
+  if (evidence.projectId && evidence.projectId !== contentHash(actualRoot))
+    throw Error('DESIGN_EVIDENCE: projectId 与当前工程不匹配');
+  return evidence;
+}
+
 export async function readDesignEvidence(root: string): Promise<DesignEvidenceEntry[]> {
-  const file = path.join(root, DESIGN_EVIDENCE_RELATIVE_PATH);
-  const stat = await fs.lstat(file).catch(() => undefined);
-  if (!stat || stat.isSymbolicLink() || !stat.isFile() || stat.size > 512 * 1024) return [];
-  try {
-    const value = JSON.parse(await fs.readFile(file, 'utf8')) as { entries?: unknown };
-    return Array.isArray(value?.entries) ? value.entries as DesignEvidenceEntry[] : [];
-  } catch { return []; }
+  return (await existingEvidence(await fs.realpath(root)))?.entries ?? [];
 }
 
 export async function writeDesignEvidence(root: string, entries: DesignEvidenceEntry[]): Promise<string> {
-  const file = path.join(root, DESIGN_EVIDENCE_RELATIVE_PATH);
-  await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-  await fs.writeFile(file, `${JSON.stringify({ schema: 'quallens.design-evidence/1.0', entries }, null, 2)}\n`, { mode: 0o600 });
+  const actualRoot = await fs.realpath(root);
+  const previous = await existingEvidence(actualRoot);
+  const evidence = normalizeDesignEvidence({ schema: 'quallens.design-evidence/1.0', projectId: previous?.projectId, entries });
+  const body = `${JSON.stringify(evidence, null, 2)}\n`;
+  if (Buffer.byteLength(body) > MAX_EVIDENCE_BYTES) throw Error('DESIGN_EVIDENCE: 合并后超过 512 KiB，未覆盖');
+  const file = path.join(actualRoot, DESIGN_EVIDENCE_RELATIVE_PATH), directory = path.dirname(file);
+  await fs.mkdir(directory, { recursive: true, mode: 0o700 });
+  if (await fs.realpath(directory) !== directory) throw Error('DESIGN_EVIDENCE: 证据目录必须位于工程内');
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  try {
+    await fs.writeFile(temporary, body, { flag: 'wx', mode: 0o600 });
+    await fs.rename(temporary, file);
+  } finally { await fs.rm(temporary, { force: true }); }
   return DESIGN_EVIDENCE_RELATIVE_PATH;
 }

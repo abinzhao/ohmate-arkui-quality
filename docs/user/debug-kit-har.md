@@ -1,6 +1,6 @@
 # QualLens Debug Kit HAR 接入指南
 
-以下适用于 QualLens Debug Kit 0.8.7 正式版，声明最低兼容 API20，推荐使用 API26 工具链。产物和运行证据见[本版验收](../acceptance/0.8.7.md)。
+以下适用于 QualLens Debug Kit 0.8.8 正式版，声明最低兼容 API20，推荐使用 API26 工具链。产物和运行证据见[本版验收](../acceptance/0.8.8.md)。
 
 ## 目录
 
@@ -29,7 +29,7 @@
 
 ## 1. 产物说明
 
-`quallens-debug-kit-0.8.7.har` 是 HarmonyOS byteCodeHar，包含：
+`quallens-debug-kit-0.8.8.har` 是 HarmonyOS byteCodeHar，包含：
 
 - 应用内调试面板与悬浮入口；
 - 网络请求记录、Mock 规则和 HAR 导出；
@@ -50,12 +50,12 @@ Debug Kit 是应用内调试工具，不替代 DevEco Profiler、FaultLog 或系
 
 ## 3. 添加依赖
 
-OHPM 中心仓尚未公开 0.8.7。请从[正式发行入口](README.md#获取发行文件)下载 HAR，或使用同版本本地构建包。校验 SHA-256 后放到工程内，例如 `entry/libs/quallens-debug-kit-0.8.7.har`，然后在消费模块的 `oh-package.json5` 中声明：
+需要离线安装或 OHPM 中心仓尚未显示 0.8.8 时，从[正式发行入口](README.md#获取发行文件)下载 HAR，或使用同版本本地构建包。校验 SHA-256 后放到工程内，例如 `entry/libs/quallens-debug-kit-0.8.8.har`，然后在消费模块的 `oh-package.json5` 中声明：
 
 ```json5
 {
   "dependencies": {
-    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.8.7.har"
+    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.8.8.har"
   }
 }
 ```
@@ -261,6 +261,7 @@ Web({ src: 'https://example.com/activity/', controller: webController })
 
 - 快速模式默认 256 个节点、32 层、12 ms；完整模式 2000 个节点、64 层、50 ms。
 - 选中节点后按需读取属性和样式，各最多 256 行。
+- 在节点详情中点「高亮」，详情和调试面板收起后会显示该节点的轮廓，可直接拖动或点击应用页面。节点已移除或被替换时，面板会提示重新读取组件树。
 - 支持最多 4 个 rootId。
 - 数据流只来自宿主显式登记的状态定义，不自动推断依赖。
 

@@ -2,6 +2,43 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import * as contracts from '../../contracts/src/index.ts';
+import { projectTaskReport } from '../../core/src/task-spec.ts';
+import { decorate } from '../../cli/src/report.ts';
+
+test('QL-41 Core and CLI distinguish scope, execution, coverage and verification on the host fixtures', async () => {
+  const cases = JSON.parse(await fs.readFile('packages/QualLensDebugKit/validation/report-reading-cases.json', 'utf8'));
+  for (const c of cases) {
+    const run = { runId: 'reading', taskType: 'scan', producer: 'core', status: c.status, scope: ['Page.ets'],
+      inputHash: 'a'.repeat(64), environment: {}, findings: [], evidence: [], missing: c.missing ?? [], errors: [],
+      data: c.legacy ? {} : { scanScope: c.scope, qualityDimensions: [{ id: 'arkts-contract', title: '契约',
+        status: c.dimension, checkedFiles: ['Page.ets'], findingIds: [], missing: c.missing ?? [] }] } };
+    run.report = projectTaskReport(run);
+    if (c.legacy) { delete run.report.reading; delete run.report.verification; }
+    else assert.deepEqual(run.report.reading, c.expected, c.label);
+    const result = decorate({ schemaVersion: '1.0', status: c.status, code: 'OK', data: run, missing: run.missing });
+    assert.deepEqual(result.report.reading, c.expected, c.label);
+  }
+});
+
+test('QL-41 an earlier verified result cannot certify a cancelled or truncated view', () => {
+  const run = {runId:'r', taskType:'scan',status:'completed',scope:['Page.ets'],findings:[],evidence:[],missing:[],errors:[],
+    data:{scanScope:'project',qualityDimensions:[]}};
+  const report = projectTaskReport(run);
+  report.verification.status = 'verified';
+  report.reading.verification = 'verified';
+  for (const [status,truncated] of [['cancelled', false], ['completed',true],['incomplete',false]]) {
+    const source = {...run,report:{...report,execution:{...report.execution,truncated}}};
+    const result = decorate({schemaVersion:'1.0',status,code:'OK',data:source,missing:[]});
+    assert.equal(result.report.reading.verification,'unknown');
+    assert.equal(result.verified,false);
+  }
+});
+
+test('an archived scan with no report must not manufacture a verification receipt',()=>{
+  const run={runId:'old',taskType:'scan',status:'completed',scope:['Page.ets'],findings:[],evidence:[],missing:[],errors:[],data:{}};
+  const {report}=decorate({schemaVersion:'1.0',status:'completed',code:'OK',data:run,missing:[]});
+  assert.equal(report.reading.verification,'unknown');
+});
 
 const identity = { threadId: 'thread-1', turnId: 'turn-1', generation: 1, inputHash: 'a'.repeat(64) };
 const request = { schemaVersion: '2.1', requestId: 'request-1', messageType: 'request',

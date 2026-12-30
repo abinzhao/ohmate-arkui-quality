@@ -9,6 +9,314 @@ import { KnowledgeIndex } from '../../core/src/index.ts';
 import { initialMessages, nativeMessages } from '../../agent-runtime/src/context/messages.ts';
 import { DEFAULT_GLOBAL_RULES, LEGACY_DEFAULT_GLOBAL_RULES, PREVIOUS_DEFAULT_GLOBAL_RULES } from '../../agent-runtime/src/memory/default-rules.ts';
 
+const sampleEntry = (text, status = 'active') => ({ ...runtime.parseMemoryMarkdown('- ' + text, 'project')[0], status });
+
+test('缺失配对元数据时两种受管记忆都待确认，普通保存不得顺带批准', async () => fixture(async root => {
+  for (const store of [runtime.projectStore(root), runtime.globalExtendedStore()]) {
+    const entries = ['active','pending','rejected','stale'].map(status =>
+      ({ ...runtime.parseMemoryMarkdown('- 条目_' + status, store.scope)[0], status }));
+    const original = await store.write(entries);
+    await fs.unlink(store.metaFile);
+    const read = await store.read();
+    assert.equal(read.text, original.text);
+    assert.equal(read.reconciliation, 'needed');
+    assert.deepEqual(read.entries.map(e => e.status), entries.map(() => 'pending'));
+    await assert.rejects(store.append(entries), /MEMORY_STALE/);
+    if (store.scope === 'project') assert.doesNotMatch((await new runtime.ProjectMemory(root).resolve()).userContext.memory ?? '', /条目_/);
+    const saved = await store.writeMarkdown(read.text + '\n- 新手记\n', 0, contentHash(read.text));
+    assert.deepEqual(saved.entries.map(e => e.status), ['pending','pending','pending','pending','pending']);
+  }
+}));
+
+for (const [name, raw] of [
+  ['混排', '# 手记\r\n\r\n> 注意：先备份\r\n\r\n普通说明，保留缩进。\r\n\r\n## 约定\r\n- 保留列表\r\n'],
+  ['长行', '界'.repeat(700) + '最后一行\n']
+]) test('无元数据的旧手记原样可读且不会被追加或复核截断：' + name, async () => fixture(async root => {
+  const store = runtime.projectStore(root), manager = new runtime.ProjectMemory(root);
+  await fs.mkdir(path.dirname(store.file), {recursive:true});
+  await fs.writeFile(store.file, raw);
+  const doc = await store.read();
+  assert.equal(doc.text, raw);
+  assert.equal(doc.reconciliation, 'needed');
+  assert.equal((await manager.previewReview('memory')).fileReview.text, raw);
+  await assert.rejects(store.append([sampleEntry('追加')]), /MEMORY_STALE/);
+  const saved = await store.writeMarkdown(raw, 0, contentHash(raw));
+  assert.equal(saved.text, raw);
+  assert.equal(await fs.readFile(store.file,'utf8'), raw);
+  const body = saved.entries.map(e => e.text).join('');
+  for (const mark of name === '混排' ? ['先备份','普通说明','保留列表'] : ['界'.repeat(680),'最后一行']) assert.ok(body.includes(mark));
+  assert.ok(saved.entries.every(e => Buffer.byteLength(e.text) <= runtime.MEMORY_LIMITS.entryBytes));
+  const auto = {...sampleEntry('附加的自动条目'), origin:'auto'};
+  const added = await store.appendExtracted(auto);
+  assert.ok(added);
+  assert.ok((await fs.readFile(store.file,'utf8')).startsWith(raw));
+  const undo = await store.undoExtracted(auto.id,stableHash(added),(await store.read()).meta.revision);
+  assert.equal(undo.removed,true);
+  assert.equal(undo.document.text,raw);
+}));
+
+test('首次配对中断仅留下元数据时，不能用空稿清除，明确恢复保留原状态', async () => fixture(async root => {
+  const store=runtime.projectStore(root), manager=new runtime.ProjectMemory(root);
+  const saved=await store.write([sampleEntry('原条目'),sampleEntry('已拒绝','rejected')]);
+  await fs.unlink(store.file);
+  assert.equal((await manager.resolve()).userContext.memory,undefined);
+  await assert.rejects(store.writeMarkdown('',saved.meta.revision,contentHash('')), /MEMORY_STALE/);
+  const plan=await manager.previewReview('memory');
+  assert.equal(plan.fileReview.text,saved.text);
+  const restored=await store.writeMarkdown(plan.fileReview.text,plan.fileReview.revision,plan.fileReview.hash);
+  assert.deepEqual(restored.entries,saved.entries);
+}));
+
+test('正文已外改时普通编辑只授权新手写内容，不顺带批准未确认改动', async () => fixture(async root => {
+  const store=runtime.projectStore(root);
+  const original=await store.write([sampleEntry('原约定'),sampleEntry('之前待确认','pending'),sampleEntry('拒绝项','rejected')]);
+  const external=original.text.replace('原约定','外部改动');
+  await fs.writeFile(store.file,external);
+  const manager=new runtime.ProjectMemory(root),plan=await manager.previewReview('memory');
+  assert.deepEqual(plan.fileReview.pending.map(e=>e.text),['外部改动']);
+  assert.deepEqual(plan.fileReview.metadataOnly.map(e=>e.text),['原约定']);
+  await assert.rejects(store.writeMarkdown(external+'\n- 新手写\n',1,contentHash(external)),/MEMORY_STALE/);
+  assert.equal(await fs.readFile(store.file,'utf8'),external);
+  const policy=new runtime.ApprovalPolicy();
+  try {
+    const registry=new runtime.ToolRegistry({policy,locks:new runtime.ResourceLocks(await fs.realpath(root))});
+    await manager.registerReview(registry,plan);
+    const gate=await registry.execute('gate','memory.review',{},new AbortController().signal);
+    policy.respond(gate.result.data.id,'approve');
+    assert.equal((await registry.execute('apply','memory.review',{},new AbortController().signal)).result.status,'completed');
+    assert.deepEqual((await store.read()).entries.map(e=>[e.text,e.status]),
+      [['外部改动','active'],['之前待确认','pending'],['拒绝项','rejected']]);
+  } finally { policy.close(); }
+}));
+
+test('无元数据的超长旧列表项能按字节复核，触发条件覆盖每片；新超长条目仍拒收', async () => fixture(async root => {
+  const store=runtime.projectStore(root), body='决定𠮷'.repeat(530), raw='- '+body+'\n  - 适用：API 26\n';
+  await fs.mkdir(path.dirname(store.file),{recursive:true});await fs.writeFile(store.file,raw);
+  const read=await store.read();
+  assert.ok(read.entries.length>1 && read.entries.every(e=>e.status==='pending' && e.trigger==='API 26' && Buffer.byteLength(e.text)<=2048));
+  assert.equal(read.entries.map(e=>e.text).join(''),body);
+  const saved=await store.writeMarkdown(raw,0,contentHash(raw));
+  assert.equal(saved.text,raw);
+  await assert.rejects(store.writeMarkdown(raw+'\n- '+body+'另一条',saved.meta.revision,contentHash(raw)),/MEMORY_SIZE/);
+  assert.equal(await fs.readFile(store.file,'utf8'),raw);
+}));
+
+test('外部已替换为长列表的受管文件仍可打开；只有显式复核才采用新正文', async () => fixture(async root => {
+  const store=runtime.projectStore(root), saved=await store.write([sampleEntry('此前内容')]);
+  const raw=saved.text.replace('此前内容','很长的旧内容'.repeat(180));
+  await fs.writeFile(store.file,raw);
+  const read=await store.read();
+  assert.equal(read.text,raw);
+  assert.ok(read.entries.length>1 && read.entries.every(e=>e.status==='pending'));
+  const plan=await new runtime.ProjectMemory(root).previewReview('memory');
+  assert.deepEqual(plan.fileReview.metadataOnly.map(e=>e.text),['此前内容']);
+  const reviewed=await store.reviewMarkdown(plan.fileReview);
+  assert.equal(reviewed.text,raw);
+  assert.ok(reviewed.entries.every(e=>e.status==='active'));
+}));
+
+test('静默近似重复不能把待确认、拒绝或过期的同一决定写成新的 active', async () => fixture(async root => {
+  const store=runtime.projectStore(root);
+  const body='所有设备通用的离线构建验收流程在提交之前始终先运行完整的本地源码扫描并核对报告';
+  for (const status of ['pending','rejected','stale']) {
+    const existing=sampleEntry(body,status);
+    const saved=await store.write([existing]);
+    const incoming={...sampleEntry(body+'结果'),origin:'auto'};
+    assert.equal(await store.appendExtracted(incoming),undefined);
+    assert.deepEqual((await store.read()).meta,saved.meta);
+  }
+}));
+
+test('当前回合未声明系统时同文件也不能把专属系统条目作为通用知识', async () => fixture(async root => {
+  const store=runtime.projectStore(root), manager=new runtime.ProjectMemory(root);
+  const entry=runtime.parseMemoryMarkdown('- 只对该系统有用\n  > 适用：仅限 OpenHarmony 布局','project')[0], files=['entry/Page.ets'];
+  await store.write([{...entry,source:{files}}]);
+  for (const prompt of ['布局调整','HarmonyOS 布局'])
+    assert.doesNotMatch((await manager.resolve([],undefined,{prompt,files})).userContext.memory ?? '', /只对该系统有用/);
+  assert.match((await manager.resolve([],undefined,{prompt:'OpenHarmony 布局',files})).userContext.memory,/只对该系统有用/);
+}));
+
+test('外部孤本超过条数仍能看到全量原文及容量缺口，不能半写', async () => fixture(async root => {
+  const store=runtime.projectStore(root), raw=Array.from({length:201},(_,i)=>'- 条目'+i).join('\n');
+  await fs.mkdir(path.dirname(store.file),{recursive:true});await fs.writeFile(store.file,raw);
+  const doc=await store.read();
+  assert.equal(doc.text,raw);
+  assert.equal(doc.truncated,true);
+  await assert.rejects(store.writeMarkdown(raw,0,contentHash(raw)),/MEMORY_CAPACITY/);
+  assert.equal(await fs.readFile(store.file,'utf8'),raw);
+}));
+
+test('旧配置长中文和非 BMP 字符显式迁移后按字节分条，不切半个字符', async () => fixture(async (root, configStore) => {
+  const raw='界𠮷'.repeat(430), config=await configStore.update(0,{...runtime.defaultConfig(),memory:{text:raw,enabled:true}});
+  const result=await runtime.migrateProjectMemory(root,config);
+  assert.equal(result.migrated,true);
+  const doc=await runtime.projectStore(root).read();
+  assert.equal(doc.entries.map(e=>e.text).join(''),raw);
+  assert.ok(doc.entries.every(e=>Buffer.byteLength(e.text)<=2048));
+}));
+
+test('审计达到 2000 行时保留最新整行，读取失败不能以空审计覆盖', async () => fixture(async root => {
+  const file=runtime.auditPath(root);
+  await fs.mkdir(path.dirname(file),{recursive:true});
+  const seed=Array.from({length:2000},(_,i)=>JSON.stringify({i})).join('\n')+'\n';
+  await fs.writeFile(file,seed);
+  await runtime.appendAudit(root,{event:'last'});
+  const lines=(await fs.readFile(file,'utf8')).trimEnd().split('\n').map(line=>JSON.parse(line));
+  assert.deepEqual([lines.length,lines[0].i,lines.at(-1).event],[2000,1,'last']);
+  const old=Buffer.alloc(1024*1024+1,65);
+  await fs.writeFile(file,old);
+  await assert.rejects(runtime.appendAudit(root,{event:'never'}),/STORAGE_SIZE/);
+  assert.deepEqual(await fs.readFile(file),old);
+}));
+
+test('关闭项目记忆不读损坏的存储，不影响下一轮会话规则', async () => fixture(async (root, configStore) => {
+  const config = runtime.defaultConfig(); config.memory.enabled = false;
+  await configStore.update(0, config);
+  const store = runtime.projectStore(root);
+  await fs.mkdir(path.dirname(store.file), { recursive:true }); await fs.writeFile(store.metaFile, '{');
+  const view = await new runtime.ProjectMemory(root).resolve([], undefined, {prompt:'检查工程'});
+  assert.equal(view.contexts.memory.status, 'disabled');
+  assert.equal(view.userContext.memory, undefined);
+  assert.ok(view.userContext.rules);
+}));
+
+test('只修改命令换行不能复用旧正文，拒绝条目仍不因改换行复活', async () => fixture(async root => {
+  const store = runtime.projectStore(root);
+  const initial = await store.write(runtime.parseMemoryMarkdown('- pnpm build\n  pnpm test\n- 保留\n  拒绝', 'project')
+    .map((e,i) => i === 1 ? {...e,status:'rejected'} : e));
+  const edited = initial.text.replace('pnpm build\n  pnpm test','pnpm build pnpm test').replace('保留\n  拒绝','保留 拒绝');
+  await fs.writeFile(store.file, edited);
+  const read = await store.read();
+  assert.deepEqual(read.entries.map(e=>[e.text,e.status]), [['pnpm build pnpm test','pending'],['保留 拒绝','rejected']]);
+  const plan = await new runtime.ProjectMemory(root).previewReview('memory');
+  assert.equal(plan.fileReview.revision,initial.meta.revision);
+  assert.equal(plan.fileReview.hash,contentHash(edited));
+  await store.reviewMarkdown(plan.fileReview);
+  assert.equal((await store.read()).text, edited);
+}));
+
+test('已有待确认替换只接受显式用户确认，已拒绝或已过期的替换不复活', () => {
+  const old = sampleEntry('原决定');
+  const replacement = {...sampleEntry('新决定','pending'), origin:'auto', supersedes:old.id};
+  const pending = runtime.mergeEntries([old], [replacement]);
+  assert.deepEqual(runtime.mergeEntries(pending, [{...replacement,status:'active'}]).map(e=>e.status), ['active','pending']);
+  const confirmed = runtime.mergeEntries(pending, [{...replacement,status:'active',origin:'user'}]);
+  assert.deepEqual(confirmed.map(e=>e.status), ['stale','active']);
+  for (const status of ['rejected','stale']) {
+    assert.deepEqual(runtime.mergeEntries([old,{...replacement,status}], [{...replacement,status:'active',origin:'user'}])
+      .map(e=>e.status), ['active',status]);
+  }
+});
+
+test('确认计划列明待确认替换，普通保存不晋升，批准后才更新两条决定', async () => fixture(async root => {
+  const store = runtime.projectStore(root), manager = new runtime.ProjectMemory(root);
+  const old = sampleEntry('旧选择'), next = {...sampleEntry('新选择','pending'), origin:'auto', supersedes:old.id};
+  const saved = await store.write([old,next,sampleEntry('不启用','rejected')]);
+  await store.writeMarkdown(saved.text, saved.meta.revision, contentHash(saved.text));
+  const plan = await manager.previewReview('memory');
+  assert.deepEqual(plan.fileReview?.pending?.map(e=>[e.id,e.text]), [[next.id,next.text]]);
+  const policy = new runtime.ApprovalPolicy();
+  try {
+    const registry = new runtime.ToolRegistry({policy, locks:new runtime.ResourceLocks(await fs.realpath(root))});
+    await manager.registerReview(registry, plan);
+    const gate = await registry.execute('before','memory.review',{},new AbortController().signal);
+    assert.deepEqual((await store.read()).entries.map(e=>e.status), ['active','pending','rejected']);
+    policy.respond(gate.result.data.id,'approve');
+    assert.equal((await registry.execute('after','memory.review',{},new AbortController().signal)).result.status,'completed');
+    assert.deepEqual((await store.read()).entries.map(e=>e.status), ['stale','active','rejected']);
+  } finally { policy.close(); }
+}));
+
+test('同一显式文件也不能覆盖记忆的硬版本，缺少适用依据不注入', async () => fixture(async root => {
+  const store = runtime.projectStore(root), manager = new runtime.ProjectMemory(root);
+  const entry = runtime.parseMemoryMarkdown('- 只在新系统采用\n  > 适用：API 26 布局', 'project')[0];
+  const files = ['entry/View.ets'];
+  await store.write([{...entry,source:{files}}]);
+  for (const q of [undefined, {files}, {prompt:'API20 布局',files}]) {
+    assert.doesNotMatch((await manager.resolve([],undefined,q)).userContext.memory ?? '', /只在新系统采用/);
+  }
+  assert.match((await manager.resolve([],undefined,{prompt:'API26 布局',files})).userContext.memory, /只在新系统采用/);
+}));
+
+test('并发审计不丢行；达到字节上限只淘汰最旧完整行', async () => fixture(async root => {
+  const file = runtime.auditPath(root);
+  await fs.mkdir(path.dirname(file),{recursive:true});
+  const seed = JSON.stringify({event:'old',text:'旧'.repeat(1000)})+'\n';
+  await fs.writeFile(file,seed.repeat(Math.floor(1024*1024/Buffer.byteLength(seed))));
+  await Promise.all(Array.from({length:8},(_,n)=>runtime.appendAudit(root,{event:'recent',n,text:'新'.repeat(900)})));
+  const raw = await fs.readFile(file,'utf8');
+  assert.ok(Buffer.byteLength(raw) <= 1024*1024);
+  assert.ok(raw.endsWith('\n'));
+  const events = raw.trimEnd().split('\n').map(line=>JSON.parse(line));
+  assert.deepEqual(events.filter(e=>e.event==='recent').map(e=>e.n).sort(), [0,1,2,3,4,5,6,7]);
+}));
+
+test('only active and applicable memory reaches the next turn, history remains visible', async () => fixture(async root => {
+  const store = runtime.projectStore(root), manager = new runtime.ProjectMemory(root);
+  const states = ['active', 'pending', 'rejected', 'stale'];
+  const entries = states.map(s => sampleEntry('marker_' + s, s));
+  entries.push({ ...sampleEntry('marker_guarded'), trigger: '相册导入' });
+  await store.write(entries, 0);
+  for (const contextTokens of [4096, 65536]) {
+    const view = await manager.resolve([], undefined, { prompt: '运行构建', contextTokens });
+    assert.deepEqual(view.projectKnowledge.entries.map(e => e.status), [...states, 'active']);
+    assert.match(view.userContext.memory, /marker_active/);
+    assert.doesNotMatch(view.userContext.memory, /marker_(pending|rejected|stale|guarded)/);
+  }
+  await store.write(entries.map(e => ({ ...e, status: 'rejected' })), 1);
+  assert.doesNotMatch((await manager.resolve()).userContext.memory ?? '', /marker_/);
+}));
+
+test('explicit replacements keep both records even if shorter, near identical or a version change', () => {
+  for (const [a,b] of [['默认开启','默认关闭'],['默认开启自动检测','关闭'],['允许','禁止'],['API 20','API 26']]) {
+    const prefix = '团队约定在所有端侧验证工作流的首轮检查中都使用同一项配置：';
+    const old = sampleEntry(prefix + a), next = { ...sampleEntry(prefix + b), supersedes: old.id };
+    const merged = runtime.mergeEntries([old], [next, next]);
+    assert.deepEqual(merged.map(e => [e.id, e.status]), [[old.id,'stale'], [next.id,'active']]);
+  }
+  const base = sampleEntry('同一约定'); assert.equal(runtime.mergeEntries([base], [base]).length, 1);
+});
+
+test('a decimal separator, operator or numeric sign must not disappear during deduplication', () => {
+  for (const [a, b] of [['1.2', '12'], ['-1', '1'], ['!=0', '=0'], ['1%', '1']]) {
+    const prefix = '所有测试设备本轮的采样阈值设置为 ';
+    assert.equal(runtime.mergeEntries([sampleEntry(prefix + a)], [sampleEntry(prefix + b)]).length, 2, a + ' / ' + b);
+  }
+});
+
+test('hand edits and interrupted file pairs never use stale metadata or accept a stale editor', async () => fixture(async root => {
+  const store = runtime.projectStore(root), original = await store.write([sampleEntry('旧约定'), sampleEntry('排除项','rejected')], 0);
+  const manual = original.text.replace('旧约定','新约定');
+  await fs.writeFile(store.file, manual);
+  const edited = await store.read();
+  assert.deepEqual(edited.entries.map(x => x.text), ['新约定','排除项']);
+  assert.equal(edited.entries[1].status, 'rejected');
+  assert.equal(edited.reconciliation, 'needed');
+  await assert.rejects(store.write(original.entries, 1, contentHash(original.text)), /MEMORY_STALE/);
+  assert.equal(await fs.readFile(store.file, 'utf8'), manual);
+  const manager = new runtime.ProjectMemory(root), plan = await manager.previewReview('memory');
+  const saved = await store.reviewMarkdown(plan.fileReview);
+  assert.equal(saved.meta.revision, 2);
+  assert.equal(saved.entries[1].status, 'rejected');
+  assert.equal(saved.entries[0].status, 'active');
+  const results = await Promise.allSettled(['左','右'].map(t => store.write([sampleEntry(t)], 2, contentHash(saved.text))));
+  assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
+  assert.match(String(results.find(r => r.status === 'rejected').reason), /MEMORY_STALE/);
+  assert.equal((await store.read()).meta.revision, 3);
+}));
+
+test('199 and 200 items round-trip; count and byte overflow fail without changing either file', async () => fixture(async root => {
+  const store = runtime.projectStore(root), entries = Array.from({length:201}, (_,i) => sampleEntry('容量项' + i));
+  for (const n of [199,200]) {
+    await store.write(entries.slice(0,n)); assert.equal((await store.read()).entries.length,n);
+  }
+  for (const oversized of [entries, entries.map(e => ({...e, text:e.text+'长'.repeat(140)}))])
+    await assert.rejects(store.write(oversized), /MEMORY_CAPACITY/);
+  await assert.rejects(store.write(entries.slice(0,200).map(e => ({...e, text:e.text+'长'.repeat(140)}))), /MEMORY_SIZE/);
+  assert.equal((await store.read()).entries.at(-1).text, '容量项199');
+  assert.throws(() => runtime.parseMemoryMarkdown(entries.map(e => '- '+e.text).join('\n'), 'project'), /MEMORY_CAPACITY/);
+}));
+
 async function fixture(action) {
   // Ordinary FS fixtures only; never scaffold another HarmonyOS project.
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-memory-'));
@@ -213,6 +521,26 @@ test('stale memory review is a separately approved action and cannot be silently
     policy.respond(result.result.data.id, 'approve');
     assert.equal((await registry.execute('approved-review', 'memory.review', {}, new AbortController().signal)).result.status, 'completed');
     assert.equal((await store.read()).memory.metadata.version, 2);
+  } finally { policy.close(); }
+}));
+
+test('CLI 复核只确认预览过的外部正文，旧的已拒绝条目不能复活', async () => fixture(async root => {
+  const store = runtime.projectStore(root), manager = new runtime.ProjectMemory(root);
+  const original = await store.write([sampleEntry('旧手记'),sampleEntry('不采用','rejected')]);
+  await fs.writeFile(store.file,original.text.replace('旧手记','外部手记'));
+  const plan = await manager.previewReview('memory');
+  assert.match(plan.fileReview.text,/外部手记/);
+  await fs.writeFile(store.file,original.text.replace('旧手记','外部手记二'));
+  await assert.rejects(manager.registerReview(new runtime.ToolRegistry(),plan),/MEMORY_STALE/);
+  const policy = new runtime.ApprovalPolicy();
+  try {
+    const registry = new runtime.ToolRegistry({policy,locks:new runtime.ResourceLocks(await fs.realpath(root))});
+    await manager.registerReview(registry,await manager.previewReview('memory'));
+    const gate = await registry.execute('preview','memory.review',{},new AbortController().signal);
+    policy.respond(gate.result.data.id,'approve');
+    assert.equal((await registry.execute('apply','memory.review',{},new AbortController().signal)).result.status,'completed');
+    const view = await manager.resolve();
+    assert.match(view.userContext.memory,/外部手记二/); assert.doesNotMatch(view.userContext.memory,/不采用/);
   } finally { policy.close(); }
 }));
 
@@ -444,7 +772,7 @@ test('silent extraction writes project knowledge, dedupes, and skips without a m
   const first = await runtime.extractProjectMemory(root, run, { transport, threadId: 't', turnId: 'u1' });
   assert.equal(first.written, 1);
   const second = await runtime.extractProjectMemory(root, run, { transport, threadId: 't', turnId: 'u2' });
-  assert.equal(second.written, 1);
+  assert.equal(second.written, 0, '精确重复不是另一次新增，也不能生成可撤销创建回执');
   const document = await runtime.projectStore(root).read();
   assert.equal(document.entries.filter(entry => entry.text.includes('pnpm test:all')).length, 1);
   assert.equal(document.entries[0].origin, 'auto');

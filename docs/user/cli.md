@@ -1,6 +1,6 @@
 # QualLens CLI 使用指南
 
-以下适用于 QualLens 0.8.7 正式版。
+以下适用于 QualLens 0.8.8 正式版。
 
 ## 目录
 
@@ -25,17 +25,17 @@
 
 ## 2. 安装与升级
 
-通过 [npm](https://www.npmjs.com/package/@quallens/cli/v/0.8.7) 安装指定版本：
+通过 [npm](https://www.npmjs.com/package/@quallens/cli/v/0.8.8) 安装指定版本：
 
 ```sh
-npm install --global --ignore-scripts @quallens/cli@0.8.7
+npm install --global --ignore-scripts @quallens/cli@0.8.8
 quallens --version
 ```
 
-安装最新稳定版可省略版本后缀。离线安装请从[正式发行入口](README.md#获取发行文件)下载并校验同版本 TGZ，或使用本地构建目录 `dist/quallens-0.8.7/` 内的文件。在包所在目录执行：
+安装最新稳定版可省略版本后缀。离线安装请从[正式发行入口](README.md#获取发行文件)下载并校验同版本 TGZ，或使用本地构建目录 `dist/quallens-0.8.8/` 内的文件。在包所在目录执行：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.8.7.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.8.8.tgz
 quallens --version
 quallens --help
 ```
@@ -47,7 +47,7 @@ quallens --help
 ```sh
 ql_prefix=$(mktemp -d)
 npm install --offline --ignore-scripts --no-audit --no-fund \
-  --global --prefix "$ql_prefix" ./quallens-cli-0.8.7.tgz
+  --global --prefix "$ql_prefix" ./quallens-cli-0.8.8.tgz
 "$ql_prefix/bin/quallens" --version
 ```
 
@@ -161,11 +161,14 @@ quallens ci --project "/path/to/project" --baseline
 
 ```sh
 quallens ci --project "/path/to/project" --gate high+medium
+quallens ci --project "/path/to/project" --official --gate high
 ```
 
 用 `--output reports/ci` 指定目录时默认生成 `quallens.junit.xml`；只把 JUnit 发到 stdout 时用 `--output - --report-format junit`，无需再传 `--format`。
 
 默认 `--gate high` 只阻断高严重度发现（违反 ArkTS/容器契约或启动关键配置）。`--gate high+medium` 同时阻断性能与结构类风险；结果中的 `gatePolicy` 记录本次使用的级别。
+
+`--official` 追加本地 DevEco 官方 ArkTS 检查，按同次产品扫描的 `.ets` 源码核对签名和诊断。合法的备份回调不会仅因静态建议而阻断；实际不兼容的签名按编译错误处理。没有可用 SDK、源码改变或官检未完整覆盖时退出 `2`，可从 `officialArkts` 和 `missing` 查到原因。
 
 扫描完整且发现命中门禁时退出 `1`。扫描缺证且仍能生成报告时退出 `2`，即使已发现命中门禁的问题；JSON 同时保留这些问题与缺证原因，JUnit 将该次扫描标为 `incomplete`。任务执行失败仍退出 `1`。`scan` 和 `ci` 不受模型工具的 50 条发现、500 个文件路径摘要上限影响；实际扫描的文件、发现数量和读取边界仍会限制覆盖范围并标明缺口。
 
@@ -500,11 +503,15 @@ quallens design component --project "/path/to/project" --name DeviceField --temp
 
 ```sh
 quallens design preview --project "/path/to/project" --output design-review
+quallens design preview --project "/path/to/project" --pages "pages/Index,Detail"
+quallens design preview --project "/path/to/project" --include-tests --pages "TestPage"
 quallens design preview --project "/path/to/project" --evidence "design-evidence.json" --contract "<designId|合同路径>" --baseline
 quallens design verify --project "/path/to/project" --device "emulator-5554" --density 480 --apply
 quallens design verify --project "/path/to/project" --device "QualLensFoldVerify" --fold "open,half-open,close" --apply
 quallens design verify --project "/path/to/project" --device "emulator-5554" --theme both --labels "首页,设置" --apply
 ```
+
+`--pages` 支持半角逗号、全角逗号和换行。未指定时审阅产品页；指定后只审命中的页面，全未命中时保留空范围和未命中清单。默认排除测试源，只有显式加 `--include-tests` 才计入测试页；该范围不作为发布产品的覆盖证明。
 
 设计审阅不需要模型。`--output` 输出 `design-review.html`、`design-review.md` 和 `design-review.json`，同时写入 `.quallens/artifacts/design-review/<runId>`。报告覆盖主题与对比度、Token、排版、热区、无障碍、本地化、响应式、安全区、弹窗、列表、返回路径、页面状态、材质范围与降级、页签密度、提交处理中状态和握姿可达；同一规则的多处发现聚合为问题组，并给出 H7 依据、影响、整改建议、复检方法和运行验证清单。规则覆盖只统计触发结构真实出现的文件，未出现材质或可交互节点时对应规则为不适用；字号底线按目标设备分别判定。
 
@@ -698,6 +705,8 @@ quallens evolution list --project "/path/to/project"
 ```
 
 `memory show` 展示全局/项目记忆、规则与预算状态；`memory path` 输出可直接编辑的文件路径；`memory migrate` 把旧 `config.memory` 和用户全局规则迁移到可编辑文件；`memory sync` 把 `~/.agents/AGENTS.md` 的个人风格显式同步到 Codex/Claude/Cursor/Copilot 全局文件，默认只预览，`--apply` 需真实终端确认。`memory learnings` 展示本机报告经验及来源。复核默认仅预览，应用仍需真实终端确认。
+
+从 0.8.8 起，手改项目 Markdown 后，`memory show` 的 `projectKnowledge.reconciliation` 为 `needed` 时，已改内容不会直接进入会话。用 `memory review memory` 核对预览里的 `fileReview.text`，确认为本次工程知识后再加 `--apply`；审批期间文件再次变化会拒绝保存。未改的已拒绝或过期条目继续保留原状态。超过 200 条或字节上限时，先将不再使用的内容备份到工程记忆路径以外，再从受管 Markdown 移除并复核；系统不会自动淘汰。
 
 全局个人风格跨工程生效，项目 `AGENTS.md`/嵌套 `AGENTS.md` 作为团队法则优先于个人风格；项目知识保存在 `.quallens/agent/memory/project.md`，可手动编辑。记忆默认开启，任务完成后由当前模型静默提取项目知识并写入 auto 区，保留审计与撤销；没有模型时跳过。标准预算 32 KiB（团队法则 12 + 个人风格 4 + 项目知识 12 + 经验 2 + 候选 2），紧凑 16 KiB，最小 8 KiB；单条最多 2 KiB，自动每次最多 3 条 / 3 KiB。来源变化、隐私内容或未确认候选不注入，不授予工具权限。
 

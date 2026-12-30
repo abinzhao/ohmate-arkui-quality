@@ -9,6 +9,17 @@ const directory = path.resolve('packages/core/resources/skills');
 const selection = JSON.parse(await fs.readFile(path.join(directory, 'selection.json'), 'utf8'));
 const capabilities = new Set(['scan', 'crash', 'deep', 'govern', 'design', 'appgallery', 'docs', 'agent']);
 
+test('每个已知断链都有绑定来源的可离线复查替代或退役原因', async () => {
+  const review = selection.linkReview;
+  assert.equal(review.revision, SKILL_SOURCE_REVISION);
+  assert.deepEqual(Object.keys(review.dispositions).sort(), [...selection.knownDanglingLinks].sort());
+  for (const row of Object.values(review.dispositions)) {
+    assert.ok(row.reason.trim());
+    if (row.replacement) assert.ok(SKILL_CATALOG.some(s => s.files.some(f => s.id+'/'+f === row.replacement)));
+    else assert.equal(row.status, 'retired');
+  }
+});
+
 test('runtime catalog is generated from the in-repo selection', () => {
   assert.deepEqual(SKILL_CATALOG.map(skill => skill.id).sort(), selection.skills.map(skill => skill.id).sort());
   assert.match(SKILL_SOURCE_REVISION, /^[a-f0-9]{64}$/);

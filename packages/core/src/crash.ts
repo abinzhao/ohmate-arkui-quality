@@ -195,7 +195,7 @@ export interface CrashModelIdentity { endpoint: string; model: string; provider?
 export interface CrashModelTransport {
   identity: CrashModelIdentity;
   complete(messages: { role: string; content: string; images?: ModelImage[] }[], signal: AbortSignal,
-    expectedMessagesHash?: string): Promise<string>;
+    expectedMessagesHash?: string, observer?: { firstByte(): void; usage(inputTokens: unknown, outputTokens: unknown): void }): Promise<string>;
 }
 export const crashModelSchema = {
   type: 'object', additionalProperties: false,

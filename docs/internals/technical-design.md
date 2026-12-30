@@ -217,6 +217,10 @@ Crash使用`top1Source`区分规则与模型首选，`rule-first/1`进入输入�
 
 `validation/release-evidence.mjs` 产出静态包检查和体积证据，不写入设备行为通过。暂时没有同配置基线时，使用 `--static-only`，只生成 `artifact-audit.json`。体积基线须与候选使用同源码、Release 配置和工具链，并禁用 Kit，不能用 Debug 包替代。证据绑定候选 `contentHash`、`policyIdentity` 和证据文件哈希。
 
-设备行为需要另交实际运行回执。门禁清单的 `behavior.receiptFile` 必须列在 `behavior.evidenceFiles` 中并通过文件哈希校验。回执使用 `quallens.release-behavior/1.0`，标明 `method: device-runtime`、`deviceRun: true`、相同的 `candidateContentHash`、`policyIdentity` 和 `measuredAt`，并如实记录 `no-entry`、`no-listener`、`no-preferences`、`no-collection`、`business-smoke` 的实际结果。静态检查不能解除行为门禁。`.quallens/release-evidence/` 不进入 Git。
+设备行为需要另交实际运行回执。门禁清单的 `behavior.receiptFile` 必须列在 `behavior.evidenceFiles` 中并通过文件哈希校验。从 0.8.8 起，新生产构建需要 `quallens.release-behavior/2.0`，标明 `method: device-runtime`、`deviceRun: true`、相同的 `candidateContentHash`、`policyIdentity`、`measuredAt` 和五项检查结果。历史 1.0 形状只能回读。静态检查不能解除行为门禁。`.quallens/release-evidence/` 不进入 Git。
+
+`observationFile` 指向同一清单内已验哈希的 `quallens.process-observation/1` JSON：字段 `deviceKind=physical`、`api`、`deviceHash`（脱敏）、`systemBuild`、`observer`、`procedureHash` 标识一次同机同方法比较。`positive` 是可检出的 Debug 正对照，`release` 是被验策略；每组都有 `contentHash`、`policyIdentity`、至少两次独立启动的 `rounds`。每轮用独立的 `launchId`、`traceFile`，四个观察区间 `cold/background/resume/event` 各记录 `listener/preferencesOpen/preferencesRead/collection` 的非负整数计数。每轮正对照四类均须实际检出，生产组均为零；原始 trace 须单列在同一份 evidenceFiles 并通过摘要校验。采集窗口中断、无法区分打开与读取、不能观测目标进程时不出回执。独立核验方应回到 trace 原件复查计数，文件结构本身不能证明真机试验确实发生。
+
+行为和体积清单名为 `<contentHash>.<policyIdentity>.json`，因此字节相同的 off、auto 可以同时存放；历史单哈希文件仅在策略也匹配时回读。每个 `traceFile` 是单轮 `quallens.process-trace/1` JSON，包含同一组设备、系统、采集器、流程与包身份字段，以及 `launchId`、`subject`（debug 或 release）、`kitEnabled` 和有序 `events`。每条事件只含 `phase` 和 `kind`；四阶段顺序固定，各自以 `begin`、`end` 标记完整采样窗口，之间每次观察到一次调用就记一个对应类型的事件。门禁从实际事件计数并逐项对比汇总；不接受只写了文件名、单个非空附件、缺阶段或计数冲突。每轮最多 100,000 个事件，所有轮轨迹总计不超过 32 MiB。没有合格真实采集器时不生成模拟轨迹作为验收。
 
 已有缺陷修复优先建立失败证据：原生桥接缺环境变量时应输出明确前提；验证资源构建需避免并行删除共享`build/node`；带参数的专项命令统一使用`pnpm run test`。无签名、无设备或缺生产行为/体积证据属于环境/验收前提，不能关闭检查制造通过。

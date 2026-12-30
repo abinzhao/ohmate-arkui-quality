@@ -13,9 +13,10 @@ import { createAgentModel, configurationRequest, modelSnapshot, probeModel, list
   ModelSettingsStore, projectSettingsView, withModelCredential, validateModelKey, providerCapabilities, ConversationContext, ProjectRuntime, AnalysisPool, runAnalysisWorker,
   type AgentInput, type AnalysisTask } from '@quallens/agent-runtime';
 import { ToolchainService, WorkbenchQueries, ProjectMemory, EvolutionService, projectLearnings, ConfigStore,
-  DEFAULT_GLOBAL_MEMORY, readGlobalStyle, writeGlobalStyle, projectStore, globalExtendedStore, readAudit, appendAudit,
+  DEFAULT_GLOBAL_MEMORY, readGlobalStyle, writeGlobalStyle, projectStore, readAudit, previewExtractionUndo, undoLastExtraction,
+  type ExtractionUndoPreview,
   migrateProjectMemory, migrateGlobalRules, previewGlobalSync, applyGlobalSync, isGlobalSyncTarget,
-  parseMemoryMarkdown, privateContext, homeDirectory,
+  privateContext, homeDirectory,
   type EvolutionPlan, type MemoryReviewPlan, type GlobalSyncPlan, SkillStore,
   ApprovalPolicy, runCrashComparison, renderCrashComparisonMarkdown } from '@quallens/agent-runtime';
 
@@ -46,6 +47,7 @@ else {
   const loadKnowledge = () => knowledge ??= KnowledgeIndex.load(knowledgePath);
   const workbench = new WorkbenchQueries(process.cwd(), loadKnowledge);
   const memory = new ProjectMemory(process.cwd());
+  let undoPreview: ExtractionUndoPreview | undefined;
   const evolution = new EvolutionService(process.cwd(), loadKnowledge);
   const active = new Map<string, Active>(), seen = new Set<string>(), transactions = new Set<Promise<void>>();
   let pending: Buffer = Buffer.alloc(0);
@@ -246,26 +248,25 @@ else {
         if (Object.keys(payload).length !== 1) throw Error('RUNTIME_ARGUMENT');
         finish(task, { payload: { document: await projectStore(process.cwd()).read() } });
       } else if (payload.operation === 'memory.project.write') {
-        if (Object.keys(payload).some(key => !['operation', 'text', 'expectedHash'].includes(key)) ||
-          typeof payload.text !== 'string' || (payload.expectedHash !== undefined && typeof payload.expectedHash !== 'string'))
+        if (Object.keys(payload).some(key => !['operation', 'text', 'expectedHash','expectedRevision'].includes(key)) ||
+          typeof payload.text !== 'string' || payload.expectedHash !== undefined && typeof payload.expectedHash !== 'string' ||
+          payload.expectedRevision !== undefined && (!Number.isSafeInteger(payload.expectedRevision) || Number(payload.expectedRevision) < 0))
           throw Error('RUNTIME_ARGUMENT');
-        const store = projectStore(process.cwd()), current = await store.read();
-        if (payload.expectedHash !== undefined && payload.expectedHash !== contentHash(current.text)) throw Error('MEMORY_STALE');
         if (privateContext(payload.text)) throw Error('CONTEXT_PRIVATE');
-        const entries = parseMemoryMarkdown(payload.text, 'project');
-        finish(task, { payload: { document: await store.write(entries, current.meta?.revision ?? 0) } });
+        finish(task, { payload: { document: await projectStore(process.cwd()).writeMarkdown(payload.text,
+          payload.expectedRevision as number | undefined, payload.expectedHash) } });
       } else if (payload.operation === 'memory.audit') {
         if (Object.keys(payload).length !== 1) throw Error('RUNTIME_ARGUMENT');
-        finish(task, { payload: { events: await readAudit(process.cwd()) } });
+        const events = await readAudit(process.cwd());
+        undoPreview = await previewExtractionUndo(process.cwd(), events);
+        finish(task, { payload: { events } });
       } else if (payload.operation === 'memory.undo') {
         if (Object.keys(payload).some(key => !['operation', 'id', 'scope'].includes(key)) ||
           typeof payload.id !== 'string' || !['global', 'project'].includes(String(payload.scope)))
           throw Error('RUNTIME_ARGUMENT');
-        const store = payload.scope === 'global' ? globalExtendedStore(homeDirectory()) : projectStore(process.cwd());
-        const before = await store.read();
-        const document = await store.remove(payload.id);
-        const removed = document.entries.length < before.entries.length;
-        if (removed) await appendAudit(process.cwd(), { event: 'undo', entryId: payload.id, scope: payload.scope });
+        const proof = undoPreview;
+        undoPreview = undefined;
+        const { document, removed } = await undoLastExtraction(process.cwd(), payload.scope as 'global' | 'project', payload.id, proof);
         finish(task, { payload: { document, removed } });
       } else if (payload.operation === 'memory.migrate') {
         if (Object.keys(payload).length !== 1) throw Error('RUNTIME_ARGUMENT');
@@ -438,7 +439,15 @@ else {
           configurationFiles: payload.configurationFiles as Record<string, string> | undefined, signal });
         finish(task, { payload: { scope } });
       } else {
-        const configuration = await configurationRequest(process.cwd(), payload);
+        let expectedMemory: { revision: number; hash: string } | undefined;
+        if (payload.operation === 'config.update' && settingsObject(payload.config) && settingsObject(payload.config.memory) &&
+          typeof payload.config.memory.text === 'string') {
+          const current = await new ConfigStore(process.cwd()).read();
+          // 旧客户端先按原协议得到配置冲突；配置仍有效时也不能覆盖没有正文版本凭据的记忆。
+          if (payload.expectedRevision === current.revision && payload.config.memory.text !== current.memory.text)
+            expectedMemory = await firstMemoryWrite(process.cwd());
+        }
+        const configuration = await configurationRequest(process.cwd(), payload, expectedMemory);
         finish(task, { payload: configuration });
       }
       return;
@@ -614,13 +623,23 @@ function settingsObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function projectEdit(value: unknown): value is { expectedRevision: number; changes: Record<string, unknown> } {
+async function firstMemoryWrite(root: string) {
+  if ((await projectStore(root).read()).exists) throw Error('MEMORY_STALE: 覆盖已有正文需要打开时的记忆版本与哈希');
+  return { revision: 0, hash: contentHash('') };
+}
+
+function projectEdit(value: unknown): value is { expectedRevision: number; changes: Record<string, unknown>;
+  expectedMemory?: { revision: number; hash: string } } {
   const fields = ['rulesLength', 'globalRules.entries', 'rules.entries',
     'tools.nodePath', 'tools.cliPath', 'selection.product', 'selection.automatic', 'selection.buildMode',
     'selection.debugKitRequest', 'memory.enabled', 'memory.text', 'memoryConfig.autoExtract',
     'memoryConfig.budget', 'memoryConfig.globalMemory', 'memoryConfig.migrationNotice'];
-  return settingsObject(value) && Object.keys(value).length === 2 &&
+  return settingsObject(value) && Object.keys(value).every(k => ['expectedRevision','changes','expectedMemory'].includes(k)) &&
     Number.isSafeInteger(value.expectedRevision) && settingsObject(value.changes) &&
+    (value.expectedMemory === undefined || Object.hasOwn(value.changes, 'memory.text') &&
+      settingsObject(value.expectedMemory) && Object.keys(value.expectedMemory).length === 2 &&
+      Number.isSafeInteger(value.expectedMemory.revision) && typeof value.expectedMemory.hash === 'string' &&
+      /^[a-f0-9]{64}$/.test(value.expectedMemory.hash)) &&
     Object.keys(value.changes).length > 0 && Object.keys(value.changes).every(key => fields.includes(key));
 }
 function globalEdit(value: unknown): value is { text: string; expectedHash: string } {
@@ -651,12 +670,13 @@ async function saveSettings(payload: Record<string, unknown>, signal: AbortSigna
         else candidate[group] = value;
       }
       signal.throwIfAborted();
-      snapshot = await configurationRequest(root, { operation: 'config.update', expectedRevision: config.revision, config: candidate });
+      const expectedMemory = project.expectedMemory ?? (Object.hasOwn(project.changes, 'memory.text') ? await firstMemoryWrite(root) : undefined);
+      snapshot = await configurationRequest(root, { operation: 'config.update', expectedRevision: config.revision, config: candidate }, expectedMemory);
       receipt.project = 'saved';
       receipt.projectRevision = (snapshot.config as typeof config).revision;
     } catch (error) {
       saveError = failureInfo(error);
-      receipt.project = saveError.code === 'CONFIG_CONFLICT' ? 'conflict' : 'unconfirmed';
+      receipt.project = ['CONFIG_CONFLICT','MEMORY_STALE'].includes(saveError.code) ? 'conflict' : 'unconfirmed';
     }
   }
   if (global && !saveError) {

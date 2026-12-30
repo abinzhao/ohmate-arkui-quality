@@ -5,8 +5,8 @@
  * brief button asks the model to write prose over that evidence rather than
  * inventing a design opinion in the panel.
  */
-import { createElement, useState, type ReactNode } from 'react';
-import { designBriefPrompt, designReviewPrompt } from '../dispatch.js';
+import { createElement, type ReactNode } from 'react';
+import { designBriefPrompt, designReviewPrompt, reviewPages, validReviewPages, type ReviewForm } from '../dispatch.js';
 import { Block, Button, Card, CardHead, Chip, Dot, Empty, Field, Line, Note, PathLink, Swatch, ToggleChip } from '../ui.js';
 import type { PanelApi } from './context.js';
 
@@ -16,14 +16,17 @@ const severityTone = (severity: string): 'ok' | 'warn' | 'err' =>
   severity === 'high' ? 'err' : severity === 'medium' ? 'warn' : 'ok';
 
 /** The design tab. */
-export function DesignSection({ api }: { api: PanelApi }): ReactNode {
+export function DesignSection({ api, form, setForm }: {
+  api: PanelApi; form: ReviewForm; setForm: (value: ReviewForm) => void;
+}): ReactNode {
   const { cards, t } = api;
   const meta = cards.byOp.get('design_review');
   const design = meta?.design;
-  const [pages, setPages] = useState('');
-  const [devices, setDevices] = useState<string[]>([]);
+  const { pages, devices } = form;
+  const list = reviewPages(pages);
+  const valid = validReviewPages(pages);
   const toggle = (value: string): void => {
-    setDevices(current => current.includes(value) ? current.filter(item => item !== value) : [...current, value]);
+    setForm({ ...form, devices: devices.includes(value) ? devices.filter(item => item !== value) : [...devices, value] });
   };
   const report = meta?.artifacts?.find(artifact => artifact.role === 'report') ?? meta?.artifacts?.[0];
   const pageTotal = design?.pageCount ?? design?.pages.length ?? 0;
@@ -38,6 +41,9 @@ export function DesignSection({ api }: { api: PanelApi }): ReactNode {
           children: createElement('span', { className: 'ql-pill ql-pill-idle' }, t(`status.${meta.status}` as any)),
         }),
         createElement('div', { className: 'ql-meta ql-wrap' }, meta.summary),
+        design?.unmatchedPages?.length ? createElement(Note, null,
+          `${t('design.unmatched')}: ${design.unmatchedPages.join(', ')}`) : null,
+        ...(meta.gaps ?? []).slice(0, 5).map((gap, index) => createElement(Note, { key: index }, gap)),
         createElement('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
           pageTotal ? createElement(Chip, null, `${t('design.pages')} ${pageTotal}`) : null,
           componentTotal ? createElement(Chip, null, `${t('design.components')} ${componentTotal}`) : null,
@@ -99,8 +105,11 @@ export function DesignSection({ api }: { api: PanelApi }): ReactNode {
     createElement(Card, null,
       createElement(CardHead, { title: t('design.rerun') }),
       createElement(Field, {
-        label: t('design.pagesFilter'), value: pages, onChange: setPages, placeholder: 'pages/Index',
+        label: t('design.pagesFilter'), value: pages, onChange: value => setForm({ ...form, pages: value }),
+        placeholder: 'pages/Index, pages/Detail', multiline: true,
       }),
+      createElement('div', { className: 'ql-sub', role: 'status' }, !valid ? t('design.invalidPages') :
+        list.length ? `${t('design.parsedPages')}: ${list.length}` : t('design.allPages')),
       createElement('div', { className: 'ql-field' },
         createElement('span', { className: 'ql-field-label' }, t('design.devices')),
         createElement('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
@@ -109,15 +118,14 @@ export function DesignSection({ api }: { api: PanelApi }): ReactNode {
           })))),
       createElement('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 2 } },
         createElement(Button, {
-          label: t('design.rerun'), primary: true,
+          label: t('design.rerun'), primary: true, disabled: !valid,
           onClick: async () => {
-            const list = pages.split(/[\n,]/).map(item => item.trim()).filter(Boolean);
             api.note(await api.send(designReviewPrompt(api.lang, list, devices)));
           },
         }),
         createElement(Button, {
-          label: t('design.brief'),
-          onClick: async () => { api.note(await api.send(designBriefPrompt(api.lang))); },
+          label: t('design.brief'), disabled: !valid,
+          onClick: async () => { api.note(await api.send(designBriefPrompt(api.lang, list, devices))); },
         }),
         report ? createElement(Button, { label: t('design.report'), ghost: true, onClick: () => { api.openReport(report.path); } }) : null)),
 

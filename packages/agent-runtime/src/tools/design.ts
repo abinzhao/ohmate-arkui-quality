@@ -88,6 +88,7 @@ export async function prepareDesignVerifyTool(root: string, resolver: ToolchainR
       missing: ['没有已连接设备或运行中的模拟器；先启动模拟器或连接真机后重试'] };
     const device = selectDevice(devices, options.device, true);
     const serial = device.serial ?? device.name;
+    const deviceKey = 'device-' + stableHash([projectRoot, serial]).slice(0, 32);
     const missing: string[] = [];
     const density = options.density ?? (runner ? await hdcDensity(runner, snapshot, serial, root, runSignal) : undefined);
     const settle = (): Promise<void> => settleLayout(resolver, snapshot, serial, root, runSignal);
@@ -138,7 +139,7 @@ export async function prepareDesignVerifyTool(root: string, resolver: ToolchainR
       let parsed: unknown;
       try { parsed = parseLayoutJson(layout.stdout); }
       catch { missing.push(`${label}：ui layout 输出不是 JSON`); return; }
-      const analysis = analyzeLayoutDump(parsed, { ...(density ? { density } : {}), device: serial,
+      const analysis = analyzeLayoutDump(parsed, { ...(density ? { density } : {}), device: deviceKey, deviceType: device.deviceType,
         ...(state ? { state } : {}), ...(theme ? { theme } : {}) });
       for (const gap of analysis.missing) missing.push(`${label}：${gap}`);
       return { label, ...(state ? { state } : {}), ...(theme ? { theme } : {}), analysis, foreground: apps,
@@ -289,12 +290,20 @@ export async function prepareDesignVerifyTool(root: string, resolver: ToolchainR
     }
     // 只有所有页面都确认是应用界面时才写入证据；锁屏、桌面和系统页不能当应用验收。
     const trusted = !relaunchRejected && screens.length > 0 && screens.every(screen => screen.trusted);
-    const aggregated: DesignEvidenceEntry[] = trusted
-      ? mergeScreenEvidence(screens.map(screen => ({ label: screen.label, evidence: screen.analysis.evidence }))) : [];
+    // Aggregate navigation labels within one fold state and theme, never across observation conditions.
+    const conditions = new Map<string, ScreenCapture[]>();
+    if (trusted) for (const screen of screens) {
+      const key = JSON.stringify([screen.state, screen.theme]);
+      const group = conditions.get(key) ?? [];
+      group.push(screen);
+      conditions.set(key, group);
+    }
+    const aggregated: DesignEvidenceEntry[] = [...conditions.values()].flatMap(group =>
+      mergeScreenEvidence(group.map(screen => ({ label: screen.label, evidence: screen.analysis.evidence }))));
     let file: string | null = null;
-    if (!relaunchRejected) {
+    if (aggregated.length) {
       const previous = await readDesignEvidence(root);
-      file = await writeDesignEvidence(root, trusted ? mergeDesignEvidence(previous, aggregated) : previous);
+      file = await writeDesignEvidence(root, mergeDesignEvidence(previous, aggregated));
     }
     return { data: { device: { name: device.name, serial: device.serial, kind: device.kind },
       evidence: file, trusted, density: density ?? null, entries: aggregated, fold: foldStates, themes: appliedThemes,

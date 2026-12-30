@@ -3,9 +3,309 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { contentHash } from '../../contracts/src/identity.ts';
 import * as core from '../../core/src/index.ts';
+import { designCommand } from '../../cli/src/design.ts';
+import { selectDesignPages } from '../../core/src/design/page-selection.ts';
+import { platformDesignDevice } from '../../core/src/design/design-types.ts';
+import { prepareDesignVerifyTool } from '../../agent-runtime/src/tools/design.ts';
+import { createBuiltinTools } from '../../agent-runtime/src/tools/builtin.ts';
+import { parseArguments } from '../../cli/src/arguments.ts';
+import { reviewPages } from '../../dsh-plugin/src/client/dispatch.ts';
 
 const json = (value) => JSON.stringify(value, null, 2);
+const kit = path.resolve('packages/QualLensDebugKit');
+
+async function kitPreview(t, options = {}, reviewOptions = {}) {
+  let run;
+  const host = { root: kit, analysis: { execute: async (task, args) => {
+    run = await core.executeTask(task, { ...args, ...reviewOptions });
+    const directory = path.join(kit, '.quallens/artifacts/design-review', run.runId);
+    t.after(async () => {
+      for (const name of ['design-review.html', 'design-review.md', 'design-review.json']) await fs.unlink(path.join(directory, name));
+      await fs.rmdir(directory);
+    });
+    return run;
+  } } };
+  const cli = await designCommand({ name: 'design preview', options }, host, { signal: new AbortController().signal }, {});
+  return { cli, run };
+}
+
+test('QL-12: platform device declarations reach the review and CLI without overriding explicit devices', async t => {
+  assert.deepEqual(['2in1'].map(platformDesignDevice), ['pc']);
+  const { cli, run } = await kitPreview(t);
+  assert.deepEqual(cli.data.profile.devices, ['phone', 'tablet', 'pc']);
+  const report = JSON.parse(run.data.json);
+  assert.deepEqual(report.profile.devices, cli.data.profile.devices);
+  assert.deepEqual(report.profile.declaredDeviceTypes, ['phone', 'tablet', '2in1']);
+  const explicit = await kitPreview(t, { devices: 'phone' });
+  assert.deepEqual(explicit.cli.data.profile.devices, ['phone']);
+  assert.deepEqual(explicit.run.data.profile.declaredDeviceTypes, report.profile.declaredDeviceTypes);
+});
+
+test('QL-20: CLI --pages matches DSH page splitting and never expands an all-missing list', async t => {
+  for (const raw of [' pages/Index，WidgetCard,\r\npages/Index ', 'MissingA,MissingB，MissingA\nMissingC',
+    Array(65).fill('pages/Index').join(',')]) {
+    const { options } = parseArguments(['design', 'preview', '--pages', raw]);
+    const { run, cli } = await kitPreview(t, options);
+    const wanted = reviewPages(raw);
+    assert.deepEqual(run.data.reviewOptions.pages, wanted);
+    const selection = cli.data.profile.pageSelection;
+    assert.deepEqual(selection.requested, wanted);
+    if (raw.startsWith('Missing')) {
+      assert.deepEqual(selection.unmatched, wanted);
+      assert.deepEqual(run.scope, []);
+      assert.equal(cli.code, 'INCOMPLETE');
+    } else {
+      assert.equal(selection.matched.length, wanted.length);
+      assert.deepEqual(selection.unmatched, []);
+    }
+  }
+});
+
+test('QL-20: IDE design.review accepts mixed separators inside structured page arrays', async t => {
+  let run;
+  const registry = createBuiltinTools({ projectRoot: kit }, {}, {}, {}, { analysis: async (task, args) => {
+    assert.equal(task, 'design-review');
+    ({ run } = await kitPreview(t, {}, args));
+    return run;
+  } });
+  for (const pages of [['pages/Index，WidgetCard', ' pages/Index\nWidgetCard '], ['TypoA,TypoB', 'TypoB，TypoC'], ['，,\n']]) {
+    const { result } = await registry.execute('review-pages', 'design.review', { pages }, new AbortController().signal);
+    const wanted = reviewPages(pages.join(','));
+    assert.deepEqual(run.data.reviewOptions.pages, wanted);
+    assert.deepEqual(run.data.profile.pageSelection.requested, wanted);
+    if (!wanted.includes('pages/Index')) {
+      assert.equal(result.status, 'incomplete');
+      assert.deepEqual(run.data.profile.pageSelection.unmatched, wanted);
+      assert.deepEqual(run.scope, []);
+    } else assert.equal(run.data.profile.pages.length, 2);
+  }
+});
+
+test('QL-13: same route in two modules is never collapsed; a full path selects only one', () => {
+  const pages = ['entry', 'features/account'].map(module => ({ module, route: 'pages/Index', source: 'route',
+    file: module + '/src/main/ets/pages/Index.ets' }));
+  const candidates = [...pages, { ...pages[0], source: 'entry', route: 'Index' }];
+  for (const selectors of [undefined, ['pages/Index'], ['Index']]) {
+    assert.deepEqual(selectDesignPages(candidates, selectors).selected, pages);
+  }
+  assert.deepEqual(selectDesignPages(candidates, [pages[1].file]).selected, [pages[1]]);
+  const many = Array.from({ length: 66 }, (_, i) => ({ ...pages[0], file: i + '.ets' }));
+  const { selection } = selectDesignPages(many, ['Index', 'absent']);
+  assert.equal(selection.matched.length, 64);
+  assert.equal(selection.omitted, 2);
+  assert.deepEqual(selection.unmatched, ['absent']);
+});
+
+test('QL-13: a missed filter has no audited files, findings or eligible comparison', async t => {
+  for (const pages of ['pages/NoSuchAuditPage', 'dex', ',']) {
+    const { run, cli } = await kitPreview(t, { pages });
+    assert.equal(cli.status, 'incomplete');
+    assert.equal(cli.code, 'INCOMPLETE');
+    assert.ok(cli.missing.length);
+    assert.equal(run.data.comparisonEligible, false);
+    assert.deepEqual(run.data.profile.pages, []);
+    assert.equal(run.data.audit.checkedFiles, 0);
+    assert.deepEqual(run.scope, []);
+    assert.deepEqual(run.findings, []);
+    assert.equal(run.data.audit.summary.verifiedChecks, 0);
+  }
+});
+
+test('QL-13: partial selections report requested, actual and missing pages through every projection', async t => {
+  const absent = 'pages/NoSuchAuditPage', present = 'entry/src/main/ets/pages/Index.ets';
+  const selection = { requested: ['Index', absent], matched: [present], unmatched: [absent] };
+  const { run, cli } = await kitPreview(t, { pages: 'Index,' + absent });
+  assert.deepEqual(run.data.profile.pages.map(page => page.file), [present], 'Index must not select ReleaseIndex');
+  assert.deepEqual(run.scope, [present]);
+  assert.ok(run.findings.length && run.findings.every(item => item.file === present));
+  assert.equal(run.data.audit.checkedFiles, 1);
+  assert.equal(cli.code, 'INCOMPLETE');
+  assert.ok(cli.missing.some(item => item.includes(absent)));
+  assert.deepEqual(cli.data.profile.pageSelection, selection);
+  const report = JSON.parse(run.data.json);
+  assert.deepEqual(report.profile.pageSelection, selection);
+  assert.ok(report.audit.missing.some(item => item.includes(absent)));
+  for (const rendered of [run.data.markdown, run.data.html]) {
+    for (const term of [present, absent, '未匹配']) assert.ok(rendered.includes(term), term);
+  }
+});
+
+test('QL-13: an empty selection cannot verify a check even when supplied with matching fingerprints', async t => {
+  const opts = { pages: 'NoProductPage', devices: 'phone' };
+  const { run } = await kitPreview(t, opts);
+  const folder = await fs.mkdtemp(path.join(kit, '.quallens/ql-design-'));
+  t.after(() => fs.rm(folder, { recursive: true, force: true }));
+  const evidence = path.join(folder, 'observations.json');
+  await fs.writeFile(evidence, json({ schema: 'quallens.design-evidence/1.0', entries: [
+    { ...touchEvidence, conclusion: 'passed', sourceHash: run.data.audit.sourceHash, contractHash: undefined }] }));
+  const next = await kitPreview(t, { ...opts, evidence: path.relative(kit, evidence) });
+  assert.equal(next.cli.data.audit.summary.verifiedChecks, 0);
+  assert.equal(next.cli.data.audit.verification.find(item => item.id === touchEvidence.id).status, 'unverified');
+});
+
+test('QL-13/46: selecting one page narrows findings, not the fingerprint of the running build', async t => {
+  const all = await kitPreview(t);
+  const one = await kitPreview(t, { pages: 'pages/Index' });
+  assert.ok(all.run.scope.length > one.run.scope.length);
+  assert.equal(one.run.data.audit.sourceHash, all.run.data.audit.sourceHash);
+  assert.notEqual(one.run.inputHash, all.run.inputHash);
+});
+
+test('QL-14: product sources exclude instrument tests from pages, findings, evidence and scope', async t => {
+  const { run } = await kitPreview(t);
+  const pages = run.data.profile.pages.map(item => item.file);
+  assert.ok(pages.some(file => file.endsWith('/pages/Index.ets')) && pages.some(file => file.endsWith('/WidgetCard.ets')));
+  assert.ok(!pages.some(core.isTestPath), 'instrument page is not a product page');
+  assert.ok(!run.findings.some(item => core.isTestPath(item.file)));
+  assert.ok(!run.scope.some(core.isTestPath));
+  assert.ok(!run.data.qualityInputs.files.some(item => core.isTestPath(item.file)));
+  assert.ok(!run.evidence.some(item => core.isTestPath(item.source)));
+  assert.ok(!run.data.json.includes('WindowDesignFixture'));
+});
+
+test('QL-14: only an explicit test-source review can inspect the instrument fixture', async t => {
+  const testPage = 'debugkit/src/ohosTest/ets/testability/pages/WindowDesignFixture.ets';
+  const excluded = await kitPreview(t, { pages: testPage });
+  assert.equal(excluded.cli.status, 'incomplete');
+  assert.equal(excluded.run.findings.length, 0);
+  const { options } = parseArguments(['design','preview','--pages',testPage,'--include-tests']);
+  const { run, cli } = await kitPreview(t, options);
+  assert.deepEqual(run.scope, [testPage]);
+  assert.deepEqual(run.data.profile.pages.map(item => item.file), [testPage]);
+  assert.ok(run.findings.length > 0 && run.findings.every(item => item.file === testPage));
+  assert.equal(run.data.reviewOptions.includeTests, true);
+  assert.equal(cli.data.profile.includeTests, true);
+  assert.match(run.data.markdown, /包含测试源/);
+});
+
+const touchEvidence = { id: 'VERIFY-TOUCH', level: 'device', conclusion: 'failed', device: 'test-device-a',
+  deviceType: 'phone', sourceHash: 'a'.repeat(64), contractHash: 'b'.repeat(64), state: 'open', theme: 'light',
+  recordedAt: '2026-01-01T00:01:00Z' };
+
+test('QL-46: identity, timestamp and conservative tie-breaking apply to one observation only', () => {
+  const base = touchEvidence;
+  const variations = [{ deviceType: 'tablet' }, { device: 'test-device-b' }, { sourceHash: 'c'.repeat(64) },
+    { contractHash: undefined }, { state: 'folded' }, { theme: 'dark' }, { id: 'VERIFY-WINDOW' }]
+    .map(fields => ({ ...base, ...fields, conclusion: 'passed' }));
+  const legacy = { id: base.id, level: 'device', conclusion: 'passed' };
+  const history = [legacy, base, ...variations];
+  const older = { ...base, conclusion: 'passed', recordedAt: '2026-01-01T01:00:00+01:00' };
+  const equal = { ...base, conclusion: 'passed' };
+  const later = { ...base, conclusion: 'passed', recordedAt: '2026-01-01T00:02:00Z' };
+  const merged = core.mergeDesignEvidence(history, [older, equal]);
+  assert.equal(merged.length, history.length);
+  assert.ok(merged.some(entry => entry.conclusion === 'failed'));
+  const updated = core.mergeDesignEvidence(merged, [later]);
+  assert.equal(updated.length, history.length);
+  assert.ok(updated.every(entry => entry.conclusion === 'passed'));
+  assert.ok(updated.some(entry => entry.recordedAt === later.recordedAt));
+  assert.ok(updated.some(entry => !entry.device && !entry.sourceHash), 'legacy observations remain readable, not promoted');
+});
+
+test('QL-46: capacity is enforced before a write and does not discard older conditions', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-evidence-limit-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const full = Array.from({ length: 200 }, (_, i) => ({ ...touchEvidence, state: 's' + i }));
+  const relative = await core.writeDesignEvidence(root, full);
+  const before = await fs.readFile(path.join(root, relative));
+  assert.throws(() => core.mergeDesignEvidence(full, [touchEvidence]), /DESIGN_EVIDENCE/);
+  await assert.rejects(core.writeDesignEvidence(root, [...full, touchEvidence]), /DESIGN_EVIDENCE/);
+  const large = full.map((entry, i) => ({ ...entry, command: '验'.repeat(240), note: '测'.repeat(400),
+    device: '端'.repeat(120), state: i + '态'.repeat(76) }));
+  await assert.rejects(core.writeDesignEvidence(root, large), /512 KiB/);
+  assert.deepEqual(await fs.readFile(path.join(root, relative)), before);
+  assert.equal(core.mergeDesignEvidence(full, [full[0]]).length, 200);
+});
+
+test('QL-46 a later first-screen capture cannot remove the failed detail or an unsampled check', () => {
+  const row = conclusion => ({id:'VERIFY-TOUCH',level:'device',device:'unit-phone',conclusion});
+  const home = {label:'首屏',evidence:[row('passed')]}, detail={label:'详情',evidence:[row('failed')]};
+  const first = core.mergeScreenEvidence([home,detail],'2026-12-27T00:00:00Z');
+  const next = core.mergeScreenEvidence([home],'2026-12-28T00:00:00Z');
+  assert.deepEqual(core.mergeDesignEvidence(first,next).map(x=>x.conclusion).sort(),['failed','passed']);
+  assert.equal(core.mergeScreenEvidence([home,{label:'未采集',evidence:[]}])[0].conclusion,'unverified');
+});
+
+test('QL-46: valid v1 receipts keep their project binding when refreshed and malformed history is not overwritten', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-bound-history-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const file = path.join(root, core.DESIGN_EVIDENCE_RELATIVE_PATH);
+  const projectId = contentHash(await fs.realpath(root));
+  await fs.mkdir(path.dirname(file));
+  await fs.writeFile(file, json({ schema: 'quallens.design-evidence/1.0', projectId, entries: [touchEvidence] }));
+  await core.writeDesignEvidence(root, await core.readDesignEvidence(root));
+  assert.equal(JSON.parse(await fs.readFile(file, 'utf8')).projectId, projectId);
+  await fs.writeFile(file, 'not-json');
+  await assert.rejects(core.writeDesignEvidence(root, [touchEvidence]), /DESIGN_EVIDENCE/);
+  assert.equal(await fs.readFile(file, 'utf8'), 'not-json');
+});
+
+test('QL-46: persisted cross-device evidence reaches the CLI, JSON and human reports without false passes', async t => {
+  const folder = await fs.mkdtemp(path.join(kit, '.quallens/ql-design-'));
+  t.after(() => fs.rm(folder, { recursive: true, force: true }));
+  const relative = name => path.relative(kit, path.join(folder, name));
+  const opts = { contract: relative('contract.json') };
+  await fs.writeFile(path.join(folder, 'contract.json'), json({ schema: 'quallens.design-contract/1.0',
+    pages: [{ title: 'Index', route: 'pages/Index' }] }));
+  const { audit } = (await kitPreview(t, opts)).run.data;
+  const phone = { ...touchEvidence, sourceHash: audit.sourceHash, contractHash: audit.contractHash };
+  const tablet = { ...phone, device: 'test-device-b', deviceType: 'tablet', conclusion: 'passed' };
+  const recheck = async (entries, devices) => {
+    await core.writeDesignEvidence(folder, entries);
+    return kitPreview(t, { ...opts, evidence: relative(core.DESIGN_EVIDENCE_RELATIVE_PATH), ...(devices ? { devices } : {}) });
+  };
+  const entries = core.mergeDesignEvidence([phone], [tablet]);
+  const check = result => result.cli.data.audit.verification.find(item => item.id === phone.id);
+  const result = await recheck(entries);
+  assert.equal(check(result).status, 'failed');
+  assert.deepEqual(JSON.parse(result.run.data.json).audit.evidence.entries, entries);
+  assert.equal(check(result).evidence.device, phone.device);
+  assert.match(check(result).evidenceGap, /pc/);
+  for (const report of [result.run.data.markdown, result.run.data.html]) assert.ok(report.includes(phone.device));
+  const refreshed = core.mergeDesignEvidence(entries, [{ ...phone, conclusion: 'passed', recordedAt: '2026-01-02T00:00:00Z' }]);
+  assert.equal(check(await recheck(refreshed)).status, 'unverified', 'pc evidence is still missing');
+  assert.equal(check(await recheck(refreshed, 'phone,tablet')).status, 'passed');
+  const uncertain = [...refreshed, { ...phone, theme: 'dark', conclusion: 'unverified' }];
+  assert.equal(check(await recheck(uncertain, 'phone,tablet')).status, 'unverified', 'another theme cannot fill a known gap');
+  assert.equal(check(await recheck([{ ...tablet, contractHash: undefined }, { ...phone, sourceHash: undefined }])).status,
+    'unverified', 'legacy or differently bound observations cannot verify this contract');
+  const pc = { ...phone, device: 'test-device-c', deviceType: '2in1', conclusion: 'passed' };
+  assert.equal(check(await recheck([...refreshed, pc])).status, 'passed', 'platform evidence must match the pc target');
+});
+
+test('QL-46: the offline device-tool caller persists both themes and separates devices without inferring build identity', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-layout-history-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  let theme = 'light', type = 'phone', serial = 'test-serial-a';
+  const resolver = { capability: async () => ({ available: true }), cli: async (_snapshot, args) => {
+    let value = [];
+    const op = args.slice(0, 2).join(' ');
+    if (op === 'device list') value = [{ name: 'test', kind: 'emulator', serial, deviceType: type }];
+    if (op === 'device app') value = [{ bundleName: 'test.app' }];
+    if (op === 'device viewmode') {
+      if (['light', 'dark'].includes(args[2])) theme = args[2];
+      value = theme;
+    }
+    if (op === 'ui layout') value = { type: 'root', bounds: [0, 0, 200, 200], children: [
+      { type: 'Button', text: 'Test', clickable: true, bounds: theme === 'dark' ? [10, 10, 20, 20] : [10, 10, 100, 100] }] };
+    return { status: 'completed', exitCode: 0, truncated: false, stdout: JSON.stringify(value), stderr: '' };
+  } };
+  const signal = new AbortController().signal;
+  const tool = await prepareDesignVerifyTool(root, resolver, { tools: {}, identity: 'offline-fixture' }, 1, async () => {}, signal);
+  const capture = async theme => tool.handler({ launch: false, density: 160, theme }, signal);
+  const first = await capture('both');
+  const checks = items => items.filter(item => item.id === 'VERIFY-TOUCH');
+  assert.deepEqual(checks(first.data.entries).map(item => [item.theme, item.conclusion]).sort(),
+    [['dark', 'failed'], ['light', 'passed']]);
+  type = '2in1'; serial = 'test-serial-b';
+  await capture('light');
+  const saved = checks(await core.readDesignEvidence(root));
+  assert.deepEqual(saved.map(item => item.deviceType).sort(), ['pc', 'phone', 'phone']);
+  assert.equal(new Set(saved.map(item => item.device)).size, 2);
+  assert.ok(saved.every(item => item.device && !item.device.includes('test-serial') && !item.sourceHash && !item.contractHash));
+});
 
 test('component preview is read-only and stages native source only after confirmation', async () => {
   const root = await project();
@@ -351,6 +651,9 @@ test('contract comparison reports missing pages and states', async () => {
     assert.deepEqual(comparison.missingPages, ['Settings']);
     assert.deepEqual(comparison.missingStates, [{ page: 'Index', states: ['加载'] }]);
     assert.ok(run.data.markdown.includes('## 设计合同比对'));
+    const scoped = await core.executeTask('design-review',{projectRoot:root,pages:['Index'],contract:'contract.json'});
+    assert.deepEqual(scoped.data.audit.contract.missingPages,[]);
+    assert.deepEqual(scoped.data.audit.contract.uncheckedPages,['Settings']);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
@@ -427,7 +730,10 @@ test('layout dump analysis only asserts unit-free facts', () => {
   assert.equal(withDensity.evidence.find(entry => entry.id === 'VERIFY-TOUCH').conclusion, 'failed');
   const merged = core.mergeDesignEvidence([{ id: 'VERIFY-TOUCH', level: 'device', conclusion: 'passed', recordedAt: '2026-01-01T00:00:00.000Z' }],
     withDensity.evidence);
-  assert.equal(merged.find(entry => entry.id === 'VERIFY-TOUCH').conclusion, 'failed');
+  const touch = merged.filter(entry => entry.id === 'VERIFY-TOUCH');
+  assert.equal(touch.length, 2);
+  assert.equal(touch.find(entry => !entry.device).conclusion, 'passed', 'keep the old, unbound observation');
+  assert.equal(touch.find(entry => entry.device === 'serial-1').conclusion, 'failed');
 });
 
 test('design review picks up the default evidence file and resolves a design id contract', async () => {
@@ -543,7 +849,7 @@ test('multi-screen evidence lets failures win and never invents passes', () => {
   const byId = new Map(merged.map(entry => [entry.id, entry]));
   assert.equal(byId.get('VERIFY-WINDOW').conclusion, 'failed');
   assert.ok(byId.get('VERIFY-WINDOW').note.includes('详情'));
-  assert.equal(byId.get('VERIFY-TOUCH').conclusion, 'passed');
+  assert.equal(byId.get('VERIFY-TOUCH').conclusion, 'unverified', '详情未提供热区记录，不能签出整组通过');
   assert.equal(merged.length, 2, '没有出现的检查项不会被补成通过');
 });
 

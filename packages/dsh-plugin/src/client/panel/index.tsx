@@ -17,7 +17,7 @@ import { useSessionCards } from '../use-cards.js';
 import { fetchProjectContext, hydrateFromCache, hydrateResults, type ProjectContext } from '../results.js';
 import { preferredPreview, prefersBrowserPreview, rememberPreview, reportPreviewTarget, reportUrl, type ReportMedia } from '../report.js';
 import { watchWorkspace, workspaceRootOf } from '../workspace.js';
-import { dispatch, type AppGalleryForm, type AssetsForm, type DeviceForm, type UiDesignForm } from '../dispatch.js';
+import { dispatch, type AppGalleryForm, type AssetsForm, type DeviceForm, type ReviewForm, type UiDesignForm } from '../dispatch.js';
 import { ROOT } from '../ui.js';
 import { OverviewSection } from './overview.js';
 import { UiDesignSection } from './ui-design.js';
@@ -40,6 +40,7 @@ const DEFAULT_DEVICE: DeviceForm = {
 const DEFAULT_APPGALLERY: AppGalleryForm = { metadata: '', privacyPolicy: '', screenshots: '', artifact: '',
   device: '', labels: '', launch: true, reinstall: false };
 const DEFAULT_UI: UiDesignForm = { requirement: '', scope: 'auto', devices: ['phone'], theme: 'system', style: 'native', palette: 'harmony' };
+const DEFAULT_REVIEW: ReviewForm = { pages: '', devices: [] };
 
 /** Component-encode one address segment, keeping the colon literal as the grammar specifies. */
 const seg = (value: string): string => encodeURIComponent(value).replace(/%3A/gi, ':');
@@ -95,6 +96,7 @@ export function QualLensPanel(props: any): ReactNode {
   const [device, setDevice] = useState<DeviceForm>(DEFAULT_DEVICE);
   const [appgallery, setAppGallery] = useState<AppGalleryForm>(DEFAULT_APPGALLERY);
   const [uiForm, setUiForm] = useState<UiDesignForm>(DEFAULT_UI);
+  const [review, setReview] = useState<ReviewForm>(DEFAULT_REVIEW);
 
   // `useTabInfo` is a hook the seat injects; it must run during render, not in a
   // click handler, so the navigation actions are captured here.
@@ -108,6 +110,7 @@ export function QualLensPanel(props: any): ReactNode {
   useEffect(() => { ensureStyles(); }, []);
   useEffect(() => {
     setAssets(DEFAULT_ASSETS); setDevice(DEFAULT_DEVICE); setAppGallery(DEFAULT_APPGALLERY); setUiForm(DEFAULT_UI);
+    setReview(DEFAULT_REVIEW);
   }, [sessionId, root]);
   useEffect(() => {
     if (!sessionId || !root) {
@@ -214,7 +217,7 @@ export function QualLensPanel(props: any): ReactNode {
 
   const body = tab === 'overview' ? createElement(OverviewSection, { api })
     : tab === 'ui' ? createElement(UiDesignSection, { api, form: uiForm, setForm: setUiForm })
-    : tab === 'design' ? createElement(DesignSection, { api })
+    : tab === 'design' ? createElement(DesignSection, { api, form: review, setForm: setReview })
       : tab === 'assets' ? createElement(AssetsSection, { api, form: assets, setForm: setAssets })
         : tab === 'device' ? createElement(DeviceSection, { api, form: device, setForm: setDevice })
           : createElement(AppGallerySection, { api, form: appgallery, setForm: setAppGallery });

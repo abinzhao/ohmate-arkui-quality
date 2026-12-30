@@ -2,6 +2,7 @@ import type { TextSnapshot } from '@quallens/contracts';
 import type { ArkParser, AstNode } from './parser.js';
 import type { QualityAnalysis } from './quality-analysis.js';
 import type { QualitySdk } from './quality-sdk.js';
+import { attributeArgumentTypes, type sourceBindingLookup } from './quality-arguments.js';
 
 const containers = new Set(['List', 'Grid', 'WaterFlow']);
 const allowedChildren: Record<string, Set<string>> = {
@@ -13,8 +14,8 @@ const allowedChildren: Record<string, Set<string>> = {
 /** ArkUI rendering/list/state checks derived from rendering-control and scrollable-component skills. */
 export function analyzeArkuiExtraAst(analysis: QualityAnalysis, parser: ArkParser, source: AstNode,
   snapshot: TextSnapshot, sdk: QualitySdk, uiRoot: (node: AstNode) => AstNode,
-  renders: (node: AstNode, callbacks?: boolean) => boolean, structOf: (node: AstNode) => AstNode,
-  preorder: readonly AstNode[], shadowed: (name: string, node: AstNode) => boolean) {
+  structOf: (node: AstNode) => AstNode, preorder: readonly AstNode[], binding: ReturnType<typeof sourceBindingLookup>,
+  sdkEvidence: (finding: ReturnType<QualityAnalysis['node']>, file: string) => void) {
   const k = parser.SyntaxKind, text = (node: AstNode): string => node?.getText(source) ?? '';
   const decorators = (node: AstNode): string[] => (node?.modifiers ?? node?.decorators ?? [])
     .filter((m: AstNode) => m.kind === k.Decorator).map((m: AstNode) => text(m.expression).split('(')[0]);
@@ -56,37 +57,36 @@ export function analyzeArkuiExtraAst(analysis: QualityAnalysis, parser: ArkParse
     [k.PrefixUnaryExpression, k.PostfixUnaryExpression].includes(node.kind) &&
       [k.PlusPlusToken, k.MinusMinusToken].includes(node.operator) ? node.operand : undefined;
   const watcher = new Map<AstNode, AstNode[]>();
-  const assignedTo = new Map<AstNode, AstNode>();
-  const eventBindings = new Set<string>(), extensionBindings = new Set<string>();
+  const eventBindings = new Set<AstNode>(), extensionBindings = new Set<AstNode>();
   for (const statement of source.statements ?? []) {
     if (statement.kind !== k.ImportDeclaration) continue;
     const specifier = statement.moduleSpecifier?.text, clause = statement.importClause;
     if (clause?.isTypeOnly) continue;
-    if (specifier === '@ohos.hiAppEvent' && clause?.name) eventBindings.add(text(clause.name));
+    if (specifier === '@ohos.hiviewdfx.hiAppEvent' && clause?.name) eventBindings.add(clause);
     if (specifier !== '@kit.PerformanceAnalysisKit') continue;
     for (const binding of clause?.namedBindings?.elements ?? []) {
       if (binding.isTypeOnly) continue;
       const name = text(binding.propertyName ?? binding.name);
-      if (name === 'hiAppEvent') eventBindings.add(text(binding.name));
-      if (name === 'FaultLogExtensionAbility') extensionBindings.add(text(binding.name));
+      if (name === 'hiAppEvent') eventBindings.add(binding);
+      if (name === 'FaultLogExtensionAbility') extensionBindings.add(binding);
     }
   }
   const eventCall = (call: AstNode): boolean => {
     const receiver = call.expression?.expression, name = receiver?.text;
-    return receiver?.kind === k.Identifier && eventBindings.has(name) && !shadowed(name, call);
+    return receiver?.kind === k.Identifier && eventBindings.has(binding(name, call));
   };
   const watcherOwner = (call: AstNode): AstNode => {
     for (let node = call.parent; node; node = node.parent) {
-      if (node.kind === k.StructDeclaration || node.kind === k.ClassDeclaration) return node;
+      if ([k.StructDeclaration, k.ClassDeclaration, k.ClassExpression].includes(node.kind)) return node;
     }
     return source;
   };
   const isFaultExtension = (owner: AstNode): boolean => owner.kind === k.ClassDeclaration &&
     (owner.heritageClauses ?? []).some((clause: AstNode) => clause.token === k.ExtendsKeyword &&
       clause.types.some((base: AstNode) => base.expression?.kind === k.Identifier &&
-        extensionBindings.has(base.expression.text)));
+        extensionBindings.has(binding(base.expression.text, base))));
   const methodNamed = (struct: AstNode, name: string): AstNode => (struct?.members ?? [])
-    .find((member: AstNode) => member.kind === k.MethodDeclaration && text(member.name) === name);
+    .find((member: AstNode) => member.kind === k.MethodDeclaration && member.body && text(member.name) === name);
   const heavyCall = (node: AstNode): AstNode => {
     let found: AstNode;
     const scan = (child: AstNode) => {
@@ -155,15 +155,48 @@ export function analyzeArkuiExtraAst(analysis: QualityAnalysis, parser: ArkParse
             'cachedCount is applied to the Repeat chain', 'cachedCount 应设在滚动容器上，避免 10505001。',
             'Apply cachedCount to the scroll container, not the Repeat chain; avoids 10505001.', 0.95);
       }
-      if (property === 'syncLoad' && node.arguments?.[0]?.kind === k.TrueKeyword &&
-        uiRoot(node) && text(uiRoot(node)!.expression) === 'Image')
-        report('page-performance', node.expression.name, 'ARKUI-SYNC-LOAD-IMAGE', '网络图片使用 syncLoad(true)',
-          'Network image uses syncLoad(true)', '同步加载可能阻塞 UI；改用异步加载并显示占位状态。',
-          'Synchronous loading may block the UI; use async loading with a placeholder.', 0.9);
-      if (['clip', 'mask'].includes(property) && enclosingUiRoot(node))
-        report('component-spec', node.expression.name, 'ARKUI-DEPRECATED-CLIP-MASK', `使用了废弃属性 ${property}`,
-          `Deprecated attribute ${property}`, '改用 clipShape/maskShape，并核对形状与命中区域。',
-          'Use clipShape/maskShape and verify shape and hit region.', 0.85);
+      if (property === 'syncLoad' && node.arguments?.[0]?.kind === k.TrueKeyword) {
+        const image = uiRoot(node), arg = image?.arguments?.[0];
+        if (image?.expression?.text === 'Image' && binding('Image', image) === undefined && sdk.supports('Image', property)) {
+          const name = arg?.expression?.text;
+          const literal = arg?.kind === k.StringLiteral || arg?.kind === k.NoSubstitutionTemplateLiteral ? arg.text as string : '';
+          const remote = /^https?:\/\//i.test(literal) && URL.canParse(literal);
+          const media = name === '$r' && arg.arguments?.[0]?.kind === k.StringLiteral &&
+            /^(?:app|sys)\.media\./.test(arg.arguments[0].text);
+          const local = arg?.kind === k.CallExpression && (media || name === '$rawfile') && binding(name, arg) === undefined ||
+            /^(?:file:\/\/|resource:\/\/|\.{1,2}\/|\/(?!\/))/i.test(literal);
+          const finding = report('page-performance', node.expression.name, 'ARKUI-SYNC-LOAD-IMAGE',
+            remote ? '远程图片 URL 设置了 syncLoad(true)' : local ? '本地图片设置了 syncLoad(true)' : '图片来源未确定，需核查 syncLoad(true)',
+            remote ? 'Remote image URL requests syncLoad(true)' : local ? 'Local image requests syncLoad(true)' : 'Review syncLoad(true) for an unresolved image source',
+            local ? '小型本地图可保留同步加载；核对图片尺寸及 UI 线程 Trace 后再决定。' :
+              '核对实际来源、大小、缓存和 UI 线程 Trace，再决定是否改用异步加载；此处未测量耗时。',
+            local ? 'Small local images may load synchronously; check dimensions and a UI thread Trace before changing this.' :
+              'Check the source, size, cache and UI thread Trace before switching to async loading; no duration was measured.', remote ? 0.9 : 0.7);
+          if (finding && !remote) finding.severity = 'low';
+        }
+      }
+      if (property === 'clip' || property === 'mask') {
+        const root = uiRoot(node);
+        const overloads = root && binding(root.expression.text, root) === undefined ?
+          sdk.valueOverloads(root.expression.text, property) : undefined;
+        if (overloads?.signatures.some(signature => signature.deprecated)) {
+          const types = node.arguments.length === 1 && attributeArgumentTypes(node.arguments[0], parser, source, binding, structOf);
+          const matches = (signature: typeof overloads.signatures[number]) => types && types.every(t => signature.types?.includes(t));
+          if (!overloads.signatures.some(s => !s.deprecated && matches(s))) {
+            const legacy = overloads.signatures.some(s => s.deprecated && matches(s)) &&
+              !overloads.signatures.some(s => !s.deprecated && !s.types);
+            const finding = legacy ? report('component-spec', node.expression.name, 'ARKUI-DEPRECATED-CLIP-MASK',
+              `${property} 实参匹配 SDK 已废弃重载`, `${property} argument matches a deprecated SDK overload`,
+              `对照 ${property}Shape 的形状类型与越界命中语义后再迁移，不要批量替换。`,
+              `Review ${property}Shape types and out-of-bounds hit testing before migrating; do not bulk replace.`) :
+              report('component-spec', node.expression.name, 'ARKUI-CLIP-MASK-TYPE-REVIEW',
+                `${property} 重载需类型解析`, `${property} overload needs type resolution`,
+                '对照实参的编译器类型与当前 SDK 签名；未确认废弃，不建议替换。',
+                'Check the compiler argument type against this SDK; deprecation is not confirmed and replacement is not advised.', 0.6);
+            sdkEvidence(finding, overloads.file);
+          }
+        }
+      }
       if (property === 'addWatcher' && eventCall(node)) {
         const owner = watcherOwner(node);
         const list = watcher.get(owner) ?? [];
@@ -171,7 +204,6 @@ export function analyzeArkuiExtraAst(analysis: QualityAnalysis, parser: ArkParse
       }
     }
     const target = assignmentTarget(node);
-    if (target && node.kind === k.BinaryExpression && node.right) assignedTo.set(node.right, target);
     if (target?.kind === k.PropertyAccessExpression && target.expression?.kind === k.ThisKeyword) {
       const struct = structOf(node);
       const field = struct?.members?.find((m: AstNode) => text(m.name) === text(target.name));
@@ -241,40 +273,83 @@ export function analyzeArkuiExtraAst(analysis: QualityAnalysis, parser: ArkParse
     }
   }
   for (const node of preorder) visit(node);
+  if (!watcher.size) return;
+  const thisField = (n: AstNode): string | undefined =>
+    n?.kind === k.PropertyAccessExpression && n.expression.kind === k.ThisKeyword ? n.name.text : undefined;
+  const accessorReads = new Map<AstNode, Map<string, boolean>>();
+  const mayReadAccessor = (owner: AstNode, name: string): boolean => {
+    let fields = accessorReads.get(owner);
+    if (!fields) accessorReads.set(owner, fields = new Map());
+    const cached = fields.get(name);
+    if (cached !== undefined) return cached;
+    let uncertain = true;
+    const seen = new Set<AstNode>();
+    for (let type = owner; type && !seen.has(type);) {
+      seen.add(type);
+      const member = type.members?.find((m: AstNode) => m.name?.text === name &&
+        [k.PropertyDeclaration, k.GetAccessor, k.SetAccessor].includes(m.kind) &&
+        !m.modifiers?.some((mod: AstNode) => mod.kind === k.StaticKeyword));
+      if (member) { uncertain = member.kind !== k.PropertyDeclaration; break; }
+      const clause = type.heritageClauses?.find((c: AstNode) => c.token === k.ExtendsKeyword);
+      const base = clause?.types[0]?.expression;
+      // SDK 为 struct 合成零长度的 CustomComponent 基类；这不是源码声明的继承。
+      if (!base || (type.kind === k.StructDeclaration && clause.pos === clause.end)) { uncertain = false; break; }
+      type = base.kind === k.Identifier ? binding(base.text, base) : undefined;
+      if (type?.kind !== k.ClassDeclaration) break;
+    }
+    fields.set(name, uncertain);
+    return uncertain;
+  };
+  const blockOf = (n: AstNode): AstNode => {
+    for (let p = n.parent; p; p = p.parent) {
+      if (p.kind === k.Block) return p;
+      if ([k.ArrowFunction, k.FunctionExpression, k.FunctionDeclaration, k.MethodDeclaration].includes(p.kind)) return;
+    }
+  };
+  // A const keeps the registration object's identity, unlike the package holder returned by addWatcher.
+  const origin = (n: AstNode, depth = 0, aliases?: AstNode[]): string | AstNode | undefined => {
+    while (n?.kind === k.ParenthesizedExpression || n?.kind === k.NonNullExpression) n = n.expression;
+    const field = thisField(n);
+    // getter 的这一次读取可由 const 保存，不能和下一次求值视为同一对象。
+    if (field !== undefined) return mayReadAccessor(watcherOwner(n), field) ? n : field;
+    if (n?.kind !== k.Identifier || depth > 8) return;
+    const d = binding(n.text, n);
+    if (d?.kind !== k.VariableDeclaration || d.name.kind !== k.Identifier || d.end > n.pos ||
+      d.parent.getFirstToken(source)?.kind !== k.ConstKeyword) return;
+    aliases?.push(d);
+    return origin(d.initializer, depth + 1, aliases) ?? d;
+  };
+  const captures = new Map<AstNode, Map<AstNode, { field: string; assignment: AstNode } | null>>();
+  const writes = new Map<AstNode, Map<string, AstNode[]>>();
+  for (const n of preorder) {
+    const field = thisField(assignmentTarget(n));
+    if (!field) continue;
+    const owner = watcherOwner(n);
+    if (!watcher.has(owner)) continue;
+    const byField = writes.get(owner) ?? new Map<string, AstNode[]>();
+    const list = byField.get(field) ?? [];
+    list.push(n); byField.set(field, list); writes.set(owner, byField);
+    if (n.operatorToken?.kind !== k.EqualsToken || n.parent.kind !== k.ExpressionStatement || n.parent.parent.kind !== k.Block) continue;
+    const value = origin(n.right);
+    if (!value || typeof value === 'string') continue;
+    const block = n.parent.parent, entries = captures.get(block) ?? new Map();
+    entries.set(value, entries.has(value) ? null : { field, assignment: n });
+    captures.set(block, entries);
+  }
   for (const [owner, calls] of watcher) {
-    const removed = new Set<string>(), conditionalRemoval = new Set<string>();
+    const removed = new Map<string, AstNode>(), conditionalRemoval = new Set<string>();
     const visited = new Set<AstNode>(), conditionalVisited = new Set<AstNode>();
-    const thisField = (node: AstNode): string | undefined =>
-      node?.kind === k.PropertyAccessExpression && node.expression?.kind === k.ThisKeyword ? text(node.name) : undefined;
-    const cleanupAlias = (call: AstNode, arg: AstNode): string | undefined => {
-      const statement = call.parent, block = statement?.parent;
-      // 只跟踪方法顶层、调用前声明的 const；可变变量、作用域遮蔽与回调保持待核对。
-      if (arg?.kind !== k.Identifier || statement?.kind !== k.ExpressionStatement ||
-        block?.kind !== k.Block || block.parent?.kind !== k.MethodDeclaration) return undefined;
-      for (const prior of block.statements) {
-        if (prior === statement) break;
-        const list = prior.kind === k.VariableStatement ? prior.declarationList : undefined;
-        if (list?.getFirstToken(source)?.kind !== k.ConstKeyword) continue;
-        for (const declaration of list.declarations) {
-          if (declaration.name?.kind === k.Identifier && text(declaration.name) === text(arg))
-            return thisField(declaration.initializer);
-        }
-      }
-      return undefined;
-    };
     const identity = (call: AstNode): string | undefined => {
-      const receiver = text(call.expression?.expression), arg = call.arguments?.[0];
-      // 保留已有的赋值配对；SDK 直接退订仍优先按传入的 watcher 对象识别。
-      const field = thisField(arg) ??
-        (text(call.expression.name) === 'removeWatcher' ? cleanupAlias(call, arg) : thisField(assignedTo.get(call)));
-      return field ? JSON.stringify([receiver, field]) : undefined;
+      const value = origin(call.arguments?.[0]);
+      return typeof value === 'string' ? value : captures.get(blockOf(call))?.get(value)?.field ?? thisField(value);
     };
     const inspectCleanup = (method: AstNode, conditional = false) => {
       const seen = conditional ? conditionalVisited : visited;
       if (!method || seen.has(method)) return;
       seen.add(method);
       const scan = (node: AstNode, uncertain: boolean) => {
-        if ([k.ArrowFunction, k.FunctionExpression, k.FunctionDeclaration].includes(node.kind)) return;
+        if ([k.ArrowFunction, k.FunctionExpression, k.FunctionDeclaration, k.MethodDeclaration,
+          k.ClassDeclaration, k.ClassExpression, k.StructDeclaration].includes(node.kind)) return;
         if (node.kind === k.Block) {
           for (const statement of node.statements) {
             scan(statement, uncertain);
@@ -291,7 +366,10 @@ export function analyzeArkuiExtraAst(analysis: QualityAnalysis, parser: ArkParse
         if (node.kind === k.CallExpression && expression?.kind === k.PropertyAccessExpression) {
           if (text(expression.name) === 'removeWatcher' && eventCall(node)) {
             const key = identity(node);
-            if (key) (uncertain ? conditionalRemoval : removed).add(key);
+            if (key) {
+              if (uncertain) conditionalRemoval.add(key);
+              else if (!removed.has(key)) removed.set(key, node);
+            }
           } else if (expression.expression?.kind === k.ThisKeyword) {
             inspectCleanup(methodNamed(owner, text(expression.name)), uncertain);
           }
@@ -300,20 +378,43 @@ export function analyzeArkuiExtraAst(analysis: QualityAnalysis, parser: ArkParse
       };
       if (method.body) scan(method.body, conditional);
     };
-    const cleanupMethods = isFaultExtension(owner) ? ['onDisconnect'] : ['aboutToDisappear', 'onPageHide', 'aboutToRecycle'];
+    const service = owner.kind === k.ClassDeclaration && !isFaultExtension(owner) &&
+      methodNamed(owner, 'start') && methodNamed(owner, 'stop');
+    const cleanupMethods = isFaultExtension(owner) ? ['onDisconnect'] : service ? ['stop'] :
+      ['aboutToDisappear', 'onPageHide', 'aboutToRecycle'];
     for (const name of cleanupMethods) inspectCleanup(methodNamed(owner, name));
+    // A service can also disable a subscription outside stop(). This is evidence of an attempt, never of all-path cleanup.
+    if (service) for (const member of owner.members) if (member.kind === k.MethodDeclaration) inspectCleanup(member, true);
     for (const call of calls) {
       const key = identity(call);
-      if (key && removed.has(key)) continue;
-      if (key && conditionalRemoval.has(key)) {
-        report('page-performance', call.expression.name, 'ARKUI-HIAPP-WATCHER-LEAK', 'hiAppEvent watcher 仅在部分分支可确认退订',
-          'hiAppEvent watcher cleanup can only be confirmed in some branches',
-          '核对每条成功注册后的退出路径是否退订同一 watcher。', 'Verify that every exit after successful registration removes the same watcher.', 0.6);
+      const aliases: AstNode[] = [];
+      const value = origin(call.arguments?.[0], 0, aliases), block = blockOf(call);
+      const removal = key && removed.get(key);
+      // If the field is saved after registration, only an immediately following assignment is straight-line proof.
+      const capture = captures.get(block)?.get(value);
+      let delayedSave = false;
+      if (removal && capture && call.end <= capture.assignment.pos) {
+        let statement = call;
+        while (statement.parent !== block) statement = statement.parent;
+        delayedSave = statement !== call.parent || block.statements[block.statements.indexOf(statement) + 1] !== capture.assignment.parent;
+      }
+      const capturedAt = aliases.at(-1)?.end ?? call.pos;
+      const replaced = key && writes.get(owner)?.get(key)?.some(n =>
+        !(blockOf(n) === block && (n.end <= capturedAt || origin(n.right) === value)) &&
+        !(removal && blockOf(n) === blockOf(removal) && removal.end <= n.pos));
+      if (removal && !replaced && !delayedSave && !mayReadAccessor(owner, key!)) continue;
+      if (key && (conditionalRemoval.has(key) || removed.has(key))) {
+        const finding = report('page-performance', call.expression.name, 'ARKUI-HIAPP-WATCHER-LEAK',
+          'hiAppEvent watcher 已见对应退订线索，分支或异常路径待核对',
+          'A matching watcher cleanup was found; branch and error paths need review',
+          '核对字段是否仍指向注册对象、退出路径是否执行，以及退订异常后能否重试；未证明运行时泄漏。',
+          'Verify field identity, exit paths and retry after failure; a runtime leak was not established.', 0.6);
+        if (finding) finding.severity = 'low';
         continue;
       }
-      report('page-performance', call.expression.name, 'ARKUI-HIAPP-WATCHER-LEAK', 'hiAppEvent watcher 未见 removeWatcher',
-        'hiAppEvent watcher has no removeWatcher', '在组件销毁时 removeWatcher 同一 watcher，避免回调保留组件。',
-        'Remove the same watcher on component destruction to avoid retaining the component.', key ? 0.85 : 0.6);
+      report('page-performance', call.expression.name, 'ARKUI-HIAPP-WATCHER-LEAK', 'hiAppEvent watcher 未见同对象 removeWatcher',
+        'No removal of the registered watcher was identified', '在服务停止或组件销毁时退订传给 addWatcher 的同一对象；未证明运行时泄漏。',
+        'Remove the object passed to addWatcher on stop or teardown; a runtime leak was not established.', key ? 0.85 : 0.6);
     }
   }
 }

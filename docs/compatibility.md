@@ -2,6 +2,8 @@
 
 本页汇总宿主、工具链、操作系统与设备的支持状态，是兼容性承诺的唯一入口。
 
+本轮正式版本的安装包、真机、窗口形态和宿主逐格状态见 [0.8.8 验收记录](acceptance/0.8.8.md)。下表中的既有结果不随版本重新签收。
+
 状态只有三种：
 
 - **已验证**：有绑定当前版本的证据，说明范围见[能力矩阵](acceptance/STATUS.md)。
@@ -40,7 +42,7 @@ JetBrains Marketplace 的二进制检查与 DevEco 实机走查分别记录。�
 | Debug Kit 最低版本 | HarmonyOS 6.0.0（API20） | `compatibleSdkVersion` 保持 API20；两档各 19 步是历史开关中心回归，本轮业务验证须另看同包运行记录 |
 | 内置 HTTP 适配器 | API23+ | API20–22 的系统 HTTP 没有禁止重定向的参数，内置适配器在发起真实请求前返回 `HTTP_REDIRECT_CONTROL_UNAVAILABLE`。内存 Mock、宿主自行登记的传输及 ArkWeb 不由该适配器发送 |
 | 验证 Demo 本地 GET | API20–22 | 若设备具有 `SystemCapability.Collaboration.RemoteCommunication`，Demo 使用 RCP 访问登记的回环服务，明确禁止重定向；无此能力时显示上述降级。此例不扩大 HAR 默认网络能力 |
-| 推荐验证环境 | API26 SDK、真机或模拟器 | 0.6.0 编译通过，API26 手机模拟器 19 步通过；见 [验收记录](acceptance/0.6.0.md) |
+| 推荐验证环境 | API26 SDK、真机或模拟器 | 0.8.8 的消费调试包已用 API26 工具链实编；手机、平板、物理机与不同宿主的结果分列在[同版验收矩阵](acceptance/0.8.8.md)。[旧版 19 步运行](acceptance/0.6.0.md)仅作历史参考。 |
 | 设备类型 | 手机、平板、2in1（素材模板） | 部分验证；见能力矩阵 |
 | 构建与同步 | HarmonyOS SDK、hvigor、ohpm | 已验证 |
 

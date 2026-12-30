@@ -96,6 +96,8 @@ export class PerformanceMonitor {
   private historyBytes: number = 2;
   private captures: CaptureRecord[] = [];
   private durations: TimingRecord[] = [];
+  private evictedTimings: number = 0;
+  get timingOffset(): number { return this.evictedTimings; }
   private budget: PerformanceBudget = {
     intervalMs: 1000, maxSamples: 300, maxBytes: 131072, maxWorkPercent: 5, heapThresholdBytes: 0
   };
@@ -177,7 +179,10 @@ export class PerformanceMonitor {
     const record: TimingRecord = { name: redact(name).slice(0, 128), durationMs: durationMs,
       start: redact(start).slice(0, 256), end: redact(end).slice(0, 256), timestamp: this.clock() };
     this.durations.push(record);
-    if (this.durations.length > 100) { this.durations.shift(); }
+    if (this.durations.length > 100) {
+      this.durations.shift();
+      this.evictedTimings++;
+    }
     this.events.record('timing', record.name + ': ' + durationMs + 'ms (' + record.start + ' → ' + record.end + ')');
   }
   timings(): TimingRecord[] {

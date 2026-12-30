@@ -1090,6 +1090,8 @@ class PreferencesPanel @JvmOverloads constructor(private val save: (QualLensPref
             ?.get("status")?.asString
         memoryProjectState.text = when {
             !options.memoryEnabled -> text("已关闭", "Off")
+            options.contextStatus?.getAsJsonObject("projectKnowledge")?.get("reconciliation")?.asString == "needed" ->
+                text("文件已在外部修改，请核对", "File edited externally; review changes")
             memoryState == "needs-review" -> text("需要复核", "Review")
             memoryState == "active" || options.memory.isNotBlank() -> text("已启用", "Enabled")
             else -> text("未填写", "Empty")

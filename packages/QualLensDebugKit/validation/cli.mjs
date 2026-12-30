@@ -15,6 +15,7 @@ import { ApplicationTools, ConfigStore, ModelSettingsStore, defaultConfig, Proje
 import { quallensQuality } from '../../hvigor-plugin/src/index.ts';
 import { parseArguments } from '../../cli/src/arguments.ts';
 import { renderText } from '../../cli/src/render.ts';
+import { normalizeScan } from '../../dsh-plugin/src/normalize.ts';
 import { serveMcp } from '../../cli/src/mcp.ts';
 import { KnowledgeIndex, verifyFix, htmlReport, markdownReport, reportSummary } from '../../core/src/index.ts';
 import { archiveScan } from '../../core/src/report-archive.ts';
@@ -1603,7 +1604,50 @@ test('CLI and CI reports preserve all finding locations above the Agent output c
       const bounded = await tools.call('quality.projectScan', {}, new AbortController().signal);
       assert.equal(bounded.status, 'incomplete');
       assert.equal(bounded.data.findings.length, 50);
+      assert.equal(bounded.data.report.reading.execution, 'incomplete');
+      assert.equal(bounded.data.report.reading.coverage, 'partial');
+      assert.equal(bounded.data.report.execution.truncated, true);
+      assert.equal(bounded.data.data.actionSummary.rawFindingCount, findings.length);
+      assert.equal(bounded.truncated, true);
+      assert.equal(bounded.data.data.observation.findings, findings.length);
+      assert.equal(bounded.data.report.findings, undefined, '工具结果只传输一次已展示的发现');
+      assert.equal(bounded.data.report.evidence, undefined, '证据行只在顶层传输一次');
     } finally { await tools.close(); }
+  } finally { await env.close(); }
+});
+
+test('QL-41 default single-file CLI preserves the actual static scope, capability limits and original action totals', async () => {
+  const env = await environment();
+  try {
+    const project = path.join(env.root,'file-reading');
+    await ciProject(project, '@Entry\n@ComponentV2\nstruct Index { build(){ Column(){ ForEach([1], (i:number)=>{Text(String(i))},(i:number)=>JSON.stringify(i)) } } }');
+    const scan = await env.command(['scan','--project',project,'--file','entry/src/main/ets/pages/Index.ets','--format','json']);
+    const run = scan.value.data.data;
+    assert.equal(scan.code,0);
+    assert.equal(scan.value.report?.reading.scope,'current-file');
+    assert.equal(scan.value.report.reading.coverage,'complete','readable file with no missing static input');
+    assert.equal(run.report.coverage.some(c=>c.status==='partial'||c.status==='missing'),true,'device/undeclared capabilities still visible');
+    assert.equal(run.data.actionSummary.rawFindingCount,run.findings.length);
+    assert.ok(run.data.actionSummary.actionCount < run.data.actionSummary.rawFindingCount);
+    assert.deepEqual(scan.value.report.findings.map(f => f.id), run.findings.map(f => f.id));
+    assert.deepEqual(scan.value.report.evidence.map(e => e.id), run.evidence.map(e => e.id));
+    const keys = [];
+    for (const scope of ['file','project']) {
+      const args = ['scan','--project',project,'--format','json', ...(scope === 'file' ? ['--file','entry/src/main/ets/pages/Index.ets'] : [])];
+      const first = scope === 'file' ? scan : await env.command(args);
+      const second = await env.command(args);
+      const facts = [first,second].map(response => {
+        assert.equal(response.code,0);
+        return normalizeScan(response.value, { root:project, maxFindings:1, scope }).facts;
+      });
+      assert.equal(facts[0].coverage,'complete', scope);
+      assert.match(facts[0].comparisonKey ?? '', /^[a-f0-9]{64}$/, scope);
+      assert.equal(facts[0].comparisonKey,facts[1].comparisonKey);
+      assert.equal(facts[0].total, first.value.data.data.findings.length);
+      assert.equal(facts[0].actionCount, first.value.data.data.data.actionSummary.actionCount);
+      keys.push(facts[0].comparisonKey);
+    }
+    assert.notEqual(keys[0],keys[1]);
   } finally { await env.close(); }
 });
 
@@ -2359,6 +2403,92 @@ test('verify run text output keeps the negative verdict and its evidence', async
 
 
 
+test('local scan handoff binds replay scope and original issues without exporting machine or witness data', async () => {
+  const { exportReport } = await import('../../cli/src/export-report.ts');
+  const { baselineKey } = await import('../../core/src/baseline.ts');
+  const runId = 'e2451eba-c13b-43f3-982a-f631fc45bc50';
+  const file = 'entry/src/main/ets/检查 页面.ets';
+  const finding = { id: 'old', ruleId: 'ARKUI-EXAMPLE', severity: 'medium', file, line: 12, column: 7,
+    range: { start: 24, end: 30 }, message: '合成样例', evidence: ['LOCAL_WITNESS_ONLY'] };
+  const run = { schemaVersion: '1.1', taskType: 'scan', runId, status: 'incomplete', scope: [file],
+    environment: { coreVersion: '0.8.7', rulesVersion: '0.12.0', targetApi: 26, product: 'phone',
+      sdkPath: '/Users/private-person/sdk', serial: 'DEVICE_PRIVATE' }, inputHash: 'a'.repeat(64),
+    data: { scanScope: 'current-file', qualityDimensions: [{ id: 'dependencies', status: 'missing', checkedFiles: [] },
+      { id: 'nesting', status: 'checked', checkedFiles: [file] }] },
+    missing: ['SDK: /Users/private-person/sdk', 'LOCAL_WITNESS_ONLY'], errors: [], findings: [finding] };
+  const render = async (source, format = 'md') => {
+    const envelope = { data: source, status: source.status, code: 'INCOMPLETE', missing: source.missing };
+    const result = await exportReport(envelope, '-', format);
+    assert.equal(result.result, envelope, 'a draft never changes the scan verdict');
+    return result.document;
+  };
+  const draft = async source => {
+    const parts = (await render(source)).split('\n## 本地整改草稿\n');
+    assert.equal(parts.length, 2, 'explicit Markdown export must include one separately copyable draft');
+    return parts[1];
+  };
+  const input = JSON.stringify(run);
+  const text = await draft(run);
+  for (const term of ['这次查了什么', '未查什么', '下一步', '如何验证', '负责人', '新 runId', runId,
+    '0.8.7', '0.12.0', 'API 26', 'dependencies', 'ARKUI-EXAMPLE', file + ':12:7', baselineKey(finding),
+    '人工', '真机', '未复验', 'nesting', stableHash([file])]) assert.ok(text.includes(term), term);
+  const fileCommand = "quallens scan --file '" + file + "' --product 'phone' --archive";
+  assert.ok(text.includes(fileCommand), 'rerun exactly the selected file, even with spaces');
+  assert.doesNotMatch(text, /LOCAL_WITNESS_ONLY|private-person|DEVICE_PRIVATE/);
+  assert.equal(JSON.stringify(run), input);
+  assert.deepEqual(JSON.parse(await render(run, 'json')), run, 'existing machine report is unchanged');
+  const fixed = await draft({ ...run, runId: 'b1ae96a7-dcb7-4fa4-8585-378e42ce10f6',
+    findings: [{ ...finding, line: 42, id: 'moved' }] });
+  assert.ok(fixed.includes(baselineKey(finding)), 'issue reference survives movement between receipts');
+
+  const project = { ...run, scope: [file, 'entry/Index.ets'], data: { scanScope: 'project',
+    officialSources: { 'lint+arkts': { sources: ['lint', 'arkts'] }, codescanner: { sources: ['codescanner'] } },
+    baseline: { file: '.quallens/baseline.json' } } };
+  const projectDraft = await draft(project);
+  assert.ok(projectDraft.includes("quallens scan --product 'phone' --official --codescanner --baseline-file '.quallens/baseline.json' --archive"));
+  const fingerprint = stableHash([...project.scope].sort());
+  assert.ok(projectDraft.includes(fingerprint));
+  assert.ok((await draft({ ...project, scope: [...project.scope].reverse() })).includes(fingerprint));
+  assert.ok(!(await draft({ ...project, scope: [file, 'entry/Other.ets'] })).includes(fingerprint));
+  for (const blocked of [
+    { ...run, scope: ['/Users/private-person/secret.ets'], findings: [{ ...finding, file: 'C:\\Users\\private-person\\a.ets' }] },
+    { ...run, scope: ['../private-person/a.ets'] }, { ...run, scope: [file, 'also.ets'] },
+    { ...run, data: {} }, { ...run, environment: { ...run.environment, sourceMode: 'arkui-body' } },
+    { ...project, data: { ...project.data, officialSources: { compat: { sources: ['compat'] } } } },
+    { ...project, data: { ...project.data, batches: [{}] } },
+    { ...project, environment: { ...run.environment, product: 'phone; LOCAL_WITNESS_ONLY' } }
+  ]) {
+    const safe = await draft(blocked);
+    assert.doesNotMatch(safe, /quallens scan\b|private-person|LOCAL_WITNESS_ONLY/);
+    assert.match(safe, /待补/);
+  }
+});
+test('local scan handoff replays the recorded file and product from a real scan in the existing kit', async () => {
+  const { exportReport } = await import('../../cli/src/export-report.ts');
+  const { executeTask } = await import('../../core/src/index.ts');
+  const projectRoot = path.resolve('packages/QualLensDebugKit');
+  const scanFile = async (file, product) => {
+    const text = await fs.readFile(path.join(projectRoot, file), 'utf8'), hash = contentHash(text);
+    return executeTask('scan', { projectRoot, product, scanScope: 'current-file', files: [
+      { file, text, revision: hash, contentHash: hash }
+    ] });
+  };
+  const before = await scanFile('entry/src/main/ets/components/LabExamples.ets', 'default');
+  const source = { status: before.status, data: before, missing: before.missing, code: 'OK' };
+  const { document } = await exportReport(source, '-', 'markdown');
+  const cmd = document.match(/^quallens scan .+$/m)?.[0];
+  assert.ok(cmd, 'provide the replay command for this real input');
+  const args = parseArguments(cmd.slice('quallens '.length).match(/'[^']*'|[^ ]+/g).map(word => word.replace(/^'|'$/g, '')));
+  assert.equal(args.name, 'scan');
+  assert.equal(args.options.archive, true);
+  const after = await scanFile(args.options.file, args.options.product);
+  assert.notEqual(after.runId, before.runId);
+  assert.equal(after.inputHash, before.inputHash);
+  assert.deepEqual(after.scope, before.scope);
+  assert.equal(after.environment.product, before.environment.product);
+  assert.deepEqual(after.findings.map(f => [f.ruleId, f.file, f.line, f.column]),
+    before.findings.map(f => [f.ruleId, f.file, f.line, f.column]));
+});
 test('scan reports share conclusion, source positions and gaps across text, markdown, html and json', async () => {
   const { reportDocument } = await import('../../cli/src/export-report.ts');
   const { renderText } = await import('../../cli/src/render.ts');

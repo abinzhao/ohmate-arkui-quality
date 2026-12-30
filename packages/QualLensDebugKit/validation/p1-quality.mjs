@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import * as core from '../../core/src/index.ts';
+import { sdkEtsRoot } from '../../core/src/quality-deprecated.ts';
 import { contentHash } from '../../contracts/src/index.ts';
 import { trendCommand } from '../../cli/src/trend.ts';
 import { parseCodeScannerSarif, ProcessRunner, runCodeScanner } from '../../toolchain/src/index.ts';
@@ -11,6 +13,220 @@ const snapshot = (file, text) => ({ file, text, revision: 'p1-regression', conte
 const base = 'entry/src/main/ets/';
 const web = text => core.analyzeGovernance({ operation: 'web-security', files: [snapshot(base + 'Page.ets', text)] });
 const rules = run => run.findings.map(f => f.ruleId);
+const localScan = async (text, options = {}) => {
+  const run = await core.scan({ projectRoot: '.', targetApi: 26, files: [snapshot(base + 'LocalRules.ets', text)], ...options });
+  assert.deepEqual(run.errors, []);
+  return run;
+};
+
+test('QL-08 clip and mask prefer live SDK overloads and keep unresolved arguments separate', async () => {
+  const code = `const enabled: boolean = true;
+    @ComponentV2 struct Page {
+      @Param optional: boolean | undefined = undefined;
+      private inferred = false;
+      private shape: RectAttribute = new Rect();
+      private progress: Optional<ProgressMask> = undefined;
+      build() { Column() {
+        Text('a').clip(true).clip(false).clip(enabled).clip(this.optional).clip(undefined).clip(this.inferred)
+        Text('b').mask(new ProgressMask(1, 2, Color.Red)).mask(this.progress)
+        Text('c').clip(this.shape)
+        Text('d').mask(new Circle())
+        Text('e').clip(getExternalValue())
+        Text('f').onClick(() => { external.clip(this.shape); })
+      } }
+    }`;
+  const { findings, evidence } = await localScan(code);
+  const at = fragment => code.indexOf(fragment) + 1;
+  const deprecated = findings.filter(f => f.ruleId === 'ARKUI-DEPRECATED-CLIP-MASK');
+  assert.deepEqual(deprecated.map(f => f.range.start), [at('.clip(this.shape)'), at('.mask(new Circle')]);
+  for (const f of deprecated) {
+    assert.equal(f.fixPlan, undefined);
+    assert.ok(f.evidence.some(id => evidence.some(e => e.id === id && e.source.endsWith('/common.d.ts'))));
+  }
+  const review = findings.filter(f => f.ruleId === 'ARKUI-CLIP-MASK-TYPE-REVIEW');
+  assert.deepEqual(review.map(f => [f.range.start, f.severity]), [[at('.clip(getExternalValue'), 'low']]);
+  assert.match(review[0].message, /需类型解析/);
+});
+
+test('QL-08 the selected SDK, not an attribute-name table, decides deprecation', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-overload-sdk-'));
+  try {
+    const sdkDeclarationsPath = path.join(root, 'component');
+    await fs.mkdir(sdkDeclarationsPath);
+    await fs.writeFile(path.join(root, 'oh-uni-package.json'), '{"apiVersion":"26","version":"fixture"}');
+    await fs.writeFile(path.join(sdkDeclarationsPath, 'text.d.ts'), 'declare class TextAttribute extends CommonMethod<TextAttribute> {}');
+    const file = path.join(sdkDeclarationsPath, 'common.d.ts');
+    const inspect = async tag => {
+      await fs.writeFile(file, `declare class CommonMethod<T> {\n/** ${tag} */\nclip(value: boolean): T;\n}`);
+      const run = await localScan("@ComponentV2 struct Page { build() { Text('a').clip(true) } }", { sdkDeclarationsPath });
+      return run.findings.filter(f => f.ruleId === 'ARKUI-DEPRECATED-CLIP-MASK').length;
+    };
+    assert.equal(await inspect('@since 12'), 0);
+    assert.equal(await inspect('@deprecated since 12'), 1);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('QL-10 syncLoad classifies local, remote and unresolved sources without measuring cost', async () => {
+  const code = `@ComponentV2 struct Page {
+    @Param url: string = '';
+    build() { Column() {
+      Image($r('app.media.icon')).syncLoad(true)
+      Image($rawfile('cover.png')).syncLoad(true)
+      Image('https://example.test/cover.png').syncLoad(true)
+      Image(this.url).syncLoad(true)
+      Image($r('app.string.cover_url')).syncLoad(true)
+      Image('https://example.test/async.png').syncLoad(false)
+    } }
+  }`;
+  const found = (await localScan(code)).findings.filter(f => f.ruleId === 'ARKUI-SYNC-LOAD-IMAGE');
+  assert.equal(found.length, 5);
+  for (const f of found.slice(0, 2)) {
+    assert.match(f.message, /本地/);
+    assert.doesNotMatch(f.message + f.suggestion, /网络图片/);
+    assert.equal(f.severity, 'low');
+  }
+  assert.match(found[2].message, /远程|网络图片/);
+  for (const f of found.slice(3)) {
+    assert.match(f.message, /来源.*(动态|未知|未确定)|动态来源/);
+    assert.equal(f.severity, 'low');
+  }
+  assert.ok(found.every(f => /Trace/.test(f.suggestion) && f.fixPlan === undefined));
+});
+
+const watchers = async text => (await localScan(text)).findings.filter(f => f.ruleId === 'ARKUI-HIAPP-WATCHER-LEAK');
+test('QL-09 both diagnostic service watchers have matching but conditional cleanup', async () => {
+  const source = await fs.readFile('packages/QualLensDebugKit/debugkit/src/main/ets/PlatformDiagnostics.ets', 'utf8');
+  const found = await watchers(source);
+  assert.deepEqual(found.map(f => f.range.start), [...source.matchAll(/hiAppEvent\.(addWatcher)\(/g)].map(m => m.index + 'hiAppEvent.'.length));
+  assert.equal(found.length, 2);
+  for (const f of found) {
+    assert.match(f.message, /分支|路径/);
+    assert.doesNotMatch(f.message, /未见 removeWatcher/);
+    assert.equal(f.severity, 'low');
+    assert.ok(f.confidence <= 0.65);
+  }
+});
+
+test('QL-09 service stop must remove the registered object through a real binding', async () => {
+  const source = `import { hiAppEvent as events } from '@kit.PerformanceAnalysisKit';
+    class Paired {
+      start() { const watcher = { name: 'paired' }; events.addWatcher(watcher); this.w = watcher; }
+      stop() { this.clean(); }
+      private clean() { const check = this.w; const active = check; events.removeWatcher(active); }
+    }
+    class Missing { start() { events.addWatcher(this.w); } stop() {} }
+    class Cleared {
+      start() { events.addWatcher(this.w); }
+      stop() { events.removeWatcher(this.w); this.w = undefined; }
+    }
+    class Other { start() { events.addWatcher(this.w); } stop() { events.removeWatcher(this.other); } }
+    class Fake { start() { events.addWatcher(this.w); } stop(events: CustomEvents) { events.removeWatcher(this.w); } }
+    class Shadow {
+      start() { events.addWatcher(this.w); }
+      stop() { const active = this.w; if (this.enabled) { const active = this.other; events.removeWatcher(active); } }
+    }
+    class Retry {
+      start() { events.addWatcher(this.w); }
+      stop() { const active = this.w; if (active) { try { events.removeWatcher(active); this.w = undefined; }
+        catch (error) { return false; } } return true; }
+    }
+    class Interrupted {
+      start() { const active = { name: 'interrupt' }; events.addWatcher(active); if (this.cancelled) { return; } this.w = active; }
+      stop() { events.removeWatcher(this.w); }
+    }
+    class Rebound {
+      start() { const active = this.w; this.w = this.other; events.addWatcher(active); }
+      stop() { events.removeWatcher(this.w); }
+    }
+    class WrongHandle {
+      start() { this.holder = events.addWatcher({ name: 'different' }); }
+      stop() { events.removeWatcher(this.holder); }
+    }`;
+  const found = await watchers(source);
+  const owner = f => [...source.slice(0, f.range.start).matchAll(/class (\w+)/g)].at(-1)[1];
+  assert.deepEqual(found.filter(f => /未见/.test(f.message)).map(owner), ['Missing', 'Other', 'Fake', 'Shadow', 'WrongHandle']);
+  assert.deepEqual(found.filter(f => /分支|路径/.test(f.message)).map(owner), ['Retry', 'Interrupted', 'Rebound']);
+  assert.ok(found.every(f => owner(f) !== 'Paired'));
+});
+
+test('QL-09 getter 的两次读取不能证明退订了同一个 watcher', async () => {
+  const source = `import { hiAppEvent as events } from '@kit.PerformanceAnalysisKit';
+    class Chooser {
+      protected second: boolean = false;
+      private a: events.Watcher = { name: 'alpha' };
+      private b: events.Watcher = { name: 'beta' };
+      get watcher(): events.Watcher { return this.second ? this.b : this.a; }
+    }
+    class Changing extends Chooser {
+      start(): void { events.addWatcher(this.watcher); }
+      stop(): void { this.second = true; const selected = this.watcher; events.removeWatcher(selected); }
+    }
+    class Own {
+      private second: boolean = false;
+      get watcher(): events.Watcher { return { name: this.second ? 'beta' : 'alpha' }; }
+      start(): void { const selected = this.watcher; events.addWatcher(selected); }
+      stop(): void { this.second = true; events.removeWatcher(this.watcher); }
+    }
+    class Saved extends Chooser {
+      private saved: events.Watcher = { name: 'initial' };
+      start(): void { const selected = this.watcher; this.saved = selected; events.addWatcher(selected); }
+      stop(): void { events.removeWatcher(this.saved); }
+    }`;
+  const found = await watchers(source);
+  assert.deepEqual(found.map(f => f.range.start), [...source.matchAll(/events\.(addWatcher)/g)]
+    .slice(0, 2).map(m => m.index + 'events.'.length));
+  assert.ok(found.every(f => f.severity === 'low' && f.confidence <= 0.65 && !/未见/.test(f.message)));
+});
+
+test('QL-11 explicit async return types are advice; SDK-confirmed incompatible overrides still fail the high gate', async () => {
+  const real = await fs.readFile('packages/QualLensDebugKit/entry/src/main/ets/entrybackupability/EntryBackupAbility.ets', 'utf8');
+  const sdk = sdkEtsRoot(), ts = createRequire(import.meta.url)(path.join(sdk, 'build-tools/ets-loader/node_modules/typescript'));
+  const options = { strict: true, noEmit: true, skipLibCheck: true, types: [], target: ts.ScriptTarget.ES2020,
+    moduleResolution: ts.ModuleResolutionKind.NodeJs, baseUrl: sdk, paths: { '@kit.*': ['kits/@kit.*.d.ts'], '@ohos.*': ['api/@ohos.*.d.ts'] } };
+  const file = base + 'Backup.ts', virtual = path.resolve(file);
+  for (const [code, expected] of [[real, 0], [real.replace('bundleVersion: BundleVersion', 'bundleVersion: string'), 1]]) {
+    const host = ts.createCompilerHost(options), load = host.getSourceFile.bind(host);
+    host.getSourceFile = (name, ...args) => name === virtual ? ts.createSourceFile(name, code, args[0], true) : load(name, ...args);
+    const program = ts.createProgram([virtual], options, host);
+    const diagnostics = program.getSemanticDiagnostics(program.getSourceFile(virtual));
+    assert.deepEqual(diagnostics.map(d => d.code), expected ? [2416] : []);
+    const run = await localScan(code, { files: [snapshot(file, code)] });
+    const advice = run.findings.filter(f => f.ruleId === 'ARKTS-ASYNC-RETURN-TYPE');
+    assert.deepEqual(advice.map(f => f.severity), ['low', 'low']);
+    assert.ok(advice.every(f => /BackupExtensionAbility\.on(Backup|Restore)/.test(f.suggestion) && /void/.test(f.suggestion)));
+    const official = diagnostics.map(d => ({
+      id: 'sdk-diagnostic:' + d.start, ruleId: 'TS' + d.code, category: 'structure',
+      severity: d.category === ts.DiagnosticCategory.Error ? 'high' : 'medium', confidence: 1,
+      file, range: { start: d.start, end: d.start + d.length }, message: ts.flattenDiagnosticMessageText(d.messageText, ' '),
+      evidence: run.evidence.filter(e => e.source === file).map(e => e.id), applicableVersions: 'SDK compiler ' + ts.version,
+      suggestion: '核对 SDK 覆写签名', fixCapability: 'manual', status: 'open'
+    }));
+    const merged = core.mergeOfficialFindings(run, official, { status: 'completed', sources: ['sdk-compiler'] }).run;
+    assert.equal(core.qualityGate(merged, 'high').exitCode, expected);
+    assert.deepEqual(merged.findings.filter(f => f.severity === 'high').map(f => f.ruleId), expected ? ['TS2416'] : []);
+  }
+  const unrelated = (await localScan('class BackupExtensionAbility {} class Local extends BackupExtensionAbility { async onBackup() {} }')).findings;
+  assert.ok(unrelated.some(f => f.ruleId === 'ARKTS-ASYNC-RETURN-TYPE' && !f.suggestion.includes('SDK 声明为 void')));
+});
+
+test('QL-44 list scale, Param payload and state fanout are opportunities pending measurement', async () => {
+  const run = await localScan(`@ComponentV2 struct Page {
+    @Param rows: number[] = []; @Local count: number = 0;
+    build() { List() {
+      ForEach(this.rows, (row: number) => { ListItem() { Text(row.toString()) } }, (row: number) => row.toString())
+      ListItem() { Text(this.count.toString()) }
+      ListItem() { Button(this.count.toString()) }
+    } }
+  }`, { qualityOptions: { maxStateConsumers: 1 } });
+  for (const id of ['ARKUI-EAGER-DYNAMIC-LIST', 'ARKUI-PARAM-LARGE-PAYLOAD', 'ARKUI-STATE-FANOUT']) {
+    const finding = run.findings.find(f => f.ruleId === id);
+    assert.ok(finding, id);
+    assert.match(finding.suggestion, /Trace/, id);
+    assert.match(finding.message + finding.suggestion, /规模|数量|频率/, id);
+    assert.equal(finding.fixPlan, undefined);
+  }
+});
+
 test('eager list review distinguishes proven small, proven larger, and unknown data sizes', async () => {
   const text = `const small: number[] = [1, 2, 3]
     const escaped: number[] = [1, 2, 3]

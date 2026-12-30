@@ -1,11 +1,11 @@
-import { ComponentContent, UIContext, window } from '@kit.ArkUI';
+import { ComponentContent, UIContext, display, window } from '@kit.ArkUI';
 import { AbilityConstant, common } from '@kit.AbilityKit';
 import { DebugRuntime, RuntimeSurface } from './DebugRuntime';
 import { ComponentRecord } from './ComponentInspector';
 import { DebugPanelModel } from './DebugPanelModel';
 import { resolveContextWindow } from './DesignProbe';
 import lazy { DebugPanel } from './DebugPanel';
-import { SafeBounds, constrainEntry, localSafeBounds } from './PanelLogic';
+import { SafeBounds, constrainEntry, localSafeBounds, panelTouchTarget } from './PanelLogic';
 
 export interface OverlayOptions {
   windowId: string;
@@ -70,10 +70,15 @@ struct OverlayView {
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
       if (this.state.visible && this.state.selected && !this.state.panel.opened) {
-        Column()
-          .width(this.state.selected.width).height(this.state.selected.height)
+        Stack() {
+          Column().width('100%').height('100%')
+            .backgroundColor($r('sys.color.background_emphasize')).opacity(0.14)
+            .hitTestBehavior(HitTestMode.None)
+          Column().width('100%').height('100%').border({ width: 1, color: $r('sys.color.font_primary') })
+            .hitTestBehavior(HitTestMode.None)
+        }.width(this.state.selected.width).height(this.state.selected.height)
           .position({ x: this.state.selected.x, y: this.state.selected.y })
-          .border({ width: 2, color: $r('sys.color.background_emphasize') }).backgroundColor('#1A387AF5')
+          .padding(2).border({ width: 2, color: $r('sys.color.background_emphasize') })
           .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
       }
       // Mount on first open, then preserve native scroll positions, drafts and the navigation stack.
@@ -153,7 +158,7 @@ export class DebugOverlay implements RuntimeSurface {
       hostWindow.on('windowSizeChange', overlay.sizeListener);
       hostWindow.on('avoidAreaChange', overlay.avoidListener);
       overlay.environmentListener = overlay.appContext.on('environment', {
-        onConfigurationUpdated: () => overlay.updateEnvironment(),
+        onConfigurationUpdated: config => overlay.updateEnvironment(config.fontSizeScale),
         onMemoryLevel: (level: AbilityConstant.MemoryLevel) => runtime.recordMemoryLevel(level)
       });
       overlay.unregister = runtime.registerWindow(options.windowId, ui, options.rootId, overlay, options.hiddenPages ?? []);
@@ -168,7 +173,14 @@ export class DebugOverlay implements RuntimeSurface {
   }
   private resize(): void {
     if (this.disposed) { return; }
-    const bounds = new SafeBounds(), rect = this.hostWindow.getWindowProperties().windowRect;
+    const bounds = new SafeBounds();
+    const properties = this.hostWindow.getWindowProperties();
+    const rect = properties.windowRect;
+    let target: number = 48;
+    try {
+      const screen = display.getDisplayByIdSync(properties.displayId);
+      target = panelTouchTarget(screen.xDPI, screen.yDPI, this.ui.vp2px(1));
+    } catch (_) { /* Physical density unavailable; retain the recommended vp target. */ }
     bounds.width = this.ui.px2vp(rect.width); bounds.height = this.ui.px2vp(rect.height);
     for (const type of [window.AvoidAreaType.TYPE_SYSTEM, window.AvoidAreaType.TYPE_CUTOUT,
       window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR, window.AvoidAreaType.TYPE_KEYBOARD]) {
@@ -178,12 +190,16 @@ export class DebugOverlay implements RuntimeSurface {
       bounds.top = Math.max(bounds.top, this.ui.px2vp(area.topRect.height));
       bounds.bottom = Math.max(bounds.bottom, this.ui.px2vp(area.bottomRect.height));
     }
-    this.ui.runScopedTask(() => this.state.resize(bounds));
+    this.ui.runScopedTask(() => {
+      this.panel.touchTarget = target;
+      this.state.resize(bounds);
+    });
   }
-  private updateEnvironment(): void {
+  private updateEnvironment(scale?: number): void {
     if (this.disposed) { return; }
     this.ui.runScopedTask(() => {
       if (this.disposed) { return; }
+      this.panel.updatePresentation(scale);
       // ComponentContent (API12+) needs an explicit environment refresh for resource colors and fonts.
       this.content?.updateConfiguration();
       this.resize();

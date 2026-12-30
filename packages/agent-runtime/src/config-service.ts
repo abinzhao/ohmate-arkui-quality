@@ -1,8 +1,8 @@
-import { CORE_VERSION, stableHash } from '@quallens/contracts';
+import { CORE_VERSION, contentHash, stableHash } from '@quallens/contracts';
 import { ConfigStore, validateConfig, type ProjectAgentConfig } from './storage/config.js';
 import { ModelSettingsStore, previewLegacyModels } from './storage/model-settings.js';
 import { ProjectMemory } from './memory/project.js';
-import { readGlobalStyle, projectStore, parseMemoryMarkdown } from './memory/store.js';
+import { readGlobalStyle, projectStore } from './memory/store.js';
 import { DEFAULT_GLOBAL_MEMORY } from './memory/default-global-memory.js';
 import { DEFAULT_GLOBAL_RULES, DEFAULT_GLOBAL_RULES_NAME } from './memory/default-rules.js';
 import type { ToolRegistry } from './tools/registry.js';
@@ -33,7 +33,8 @@ export async function registerConfigOperation(registry: ToolRegistry, root: stri
 }
 
 /** IDE 与 CLI 的配置用例；工程来自宿主绑定，调用参数不能切换工程。 */
-export async function configurationRequest(root: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+export async function configurationRequest(root: string, payload: Record<string, unknown>,
+  expectedMemory?: { revision: number; hash: string }): Promise<Record<string, unknown>> {
   const models = new ModelSettingsStore();
   const only = (...keys: string[]) => {
     if (Object.keys(payload).some(key => key !== 'operation' && !keys.includes(key))) throw Error('RUNTIME_ARGUMENT');
@@ -60,15 +61,17 @@ export async function configurationRequest(root: string, payload: Record<string,
     throw Error('RUNTIME_ARGUMENT');
   const store = new ConfigStore(root);
   const previous = payload.operation === 'config.update' ? await store.read() : undefined;
-  const config = previous ? await store.update(payload.expectedRevision as number, projectSettingsCandidate(previous, payload.config))
-    : await store.read();
-  if (payload.operation === 'config.update') {
-    // 项目记忆文件是事实源：只有正文相对上一次配置真的改了才重写，
-    // 这样设置页无改动保存、CLI 回显旧字段或空正文都不会覆盖自动条目的来源、状态和审计。
-    const memoryStore = projectStore(root), document = await memoryStore.read(), next = config.memory.text;
-    if (next !== (previous?.memory.text ?? '') && next.trim() && next !== document.text)
-      await memoryStore.write(parseMemoryMarkdown(next, 'project'), document.meta?.revision ?? 0);
-  }
+  const next = previous && projectSettingsCandidate(previous, payload.config);
+  const text = next?.memory.text ?? '', memoryStore = projectStore(root);
+  const editing = !!next && (expectedMemory !== undefined || Boolean(text.trim()) && text !== previous!.memory.text);
+  const document = editing ? await memoryStore.read() : undefined;
+  const config = next ? await store.update(payload.expectedRevision as number, next, document ? async () => {
+    const revision = document.meta?.revision ?? 0, hash = contentHash(document.text);
+    if (expectedMemory && (expectedMemory.revision !== revision || expectedMemory.hash !== hash) ||
+      !expectedMemory && document.reconciliation) throw Error('MEMORY_STALE: 请重新读取并核对项目记忆');
+    if (text !== document.text || document.reconciliation)
+      await memoryStore.writeMarkdown(text, expectedMemory?.revision ?? revision, expectedMemory?.hash ?? hash);
+  } : undefined) : await store.read();
   const { userContext: _text, ...memory } = await new ProjectMemory(root).resolve([], config);
   const globalMemory = await readGlobalStyle(undefined, DEFAULT_GLOBAL_MEMORY);
   const projectMemory = await projectStore(root).read();

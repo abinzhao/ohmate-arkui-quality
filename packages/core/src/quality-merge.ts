@@ -1,6 +1,7 @@
 import type { Finding, QualityRun } from '@quallens/contracts';
 import { projectTaskReport } from './task-spec.js';
 import type { ScanQualityData } from './quality-analysis.js';
+import { scanActionSummary } from './quality-actions.js';
 
 export interface OfficialMergeSummary {
   status: 'completed' | 'incomplete' | 'unavailable';
@@ -69,6 +70,7 @@ export function mergeOfficialFindings(run: QualityRun, official: Finding[],
   if (summary.missing.length && run.status === 'completed') run.status = 'incomplete';
   const data = run.data as ScanQualityData | undefined;
   if (data && typeof data === 'object') {
+    if (run.taskType === 'scan') data.actionSummary = scanActionSummary(run.findings);
     data.official = summary;
     (data.officialSources ??= {})[summary.sources.join('+')] = summary;
   }

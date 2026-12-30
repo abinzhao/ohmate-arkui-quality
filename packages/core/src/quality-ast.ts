@@ -10,6 +10,8 @@ import { analyzeArktsContract } from './quality-arkts.js';
 import { analyzeArkuiExtraAst } from './quality-arkui-extra.js';
 import { parseApiLevel } from './api-version.js';
 import { analyzeConcurrencyAst } from './quality-concurrency.js';
+import { sourceBindingLookup } from './quality-arguments.js';
+import type { ApiDeprecationCatalog } from './quality-deprecated.js';
 
 const reactive = new Set(['State', 'Local', 'Param', 'Prop', 'Link', 'ObjectLink', 'Provide', 'Consume', 'Provider', 'Consumer', 'StorageLink', 'StorageProp']);
 const v1 = new Set(['State', 'Prop', 'Link', 'ObjectLink', 'Provide', 'Consume', 'StorageLink', 'StorageProp', 'Watch']);
@@ -19,7 +21,7 @@ const SMALL_EAGER_LIST_LIMIT = 8;
 const frequentCallbacks = new Set(['onScroll', 'onDidScroll', 'onWillScroll', 'onScrollIndex', 'onScrollFrameBegin',
   'onTouch', 'onAreaChange', 'onSizeChange']);
 export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, source: AstNode, snapshot: TextSnapshot,
-  sdk: QualitySdk, limits: QualityLimits, targetApi: number | null, linkParents: boolean) {
+  sdk: QualitySdk, limits: QualityLimits, targetApi: number | null, linkParents: boolean, catalog: ApiDeprecationCatalog) {
   const k = parser.SyntaxKind, text = (node: AstNode) => node?.getText(source) ?? '';
   const local = new Set<string>(), preorder: AstNode[] = [source];
   // 共享本文件的访问顺序与局部声明；大工程的无文档注释 AST 同时建立父节点关系。
@@ -36,6 +38,8 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
     parent = owner;
   }
   children(source);
+  let bindings: ReturnType<typeof sourceBindingLookup> | undefined;
+  const binding = (name: string, site: AstNode) => (bindings ??= sourceBindingLookup(parser, source, preorder))(name, site);
   const fileBindings = new Set<string>();
   for (const statement of source.statements ?? []) {
     if (statement.kind !== k.ImportDeclaration) continue;
@@ -342,8 +346,8 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
             text(child.expression.expression) === 'JSON' && text(child.expression.name) === 'stringify')
             report('page-performance', snapshot, source, child, 'ARKUI-KEY-SERIALIZATION', 'structure',
               '键生成器执行 JSON.stringify，可能增加高频求值成本', 'JSON.stringify in a key generator may increase repeated evaluation cost',
-              `优先使用稳定 ID 并用 Trace 核对；来源：${performanceSource}。`,
-              `Prefer a stable ID and verify with Trace. Source: ${performanceSource}.`, versions, 0.85);
+              `先核对列表规模与键求值频率，用 Trace 对比稳定业务 ID 的收益。来源：${performanceSource}。`,
+              `Check list size and key frequency, then compare a stable business ID with Trace. Source: ${performanceSource}.`, versions, 0.85);
           parser.forEachChild(child, inspectKey);
         }
         inspectKey(key);
@@ -357,8 +361,8 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
             const finding = report('page-performance', snapshot, source, node.expression, 'ARKUI-EAGER-DYNAMIC-LIST', 'structure',
               length === undefined ? 'ForEach 全量创建；数据规模未知，需核对实际列表长度' : `ForEach 静态可见全量创建 ${length} 项，超过 ${SMALL_EAGER_LIST_LIMIT} 项审查阈值`,
               length === undefined ? 'ForEach creates all items; dataset size is unknown' : `ForEach creates ${length} statically known items, above the review threshold of ${SMALL_EAGER_LIST_LIMIT}`,
-              `小列表可保留；核对实际项目规模与首帧耗时，再评估 LazyForEach/Repeat。来源：${performanceSource}。`,
-              `Keep small lists eager. Measure item count and first-frame time before considering LazyForEach/Repeat. Source: ${performanceSource}.`,
+              `小列表可保留；核对列表规模，用 Trace 测量首帧耗时，再评估 LazyForEach/Repeat。来源：${performanceSource}。`,
+              `Keep small lists eager. Check item count and measure first-frame time with Trace before considering LazyForEach/Repeat. Source: ${performanceSource}.`,
               `${versions}; static review policy, no measured runtime cost`, length === undefined ? 0.7 : 0.9);
             if (finding && length === undefined) finding.severity = 'low';
             break;
@@ -386,8 +390,8 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
   analyzePerformanceAst(analysis, parser, source, snapshot, sdk, uiRoot, renders, structOf, local, preorder);
   analyzeLifecycleAst(analysis, parser, source, snapshot, sdk, uiRoot, structOf, local, preorder);
   analyzeLeakAst(analysis, parser, source, snapshot, sdk, structOf, local, preorder);
-  analyzeArktsContract(analysis, parser, source, snapshot, targetApi, preorder);
-  analyzeArkuiExtraAst(analysis, parser, source, snapshot, sdk, uiRoot, renders, structOf, preorder, shadowed);
+  analyzeArktsContract(analysis, parser, source, snapshot, targetApi, preorder, binding, catalog);
+  analyzeArkuiExtraAst(analysis, parser, source, snapshot, sdk, uiRoot, structOf, preorder, binding, sdkEvidence);
   let maximum = analysis.dimension('state-granularity').metrics.maxObservedConsumers as number ?? 0;
   for (const [struct, fields] of consumers) for (const [name, sites] of fields) {
     maximum = Math.max(maximum, sites.size);
@@ -396,8 +400,8 @@ export function analyzeQualityAst(analysis: QualityAnalysis, parser: ArkParser, 
       report('state-granularity', snapshot, source, field.name, 'ARKUI-STATE-FANOUT', 'state',
         `${name} 被 ${sites.size} 个独立组件构造消费，超过审查阈值 ${limits.maxStateConsumers}`,
         `${name} is consumed by ${sites.size} distinct component constructors, above the review threshold ${limits.maxStateConsumers}`,
-        `核对状态职责与细粒度依赖；阈值是内部审查策略，不是 SDK 性能上限。来源：${stateSource}。`,
-        `Review state responsibilities and fine-grained dependencies. This is an internal review threshold, not an SDK limit. Source: ${stateSource}.`,
+        `静态消费点数量不等于实际刷新次数；先用 Trace 核对更新频率与范围再拆分。阈值不是 SDK 上限。来源：${stateSource}。`,
+        `Static consumer counts are not refresh counts; check update frequency and scope with Trace before splitting state. The threshold is not an SDK limit. Source: ${stateSource}.`,
         'ArkUI V1/V2; static direct consumer sites', 0.8);
     }
   }

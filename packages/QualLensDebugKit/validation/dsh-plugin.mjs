@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { PassThrough } from 'node:stream';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { buildCommand, quotePosix, quotePowerShell } from '../../dsh-plugin/src/shell.ts';
 import { findProjectRoot } from '../../dsh-plugin/src/project.ts';
 import { envelopeFromTerminal, normalizeAppGallery, normalizeAssets, normalizeCheck, normalizeDeep, normalizeDesignReview,
@@ -17,6 +18,7 @@ import { cardMeta, cardIntent } from '../../dsh-plugin/src/card.ts';
 import { readCards, recordResult, subscribe } from '../../dsh-plugin/src/client/store.ts';
 import { RESULT_OPERATIONS } from '../../dsh-plugin/src/operations.ts';
 import { diffCards } from '../../dsh-plugin/src/client/diff.ts';
+import * as reportView from '../../dsh-plugin/src/client/diff.ts';
 import * as reportPreview from '../../dsh-plugin/src/client/report.ts';
 const { prefersBrowserPreview, reportUrl } = reportPreview;
 import { registerResultRoutes } from '../../dsh-plugin/src/routes.ts';
@@ -25,6 +27,10 @@ import { createHash } from 'node:crypto';
 import { docsSiteBrowser } from '../../core/src/docs-site-browser.ts';
 import { PREVIEW_INTERACTIONS } from '../../core/src/ui-design/preview.ts';
 import { parseArguments } from '../../cli/src/arguments.ts';
+import { decorate as decorateCliResult } from '../../cli/src/report.ts';
+import { projectTaskReport } from '../../core/src/task-spec.ts';
+import { discoverParser } from '../../core/src/parser.ts';
+import { scanActionSummary } from '../../core/src/quality-actions.ts';
 import { isTestPath } from '../../core/src/test-files.ts';
 import { isExcludedPath, readQualityExclude } from '../../core/src/quality-exclude.ts';
 import { fetchProjectContext, hydrateFromCache, hydrateResults } from '../../dsh-plugin/src/client/results.ts';
@@ -38,6 +44,7 @@ import { defineTool } from '../../dsh-plugin/src/schema.ts';
 import { apply as registerQualLensTools } from '../../dsh-plugin/src/tools.ts';
 import { isSupportedCliVersion, MAX_CLI_VERSION_EXCLUSIVE, MIN_CLI_VERSION } from '../../dsh-plugin/src/version.ts';
 import * as normalization from '../../dsh-plugin/src/normalize.ts';
+import * as instructions from '../../dsh-plugin/src/client/dispatch.ts';
 
 const test = nodeTest;
 
@@ -474,7 +481,7 @@ test('DSH assets reports validation gaps and poster variants', () => {
   assert.equal(validate.operation, 'assets');
   assert.equal(validate.status, 'incomplete');
   assert.equal(validate.counts.variants, 1);
-  assert.equal(validate.coverage[0].missing, 1);
+  assert.equal(validate.coverage[0].missing, 2, 'top-level and per-check gaps both count');
   assert.ok(validate.gaps.some(gap => gap.includes('每设备至少')));
   assert.ok(validate.nextActions[0].includes('修复素材'));
 
@@ -484,6 +491,37 @@ test('DSH assets reports validation gaps and poster variants', () => {
   } }, { root: '/project', action: 'poster', maxFindings: 20 });
   assert.ok(poster.nextActions[0].includes('导出目录'));
   assert.equal(poster.artifacts[0].path, '.quallens/dsh/assets/phone/phone-light.svg');
+});
+
+test('QL-18 poster existence is not validation: missing, not-run, failed, complete and legacy receipts', () => {
+  const keys = ['dimensions', 'shotFormat', 'textLength', 'layout', 'contrast'];
+  const passed = Object.fromEntries(keys.map(key => [key, 'passed']));
+  const project = (validation, status = 'completed', missing = [], outer = status) => {
+    const result = normalizeAssets({ status: outer, code: 'fixture', missing, data: {
+      status, missing: [], variants: [{ device: 'phone', theme: 'light' }], validation,
+    } }, { root: '/fixture', action: 'poster', maxFindings: 2 });
+    return [result, cardMeta(result).assets.validation];
+  };
+  const [absent, absentCard] = project(undefined, 'incomplete', ['export failed']);
+  assert.equal(absentCard.status, 'not-run');
+  assert.equal(absent.coverage[0].checked, 0);
+  assert.deepEqual(absentCard.missing, ['export failed']);
+  assert.deepEqual(keys.map(key => absentCard.checks[key]), keys.map(() => 'unknown'));
+  for (const key of keys) {
+    const partial = project({ ...passed, [key]: 'not-run' })[1];
+    assert.deepEqual([partial.status, partial.checks[key]], ['partial', 'not-run']);
+    assert.equal(project({ ...passed, [key]: 'failed' })[1].status, 'failed');
+    assert.equal(project({ ...passed, [key]: 'unsupported' })[1].status, 'partial');
+  }
+  const [complete, validated] = project({ ...passed, missing: [] });
+  assert.deepEqual([validated.status, validated.checks, complete.coverage[0].checked, complete.coverage[0].total],
+    ['passed', passed, 5, 5]);
+  assert.equal(project({ status: 'passed', missing: [] })[1].status, 'unknown', 'legacy aggregate lacks item evidence');
+  assert.equal(project({ status: 'not-run' })[1].status, 'not-run');
+  assert.equal(project(passed, 'completed', [], 'incomplete')[1].status, 'partial');
+  assert.deepEqual(project({ ...passed, missing: ['shot B', 'shot A'] }, 'completed', ['shot A'])[1].missing, ['shot A', 'shot B']);
+  assert.equal(project({ ...passed, missing: ['shot B'] })[1].status, 'partial');
+  assert.ok(!renderResult(absent).includes('覆盖：1/1'));
 });
 
 test('DSH device normalizes listing, logs, emulator state and crash runs', () => {
@@ -629,7 +667,7 @@ test('DSH official check and compat keep diagnostics separate from coverage', ()
   assert.equal(truncated.details.diagnosticsSampleSize, 10);
   assert.equal(truncated.details.diagnosticsSample[0].ruleId, 'R');
   assert.match(truncated.summary, /25 条诊断，回传 20 条/);
-  assert.ok(truncated.gaps.some(gap => gap.includes('共 25 条诊断') && gap.includes('maxFindings')));
+  assert.deepEqual(truncated.gaps, [], 'limiting the displayed sample is not a coverage gap');
   assert.match(renderResult(truncated), /回传 20 \/ 共 25 条/);
 
   const compat = normalizeCheck({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: { data: {
@@ -751,6 +789,112 @@ test('DSH assets locale stays inside the renderer contract', () => {
   assert.match(zhPrompt, /locale="zh-CN"/);
   assert.match(enPrompt, /locale="en"/);
   assert.ok(!/locale="zh_CN"/.test(zhPrompt));
+});
+
+test('QL-19 review filters have the dashboard lifetime and clear on both identity changes', async () => {
+  const read = name => fs.readFile('packages/dsh-plugin/src/client/panel/' + name + '.tsx', 'utf8');
+  const [dashboard, design] = await Promise.all([read('index'), read('design')]);
+  // A tab section unmounts on every switch. Verify the real owner, reset effect and controlled props together.
+  assert.match(dashboard, /\[review, setReview\]\s*=\s*useState[^;]+DEFAULT_REVIEW/);
+  assert.match(dashboard, /useEffect\(\(\) => \{[^}]*setReview\(DEFAULT_REVIEW\)[^}]*\}, \[sessionId, root\]\)/);
+  assert.match(dashboard, /createElement\(DesignSection, \{ api, form: review, setForm: setReview \}\)/);
+  assert.doesNotMatch(design, /useState\(/);
+});
+
+test('QL-20 review dispatch parses both commas and newlines, dedupes, and never broadens an invalid selection', () => {
+  const raw = ' pages/Index，pages/Detail, \r\npages/Index， ';
+  for (const lang of ['en', 'zh']) {
+    const form = { pages: raw, devices: ['tablet'] };
+    const parsed = instructions.reviewPages(form.pages);
+    assert.deepEqual(parsed, ['pages/Index', 'pages/Detail']);
+    for (const prompt of [designReviewPrompt(lang, parsed, form.devices), designBriefPrompt(lang, parsed, form.devices)]) {
+      assert.match(prompt, /pages=\["pages\/Index","pages\/Detail"\]/);
+      assert.match(prompt, /devices=\["tablet"\]/);
+    }
+    assert.equal(form.pages, raw);
+  }
+  assert.equal(instructions.validReviewPages('，,\n'), false);
+  assert.equal(instructions.validReviewPages('   '), true, 'intentionally blank means no filter');
+});
+
+test('QL-20 review returns the producer’s unmatched selector, and marks a legacy unconfirmed scope incomplete', () => {
+  const pages = ['pages/Typo'];
+  const options = { root: '/fixture', maxFindings: 2, pages };
+  const a = { status: 'completed', code: 'OK', data: { status: 'completed',
+    profile: { pages: 8, components: 4 }, findings: [], missing: [] } };
+  const legacy = normalizeDesignReview(a, options);
+  assert.equal(legacy.status, 'incomplete');
+  assert.ok(legacy.gaps.some(gap => gap.includes('pages/Typo')));
+  a.data.profile = { pages: 0, components: 0, pageSelection: { requested: pages, matched: [], unmatched: pages } };
+  const meta = cardMeta(normalizeDesignReview(a, options));
+  assert.equal(meta.status, 'incomplete');
+  assert.deepEqual(meta.design?.unmatchedPages, ['pages/Typo']);
+  assert.equal(meta.design?.pageCount, 0);
+});
+
+test('QL-20 显式空页面及拆分后非法的筛选在服务入口拒绝；只有未传才审阅整个产品', async t => {
+  const commands = [];
+  const service = await taskService(t, null, [], { design: spec => {
+    commands.push(spec.command);
+    return shellOutput({ status: 'completed', profile: { pages: 4 }, findings: [] });
+  } });
+  const exec = { signal: new AbortController().signal };
+  for (const pages of [[], ['   '], ['，,\n'], ['pages/Index，--bad'], ['a\0b'],
+    ['a'.repeat(201)], [Array.from({ length: 65 }, (_, i) => 'p' + i).join('，')]]) {
+    await assert.rejects(service.designReview({ pages }, exec), { code: 'TOOL_ARGS' });
+  }
+  assert.equal(commands.length, 0);
+  assert.equal((await service.designReview({}, exec)).status, 'completed');
+  assert.equal(commands.length, 1);
+  assert.ok(!commands[0].includes('--pages'));
+});
+
+test('QL-20 服务、面板和回执核对使用同一组有序去重页面，不把复合字符串当作一个路由', async t => {
+  const pages = [' pages/Index，pages/Detail', 'pages/Detail,\r\npages/Index', 'pages/Next '];
+  const requested = instructions.reviewPages(pages.join('\n'));
+  const matched = requested.map(route => 'entry/src/main/ets/' + route + '.ets');
+  let receipt = { requested, matched, unmatched: [] };
+  const commands = [];
+  const service = await taskService(t, null, [], { design: spec => {
+    commands.push(spec.command);
+    return shellOutput({ status: 'completed', profile: { pages: matched.length, pageSelection: receipt } });
+  } });
+  const exec = { signal: new AbortController().signal };
+  const checked = await service.designReview({ pages }, exec);
+  assert.deepEqual([checked.status, checked.gaps], ['completed', []]);
+  assert.ok(commands[0].includes(buildCommand(['--pages', requested.join(',')])));
+  for (receipt of [{ requested: pages, matched, unmatched: [] }, { requested, matched: [null], unmatched: [] },
+    { requested, matched: matched.slice(0, 2), unmatched: ['pages/Next'] }]) {
+    const incomplete = await service.designReview({ pages }, exec);
+    assert.equal(incomplete.status, 'incomplete');
+    assert.ok(incomplete.gaps.some(text => text.includes('pages/Next')));
+  }
+});
+
+test('QL-21 all fourteen registered domains dispatch only the selected operation in both languages', async () => {
+  const defs = new Map();
+  registerQualLensTools({ tools: { register: tool => defs.set(tool.name, tool) } });
+  const choices = defs.get('quallens_govern').parameters.properties.operation.enum;
+  assert.deepEqual(choices, ['impact', 'tests', 'privacy', 'size', 'dependencies', 'accessibility', 'lifecycle', 'power',
+    'release-config', 'multidevice', 'app-config', 'migration', 'architecture', 'web-security']);
+  for (const lang of ['zh', 'en']) {
+    const dict = lang === 'zh' ? zh : en;
+    assert.doesNotMatch(actionPrompt(lang, 'govern'), /默认跑|run accessibility/i);
+    for (const operation of choices) {
+      assert.ok(dict['govern.' + operation], operation);
+      const prompt = instructions.governPrompt(lang, operation);
+      assert.match(prompt, /quallens_govern/);
+      assert.deepEqual([...prompt.matchAll(/operation="([^"]+)"/g)].map(match => match[1]), [operation]);
+      let sent;
+      const receipt = await dispatch({ sessions: { using: (_id, _opts, handler) => handler({ binding: {
+        session: { prompt: content => { sent = content[0].text; return { ok: true }; } } } }) } }, 'session', prompt, k => dict[k]);
+      assert.equal(receipt.outcome, 'sent');
+      assert.equal(sent, prompt);
+      const unsent = await dispatch(undefined, undefined, prompt, k => dict[k]);
+      assert.notEqual(unsent.outcome, 'sent');
+    }
+    assert.throws(() => instructions.governPrompt(lang, 'napi'));
+  }
 });
 
 test('DSH client dictionaries keep both baseline languages complete', () => {
@@ -1119,26 +1263,443 @@ test('DSH copy waits for the clipboard and distinguishes rejection and missing c
   }
 });
 
-test('DSH client diff compares one result with the one it replaced', () => {
-  const card = (op, counts, findings, status = 'completed') => ({ v: 1, op, status, code: 'OK', summary: '', counts, findings });
-  const before = card('scan', { findings: 12, high: 3, medium: 5, low: 4 }, [
-    { ruleId: 'A', severity: 'high', file: 'a.ets', line: 1, message: 'm' },
-    { ruleId: 'B', severity: 'medium', file: 'b.ets', line: 2, message: 'm' },
-  ]);
-  const after = card('scan', { findings: 9, high: 1, medium: 5, low: 3 }, [
-    { ruleId: 'A', severity: 'high', file: 'a.ets', line: 1, message: 'm' },
-    { ruleId: 'C', severity: 'low', file: 'c.ets', line: 3, message: 'm' },
-  ], 'incomplete');
-  const diff = diffCards(before, after);
-  assert.equal(diff.findings, -3);
-  assert.equal(diff.high, -2);
-  assert.equal(diff.added, 1);
-  assert.equal(diff.removed, 1);
-  assert.deepEqual(diff.statusChanged, { from: 'completed', to: 'incomplete' });
+const reportOptions = { root: '/fixture', scope: 'project', maxFindings: 3 };
+const findingAt = i => ({ ruleId: 'R' + i, severity: 'low', file: 'Index.ets', range: { start: i, end: i + 1 },
+  message: 'fixture', fixCapability: 'manual' });
+function scanRunFixture(n) {
+  return { status: 'completed', taskType: 'scan', producer: 'fixture-core', projectId: 'a'.repeat(64),
+    scope: ['Index.ets'], inputHash: 'b'.repeat(64), data: { scanScope: 'project' },
+    environment: { product: 'phone', rulesVersion: 'rules', coreVersion: 'core', targetApi: 26,
+      sdkDeclarationsHash: 'c'.repeat(64), contextHash: 'd'.repeat(64), moduleScopeHash: 'e'.repeat(64) },
+    missing: [], errors: [], findings: Array.from({ length: n }, (_, i) => findingAt(i)),
+    report: { status: 'completed', execution: { cancelled: false, truncated: false },
+      coverage: [{ id: 'rules', status: 'checked' }], coverageSummary: { checked: 1, total: 1, missing: 0 },
+      gaps: [], verification: { status: 'not-run' } } };
+}
+function scanCard(run, options = reportOptions, outer = run.status) {
+  return cardMeta(normalizeScan({ schemaVersion: '1.0', status: outer, code: outer === 'completed' ? 'OK' : 'NOT_OK',
+    data: { data: run } }, options));
+}
 
-  // No previous result, or a different operation, is not a comparison.
-  assert.equal(diffCards(undefined, after), undefined);
-  assert.equal(diffCards(card('check', {}, []), after), undefined);
+// Use the CLI decorator and the DSH stdout parser, not a card-shaped stand-in.
+function cliScanProjection(reading, change = () => {}, options = reportOptions) {
+  const run = { ...scanRunFixture(8), runId: 'fixture-scan' };
+  Object.assign(run.report, { schemaVersion: 'quallens.task-report/1.0', taskId: run.runId, kind: 'scan',
+    ...(reading ? { reading } : {}) });
+  const wire = decorateCliResult({ schemaVersion: '1.0', status: 'completed', code: 'OK', missing: [],
+    data: { callId: 'call-fixture', toolId: 'quality.projectScan', status: 'completed', exitCode: null, truncated: false,
+      data: run, evidence: [], artifacts: [], missing: [] } });
+  // Test inputs below also exercise inconsistent external CLI receipts, after serialization.
+  const input = JSON.parse(JSON.stringify(wire));
+  if (reading) input.report.reading = { ...reading };
+  else delete input.report.reading;
+  change(input, input.data.data);
+  return normalizeScan(normalization.parseEnvelope(JSON.stringify(input)), options);
+}
+
+test('QL-41 DSH reads the same four scanner cases as CLI and DevEco, including an old and a cancelled report', async () => {
+  const cases = JSON.parse(await fs.readFile('packages/QualLensDebugKit/validation/report-reading-cases.json', 'utf8'));
+  for (const c of cases) {
+    const run = { ...scanRunFixture(c.dimension === 'risk' ? 1 : 0), runId: 'reading', taskType: 'scan',
+      status: c.status, scope: ['Page.ets'], evidence: [], missing: c.missing ?? [], errors: [],
+      data: c.legacy ? {} : { scanScope: c.scope, qualityDimensions: [{ id: 'arkts-contract', title: '契约',
+        status: c.dimension, checkedFiles: ['Page.ets'], findingIds: [], missing: c.missing ?? [] }] } };
+    run.report = projectTaskReport(run);
+    if (c.legacy) { delete run.report.reading; delete run.report.verification; }
+    const wire = decorateCliResult({ schemaVersion: '1.0', status: c.status, code: 'OK', missing: run.missing,
+      data: { toolId: 'quality.projectScan', status: c.status, data: run, truncated: false, missing: run.missing } });
+    assert.deepEqual(wire.report.reading, c.expected, c.label);
+    const meta = cardMeta(normalizeScan(normalization.parseEnvelope(JSON.stringify(wire)),
+      { ...reportOptions, scope: c.scope === 'current-file' ? 'file' : 'project' }));
+    assert.deepEqual({ scope: meta.facts?.scope, execution: meta.facts?.execution, coverage: meta.facts?.coverage,
+      verification: meta.facts?.verification }, c.expected, c.label);
+  }
+});
+
+test('QL-41 reads matching current CLI reading fields, including a decorated top-level-only report', () => {
+  const reading = { scope: 'changed', execution: 'completed', coverage: 'partial', verification: 'stale' };
+  for (const topOnly of [false, true]) {
+    const result = cliScanProjection(reading, (_wire, run) => { if (topOnly) delete run.report; });
+    const meta = cardMeta(result);
+    assert.deepEqual([meta.status, meta.facts.scope, meta.facts.coverage, meta.facts.verification],
+      ['completed', 'changed', 'partial', 'stale']);
+    assert.equal(result.verification, 'stale');
+    assert.equal(meta.facts.comparisonKey, undefined, 'a changed selection is not the full project');
+  }
+  const incomplete = cliScanProjection({ ...reading, execution: 'incomplete' });
+  assert.equal(incomplete.status, 'incomplete');
+  for (const execution of ['queued', 'running']) {
+    const ongoing = cliScanProjection({ ...reading, execution });
+    assert.equal(ongoing.status, 'incomplete', 'a nonterminal receipt cannot finish a DSH tool green');
+    assert.equal(cardMeta(ongoing).facts.execution, execution);
+  }
+});
+
+test('QL-41 explicit unknown is retained; invalid fields and unsupported or unrelated reports fall back', () => {
+  const reading = { scope: 'unknown', execution: 'completed', coverage: 'unknown', verification: 'unknown' };
+  const unknown = cliScanProjection(reading);
+  assert.deepEqual([unknown.facts.scope, unknown.facts.coverage, unknown.facts.verification, unknown.verification],
+    ['unknown', 'unknown', 'unknown', 'unknown']);
+  const invalid = cliScanProjection({ scope: 0, execution: 'passed', coverage: 'partial', verification: false });
+  assert.deepEqual([invalid.status, invalid.facts.scope, invalid.facts.coverage, invalid.verification],
+    ['completed', 'project', 'partial', 'not-run']);
+  for (const [change, expectedVerification] of [
+    [(wire, run) => { wire.report.schemaVersion = run.report.schemaVersion = 'future-report/9'; }, 'not-run'],
+    [(wire, run) => { delete run.report; wire.report = { ...wire.report, taskId: 'another-run' }; }, 'unknown'],
+    [(wire, run) => { delete run.report; wire.report = { ...wire.report, kind: 'diagnosis' }; }, 'unknown'],
+  ]) {
+    const legacy = cliScanProjection(reading, change);
+    assert.equal(legacy.facts.scope, 'project');
+    assert.equal(legacy.facts.verification, expectedVerification);
+    assert.equal(legacy.verification, expectedVerification);
+  }
+  const old = cliScanProjection(undefined);
+  assert.deepEqual([old.facts.scope, old.facts.coverage, old.facts.verification], ['project', 'complete', 'not-run']);
+});
+
+test('QL-41 shared successful reading does not override cancellation, failure, upstream truncation or gaps', () => {
+  const reading = { scope: 'project', execution: 'completed', coverage: 'complete', verification: 'verified' };
+  const project = change => cliScanProjection(reading, (wire, run) => {
+    run.report.verification.status = 'verified'; change(wire, run);
+  });
+  for (const status of ['failed', 'cancelled']) {
+    const result = project(wire => { wire.status = status; });
+    assert.equal(result.status, status);
+    assert.notEqual(result.facts?.coverage, 'complete');
+    assert.notEqual(result.verification, 'verified');
+    assert.equal(cardMeta(result).facts?.comparisonKey, undefined);
+  }
+  for (const change of [wire => { wire.data.truncated = true; }, (_wire, run) => { run.report.execution.truncated = true; }]) {
+    const result = project(change);
+    assert.equal(result.truncated, true);
+    assert.equal(result.facts.coverage, 'partial');
+    assert.notEqual(result.verification, 'verified');
+    assert.equal(result.facts.comparisonKey, undefined);
+  }
+  assert.equal(project(wire => { wire.missing = ['input missing']; }).facts.coverage, 'partial');
+  const clipped = project(() => {});
+  assert.deepEqual([clipped.truncated, clipped.facts.coverage, clipped.verification], [true, 'complete', 'verified']);
+});
+
+test('QL-41 旧单文件的 findings 和范围声明都不是覆盖或复验回执', () => {
+  for (const scope of [undefined, ['Page.ets']]) {
+    const wire = { status: 'completed', code: 'OK', data: { data: { status: 'completed', scope, findings: [] } } };
+    const result = normalizeScan(wire, { ...reportOptions, scope: 'file' });
+    assert.deepEqual(result.coverage, []);
+    assert.equal(result.counts.checked, undefined);
+    assert.deepEqual([result.verification, result.facts.coverage, result.facts.comparisonKey], ['unknown', 'unknown', undefined]);
+    assert.equal(reportView.previewCount(cardMeta(result)), undefined);
+  }
+  for (const status of ['completed', 'failed', 'cancelled']) {
+    const wire = { status, code: 'OK', data: { status, findings: [] } };
+    for (const result of [normalizeScan(wire, reportOptions), normalizeDiagnose(wire, reportOptions)]) {
+      assert.equal(result.verification, 'unknown');
+      assert.equal(cardMeta(result).facts?.verification, 'unknown');
+    }
+  }
+});
+
+test('QL-41 同版静态覆盖不可抹掉真实输入、执行或传输缺口', () => {
+  const reading = { scope: 'project', execution: 'completed', coverage: 'complete', verification: 'not-run' };
+  for (const change of [
+    (_wire, run) => { run.data.qualityInputs = { missing: ['无法读取配置'] }; },
+    (wire, _run) => { wire.report.gaps = [{ kind: 'error', text: '顶部报告补记的失败' }]; },
+    (_wire, run) => { run.report.coverage.push({ id: 'rule', status: 'failed' }); },
+    (_wire, run) => { run.errors.push('parse failed'); },
+    (wire, _run) => { wire.data.truncated = true; },
+  ]) {
+    const result = cliScanProjection(reading, change);
+    assert.notEqual(result.facts.coverage, 'complete');
+    assert.equal(result.facts.comparisonKey, undefined);
+    assert.equal(reportView.previewCount(cardMeta(result)), undefined);
+  }
+});
+
+test('QL-15/17/41 当前 CLI 工程与默认单文件扫描：同范围可比、跨范围不可比，运行证据另列', async t => {
+  const temp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-dsh-cli-')));
+  t.after(() => fs.rm(temp, { recursive: true, force: true }));
+  const root = path.join(temp, 'project'), cli = path.join(temp, 'quallens.mjs');
+  const file = 'entry/src/main/ets/components/ResourceLabExamples.ets';
+  const fixture = path.resolve('packages/QualLensDebugKit');
+  // 只在隔离目录扫描登记的工程输入，CLI 的本地回执不会写入共享验证工程。
+  for (const name of ['build-profile.json5', 'AppScope/app.json5', 'oh-package.json5', 'oh-package-lock.json5',
+    'hvigorfile.ts', 'entry/oh-package-lock.json5', file, 'entry/src/main/resources/base/profile',
+    'entry/src/main/resources/base/element', ...['entry', 'debugkit', 'largefixture'].flatMap(m =>
+      [m + '/oh-package.json5', m + '/src/main/module.json5'])]) {
+    await fs.mkdir(path.dirname(path.join(root, name)), { recursive: true });
+    await fs.cp(path.join(fixture, name), path.join(root, name), { recursive: true });
+  }
+  const { build } = createRequire(path.resolve('package.json'))('esbuild');
+  await build({ entryPoints: ['packages/cli/src/main.ts'], outfile: cli, bundle: true, platform: 'node',
+    format: 'esm', target: 'node22',
+    banner: { js: 'import { createRequire as __r } from "node:module"; const require = __r(import.meta.url);' } });
+  try { discoverParser(); }
+  catch (error) {
+    if (!String(error).includes('PARSER_MISSING')) throw error;
+    // 无 SDK 分线也走真实 CLI：必须返回缺口，DSH 不得生成范围可比或修复结论。
+    const run = spawnSync(process.execPath, [cli, 'scan', '--project', root, '--format', 'json'], { cwd: root,
+      encoding: 'utf8', maxBuffer: 8 << 20, timeout: 45000,
+      env: { ...process.env, HOME: temp, QUALLENS_HOME: path.join(temp, 'home'), QUALLENS_MEMORY_EXTRACTION: 'off' } });
+    assert.ifError(run.error);
+    assert.equal(run.status, 2);
+    const wire = normalization.parseEnvelope(run.stdout);
+    assert.match(wire.missing.join(' '), /PARSER_MISSING|ETS.*解析器/);
+    const meta = cardMeta(normalizeScan(wire, { root, scope: 'project', maxFindings: 1 }));
+    assert.notEqual(meta.facts.coverage, 'complete');
+    assert.equal(meta.facts.comparisonKey, undefined);
+    assert.equal(reportView.previewCount(meta), undefined);
+    t.diagnostic('无 SDK：缺证退出与禁止比较已实测；完整扫描对照由 SDK 分线执行。');
+    return;
+  }
+  const project = [], single = [];
+  for (const [scope, list] of [['project', project], ['file', single]]) {
+    for (const maxFindings of [1, 5]) {
+      const stdout = execFileSync(process.execPath, [cli, 'scan', '--project', root, '--format', 'json',
+        ...(scope === 'file' ? ['--file', file] : [])], { cwd: root, encoding: 'utf8', maxBuffer: 8 << 20,
+        timeout: 45000, env: { ...process.env, HOME: temp, QUALLENS_HOME: path.join(temp, 'home'), QUALLENS_MEMORY_EXTRACTION: 'off' } });
+      const wire = normalization.parseEnvelope(stdout);
+      assert.equal(wire.report.reading.coverage, 'complete', JSON.stringify(wire.missing));
+      const boundaries = wire.report.coverage.flatMap(row => row.missing ?? []);
+      assert.ok(boundaries.some(note => note.includes('Trace')) && boundaries.some(note => note.includes('最终 HAP')));
+      const result = normalizeScan(wire, { root, scope, maxFindings }), meta = cardMeta(result);
+      const safe = wire.data.data.findings.filter(row => row.fixCapability === 'safe-local').length;
+      assert.ok(safe > 0);
+      assert.equal(meta.facts.coverage, 'complete', scope);
+      assert.equal(reportView.previewCount(meta), safe);
+      assert.match(meta.facts.comparisonKey, /^[a-f0-9]{64}$/);
+      assert.equal(meta.facts.verification, 'not-run');
+      assert.ok(meta.facts.evidenceGaps.some(text => text.includes('Trace')));
+      assert.ok(meta.facts.evidenceGaps.some(text => text.includes('最终 HAP')));
+      assert.match(renderResult(result), /静态范围覆盖：完整/);
+      assert.match(renderResult(result), /最终 HAP/);
+      list.push(meta);
+    }
+    assert.equal(diffCards(list[0], list[1])?.findings, 0);
+    assert.equal(reportView.comparableTrend(list[1], [list[0]]).length, 2);
+  }
+  assert.equal(diffCards(project[0], single[0]), undefined);
+});
+
+test('QL-41 compact diagnosis receives the same CLI reading without manufacturing severity for omitted findings', () => {
+  const report = { schemaVersion: 'quallens.task-report/1.0', kind: 'diagnosis', taskId: 'diag-1', status: 'completed',
+    execution: { cancelled: false, truncated: false }, coverageSummary: { checked: 1, total: 1, missing: 0 },
+    verification: { status: 'partial' }, reading: { scope: 'changed', execution: 'completed', coverage: 'complete', verification: 'partial' } };
+  const wire = decorateCliResult({ schemaVersion: '1.0', status: 'completed', code: 'OK', missing: [],
+    data: { data: { schemaVersion: 'quallens.diagnosis/1', status: 'completed', findings: [findingAt(0)], coverage: [{ id: 'scan', status: 'completed' }],
+      truncation: { findings: 4, evidence: 0, evidenceChars: 0 }, report } } });
+  const result = normalizeDiagnose(normalization.parseEnvelope(JSON.stringify(wire)), reportOptions);
+  assert.deepEqual([result.facts.scope, result.facts.coverage, result.verification, result.facts.total, result.facts.high],
+    ['changed', 'partial', 'partial', 5, undefined]);
+});
+
+test('QL-41 a decorated report cannot erase an inner cancelled execution or transport truncation', () => {
+  const success = { scope: 'project', coverage: 'complete', execution: 'completed', verification: 'verified' };
+  for (const marker of ['cancelled', 'truncated']) {
+    const result = cliScanProjection(success, (_wire, run) => { run.report.execution[marker] = true; });
+    assert.notEqual(result.facts?.coverage, 'complete', marker);
+    assert.equal(marker === 'cancelled' ? result.status : result.truncated, marker === 'cancelled' ? 'cancelled' : true);
+    assert.notEqual(result.verification, 'verified');
+    assert.equal(result.facts?.comparisonKey, undefined);
+  }
+  const limitedCoverage = cliScanProjection({ ...success, coverage: 'partial' }, (wire, run) => {
+    wire.report.verification.status = run.report.verification.status = 'verified';
+  });
+  assert.deepEqual([limitedCoverage.facts.coverage, limitedCoverage.verification], ['partial', 'verified'],
+    'a genuine retest receipt is independent of incomplete coverage, absent transport failure or truncation');
+  const clippedDiagnosis = normalizeDiagnose({ schemaVersion: '1.0', status: 'completed', code: 'OK', data: {
+    truncated: true, data: { status: 'completed', findings: [findingAt(0)],
+      truncation: { findings: 0, evidence: 0, evidenceChars: 0 }, coverage: [{ id: 'scan', status: 'completed' }] },
+  } }, reportOptions);
+  assert.deepEqual([clippedDiagnosis.facts.coverage, clippedDiagnosis.facts.total, clippedDiagnosis.facts.high],
+    ['partial', undefined, undefined], 'the compact producer cannot account for later transport truncation');
+});
+
+test('QL-44 overlapping rules retain both IDs; remediation actions are counted before either DSH sample limit', () => {
+  const run = scanRunFixture(12);
+  const rows = run.findings.map((f, i) => ({ ...f, id: 'example-' + i }));
+  Object.assign(rows[0], { ruleId: 'ARKUI-KEY-SERIALIZATION' });
+  Object.assign(rows[1], { ruleId: 'ARKUI-RENDER-SERIALIZATION', range: rows[0].range });
+  const summary = scanActionSummary(rows);
+  assert.deepEqual([summary.rawFindingCount, summary.actionCount], [12, 11]);
+  for (const limit of [1, 10]) {
+    const result = cliScanProjection(undefined, (_wire, target) => {
+      target.findings = rows;
+      target.data.actionSummary = summary;
+    }, { ...reportOptions, maxFindings: limit });
+    const card = cardMeta(result);
+    assert.deepEqual([result.counts.rawFindingCount, result.counts.actionCount, result.facts.total, result.findings.length,
+      card.facts.total, card.facts.actionCount, card.findings.length], [12, 11, 12, limit, 12, 11, Math.min(5, limit)]);
+    if (limit > 1) assert.deepEqual(result.findings.slice(0, 2).map(f => [f.id, f.ruleId]), rows.slice(0, 2).map(f => [f.id, f.ruleId]));
+    assert.match(renderResult(result), /原始发现：12.*整改行动：11/);
+    assert.equal(JSON.stringify(card).includes('primaryFindingId'), false, 'groups are not copied to the card');
+  }
+});
+
+test('QL-44 compact producer totals need no groups; truncated rows never become a full breakdown', () => {
+  const result = cliScanProjection(undefined, (wire, run) => {
+    wire.status = run.status = 'incomplete';
+    wire.report.execution.truncated = run.report.execution.truncated = true;
+    run.findings = [findingAt(1), findingAt(3)];
+    run.data.actionSummary = { rawFindingCount: 95, actionCount: 61 };
+  }, { ...reportOptions, maxFindings: 1 });
+  assert.deepEqual([result.counts.findings, result.counts.rawFindingCount, result.counts.actionCount, result.counts.returned],
+    [95, 95, 61, 1]);
+  const facts = cardMeta(result).facts;
+  assert.deepEqual([facts.total, facts.actionCount, facts.high, facts.safeLocal, facts.coverage],
+    [95, 61, undefined, undefined, 'partial']);
+  assert.doesNotMatch(result.summary, /发现 2 项/, 'the sample size is not a headline total');
+});
+
+test('QL-44 missing, stale or malformed action totals stay unknown, including old zero-finding reports', () => {
+  const cases = [undefined, {}, { groups: [] }, { rawFindingCount: 8, actionCount: 9 },
+    { rawFindingCount: 8, actionCount: 0.5 }, { rawFindingCount: 7, actionCount: 5 },
+    { rawFindingCount: 9, actionCount: 5 }, { rawFindingCount: 8, actionCount: '3' },
+    { rawFindingCount: Number.MAX_SAFE_INTEGER + 1, actionCount: 1 }];
+  for (const summary of cases) {
+    const result = cliScanProjection(undefined, (_wire, run) => { run.data.actionSummary = summary; });
+    assert.equal(result.facts.total, 8);
+    assert.equal(result.counts.actionCount, undefined);
+    assert.match(renderResult(result), /原始发现：8.*整改行动：未知/);
+  }
+  for (const hasSummary of [false, true]) {
+    const empty = cliScanProjection(undefined, (_wire, run) => {
+      run.findings = [];
+      if (hasSummary) run.data.actionSummary = { rawFindingCount: 0, actionCount: 0 };
+    });
+    assert.equal(cardMeta(empty).facts.actionCount, hasSummary ? 0 : undefined);
+  }
+});
+
+test('QL-15/41 different scope, legacy evidence and non-complete executions never show improvement', () => {
+  const run = scanRunFixture(95), before = scanCard(run);
+  const empty = { ...run, findings: [] };
+  const legacy = { v: 2, op: 'scan', status: 'completed', project: before.project, counts: { findings: 0 }, findings: [] };
+  for (const after of [legacy, scanCard(empty, { ...reportOptions, root: '/other' }),
+    scanCard({ ...empty, environment: { ...run.environment, product: 'tablet' } }),
+    scanCard({ ...empty, environment: { ...run.environment, contextHash: 'f'.repeat(64) } }),
+    scanCard({ ...empty, scope: ['Detail.ets'] }),
+    scanCard({ ...empty, data: { scanScope: 'current-file' } }, { ...reportOptions, scope: 'file' }),
+    scanCard({ ...empty, missing: ['missing SDK'] }), scanCard({ ...empty, environment: {} }),
+    scanCard({ ...empty, report: { ...run.report, execution: { cancelled: true, truncated: false } } }),
+    ...['failed', 'cancelled', 'incomplete'].map(state => scanCard(empty, reportOptions, state))]) {
+    assert.equal(diffCards(before, after), undefined);
+    assert.equal(diffCards(after, before), undefined);
+  }
+});
+
+test('QL-15 comparable reports use full totals but label the bounded sample separately', () => {
+  const before = scanCard(scanRunFixture(95)), after = scanCard(scanRunFixture(91), { ...reportOptions, maxFindings: 2 });
+  const diff = diffCards(before, after);
+  assert.equal(diff?.findings, -4);
+  assert.deepEqual(diff.sample, { before: 3, after: 2, added: 0, removed: 1 });
+  assert.equal(diff.removed, undefined, 'a sample difference is not an archive removal');
+  assert.equal(after.facts.total, 91);
+  assert.equal(after.facts.verification, 'not-run');
+});
+
+test('QL-16/17 full severity and fix capabilities are independent of each other and the first three findings', () => {
+  const run = scanRunFixture(8);
+  run.findings[6] = { ...findingAt(6), severity: 'high' };
+  const manual = scanCard(run);
+  assert.equal(manual.facts?.high, 1);
+  assert.equal(manual.facts.safeLocal, 0);
+  assert.equal(manual.facts.manual, 8);
+  run.findings[7] = { ...findingAt(7), fixCapability: 'safe-local',
+    fixPlan: { file: 'Index.ets', edits: [{ expectedText: 'x', newText: '' }] } };
+  const mixed = scanCard(run);
+  assert.deepEqual([mixed.facts.high, mixed.facts.manual, mixed.facts.safeLocal], [1, 7, 1]);
+  assert.ok(mixed.findings.every(row => row.fixCapability === 'manual'));
+  assert.equal(scanCard({ ...run, findings: undefined }).facts?.high, undefined);
+  assert.equal(scanCard({ ...run, findings: [ { ...findingAt(1), fixCapability: undefined } ] }).facts?.safeLocal, undefined);
+});
+
+test('QL-16/41 compact diagnosis explicitly omitted findings are not a full risk or capability census', () => {
+  const result = normalizeDiagnose({ schemaVersion: '1.0', code: 'INCOMPLETE', status: 'incomplete', data: {
+    status: 'incomplete', findings: [findingAt(0)], truncation: { findings: 17, evidence: 0, evidenceChars: 0 },
+    coverage: [{ id: 'scan', status: 'completed' }], missing: ['output bounded'] } }, reportOptions);
+  const meta = cardMeta(result);
+  assert.equal(meta.facts?.total, 18);
+  assert.equal(meta.facts.high, undefined);
+  assert.equal(meta.facts.safeLocal, undefined);
+  assert.equal(meta.facts.coverage, 'partial');
+  assert.equal(meta.facts.verification, 'unknown', '缺少复验回执不表示未执行');
+  assert.equal(result.counts.findings, 18, 'tool result and card agree on the total');
+  assert.equal(result.counts.high, undefined);
+});
+
+test('QL-16/41 failed envelope takes precedence over inner completed scan; no invented coverage on transport failure', () => {
+  assert.equal(scanCard(scanRunFixture(0), reportOptions, 'failed').status, 'failed');
+  const failed = normalizeScan({ schemaVersion: '1.0', status: 'failed', code: 'IO', data: null,
+    missing: ['read failed'] }, { ...reportOptions, scope: 'file' });
+  assert.deepEqual(failed.coverage, []);
+  assert.deepEqual(failed.gaps, ['read failed']);
+  assert.equal(cardMeta(failed).facts?.total, undefined);
+  assert.equal(failed.counts.high, undefined);
+});
+
+test('QL-16/17 overview distinguishes execution, risk and preview eligibility without treating legacy zeros as evidence', () => {
+  const run = scanRunFixture(2);
+  const clean = scanCard(run);
+  const check = (meta, key, preview) => {
+    assert.equal(reportView.nextStepKey(meta), key);
+    assert.equal(reportView.previewCount(meta), preview);
+  };
+  check(clean, 'overview.suggestClean', 0);
+  check({ ...clean, op: 'status' }, 'overview.suggestScan', undefined);
+  check({ ...clean, facts: undefined }, 'overview.suggestUnknown', undefined);
+  check({ ...clean, status: 'failed' }, 'overview.suggestFailed', undefined);
+  check({ ...clean, status: 'cancelled' }, 'overview.suggestCancelled', undefined);
+  run.findings[1].severity = 'high';
+  check(scanCard(run), 'overview.suggestHigh', 0);
+  check(scanCard({ ...run, missing: ['partial'] }), 'overview.suggestGaps', undefined);
+  check(scanCard({ ...run, findings: [...run.findings, { ...findingAt(2), fixCapability: 'safe-local' }] }),
+    'overview.suggestHigh', 1);
+  const partial = scanCard({ ...run, status: 'incomplete' });
+  assert.deepEqual(reportView.comparableTrend(clean, [scanCard(run), partial, scanCard(run)]), [2, 2]);
+  assert.deepEqual(reportView.comparableTrend(partial, [clean]), []);
+});
+
+test('QL-16 official checks find high severity outside the returned sample; display truncation is not failed coverage', () => {
+  const findings = [...Array.from({ length: 7 }, (_, i) => findingAt(i)), { ...findingAt(8), severity: 'high' }];
+  const meta = cardMeta(normalizeCheck({ status: 'completed', code: 'OK', data: { data: {
+    findings, lint: { status: 'completed', truncated: false } } } }, { ...reportOptions, action: 'official' }));
+  assert.equal(meta.facts?.high, 1);
+  assert.equal(reportView.nextStepKey(meta), 'overview.suggestHigh');
+});
+
+test('QL-16 a core risk dimension with checked files is evaluated, not a missing SDK or an auto-fix', () => {
+  const run = scanRunFixture(1);
+  run.findings[0].severity = 'high';
+  run.data.qualityDimensions = [{ id: 'rules', status: 'risk', checkedFiles: ['Index.ets'], missing: [], findingIds: ['f'] }];
+  run.report.coverage = [{ id: 'rules', status: 'partial', checkedFiles: 1, totalFiles: 1, missing: [], findingIds: ['f'] }];
+  assert.equal(reportView.nextStepKey(scanCard(run)), 'overview.suggestHigh');
+  run.data.qualityDimensions[0].missing = ['SDK'];
+  assert.equal(reportView.nextStepKey(scanCard(run)), 'overview.suggestGaps');
+});
+
+test('QL-16/41 a missing last dimension beyond display bounds and empty legacy coverage cannot prove zero risk', () => {
+  const run = scanRunFixture(0);
+  run.report.coverage = Array.from({ length: 24 }, (_, i) => ({
+    id: 'dimension-' + i, status: i === 23 ? 'missing' : 'checked',
+  }));
+  const meta = scanCard(run);
+  assert.ok(meta.coverage.length <= 6);
+  assert.equal(meta.facts.coverage, 'partial');
+  const unmeasured = scanCard({ ...run, scope: [], report: { coverageSummary: {} } });
+  assert.equal(reportView.nextStepKey(unmeasured), 'overview.suggestUnknown');
+  const transport = normalizeCheck({ status: 'failed', code: 'IO', data: null }, { ...reportOptions, action: 'official' });
+  assert.equal(transport.counts.total, undefined);
+  assert.doesNotMatch(transport.summary, /0 条诊断/);
+});
+
+test('QL-41 reprojecting stored facts keeps only valid bounded counts and never trusts an unbacked zero', () => {
+  const result = normalizeScan({ status: 'completed', code: 'OK', data: scanRunFixture(2) }, reportOptions);
+  const meta = cardMeta({ ...result, facts: { coverage: 'complete', high: 0, safeLocal: 999999,
+    unexpected: 'unbounded'.repeat(4000), comparisonKey: 'invalid' } });
+  assert.equal(meta.facts?.high, undefined);
+  assert.equal(meta.facts?.safeLocal, undefined);
+  assert.equal(meta.facts?.comparisonKey, undefined);
+  assert.doesNotMatch(JSON.stringify(meta), /unbounded/);
 });
 
 test('DSH card keeps the poster render path and the report preview grading', () => {
@@ -1552,6 +2113,7 @@ async function taskService(t, scan, writes = [], host = {}) {
     shellEnv: { collect: () => ({}) }, shell: {
       resolve: spec => spec, execute: async spec => ({ result: () => {
         if (spec.command.includes('--version')) return shellOutput({ version: MIN_CLI_VERSION, capabilities: host.capabilities });
+        if (host.design && spec.command.includes('preview')) return host.design(spec);
         if (spec.command.includes('compare') && host.show) return host.show(spec);
         assert.match(spec.command, /scan/);
         return scan(spec.signal);

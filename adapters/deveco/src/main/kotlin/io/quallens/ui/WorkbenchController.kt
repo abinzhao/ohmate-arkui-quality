@@ -192,7 +192,7 @@ class WorkbenchController(private val project: Project) : Disposable {
         require(data?.get("comparisonEligible")?.asBoolean == true) { "请选择可用于对照的完整设计审阅" }
         val options = data.getAsJsonObject("reviewOptions") ?: error("旧报告未保存审阅范围，请先运行一次设计审阅")
         val input = JsonObject().apply {
-            for (key in listOf("product", "devices", "pages", "evidence", "contract", "contractArtifact")) {
+            for (key in listOf("product", "devices", "pages", "evidence", "contract", "contractArtifact", "includeTests")) {
                 options.get(key)?.let { add(key, it.deepCopy()) }
             }
             addProperty("previous", run.get("runId").asString)
@@ -202,6 +202,13 @@ class WorkbenchController(private val project: Project) : Disposable {
 
     private fun startDesignPreview(input: JsonObject) = safe {
         if (!leaveSettings()) return@safe
+        input.get("pages")?.let { pages ->
+            require(pages.isJsonArray && pages.asJsonArray.all { it.isJsonPrimitive && it.asJsonPrimitive.isString }) {
+                "设计审阅的 pages 必须是字符串数组"
+            }
+            val selected = TaskCommand.designReviewPages(pages.asJsonArray.map { it.asString })
+            input.add("pages", JsonArray().apply { selected.forEach(::add) })
+        }
         launch("design-review") { service.runTask(WorkbenchText.text("设计审阅", "Design review"), "design-review", input) }
     }
     fun activateDesignConversation() {
@@ -1055,7 +1062,10 @@ class WorkbenchController(private val project: Project) : Disposable {
             "agent" -> {
                 sendConversation(parsed.prompt)
             }
-            "design-preview" -> runDesignPreview()
+            "design-preview" -> startDesignPreview(JsonObject().apply {
+                if (parsed.prompt.isNotEmpty()) add("pages", JsonArray().apply { add(parsed.prompt) })
+                if (parsed.includeTests) addProperty("includeTests", true)
+            })
             "design" -> sendDesignConversation(parsed.prompt)
             else -> dispatch(action)
         }

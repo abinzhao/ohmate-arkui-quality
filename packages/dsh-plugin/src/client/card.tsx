@@ -6,7 +6,7 @@
  * the same facts. When a deployment has no payload it falls back to the rendered
  * text, so a row never renders empty.
  */
-import { createElement, useEffect, useState, type ReactNode } from 'react';
+import { createElement, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { recordResult, type CardMeta, type TimelineStepView } from './store.js';
 import { ensureStyles } from './styles.js';
 import { getPluginContext, resolveSessionId, useTranslate } from './runtime.js';
@@ -14,6 +14,11 @@ import { Block, Card, CardHead, Chip, Dot, Line, Note, PathLink, ROOT, StatusPil
 import type { LocaleKey } from './locale.js';
 import { CodeBlock, CopyButton, MarkdownReading } from './reading.js';
 import { copyText } from './receipt.js';
+import { isRiskReport, nextStepKey } from './diff.js';
+import { PosterValidationView } from './poster-receipt.js';
+import { ScanCoverage } from './scan-coverage.js';
+import { posterValidation } from '../poster-validation.js';
+import { readReportFacts } from '../report-facts.js';
 
 type CardIntent = NonNullable<CardMeta['intent']>;
 
@@ -38,10 +43,16 @@ function countChips(meta: CardMeta, t: (key: LocaleKey) => string): ReactNode {
     const value = counts[key];
     if (typeof value === 'number' && value > 0) rows.push(createElement(Chip, { key }, `${label} ${value}`));
   };
-  add('findings', t('card.findings'));
-  add('high', t('severity.high'));
-  add('medium', t('severity.medium'));
-  add('low', t('severity.low'));
+  if (isRiskReport(meta)) {
+    for (const level of ['high', 'medium', 'low'] as const) {
+      if (meta.facts?.[level] !== undefined) rows.push(createElement(Chip, { key: level }, `${t(`severity.${level}`)} ${meta.facts[level]}`));
+    }
+  } else {
+    add('findings', t('card.findings'));
+    add('high', t('severity.high'));
+    add('medium', t('severity.medium'));
+    add('low', t('severity.low'));
+  }
   add('gaps', t('card.gaps'));
   add('excludedTest', t('card.excludedTest'));
   add('excludedConfigured', t('card.excludedConfigured'));
@@ -100,17 +111,12 @@ function designExtras(meta: CardMeta, t: (key: LocaleKey) => string): ReactNode 
 
 function assetExtras(meta: CardMeta, t: (key: LocaleKey) => string): ReactNode {
   const block = meta.assets;
-  if (!block) return null;
-  const rows: ReactNode[] = [];
-  if (block.variants.length) {
+  if (meta.op !== 'assets') return null;
+  const rows: ReactNode[] = [createElement(PosterValidationView, { key: 'checks', meta, t })];
+  if (block?.variants.length) {
     rows.push(createElement('div', { key: 'v', style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
       ...block.variants.slice(0, 8).map((variant, index) =>
         createElement(Chip, { key: index, title: variant.path ?? '' }, `${variant.device ?? '?'} · ${variant.theme ?? '?'}`))));
-  }
-  if (block.validation.missing.length) {
-    rows.push(createElement(Block, { key: 'm', title: t('assets.missing'), aside: block.validation.missing.length },
-      ...block.validation.missing.slice(0, 4).map((item, index) =>
-        createElement('div', { key: index, className: 'ql-meta ql-wrap' }, item))));
   }
   return rows.length ? createElement('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } }, ...rows) : null;
 }
@@ -224,7 +230,7 @@ function intentExtras(meta: CardMeta, t: (key: LocaleKey) => string): ReactNode 
     return createElement('div', { style: { display: 'contents' } }, findings(meta, t), designExtras(meta, t),
       uiExtras(meta, t), assetExtras(meta, t), deviceExtras(meta, t));
   }
-  if (intent === 'empty') return createElement(Note, null, t('card.headlineClean'));
+  if (intent === 'empty') return null;
   return INTENT_RENDERERS[intent]?.(meta, t) ?? null;
 }
 
@@ -265,6 +271,15 @@ function headline(meta: CardMeta, t: (key: LocaleKey) => string): string {
   const gaps = (meta.gaps ?? []).length;
   if (meta.status === 'requiresApproval') return t('card.headlinePending');
   if (meta.status === 'failed') return t('card.headlineFailed');
+  if (meta.status === 'cancelled') return t('overview.suggestCancelled');
+  if (isRiskReport(meta)) {
+    const next = nextStepKey(meta);
+    if (next === 'overview.suggestGaps' || next === 'overview.suggestUnknown') return t(next);
+    if (meta.facts?.total && meta.facts.high !== undefined)
+      return fill(t(meta.facts.high ? 'card.headlineFindings' : 'card.headlineFindingsHigh'),
+        { n: meta.facts.total, high: meta.facts.high });
+    return t(next);
+  }
   // A capability that produces something says what it produced; only the
   // checking capabilities talk about problems.
   if (meta.ui) {
@@ -273,7 +288,12 @@ function headline(meta: CardMeta, t: (key: LocaleKey) => string): string {
   if (meta.op === 'device' && meta.device?.action === 'capture')
     return fill(t('card.headlineCapture'), { n: counts.images ?? counts.total ?? 0 });
   if (meta.op === 'device' && (counts.total ?? 0) > 0) return fill(t('card.headlineDevices'), { n: counts.total ?? 0 });
-  if (meta.op === 'assets' && (counts.variants ?? 0) > 0) return fill(t('card.headlineAssets'), { n: counts.variants ?? 0 });
+  if (meta.op === 'assets') {
+    const validation = posterValidation(meta.assets?.validation, meta.status, meta.gaps);
+    const variants = meta.details?.action === 'poster' && (counts.variants ?? 0) > 0
+      ? fill(t('card.headlineAssets'), { n: counts.variants }) + ' · ' : '';
+    return `${variants}${t('assets.validation')}: ${t(`assets.state.${validation.status}`)}`;
+  }
   if (meta.op === 'status') return t('card.headlineStatus');
   if (meta.op === 'query') return fill(t('card.headlineDocs'), { n: counts.total ?? counts.returned ?? 0 });
   const issues = counts.findings ?? counts.total ?? 0;
@@ -284,7 +304,7 @@ function headline(meta: CardMeta, t: (key: LocaleKey) => string): string {
       : fill(t('card.headlineFindingsHigh'), { n: issues });
   }
   if (gaps > 0) return fill(t('card.headlineGaps'), { n: gaps });
-  return t('card.headlineClean');
+  return meta.summary || t('card.noResult');
 }
 
 /** Two to three tiles: the numbers this capability is actually about. */
@@ -302,8 +322,11 @@ function metrics(meta: CardMeta, t: (key: LocaleKey) => string): { label: string
   const add = (label: string, value: number | undefined): void => {
     if (typeof value === 'number' && value > 0) rows.push({ label, value: String(value) });
   };
-  add(t('card.metricIssues'), counts.findings);
-  add(t('card.metricHigh'), counts.high);
+  if (meta.op === 'scan') {
+    rows.push({ label: t('report.rawFindings'), value: String(meta.facts?.total ?? t('common.unknown')) },
+      { label: t('report.actionCount'), value: String(meta.facts?.actionCount ?? t('common.unknown')) });
+  } else add(t('card.metricIssues'), isRiskReport(meta) ? meta.facts?.total : counts.findings);
+  add(t('card.metricHigh'), isRiskReport(meta) ? meta.facts?.high : counts.high);
   add(t('card.metricGaps'), (meta.gaps ?? []).length);
   add(t('card.metricChecks'), counts.checks);
   add(t('card.metricLines'), counts.lines);
@@ -319,7 +342,8 @@ export function QualLensCard(props: any): ReactNode {
   const t = useTranslate();
   const phase = props?.phase;
   const block = props?.block ?? {};
-  const meta: CardMeta | undefined = isCard(block.meta) ? block.meta : undefined;
+  const raw = block.meta;
+  const meta = useMemo(() => isCard(raw) ? { ...raw, facts: readReportFacts(raw.facts) } : undefined, [raw]);
   const sessionId = resolveSessionId(props, getPluginContext());
   const [expanded, setExpanded] = useState(false);
   const [receipt, setReceipt] = useState('');
@@ -389,6 +413,7 @@ export function QualLensCard(props: any): ReactNode {
       createElement('span', { className: `ql-chevron${expanded ? ' ql-chevron-open' : ''}` }, '›'),
       createElement('span', null, expanded ? t('card.collapse') : t('card.details'))),
       expanded ? createElement('div', { style: { display: 'contents' } },
+      meta.op === 'scan' ? createElement(ScanCoverage, { facts: meta.facts, t }) : null,
       countChips(meta, t),
       timelineBlock(meta, t),
       excludedExtras(meta, t),

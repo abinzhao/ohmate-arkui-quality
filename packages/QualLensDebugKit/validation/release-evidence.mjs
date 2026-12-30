@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { readZipEntries } from '../../core/src/index.ts';
 import { stableHash } from '../../contracts/src/index.ts';
+import { policyEvidenceName } from '../../hvigor-plugin/src/release-guard.ts';
 
 function argument(name) {
   const index = process.argv.indexOf(name);
@@ -96,7 +97,7 @@ const evidence = {
     candidateBytes: candidate.uncompressedBytes, maximumIncreaseBytes: 0, evidenceFiles: ['size.json'], measuredAt },
   files: { 'size.json': sha256(await fs.readFile(sizeFile)) }
 };
-const target = path.join(output, `${candidate.contentHash}.json`);
+const target = path.join(output, policyEvidenceName({contentHash:candidate.contentHash,policyIdentity}));
 await fs.writeFile(target, JSON.stringify(evidence, null, 2) + '\n');
 console.log(JSON.stringify({ target, contentHash: candidate.contentHash, candidateBytes: candidate.uncompressedBytes,
   baselineBytes: baseline.uncompressedBytes, delta: candidate.uncompressedBytes - baseline.uncompressedBytes,

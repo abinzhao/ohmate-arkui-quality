@@ -1,0 +1,52 @@
+[
+  {
+    "label": "当前文件完成且含风险",
+    "scope": "current-file",
+    "status": "completed",
+    "dimension": "risk",
+    "expected": {
+      "scope": "current-file",
+      "execution": "completed",
+      "coverage": "complete",
+      "verification": "not-run"
+    }
+  },
+  {
+    "label": "项目把未取得的输入列作缺口",
+    "scope": "project",
+    "status": "incomplete",
+    "dimension": "partial",
+    "missing": [
+      "未取得资源"
+    ],
+    "expected": {
+      "scope": "project",
+      "execution": "incomplete",
+      "coverage": "partial",
+      "verification": "not-run"
+    }
+  },
+  {
+    "label": "取消不产生完成覆盖",
+    "scope": "project",
+    "status": "cancelled",
+    "dimension": "checked",
+    "expected": {
+      "scope": "project",
+      "execution": "cancelled",
+      "coverage": "unknown",
+      "verification": "not-run"
+    }
+  },
+  {
+    "label": "旧报告不记录范围、覆盖或复验",
+    "legacy": true,
+    "status": "completed",
+    "expected": {
+      "scope": "unknown",
+      "execution": "completed",
+      "coverage": "unknown",
+      "verification": "unknown"
+    }
+  }
+]

@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { channel } from 'node:diagnostics_channel';
 import { CRASH_REVIEW_EVIDENCE_SCHEMA, stableHash, type CrashComparisonAnswer, type CrashComparisonLocation, type CrashComparisonModel,
   type CrashComparisonObservation } from '@quallens/contracts';
 import { prepareCrash, redact, reviewCrashCandidates, validateLocalEndpoint, type CrashData, type CrashInput,
@@ -17,9 +19,28 @@ export interface CrashComparisonOptions {
   modelTimeoutMs?: number;
 }
 
-function answer(candidate?: CrashData['top1']): CrashComparisonAnswer | null {
+function answer(candidate?: CrashData['top1'], citations = candidate?.evidenceIds): CrashComparisonAnswer | null {
   return candidate ? { patternId: candidate.pattern.id, mechanism: candidate.pattern.mechanism,
-    name: candidate.pattern.name, evidenceIds: [...candidate.evidenceIds] } : null;
+    name: candidate.pattern.name, evidenceIds: [...new Set(citations)] } : null;
+}
+
+const requestScope = new AsyncLocalStorage<symbol>();
+const requestStarts = [channel('undici:request:create'), channel('http.client.request.start')];
+/** complete 内还有本地凭据、授权正文和预算校验。只数本调用发起的 HTTP 请求或已取得的响应，不推断对端签收。 */
+async function observeSend(call: (mark: () => void) => Promise<string>, onSent: () => void): Promise<string> {
+  const scope = Symbol();
+  let sent = false;
+  const mark = () => { if (!sent) { sent = true; onSent(); } };
+  const started = () => { if (requestScope.getStore() === scope) mark(); };
+  for (const ch of requestStarts) ch.subscribe(started);
+  try {
+    const text = await requestScope.run(scope, call, mark);
+    mark();
+    return text;
+  } catch (error) {
+    if (error instanceof Error && /^MODEL_(HTTP|INCOMPLETE|OUTPUT_LIMIT|RESPONSE_FORMAT)(:|$)/.test(error.message)) mark();
+    throw error;
+  } finally { for (const ch of requestStarts) ch.unsubscribe(started); }
 }
 
 function location({ triggerSite, sourceReference, observedFrame }: CrashData['location']): CrashComparisonLocation | null {
@@ -43,7 +64,7 @@ async function prepareBaseline(input: CrashInput, knowledge: KnowledgeAccess | u
   const rule = { inputHash, status: run.status === 'completed' ? 'completed' as const : 'incomplete' as const,
     answer: answer(run.data.top1), location: site, elapsedMs: ruleMs };
   const model: CrashComparisonModel = { inputHash, status: 'skipped', reason: 'policy', location: site, answer: null,
-    elapsedMs: null, totalMs: null, attempts: 0 };
+    elapsedMs: null, totalMs: null, attempts: 0, sentCandidateIds: [] };
   const candidates = run.data.candidates;
   const evidenced = new Map(run.evidence.filter(item => !item.missing.length).map(item => [item.id, item.result]));
   const moduleErrors = run.data.facts.nativeModuleErrors?.length ?? 0;
@@ -86,17 +107,30 @@ export async function compareCrash(input: CrashInput, knowledge?: KnowledgeAcces
     const deadline = AbortSignal.timeout(Math.min(options.modelTimeoutMs ?? CRASH_COMPARISON_TIMEOUT_MS, CRASH_COMPARISON_TIMEOUT_MS));
     const signal = input.signal ? AbortSignal.any([input.signal, deadline]) : deadline;
     const modelStarted = performance.now();
-    const reviewed = await reviewCrashCandidates({ projectRoot: input.projectRoot, modelTransport: transport, signal },
+    let lastReply = '';
+    const candidateIds = candidates.map(item => item.pattern.id);
+    const observed: CrashModelTransport = { identity: transport.identity, async complete(...args) {
+      const text = await observeSend(() => transport.complete(...args), () => {
+        model.attempts++; model.sentCandidateIds = candidateIds;
+      });
+      lastReply = typeof text === 'string' && text.length <= 64000 ? text : '';
+      return text;
+    } };
+    const reviewed = await reviewCrashCandidates({ projectRoot: input.projectRoot, modelTransport: observed, signal },
       run, knowledgeHash, true);
-    model.elapsedMs = performance.now() - modelStarted;
-    model.totalMs = ruleMs + model.elapsedMs;
-    model.attempts = reviewed.attempts ?? 0;
+    if (model.attempts) {
+      model.elapsedMs = performance.now() - modelStarted;
+      model.totalMs = ruleMs + model.elapsedMs;
+    }
     if (input.signal?.aborted) { model.status = 'cancelled'; model.reason = 'cancelled'; }
     else if (deadline.aborted || reviewed.failureKind === 'timeout') { model.status = 'timeout'; model.reason = 'deadline'; }
     else if (reviewed.status === 'completed') {
       model.status = 'completed';
       model.reason = null;
-      model.answer = answer(candidates.find(item => item.pattern.id === reviewed.output?.patternId));
+      // 旧协议的验证器返回本地解释及最小引用；只从已通过验证的同一次回复取回实际引用。
+      const citations = parseResponse(lastReply)?.evidenceIds;
+      if (Array.isArray(citations) && citations.every((id): id is string => typeof id === 'string' && evidenced.has(id)))
+        model.answer = answer(candidates.find(item => item.pattern.id === reviewed.output?.patternId), citations);
     } else if (reviewed.status === 'invalid') { model.status = 'invalid'; model.reason = 'invalid-output'; }
     else { model.status = 'unavailable'; model.reason = 'transport'; }
   }
@@ -138,6 +172,7 @@ interface ReviewRequest {
   payloadHash: string;
   bytes: number;
   evidenceIds: readonly string[];
+  candidateIds: readonly string[];
   execute(transport: CrashModelTransport, signal: AbortSignal): Promise<Pick<CrashComparisonObservation, 'model' | 'evidence'>>;
 }
 
@@ -175,15 +210,20 @@ function requestFor(messages: { role: string; content: string }[], payloadHash: 
   rule: CrashComparisonObservation['rule'],
   answers: ReadonlyMap<string, { answer: CrashComparisonAnswer; verification: NonNullable<CrashComparisonModel['verification']> }>,
   allowed: ReadonlySet<string>, evidenced: ReadonlyMap<string, string>): ReviewRequest {
-  return { payloadHash, bytes, evidenceIds: Object.freeze([...allowed]), async execute(transport, outer) {
+  const candidateIds = Object.freeze([...answers.keys()]);
+  return { payloadHash, bytes, candidateIds, evidenceIds: Object.freeze([...allowed]), async execute(transport, outer) {
     const started = performance.now(), deadline = AbortSignal.timeout(CRASH_COMPARISON_TIMEOUT_MS);
     const signal = AbortSignal.any([outer, deadline]);
     const model: CrashComparisonModel = { status: 'invalid', reason: 'invalid-output', inputHash: rule.inputHash,
-      location: rule.location, answer: null, elapsedMs: null, totalMs: null, attempts: 0 };
+      location: rule.location, answer: null, elapsedMs: null, totalMs: null, attempts: 0, sentCandidateIds: [] };
     try {
       signal.throwIfAborted();
-      model.attempts = 1;
-      const text = await transport.complete(messages.map(message => ({ ...message })), signal, payloadHash);
+      const measurement: NonNullable<CrashComparisonModel['measurement']> = { firstResponseMs: null, inputTokens: null, outputTokens: null };
+      const count = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : null;
+      const text = await observeSend(mark => transport.complete(messages.map(message => ({ ...message })), signal, payloadHash, {
+        firstByte: () => { mark(); measurement.firstResponseMs ??= performance.now() - started; },
+        usage: (input, output) => { mark(); measurement.inputTokens = count(input); measurement.outputTokens = count(output); }
+      }), () => { model.attempts = 1; model.sentCandidateIds = candidateIds; model.measurement = measurement; });
       signal.throwIfAborted();
       const value = typeof text === 'string' && Buffer.byteLength(text) <= 64000 ? parseResponse(text) : undefined;
       if (value && value.patternId === null && Object.keys(value).length === 1) {
@@ -191,17 +231,19 @@ function requestFor(messages: { role: string; content: string }[], payloadHash: 
       } else if (value && typeof value.patternId === 'string' && Object.keys(value).length === 2 && Array.isArray(value.evidenceIds)) {
         const candidate = answers.get(value.patternId), evidenceIds: unknown[] = value.evidenceIds;
         if (candidate && evidenceIds.length <= allowed.size && new Set(evidenceIds).size === evidenceIds.length &&
-          evidenceIds.every(id => typeof id === 'string' && allowed.has(id)) &&
+          evidenceIds.every((id): id is string => typeof id === 'string' && allowed.has(id)) &&
           candidate.answer.evidenceIds.every(id => evidenceIds.includes(id))) {
           model.status = 'completed'; model.reason = null;
-          model.answer = candidate.answer; model.verification = candidate.verification;
+          model.answer = { ...candidate.answer, evidenceIds: [...evidenceIds] }; model.verification = candidate.verification;
         }
       }
     } catch (error) {
       const code = error instanceof Error ? error.message.split(':', 1)[0] : '';
       if (outer.aborted) { model.status = 'cancelled'; model.reason = 'cancelled'; }
       else if (deadline.aborted || code === 'MODEL_TIMEOUT') { model.status = 'timeout'; model.reason = 'deadline'; }
-      else if (code === 'MODEL_APPROVED_PAYLOAD_CHANGED') { model.status = 'skipped'; model.reason = 'approval-stale'; model.attempts = 0; }
+      else if (code === 'MODEL_APPROVED_PAYLOAD_CHANGED') { model.status = 'skipped'; model.reason = 'approval-stale'; }
+      else if (code === 'MODEL_CONTEXT_EXCEEDED' || code === 'MODEL_INPUT_LIMIT') { model.status = 'skipped'; model.reason = 'policy'; }
+      else if (code?.startsWith('MODEL_CREDENTIAL')) { model.status = 'skipped'; model.reason = 'credential-unavailable'; }
       else if (!['MODEL_INCOMPLETE', 'MODEL_OUTPUT_LIMIT', 'MODEL_RESPONSE_FORMAT'].includes(code!)) {
         model.status = 'unavailable'; model.reason = 'transport';
       }

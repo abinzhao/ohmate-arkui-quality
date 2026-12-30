@@ -8,19 +8,33 @@ const STOP = new Set(['the', 'and', 'for', 'with', 'this', 'that', 'how', 'what'
 /** 无模型、无索引服务：英文标识符与中文双字词相交，显式文件身份具有更高权重。 */
 function terms(text: string): Set<string> {
   const result = new Set<string>();
-  for (const word of text.toLowerCase().match(/[a-z][a-z0-9_-]+|[\p{Script=Han}]+/gu) ?? []) {
+  const normalized = text.toLowerCase().replace(/\b(api|openharmony|harmonyos)\s*(\d+(?:\.\d+)*)\b/g, (_, system, version) => {
+    result.add(system + ':' + version); return system === 'api' ? ' ' : system + ' ';
+  });
+  for (const word of normalized.match(/[a-z][a-z0-9_-]+|\d+(?:\.\d+)*|[\p{Script=Han}]+/gu) ?? []) {
     const items = /\p{Script=Han}/u.test(word)
       ? Array.from({ length: Math.max(0, word.length - 1) }, (_, i) => word.slice(i, i + 2)) : [word];
     for (const item of items) if (!STOP.has(item)) result.add(item);
   }
   return result;
 }
-export function matchContext(query: MemoryQuery | undefined, text: string, files: string[] = []): ContextMatch {
-  if (!query) return { score: 1, terms: [] };
+export function matchContext(query: MemoryQuery | undefined, text: string, files: string[] = [], requireApplicable = false): ContextMatch {
+  if (!query) return { score: requireApplicable ? 0 : 1, terms: [] };
   const requested = terms((query.prompt ?? '').slice(0, 16000)), available = terms(text.slice(0, 16000));
   const matched = [...requested].filter(term => available.has(term)).sort().slice(0, 24);
   const bound = (query.files ?? []).filter(file => files.includes(file)).slice(0, 64);
-  return { score: matched.length + bound.length * 12, terms: [...bound.map(file => `file:${file}`), ...matched] };
+  const agrees = (prefix: string) => {
+    const a = [...requested].filter(t => t.startsWith(prefix)), b = [...available].filter(t => t.startsWith(prefix));
+    return !b.length || (!requireApplicable && !a.length) || a.some(t => b.includes(t));
+  };
+  const systemMismatch = requested.has('harmonyos') && !requested.has('openharmony') && available.has('openharmony') && !available.has('harmonyos') ||
+    requested.has('openharmony') && !requested.has('harmonyos') && available.has('harmonyos') && !available.has('openharmony');
+  const systems = ['harmonyos', 'openharmony'].filter(name => available.has(name));
+  const systemKnown = !requireApplicable || !systems.length || systems.some(name => requested.has(name));
+  const compatible = systemKnown && !systemMismatch && ['api:', 'harmonyos:', 'openharmony:'].every(agrees);
+  if (requireApplicable && !compatible) return { score: 0, terms: [] };
+  const relevant = compatible ? matched : [];
+  return { score: relevant.length + bound.length * 12, terms: [...bound.map(file => `file:${file}`), ...relevant] };
 }
 export function queryIdentity(query: MemoryQuery | undefined): string {
   return stableHash({ prompt: query?.prompt ?? '', files: [...new Set(query?.files ?? [])].sort() });

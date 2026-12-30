@@ -275,5 +275,18 @@
     "hmos-multidevice-avoid-areas/references/bug-fix-cases.md -> ../../../code/all-cases/entry/src/main/ets/cases/device-avoid-areas/screen-listener-timing-issue/",
     "hmos-multidevice-avoid-areas/references/keyboard_handling.md -> ../assets/KeyboardManager.ets",
     "hmos-multidevice-natural-orientation/references/orientation_adaptation.md -> ./case_example.md"
-  ]
+  ],
+  "linkReview": {
+    "reviewedOn": "2026-12-30",
+    "revision": "5703b9953a51347a518aa16b2ecc1db6fa502005c70f52c5858beca6b11f31a3",
+    "scope": "HarmonyOS API20–26 项目参考；OpenHarmony 依发行版和 SysCap 单独核对。替代资料不等于设备验证。",
+    "dispositions": {
+      "hmos-apifault-analysis/references/report_template.md -> {url}": {"status":"retired","reason":"报告模板留给作者填写的来源地址，不是可访问的证据。"},
+      "hmos-arkui-mvvm-pattern/references/mvvm-scenario-development_v1.md -> ./mvvm-scenario-development_V2.md": {"status":"alternative","replacement":"hmos-arkui-mvvm-pattern/references/mvvm-scenario-development_v2.md","reason":"固定快照实际文件使用小写 v2。"},
+      "hmos-cppcrash-analysis/references/libuv.md -> uv_handle_t*": {"status":"retired","reason":"这是参数类型，不是相对文件；参见同页接口说明。"},
+      "hmos-multidevice-avoid-areas/references/bug-fix-cases.md -> ../../../code/all-cases/entry/src/main/ets/cases/device-avoid-areas/screen-listener-timing-issue/": {"status":"alternative","replacement":"hmos-multidevice-avoid-areas/references/bug-fix-cases.md","reason":"外部示例目录未导入，同页案例 10、12 保留时序、修复和检查条件。"},
+      "hmos-multidevice-avoid-areas/references/keyboard_handling.md -> ../assets/KeyboardManager.ets": {"status":"alternative","replacement":"hmos-multidevice-avoid-areas/assets/KeyboardAvoidanceExample.ets","reason":"本快照的键盘避让替代示例；不承诺缺失管理器的接口。"},
+      "hmos-multidevice-natural-orientation/references/orientation_adaptation.md -> ./case_example.md": {"status":"alternative","replacement":"hmos-multidevice-natural-orientation/references/bug-fix-cases.md","reason":"离线案例集包含折叠屏、分屏和视频方向复原的实际场景。"}
+    }
+  }
 }

@@ -12,6 +12,8 @@ export interface ApiDeprecationCatalog {
   modules: Map<string, Map<string, DeprecatedSymbol>>;
   /** Kit module -> imported binding -> source @ohos module. */
   kitBindings: Map<string, Map<string, string>>;
+  /** Void-only callback signatures on the default SDK class. Other overloads are not inferred. */
+  defaultVoidCallbacks: Map<string, { name: string; methods: Set<string> }>;
   missing: string[];
   /** Kit modules without a declaration; recorded as a metric, not a hard gap. */
   unresolved: string[];
@@ -88,7 +90,8 @@ export async function loadApiDeprecations(parser: ArkParser, sources: AstNode[],
 export async function loadApiDeprecationsForImports(parser: ArkParser, imports: ImportSummary[], signal?: AbortSignal,
   observed?: { api?: ScanSdkFile[] }): Promise<ApiDeprecationCatalog> {
   const root = sdkEtsRoot();
-  const catalog: ApiDeprecationCatalog = { modules: new Map(), kitBindings: new Map(), missing: [], unresolved: [], root };
+  const catalog: ApiDeprecationCatalog = { modules: new Map(), kitBindings: new Map(), defaultVoidCallbacks: new Map(),
+    missing: [], unresolved: [], root };
   const wanted = new Set<string>(), kits = new Set<string>(), kitUses = new Map<string, Set<string>>();
   for (const { specifier, bindings } of imports) {
     if (moduleOf(specifier)) wanted.add(specifier);
@@ -132,6 +135,19 @@ export async function loadApiDeprecationsForImports(parser: ArkParser, imports: 
     if (ast.parseDiagnostics.length) { catalog.unresolved.push(`${snapshot.file} 无法解析`); continue; }
     const symbols = collect(parser, ast, snapshot.file);
     if (symbols.size) catalog.modules.set(module, symbols);
+    const k = parser.SyntaxKind;
+    const exported = ast.statements.find((s: AstNode) => s.kind === k.ExportAssignment && !s.isExportEquals)?.expression;
+    const base = ast.statements.find((s: AstNode) => s.kind === k.ClassDeclaration && s.name &&
+      (exported?.kind === k.Identifier && exported.text === s.name.text || s.modifiers?.some((m: AstNode) => m.kind === k.DefaultKeyword)));
+    if (base) {
+      const methods = new Set<string>(), other = new Set<string>();
+      for (const member of base.members) if (member.kind === k.MethodDeclaration && member.name.kind === k.Identifier &&
+        !member.modifiers?.some((m: AstNode) => m.kind === k.StaticKeyword || m.kind === k.PrivateKeyword)) {
+        (member.type?.kind === k.VoidKeyword ? methods : other).add(member.name.text);
+      }
+      for (const name of other) methods.delete(name);
+      if (methods.size) catalog.defaultVoidCallbacks.set(module, { name: base.name.text, methods });
+    }
   }
   if (observed && !reader.missing.length) observed.api = observedSdkFiles(reader);
   return catalog;

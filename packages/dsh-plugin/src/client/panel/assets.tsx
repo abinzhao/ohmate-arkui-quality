@@ -10,6 +10,7 @@ import { createElement, useState, type ReactNode } from 'react';
 import { assetsCapturePosterPrompt, assetsPosterPrompt, assetsValidatePrompt, type AssetsForm } from '../dispatch.js';
 import { Block, Button, Card, CardHead, Chip, Empty, Field, Note, PathLink, Select, ToggleChip } from '../ui.js';
 import type { PanelApi } from './context.js';
+import { PosterValidationView } from '../poster-receipt.js';
 
 const DEVICES = ['phone', 'tablet', 'pc'] as const;
 
@@ -33,10 +34,6 @@ export function AssetsSection({ api, form, setForm }: {
     // makes the visible choice and the sent choice agree.
     if (next.length) patch({ devices: next });
   };
-  const validation = block?.validation;
-  const validationLabel = validation
-    ? validation.missing.length ? t('assets.validationFailed') : t('assets.validationPassed')
-    : undefined;
   const generate = async (): Promise<void> => {
     const existing = form.shots.trim() || form.darkShots.trim();
     const text = existing ? assetsPosterPrompt(api.lang, form) : assetsCapturePosterPrompt(api.lang, form);
@@ -51,10 +48,9 @@ export function AssetsSection({ api, form, setForm }: {
         }),
         createElement('div', { className: 'ql-meta ql-wrap' }, meta.summary),
         createElement('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-          block?.variants.length ? createElement(Chip, null, `${t('assets.variants')} ${block.variants.length}`) : null,
-          block?.exported ? createElement(Chip, null, `${t('assets.exported')} ${block.exported}`) : null,
-          validationLabel ? createElement(Chip, null, `${t('assets.validation')} ${validationLabel}`) : null,
-          validation?.missing.length ? createElement(Chip, null, `${t('assets.missing')} ${validation.missing.length}`) : null),
+          meta.counts?.variants !== undefined ? createElement(Chip, null, `${t('assets.variants')} ${meta.counts.variants}`) : null,
+          block?.exported ? createElement(Chip, null, `${t('assets.exported')} ${block.exported}`) : null),
+        createElement(PosterValidationView, { meta, t }),
         block?.variants.length
           ? createElement(Block, { title: t('assets.variants') },
             thumbnails.length
@@ -72,11 +68,6 @@ export function AssetsSection({ api, form, setForm }: {
               ...block.variants.slice(0, 10).map((variant, index) => createElement(Chip, {
                 key: `variant-${index}`, title: variant.path ?? '',
               }, `${variant.device ?? '?'} · ${variant.theme ?? '?'}`))))
-          : null,
-        validation?.missing.length
-          ? createElement(Block, { title: t('assets.missing') },
-            ...validation.missing.slice(0, 5).map((item, index) =>
-              createElement('div', { key: `m-${index}`, className: 'ql-meta ql-wrap' }, item)))
           : null,
         block?.root ? createElement(PathLink, { path: block.root, mono: true, onOpen: api.openPath }) : null)
       : createElement(Empty, { text: t('assets.empty') }),

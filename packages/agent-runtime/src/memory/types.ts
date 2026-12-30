@@ -47,6 +47,16 @@ export interface MemoryDocument {
   meta: MemoryMeta | null;
   exists: boolean;
   truncated: boolean;
+  reconciliation?: 'needed';
+  missingMarkdown?: true;
+}
+
+export interface MemoryFileReview {
+  hash: string;
+  revision: number;
+  text: string;
+  pending?: Pick<MemoryEntry, 'id' | 'text' | 'trigger' | 'supersedes'>[];
+  metadataOnly?: MemoryEntry[];
 }
 
 export interface MemoryBudget {

@@ -5,11 +5,12 @@ import { DebugPanelModel, PANEL_MODULES, PanelModule, RELATED_PAGE_SIZE } from '
 import { PanelMetrics, PanelTheme, PanelPreference, panelPreference } from './PanelTheme';
 import { PerformanceChart } from './PerformanceChart';
 import { WebDescriptor } from './WebDebug';
-import { CaptureRecord, PerformanceSample, TimingRecord } from './Performance';
+import { CaptureRecord, TimingRecord } from './Performance';
+import { metricText } from './MetricWindow';
 import { CrashCase } from './PlatformDiagnostics';
 import { InfoField } from './RuntimeInfo';
 import { DesignField } from './DesignProbe';
-import { timeText, sizeText, statusText, durationText } from './PanelLogic';
+import { timeText, sizeText, statusText, durationText, PanelListRow, panelHomeLayout, HomeLayout } from './PanelLogic';
 import { redact } from './EventStore';
 import { FieldFocusGesture } from './InputFocus';
 import { PanelTabs } from './PanelTabs';
@@ -32,9 +33,15 @@ const PANEL_PRIMARY_TEXT: Resource = $r('sys.color.font_primary');
 type PanelText = string | (() => string);
 type PanelBoolean = boolean | (() => boolean);
 type PanelChoices = string[] | (() => string[]);
+type DeviceInfoRow = PanelListRow<InfoField>;
+type StorageRecordRow = PanelListRow<StorageRow>;
+type DeviceInfoItem = RepeatItem<DeviceInfoRow>;
+type TimingItem = RepeatItem<TimingRecord>;
+type StorageRecordItem = RepeatItem<StorageRecordRow>;
+type WebPageItem = RepeatItem<WebDescriptor>;
+type PluginItem = RepeatItem<PluginDescriptor>;
 /** 请求对比的一行：数值只取自已记录的请求，不推断差异原因。 */
 interface DiffRow { label: string; base: string; current: string }
-interface MetricStats { current: number; average: number; peak: number; count: number }
 function readText(value: PanelText): string { return typeof value === 'string' ? value : value(); }
 function readBoolean(value: PanelBoolean): boolean { return typeof value === 'boolean' ? value : value(); }
 function readChoices(value: PanelChoices): string[] { return typeof value === 'function' ? value() : value; }
@@ -89,6 +96,8 @@ export struct DebugPanel {
   }
   private metrics(): PanelMetrics { return new PanelMetrics(); }
   private wide(): boolean { return this.panelWidth >= PanelTheme.wideAt; }
+  @Computed
+  get homeLayout(): HomeLayout { return panelHomeLayout(this.panelWidth, this.model.fontScale, PanelTheme.padding); }
   private hostOf(url: string): string {
     const match: RegExpMatchArray | null = url.match(/^https?:\/\/([^/]+)/);
     return match && match[1] ? match[1] : url;
@@ -236,10 +245,10 @@ export struct DebugPanel {
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
   @Builder
-  private switchRow(label: string, subtitle: PanelText, enabled: PanelBoolean, changed: (value: boolean) => void) {
+  private switchRow(label: PanelText, subtitle: PanelText, enabled: PanelBoolean, changed: (value: boolean) => void) {
     Row({ space: 10 }) {
       Column({ space: 1 }) { this.heading(label); this.note(subtitle) }.layoutWeight(1)
-      PanelSwitch({ value: readBoolean(enabled), busy: this.model.busy, label: label, changed: changed })
+      PanelSwitch({ value: readBoolean(enabled), busy: this.model.busy, label: readText(label), changed: changed })
     }.width('100%').constraintSize({ minHeight: 48 })
   }
   @Builder
@@ -302,7 +311,7 @@ export struct DebugPanel {
     if (id === 'network' && this.model.requests.length) { return String(this.model.requests.length); }
     if (id === 'logs' && this.model.logs.length) { return String(this.model.logs.length); }
     if (id === 'timeline' && this.model.crashes.length) { return String(this.model.crashes.length); }
-    if (id === 'plugins' && this.model.plugins.length) { return String(this.model.plugins.length); }
+    if (id === 'plugins' && this.model.pluginCount) { return String(this.model.pluginCount); }
     return '';
   }
   private infoValue(label: string): string {
@@ -458,9 +467,9 @@ export struct DebugPanel {
   }
 
   @Builder
-  private moduleGroup(title: string, ids: string[]) {
+  private moduleGroup(title: () => string, ids: string[]) {
     Column({ space: 1 }) {
-      Text(title).fontSize(this.metrics().labelSize).fontColor($r('sys.color.font_secondary'))
+      Text(title()).fontSize(this.metrics().labelSize).fontColor($r('sys.color.font_secondary'))
         .width('100%').padding({ left: PanelTheme.padding, top: 6, bottom: 2 })
       ForEach(PANEL_MODULES.filter((item: PanelModule) => ids.includes(item.id)), (item: PanelModule) => {
         Button({ type: ButtonType.Normal }) {
@@ -524,22 +533,22 @@ export struct DebugPanel {
       .backgroundColor($r('sys.color.comp_background_primary'))
   }
   @Builder
-  private quickEntry(id: string, title: string, symbol: Resource, click: () => void) {
+  private quickEntry(id: string, title: () => string, symbol: Resource, click: () => void) {
     Button({ type: ButtonType.Normal }) {
       Column({ space: 3 }) {
         SymbolGlyph(symbol).fontSize(18).fontColor([$r('sys.color.font_emphasize')])
-        Text(title).fontSize(11).fontColor(PANEL_PRIMARY_TEXT).maxLines(2).textAlign(TextAlign.Center)
+        Text(title()).fontSize(11).fontColor(PANEL_PRIMARY_TEXT).maxLines(2).textAlign(TextAlign.Center)
       }.width('100%').padding({ top: 5, bottom: 5 })
-    }.layoutWeight(1).constraintSize({ minHeight: 52 }).borderRadius(10)
+    }.width('100%').constraintSize({ minHeight: Math.max(52, this.model.touchTarget) }).borderRadius(10)
       .backgroundColor($r('sys.color.comp_background_primary'))
       .id('quallens.module.' + id).enabled(!this.model.busy)
-      .onClick(click).accessibilityText(title)
+      .onClick(click).accessibilityText(title())
   }
   @Builder
-  private statusCell(label: string, value: string) {
+  private statusCell(label: () => string, value: () => string) {
     Column({ space: 2 }) {
-      Text(label).fontSize(10).fontColor(Color.White).opacity(0.92).width('100%')
-      Text(value || '—').fontSize(12).fontWeight(FontWeight.Medium).fontColor(Color.White).width('100%')
+      Text(label()).fontSize(10).fontColor(Color.White).opacity(0.92).width('100%')
+      Text(value() || '—').fontSize(12).fontWeight(FontWeight.Medium).fontColor(Color.White).width('100%')
         .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
     }.layoutWeight(1).alignItems(HorizontalAlign.Start)
   }
@@ -568,24 +577,57 @@ export struct DebugPanel {
           Text(this.environmentLabel()).fontSize(18).fontWeight(FontWeight.Bold)
             .fontColor(Color.White).width('100%').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           Row({ space: this.metrics().sectionGap }) {
-            this.statusCell(this.text('会话', 'Session'), this.sessionClock())
-            this.statusCell(this.text('构建', 'Build'), this.infoValue('构建'))
-            this.statusCell(this.text('设备', 'Device'), this.infoValue('型号'))
+            this.statusCell(() => this.text('会话', 'Session'), () => this.sessionClock())
+            this.statusCell(() => this.text('构建', 'Build'), () => this.infoValue('构建'))
+            this.statusCell(() => this.text('设备', 'Device'), () => this.infoValue('型号'))
           }.width('100%')
         }.width('100%').padding(this.metrics().pagePadding).borderRadius(PanelTheme.cardRadius)
           .backgroundColor($r('sys.color.background_emphasize'))
-        Row({ space: 8 }) {
-          this.quickEntry('logs', this.text('日志', 'Logs'), $r('sys.symbol.doc_text'), () => this.model.navigate('logs'))
-          this.quickEntry('network', this.text('抓包', 'Network'), $r('sys.symbol.ohos_wifi'), () => this.model.navigate('network'))
-          this.quickEntry('performance', this.text('性能', 'Metrics'), $r('sys.symbol.waveform_path_circle'),
-            () => this.model.navigate('performance'))
-          this.quickEntry('timeline', this.text('轨迹', 'Timeline'), $r('sys.symbol.clock'), () => this.model.navigate('timeline'))
-        }.width('100%')
-        this.moduleGroup(this.text('环境与数据', 'Environment and data'), ['overview', 'environment', 'design', 'data'])
-        this.moduleGroup(this.text('工具与资料', 'Tools and resources'), ['web', 'storage', 'plugins'])
-        if (this.model.extensionList.length) { this.extensionGroup() }
-      }.padding(this.metrics().pagePadding).width('100%')
+        GridRow({ columns: this.homeLayout.shortcuts, gutter: 8 }) {
+          GridCol() {
+            this.quickEntry('logs', () => this.text('日志', 'Logs'), $r('sys.symbol.doc_text'),
+              () => this.model.navigate('logs'))
+          }
+          GridCol() {
+            this.quickEntry('network', () => this.text('抓包', 'Network'), $r('sys.symbol.ohos_wifi'),
+              () => this.model.navigate('network'))
+          }
+          GridCol() {
+            this.quickEntry('performance', () => this.text('性能', 'Metrics'), $r('sys.symbol.waveform_path_circle'),
+              () => this.model.navigate('performance'))
+          }
+          GridCol() {
+            this.quickEntry('timeline', () => this.text('轨迹', 'Timeline'), $r('sys.symbol.clock'),
+              () => this.model.navigate('timeline'))
+          }
+        }.width(this.homeLayout.shortcutWidth)
+        GridRow({ columns: this.homeLayout.groups, gutter: 12 }) {
+          GridCol() {
+            this.moduleGroup(() => this.text('环境与数据', 'Environment and data'), ['overview', 'environment', 'design', 'data'])
+          }
+          GridCol() {
+            this.moduleGroup(() => this.text('工具与资料', 'Tools and resources'), ['web', 'storage', 'plugins'])
+          }
+          if (this.model.extensionList.length) { GridCol() { this.extensionGroup() } }
+        }.width('100%').alignItems(ItemAlign.Start)
+      }.padding(this.metrics().pagePadding).width('100%').alignItems(HorizontalAlign.Start)
     }.width('100%').height('100%').scrollBar(BarState.Auto).id('quallens.home')
+  }
+  @Builder
+  private overviewInfoRow(row: DeviceInfoItem) {
+    Column({ space: 2 }) {
+      Row({ space: 10 }) {
+        Text(row.item.value.label).fontSize(this.metrics().bodySize).fontColor($r('sys.color.font_secondary'))
+          .width(92).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text(row.item.value.value || '—').fontSize(this.metrics().bodySize).fontColor(PANEL_PRIMARY_TEXT)
+          .layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+          .copyOption(CopyOptions.LocalDevice)
+      }.width('100%').alignItems(VerticalAlign.Top)
+      Text(row.item.value.source).fontSize(10).fontColor($r('sys.color.font_tertiary'))
+        .width('100%').padding({ left: 102 })
+    }.width('100%').padding({ top: 6, bottom: 6 })
+      .border({ width: { bottom: row.index < this.model.infoRows.length - 1 ? PanelTheme.divider : 0 },
+        color: $r('sys.color.comp_background_tertiary') })
   }
   @Builder
   private overview() {
@@ -601,20 +643,9 @@ export struct DebugPanel {
         this.action(this.text('导出信息', 'Export info'), () => this.model.run(() => this.model.exportText('device')))
       }
       Column() {
-        ForEach(this.model.info.fields, (field: InfoField, index: number) => {
-          Column({ space: 2 }) {
-            Row({ space: 10 }) {
-              Text(field.label).fontSize(this.metrics().bodySize).fontColor($r('sys.color.font_secondary'))
-                .width(92).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-              Text(field.value || '—').fontSize(this.metrics().bodySize).fontColor(PANEL_PRIMARY_TEXT)
-                .layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-                .copyOption(CopyOptions.LocalDevice)
-            }.width('100%').alignItems(VerticalAlign.Top)
-            Text(field.source).fontSize(10).fontColor($r('sys.color.font_tertiary'))
-              .width('100%').padding({ left: 102 })
-          }.width('100%').padding({ top: 6, bottom: 6 })
-          if (index < this.model.info.fields.length - 1) { this.rowDivider() }
-        }, (field: InfoField) => JSON.stringify(field))
+        Repeat(this.model.infoRows).each((row: DeviceInfoItem) => {
+          this.overviewInfoRow(row)
+        }).key((field: DeviceInfoRow) => field.key)
       }.width('100%')
       this.note(() => this.model.info.missing.join('\n'))
     }.groupStyle()
@@ -873,10 +904,12 @@ export struct DebugPanel {
       if (!related && this.compare) { this.comparison(record, this.compare) }
       this.headerTable(this.text('请求头', 'Request headers'), record.request.headers)
       this.note(this.text('请求体', 'Request body'))
-      StructuredValue({ text: record.request.body || this.text('（空）', '(empty)'), maxHeight: 240 })
+      StructuredValue({ english: this.model.isEnglish(), text: record.request.body || this.text('（空）', '(empty)'),
+        maxHeight: 240 })
       this.headerTable(this.text('响应头', 'Response headers'), record.response.headers)
       this.note(this.text('响应体', 'Response body'))
-      StructuredValue({ text: record.response.body || this.text('（空）', '(empty)'), maxHeight: 280 })
+      StructuredValue({ english: this.model.isEnglish(), text: record.response.body || this.text('（空）', '(empty)'),
+        maxHeight: 280 })
     }.groupStyle()
   }
   @Builder
@@ -901,7 +934,8 @@ export struct DebugPanel {
   }
   @Builder
   private network() {
-    PanelTabs({ labels: [this.text('请求', 'Requests'), this.text('模拟规则', 'Mock rules')], values: ['requests', 'mock'],
+    PanelTabs({ english: this.model.isEnglish(), target: this.model.touchTarget,
+      labels: [this.text('请求', 'Requests'), this.text('模拟规则', 'Mock rules')], values: ['requests', 'mock'],
       counts: [this.model.requests.length, this.model.mockRules.length],
       active: this.model.networkTab, change: (value: string) => { this.model.networkTab = value; } })
     if (this.model.networkTab === 'mock') {
@@ -1031,7 +1065,7 @@ export struct DebugPanel {
     Column({ space: 8 }) {
       this.note(timeText(event.timestamp) + ' · ' + event.level + ' · ' + event.kind + ' · ' + event.module)
       if (event.traceId) { this.note('Trace ' + event.traceId) }
-      StructuredValue({ text: JSON.stringify(event, null, 2), maxHeight: 320 })
+      StructuredValue({ english: this.model.isEnglish(), record: event, maxHeight: 320 })
     }.groupStyle()
   }
   @Builder
@@ -1142,32 +1176,6 @@ export struct DebugPanel {
       metric === 'native' ? this.text('Native 堆', 'Native heap') : metric === 'gfx' ? this.text('图形内存', 'Graphics memory') :
         metric === 'vss' ? 'VSS' : this.text('绘制回调', 'Draw callbacks');
   }
-  private metricValue(sample: PerformanceSample): number {
-    return this.model.chartMetric === 'cpu' ? sample.cpuPercent : this.model.chartMetric === 'pss' ? sample.pssBytes :
-      this.model.chartMetric === 'heap' ? sample.heapBytes : this.model.chartMetric === 'native' ?
-        sample.nativeHeapAllocatedBytes : this.model.chartMetric === 'gfx' ? sample.graphicsBytes :
-          this.model.chartMetric === 'vss' ? sample.vssBytes : sample.fps;
-  }
-  private metricText(value: number): string {
-    if (value < 0) { return '—'; }
-    if (this.model.chartMetric === 'cpu') { return value.toFixed(1) + '%'; }
-    if (this.model.chartMetric === 'fps') { return value.toFixed(1); }
-    return sizeText(value);
-  }
-  private metricStats(): MetricStats {
-    const latest: PerformanceSample | undefined = this.model.samples[this.model.samples.length - 1];
-    if (!latest) { return { current: -1, average: -1, peak: -1, count: 0 }; }
-    const start: number = latest.timestamp - this.model.chartWindow * 1000;
-    const values: number[] = this.model.samples
-      .filter((sample: PerformanceSample) => sample.timestamp >= start)
-      .map((sample: PerformanceSample) => this.metricValue(sample))
-      .filter((value: number) => value >= 0);
-    if (!values.length) { return { current: -1, average: -1, peak: -1, count: 0 }; }
-    let sum: number = 0;
-    for (const value of values) { sum += value; }
-    return { current: values[values.length - 1], average: sum / values.length,
-      peak: Math.max(...values), count: values.length };
-  }
   private performanceEvents(): RuntimeEvent[] {
     return this.model.events.filter((event: RuntimeEvent) =>
       ['system-APP_LAUNCH', 'system-MAIN_THREAD_JANK', 'system-SCROLL_JANK',
@@ -1176,6 +1184,15 @@ export struct DebugPanel {
   @Builder
   private performanceTab(label: string, value: string) {
     this.segment(label, () => this.perfTab === value, () => { this.perfTab = value; })
+  }
+  @Builder
+  private timingRow(row: TimingItem) {
+    Row({ space: 8 }) {
+      Text(row.item.name).fontSize(12).fontColor(PANEL_PRIMARY_TEXT).layoutWeight(1)
+        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+      Text(Math.round(row.item.durationMs) + 'ms').fontSize(11).fontColor($r('sys.color.font_secondary'))
+    }.width('100%').constraintSize({ minHeight: 40 }).padding({ left: 4, right: 4 })
+      .border({ width: { bottom: PanelTheme.divider }, color: $r('sys.color.comp_background_tertiary') })
   }
   @Builder
   private performance() {
@@ -1208,14 +1225,24 @@ export struct DebugPanel {
           this.segment(this.text('60 秒', '60 s'), () => this.model.chartWindow === 60, () => { this.model.chartWindow = 60; })
           this.segment(this.text('5 分钟', '5 min'), () => this.model.chartWindow === 300, () => { this.model.chartWindow = 300; })
         }.width('100%').padding(2).backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(8)
-        PerformanceChart({ samples: this.model.samples, metric: this.model.chartMetric, seconds: this.model.chartWindow })
+        PerformanceChart({ series: this.model.metricWindow, metric: this.model.chartMetric,
+          title: this.metricLabel(this.model.chartMetric), english: this.model.isEnglish(),
+          fontScale: this.model.fontScale })
         Row({ space: 6 }) {
-          this.metricCell(this.text('当前', 'Current'), () => this.metricText(this.metricStats().current))
-          this.metricCell(this.text('均值', 'Average'), () => this.metricText(this.metricStats().average))
-          this.metricCell(this.text('峰值', 'Peak'), () => this.metricText(this.metricStats().peak))
-          this.metricCell(this.text('样本', 'Samples'), () => String(this.metricStats().count))
+          this.metricCell(this.text('当前', 'Current'),
+            () => metricText(this.model.chartMetric, this.model.metricWindow.current))
+          this.metricCell(this.text('均值', 'Average'),
+            () => metricText(this.model.chartMetric, this.model.metricWindow.average))
+          this.metricCell(this.text('峰值', 'Peak'),
+            () => metricText(this.model.chartMetric, this.model.metricWindow.peak))
+          this.metricCell(this.text('有效样本', 'Valid samples'), () => String(this.model.metricWindow.count))
         }.width('100%')
-        Text(this.text('橙色点：采样窗口内绘制回调间隔 >50ms；曲线缺失不填零，不等同系统掉帧结论。', 'Orange dots mark gaps over 50 ms between draw callbacks. Missing samples stay blank. Gaps alone do not confirm dropped frames.'))
+        if (this.model.metricWindow.current < 0 && this.model.metricWindow.count > 0) {
+          Text(this.text('最近有效采样：', 'Last valid sample: ') + timeText(this.model.metricWindow.lastValidAt))
+            .fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
+        }
+        Text(this.text('橙点：指标有值，且本次绘制回调间隔 >50ms；缺测留白，不代表实际掉帧。',
+          'Orange: valid metric with a draw gap >50 ms. Blanks are missing data, not measured frame drops.'))
           .fontSize(10).fontColor($r('sys.color.font_tertiary')).width('100%')
       }.groupStyle()
       Flex({ wrap: FlexWrap.Wrap }) {
@@ -1258,14 +1285,9 @@ export struct DebugPanel {
           }, (event: RuntimeEvent) => event.id)
         } else if (this.perfTab === 'timings') {
           if (!this.model.timings.length) { this.emptyState(this.text('尚无宿主计时；接入方须提供明确起止点。', 'No app timings. The host must record start and end points.')) }
-          ForEach(this.model.timings, (timing: TimingRecord) => {
-            Row({ space: 8 }) {
-              Text(timing.name).fontSize(12).fontColor(PANEL_PRIMARY_TEXT).layoutWeight(1)
-                .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-              Text(Math.round(timing.durationMs) + 'ms').fontSize(11).fontColor($r('sys.color.font_secondary'))
-            }.width('100%').constraintSize({ minHeight: 40 }).padding({ left: 4, right: 4 })
-              .border({ width: { bottom: PanelTheme.divider }, color: $r('sys.color.comp_background_tertiary') })
-          }, (timing: TimingRecord, index: number) => JSON.stringify(timing) + ':' + index)
+          Repeat(this.model.timings).each((row: TimingItem) => {
+            this.timingRow(row)
+          }).key((_timing: TimingRecord, index: number) => String(this.model.timingOffset + index))
           this.note(() => this.text('会话已运行 ', 'Session elapsed: ') + Math.round((Date.now() - this.model.runtime.identity.startedAt) / 1000) +
             this.text('s（不是冷启动耗时）· 网络 ', ' s (excludes cold start timing) · Requests: ') + this.model.requests.length + this.text(' 次', ''))
         } else {
@@ -1316,12 +1338,32 @@ export struct DebugPanel {
           }), true)
         }
         Scroll() {
-          StructuredValue({ text: JSON.stringify(this.sheetCapture, null, 2), maxHeight: 300 })
+          StructuredValue({ english: this.model.isEnglish(), record: this.sheetCapture, maxHeight: 300 })
         }.width('100%').constraintSize({ maxHeight: 300 }).scrollBar(BarState.Auto)
       }.width('100%').alignItems(HorizontalAlign.Start)
     }
   }
 
+  @Builder
+  private storageRecordRow(row: StorageRecordItem) {
+    Column() {
+      Row({ space: 8 }) {
+        Text(row.item.value.key).fontSize(11).fontFamily('monospace').fontColor(PANEL_PRIMARY_TEXT)
+          .layoutWeight(3)
+          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text(row.item.value.type).fontSize(10).fontColor($r('sys.color.font_secondary')).layoutWeight(1.4)
+          .maxLines(1)
+        Text(row.item.value.value || '—').fontSize(11).fontFamily('monospace')
+          .fontColor($r('sys.color.font_secondary'))
+          .layoutWeight(3.6).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+      }.width('100%').constraintSize({ minHeight: this.metrics().controlHeight })
+        .padding({ left: 10, right: 10 })
+        .onClick(() => this.openRowDetail(row.item.value))
+        .accessibilityText(this.text('记录 ', 'Record ') + row.item.value.key + this.text('，类型 ', ', type ') +
+          row.item.value.type + this.text('，查看详情', ', view details'))
+      if (row.index < this.model.storageRows.length - 1) { this.rowDivider() }
+    }.width('100%')
+  }
   @Builder
   private resourceDetail() {
     Column({ space: 6 }) {
@@ -1357,21 +1399,9 @@ export struct DebugPanel {
       }
       this.tableHead(['Key', this.text('类型', 'Type'), this.text('值', 'Value')], [3, 1.4, 3.6])
       Column() {
-        ForEach(this.model.rows, (row: StorageRow, index: number) => {
-          Column() {
-            Row({ space: 8 }) {
-              Text(row.key).fontSize(11).fontFamily('monospace').fontColor(PANEL_PRIMARY_TEXT).layoutWeight(3)
-                .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-              Text(row.type).fontSize(10).fontColor($r('sys.color.font_secondary')).layoutWeight(1.4).maxLines(1)
-              Text(row.value || '—').fontSize(11).fontFamily('monospace').fontColor($r('sys.color.font_secondary'))
-                .layoutWeight(3.6).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-            }.width('100%').constraintSize({ minHeight: this.metrics().controlHeight })
-              .padding({ left: 10, right: 10 })
-              .onClick(() => this.openRowDetail(row))
-              .accessibilityText(this.text('记录 ', 'Record ') + row.key + this.text('，类型 ', ', type ') + row.type + this.text('，查看详情', ', view details'))
-            if (index < this.model.rows.length - 1) { this.rowDivider() }
-          }.width('100%')
-        }, (row: StorageRow) => JSON.stringify(row))
+        Repeat(this.model.storageRows).each((row: StorageRecordItem) => {
+          this.storageRecordRow(row)
+        }).key((row: StorageRecordRow) => row.key)
       }.width('100%').backgroundColor($r('sys.color.comp_background_primary'))
         .borderRadius(PanelTheme.cardRadius).clip(true)
       if (!this.model.rows.length && !this.model.loadingRows) { this.emptyState(this.text('没有匹配记录', 'No matching records')) }
@@ -1467,7 +1497,7 @@ export struct DebugPanel {
           .accessibilityText(this.text('复制记录值', 'Copy record value'))
       }.width('100%')
       Scroll() {
-        StructuredValue({ text: this.dialogRow?.value || '—', maxHeight: 300 })
+        StructuredValue({ english: this.model.isEnglish(), text: this.dialogRow?.value || '—', maxHeight: 300 })
       }.width('100%').constraintSize({ maxHeight: 300 }).scrollBar(BarState.Auto)
       Row({ space: 6 }) {
         if (this.canWrite()) {
@@ -1568,6 +1598,36 @@ export struct DebugPanel {
     return this.model.webs.find((item: WebDescriptor) => item.id === this.model.webId);
   }
   @Builder
+  private webEntryRow(row: WebPageItem) {
+    Column({ space: 6 }) {
+      this.switchRow(() => row.item.label, () => this.statusLabel(row.item.status) +
+        (row.item.enabled && !row.item.ready ? this.text(' · 页面未就绪', ' · Page not ready') : '') +
+        (row.item.enabled && !row.item.active ? this.text(' · 采集未启用', ' · Capture off') : '') +
+        (row.item.error ? ' · ' + row.item.error : '') +
+        (!row.item.enabled ? this.text(' · 未启用日志转发', ' · Log forwarding off') : ''), () => row.item.enabled,
+        (value: boolean) => this.model.run(async () => {
+          await this.model.runtime.web.configure(row.item.id, value, row.item.selectedPage,
+            this.preference.webConsole);
+        }))
+      if (row.item.enabled) {
+        this.code(() => row.item.page || this.text('等待页面加载', 'Waiting for page load'))
+        this.choices(() => [''].concat(this.model.runtime.web.pages(row.item.id)), () => row.item.selectedPage,
+          (page: string) => this.model.run(async () => {
+            await this.model.runtime.web.configure(row.item.id, row.item.enabled, page, this.preference.webConsole);
+          }))
+        Flex({ wrap: FlexWrap.Wrap }) {
+          this.action(this.text('详情', 'Details'), () => this.model.openWeb(row.item.id), true)
+          this.action(this.text('重新注入', 'Inject again'), () => this.model.run(async () => {
+            await this.model.runtime.web.configure(row.item.id, row.item.enabled, row.item.selectedPage,
+              this.preference.webConsole);
+            this.model.notify(this.text('已重新注入 Web 调试', 'Web debugger injected again'));
+          }))
+        }
+      }
+      if (row.item.error) { this.note(() => row.item.error) }
+    }.groupStyle()
+  }
+  @Builder
   private webList() {
     Column({ space: 8 }) {
       this.switchRow(this.text('页面内 vConsole', 'In-page vConsole'), this.text('关闭时仅转发控制台日志，不加载控制台 UI', 'When off, console logs still forward without loading the console.'), () => this.preference.webConsole,
@@ -1575,33 +1635,9 @@ export struct DebugPanel {
       this.note(this.text('仅宿主登记的 HTTP(S) 顶层页面；点击页面进入专项调试。', 'Only HTTP(S) main pages registered by the host. Select a page to debug it.'))
     }.groupStyle()
     if (!this.model.webs.length) { this.note(this.text('尚未注册 ArkWeb。宿主需转发页面和 SPA 导航边界。', 'No ArkWeb registration. The host must report page and SPA navigation.')) }
-    ForEach(this.model.webs, (web: WebDescriptor) => {
-      Column({ space: 6 }) {
-        this.switchRow(web.label, this.statusLabel(web.status) +
-          (web.enabled && !web.ready ? this.text(' · 页面未就绪', ' · Page not ready') : '') +
-          (web.enabled && !web.active ? this.text(' · 采集未启用', ' · Capture off') : '') +
-          (web.error ? ' · ' + web.error : '') +
-          (!web.enabled ? this.text(' · 未启用日志转发', ' · Log forwarding off') : ''), web.enabled,
-          (value: boolean) => this.model.run(async () => {
-            await this.model.runtime.web.configure(web.id, value, web.selectedPage, this.preference.webConsole);
-          }))
-        if (web.enabled) {
-          this.code(web.page || this.text('等待页面加载', 'Waiting for page load'))
-          this.choices([''].concat(this.model.runtime.web.pages(web.id)), () => web.selectedPage,
-            (page: string) => this.model.run(async () => {
-              await this.model.runtime.web.configure(web.id, web.enabled, page, this.preference.webConsole);
-            }))
-          Flex({ wrap: FlexWrap.Wrap }) {
-            this.action(this.text('详情', 'Details'), () => this.model.openWeb(web.id), true)
-            this.action(this.text('重新注入', 'Inject again'), () => this.model.run(async () => {
-              await this.model.runtime.web.configure(web.id, web.enabled, web.selectedPage, this.preference.webConsole);
-              this.model.notify(this.text('已重新注入 Web 调试', 'Web debugger injected again'));
-            }))
-          }
-        }
-        if (web.error) { this.note(web.error) }
-      }.groupStyle()
-    }, (web: WebDescriptor) => JSON.stringify(web))
+    Repeat(this.model.webs).each((row: WebPageItem) => {
+      this.webEntryRow(row)
+    }).key((web: WebDescriptor) => web.id)
   }
   @Builder
   private webInfoRow(label: string, value: string) {
@@ -1654,7 +1690,7 @@ export struct DebugPanel {
         this.action(this.text('执行脚本', 'Run script'), () => this.model.evaluateWeb())
         if (this.model.webEvalResult) {
           this.note(this.text('执行结果', 'Script output'))
-          StructuredValue({ text: this.model.webEvalResult, maxHeight: 200 })
+          StructuredValue({ english: this.model.isEnglish(), text: this.model.webEvalResult, maxHeight: 200 })
         }
       } else {
         this.note(this.text('宿主未授权任意脚本执行；仅支持固定 DOM/存储读取。', 'The host permits predefined DOM and storage reads only.'))
@@ -1729,7 +1765,9 @@ export struct DebugPanel {
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         this.action(this.text('刷新', 'Refresh'), () => this.model.refreshWebInfo())
       }.width('100%')
-      PanelTabs({ labels: [this.text('概览', 'Overview'), this.text('控制台', 'Console'), 'DOM', this.text('存储', 'Storage'), this.text('网络', 'Network')],
+      PanelTabs({ english: this.model.isEnglish(), target: this.model.touchTarget,
+        labels: [this.text('概览', 'Overview'), this.text('控制台', 'Console'), 'DOM', this.text('存储', 'Storage'),
+          this.text('网络', 'Network')],
         values: ['overview', 'console', 'dom', 'storage', 'network'], counts: [0, 0, this.model.webDom.length,
           this.model.webStorage.length + this.model.webCookies.length, 0],
         wrap: true, active: this.model.webTab, change: (value: string) => {
@@ -1785,7 +1823,8 @@ export struct DebugPanel {
       }.groupStyle()
     } else {
       Column({ space: 6 }) {
-        PanelTabs({ labels: [this.text('轨迹', 'Trace'), this.text('系统 Crash', 'System crashes')], values: ['trace', 'crash'],
+        PanelTabs({ english: this.model.isEnglish(), target: this.model.touchTarget,
+          labels: [this.text('轨迹', 'Trace'), this.text('系统 Crash', 'System crashes')], values: ['trace', 'crash'],
           counts: [this.model.timeline().length, this.model.replay ? (this.model.replay.faultText ? 1 : 0) : this.model.crashes.length],
           active: this.model.timelineTab, change: (value: string) => { this.model.timelineTab = value; } })
         if (this.model.timelineTab === 'trace') { this.traceTab() } else { this.crashTab() }
@@ -1976,31 +2015,41 @@ export struct DebugPanel {
     }
   }
   @Builder
+  private pluginEntryRow(row: PluginItem) {
+    Column({ space: 6 }) {
+      this.heading(() => row.item.label)
+      this.note(() => row.item.id + ' · ' + row.item.status + this.text('\n权限：', '\nPermissions: ') +
+        row.item.permissions.join(', '))
+      if (row.item.error) { this.code(() => row.item.error) }
+      Flex({ wrap: FlexWrap.Wrap }) {
+        this.action(this.text('打开', 'Open'), () => this.model.run(() => this.model.showPlugin(row.item.id)), true)
+        if (row.item.status === 'failed') {
+          this.action(this.text('重试初始化', 'Retry initialization'),
+            () => this.model.run(() => this.model.runtime.plugins.retry(row.item.id)))
+        }
+        this.actionDanger(this.text('停用', 'Disable'), () => this.model.run(async () => {
+          const plugin = row.item;
+          const reason = this.text('注销 ', 'Unregister ') + plugin.label + this.text(' 并释放其资源；下次启动由宿主重新注册。',
+            ' and release its resources. The host registers it at the next launch.');
+          if (await this.model.confirm(this.text('停用模块', 'Disable extension'), reason)) {
+            await this.model.runtime.plugins.unregister(plugin.id);
+          }
+        }))
+      }
+    }.groupStyle()
+  }
+  @Builder
   private plugins() {
     if (this.model.selectedPlugin) {
       Column({ space: 8 }) {
-        StructuredValue({ text: this.model.pluginContent || this.text('模块未返回内容，检查模块状态', 'No content from the extension. Check its status.'), maxHeight: 400 })
+        StructuredValue({ english: this.model.isEnglish(), maxHeight: 400,
+          text: this.model.pluginContent || this.text('模块未返回内容，检查模块状态', 'No content. Check the extension status.') })
       }.groupStyle()
     } else {
       this.note(this.text('进程内接口隔离；异常模块可重试，同步死循环与进程崩溃不在隔离范围内。', 'Failed extensions can be retried. The in-process API cannot isolate synchronous infinite loops or process crashes.'))
-      ForEach(this.model.plugins, (plugin: PluginDescriptor) => {
-        Column({ space: 6 }) {
-          this.heading(plugin.label)
-          this.note(plugin.id + ' · ' + plugin.status + this.text('\n权限：', '\nPermissions: ') + plugin.permissions.join('，'))
-          if (plugin.error) { this.code(plugin.error) }
-          Flex({ wrap: FlexWrap.Wrap }) {
-            this.action(this.text('打开', 'Open'), () => this.model.run(() => this.model.showPlugin(plugin.id)), true)
-            if (plugin.status === 'failed') {
-              this.action(this.text('重试初始化', 'Retry initialization'), () => this.model.run(async () => { await this.model.runtime.plugins.retry(plugin.id); }))
-            }
-            this.actionDanger(this.text('停用', 'Disable'), () => this.model.run(async () => {
-              if (await this.model.confirm(this.text('停用模块', 'Disable extension'), this.text('注销 ', 'Unregister ') + plugin.label + this.text(' 并释放其资源；下次启动由宿主重新注册。', ' and release its resources. The host registers it at the next launch.'))) {
-                await this.model.runtime.plugins.unregister(plugin.id);
-              }
-            }))
-          }
-        }.groupStyle()
-      }, (plugin: PluginDescriptor) => JSON.stringify(plugin))
+      Repeat(this.model.plugins).each((row: PluginItem) => {
+        this.pluginEntryRow(row)
+      }).key((plugin: PluginDescriptor) => plugin.id)
       if (!this.model.plugins.length) { this.emptyState(this.text('暂无注册扩展', 'No extensions registered')) }
     }
   }
@@ -2173,8 +2222,7 @@ export struct DebugPanel {
       .onAreaChange((_previous: Area, current: Area) => {
         const width: number = typeof current.width === 'number' ? current.width : 0;
         const next: number = Math.round(width);
-        if (next > 0 && (Math.abs(next - this.panelWidth) >= 8 ||
-          (next >= PanelTheme.wideAt) !== this.wide())) { this.panelWidth = next; }
+        if (next > 0 && next !== this.panelWidth) { this.panelWidth = next; }
       })
       .bindSheet(this.sheetMode.length > 0, this.panelSheet(), {
         height: this.sheetMode === 'logs-settings' ? SheetSize.MEDIUM : SheetSize.LARGE, dragBar: true, showClose: true,

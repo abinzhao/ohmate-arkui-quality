@@ -72,11 +72,13 @@ object AgentConfigCodec {
         val global = result.getAsJsonObject("globalMemory")
         val project = result.getAsJsonObject("projectMemory")
         fun field(group: JsonObject?, key: String) = group?.get(key)?.takeUnless { it.isJsonNull }?.asString.orEmpty()
-        val displayed = field(project, "text").ifEmpty { base.memory }
+        val storedText = field(project, "text")
+        val displayed = if (project?.get("exists")?.asBoolean == true) storedText else storedText.ifEmpty { base.memory }
         return base.copy(contextStatus = result.getAsJsonObject("memory")?.deepCopy(),
             globalMemory = field(global, "text"), globalMemoryHash = field(global, "hash"),
             globalMemoryPath = field(global, "path"), projectMemoryPath = field(project, "path"),
-            memory = displayed, loadedProjectMemory = displayed)
+            memory = displayed, loadedProjectMemory = displayed, projectMemoryHash = Protocol.hash(storedText),
+            projectMemoryRevision = project?.get("meta")?.takeIf { it.isJsonObject }?.asJsonObject?.get("revision")?.asLong ?: 0L)
     }
     fun encode(options: QualLensPreferences.Options): JsonObject {
         QualLensPreferences.validate(options)
@@ -118,6 +120,9 @@ object AgentConfigCodec {
             addProperty("operation", "settings.save")
             if (changes.size() != 0) add("project", JsonObject().apply {
                 addProperty("expectedRevision", options.revision); add("changes", changes)
+                if (changes.has("memory.text") && options.projectMemoryHash.isNotEmpty()) add("expectedMemory", JsonObject().apply {
+                    addProperty("hash", options.projectMemoryHash); addProperty("revision", options.projectMemoryRevision)
+                })
             })
             if ((options.globalMemoryHash.isNotEmpty() || options.globalMemory.isNotEmpty()) &&
                 Protocol.hash(options.globalMemory) != options.globalMemoryHash) {

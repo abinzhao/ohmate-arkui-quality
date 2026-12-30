@@ -1,6 +1,6 @@
 # QualLens IDE 插件使用指南
 
-以下适用于 QualLens 0.8.7 正式版。DevEco Studio 261.* / 262.* 已声明兼容，262 实机验证待补。
+以下适用于 QualLens 0.8.8 正式版。DevEco Studio 261.* / 262.* 已声明兼容，262 实机验证待补。
 
 ## 目录
 
@@ -21,13 +21,13 @@
 
 ## 1. 安装与升级
 
-0.8.7 已在 [JetBrains Marketplace Stable](https://plugins.jetbrains.com/plugin/36714) 上架。在 DevEco **Settings → Plugins → Marketplace** 搜索 **QualLens** 并安装，然后重启 DevEco Studio；若宿主暂时搜索不到，请使用[正式发行 ZIP](README.md#获取发行文件)。
+在 [JetBrains Marketplace Stable](https://plugins.jetbrains.com/plugin/36714) 查看 0.8.8 是否已公开。在 DevEco **Settings → Plugins → Marketplace** 搜索 **QualLens** 并安装，然后重启 DevEco Studio；若宿主暂时搜索不到，请使用[正式发行 ZIP](README.md#获取发行文件)。
 
 也可以从本地发行 ZIP 安装：
 
 1. 打开 DevEco Studio。
 2. 进入 **Settings → Plugins → Install Plugin from Disk**。
-3. 选择 `quallens-deveco-plugin-0.8.7.zip`。
+3. 选择 `quallens-deveco-plugin-0.8.8.zip`。
 4. 重启 DevEco Studio。
 5. 打开一个 HarmonyOS 工程，在右侧或底部工具窗口中找到 **QualLens**。
 
@@ -46,6 +46,8 @@
 - QualLens 不修改全局 PATH、npm、Studio 或 SDK；安装依赖前会展示计划和审批。
 
 ## 3. 首页
+
+窄工具窗中，当前文件名会缩略显示。将指针停在名称上可查看全名，「检查当前文件」仍可直接使用。
 
 首页按七个任务组织：
 

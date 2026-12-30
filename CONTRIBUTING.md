@@ -60,12 +60,18 @@ pnpm release:all --apply         # 只执行匹配准备回执的 AtomGit 与公
 
 1. 每个提交只做一件可解释的事，提交信息说明“为什么改”而不是只列文件。
 2. 不提交凭据、证书、私钥、设备序列号、真实用户日志、`.env` 或本机绝对路径。
-3. 修改共享契约时同步 IDE、CLI、Bridge、Hvigor 插件和验证代码。
+3. 修改共享契约时沿实际调用链核对 CLI、IDE、DSH、Bridge、Hvigor、Agent、Skill、记忆和验证代码，在 PR 中勾选受影响的直接消费者。
 4. 新增规则时附正例、反例、适用版本和证据不足场景。
 5. 修改 UI 时说明受影响的宽度、字号、主题和验证方式；编译通过不等于 UI 通过。
 6. 不删除测试、不放宽断言、不关闭检查来制造通过。
 
 规则复现最少记录：规则 ID、合成的正例和反例、预期与实际的文件及行列、产品与 SDK API、扫描范围、命令及退出码。环境不齐时保留缺证结果；新增告警和位置准确率分别验收。
+
+例如，共用规则同时改变 CLI 输出、DSH 卡片和 IDE 定位时，在 [PR 模板](.github/PULL_REQUEST_TEMPLATE.md) 勾选三端，并分别填写回执：CLI 的规则与行列、DSH 对同一报告的展示、IDE 的跳转结果。没有宿主或设备就填「未验」及原因，不拿 CLI 结果代替。
+
+报告问题使用已有的[缺陷表单](.github/ISSUE_TEMPLATE/bug_report.yml)，提出改进使用[建议表单](.github/ISSUE_TEMPLATE/feature_request.yml)。是否提交由贡献者决定，只摘录脱敏、可复现的内容，不上传本机原始见证。
+
+本地交接单文件扫描时，可在工程根运行 `quallens scan --file 'entry/src/main/ets/pages/Index.ets' --archive --report-format markdown --output .quallens/review.md`，替换成实际文件；工程扫描省略 `--file`，多产品工程加原 `--product`。输出必须使用新文件名。只摘录末尾「本地整改草稿」交接，不发送整份报告。接手人按草稿复跑后填入新 runId 和实际退出码，对照范围指纹、规则、位置及缺口；标为「待补」的参数先向报告持有人确认。
 
 ## 提交签名
 

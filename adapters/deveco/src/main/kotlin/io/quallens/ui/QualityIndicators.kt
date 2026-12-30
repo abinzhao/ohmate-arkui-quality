@@ -275,8 +275,29 @@ internal class QualityCoveragePanel : JPanel(BorderLayout(0, JBUI.scale(5))) {
         }
         val scope = run.getAsJsonArray("scope")
         val missing = run.getAsJsonArray("missing")
+        val facts = ReportReading.read(run)
+        fun label(key: String): String = when (key) {
+            "current-file" -> WorkbenchText.text("当前文件", "Current file")
+            "project" -> WorkbenchText.text("工程", "Project")
+            "changed" -> WorkbenchText.text("变更文件", "Changed files")
+            "completed" -> WorkbenchText.text("已完成", "Completed")
+            "cancelled" -> WorkbenchText.text("已取消", "Cancelled")
+            "failed" -> WorkbenchText.text("失败", "Failed")
+            "running" -> WorkbenchText.text("运行中", "Running")
+            "queued" -> WorkbenchText.text("排队中", "Queued")
+            "incomplete", "partial" -> WorkbenchText.text("部分", "Partial")
+            "complete" -> WorkbenchText.text("完整", "Complete")
+            "not-run" -> WorkbenchText.text("未执行", "Not run")
+            "verified" -> WorkbenchText.text("已验证", "Verified")
+            "stale" -> WorkbenchText.text("已过期", "Stale")
+            else -> WorkbenchText.text("未知", "Unknown")
+        }
         reading.foreground = WorkbenchStyles.text
         reading.text = listOf(
+            WorkbenchText.text("范围：", "Scope: ") + label(facts.scope) +
+                WorkbenchText.text(" · 执行：", " · Execution: ") + label(facts.execution) +
+                WorkbenchText.text(" · 覆盖：", " · Coverage: ") + label(facts.coverage) +
+                WorkbenchText.text(" · 复验：", " · Verification: ") + label(facts.verification),
             WorkbenchText.text(
                 "范围 ${scope?.size() ?: 0} 项 · 缺失 ${missing?.size() ?: 0} 项",
                 "Scope ${scope?.size() ?: 0} items · Missing ${missing?.size() ?: 0} items"),

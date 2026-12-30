@@ -5,10 +5,17 @@ export class JsonNode {
   key: string = '';
   kind: JsonValueKind = 'null';
   preview: string = '';
+  childCount: number = 0;
   valueText: string = '';
   depth: number = 0;
   expandable: boolean = false;
   children: JsonNode[] = [];
+}
+
+export function jsonNodePreview(node: JsonNode, english: boolean): string {
+  if (node.kind !== 'array' && node.kind !== 'object') { return node.preview; }
+  const prefix = node.kind === 'array' ? '[…] ' : '{…} ';
+  return prefix + node.childCount + (english ? node.childCount === 1 ? ' item' : ' items' : ' 项');
 }
 
 class ParseState {
@@ -67,7 +74,8 @@ export class JsonOutline {
     if (Array.isArray(value)) {
       node.kind = 'array';
       const items = value as Object[];
-      node.preview = '[…] ' + items.length + ' 项';
+      node.childCount = items.length;
+      node.preview = jsonNodePreview(node, false);
       node.expandable = items.length > 0 && depth < state.maxDepth;
       if (depth >= state.maxDepth) { state.truncated = true; return node; }
       const limit = Math.min(items.length, 300);
@@ -81,7 +89,8 @@ export class JsonOutline {
       node.kind = 'object';
       const record = value as Record<string, Object | null>;
       const keys = Object.keys(record);
-      node.preview = '{…} ' + keys.length + ' 项';
+      node.childCount = keys.length;
+      node.preview = jsonNodePreview(node, false);
       node.expandable = keys.length > 0 && depth < state.maxDepth;
       if (depth >= state.maxDepth) { state.truncated = true; return node; }
       const limit = Math.min(keys.length, 300);
@@ -120,7 +129,7 @@ export class JsonOutline {
     return result;
   }
 
-  flatten(expanded: string[], query: string): JsonNode[] {
+  flatten(expanded: string[], query: string, english: boolean = false): JsonNode[] {
     const result: JsonNode[] = [];
     if (!this.root) { return result; }
     const term = query.trim().toLowerCase();
@@ -137,7 +146,7 @@ export class JsonOutline {
     }
     const matched: Set<string> = new Set();
     const collect = (node: JsonNode): void => {
-      if (node.key.toLowerCase().includes(term) || node.preview.toLowerCase().includes(term) ||
+      if (node.key.toLowerCase().includes(term) || jsonNodePreview(node, english).toLowerCase().includes(term) ||
         node.valueText.toLowerCase().includes(term)) { matched.add(node.path); }
       node.children.forEach((child: JsonNode) => collect(child));
     };

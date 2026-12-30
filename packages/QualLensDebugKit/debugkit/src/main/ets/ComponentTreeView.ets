@@ -5,6 +5,20 @@ import { PanelTabs } from './PanelTabs';
 import { HeaderEntry, StateSample } from './RuntimeTypes';
 import { timeText } from './PanelLogic';
 
+@Builder
+function treeToolButton(model: DebugPanelModel, id: string, label: () => string, action: () => void, selected: () => boolean,
+  primary: boolean = false) {
+  Button({ type: ButtonType.Normal }) {
+    Text(label()).fontSize(13).textAlign(TextAlign.Center)
+      .fontColor(primary || selected() ? Color.White : $r('sys.color.font_primary'))
+  }.constraintSize({ minWidth: model.touchTarget, minHeight: model.touchTarget, maxWidth: '100%' })
+    .padding({ left: 10, right: 10, top: 4, bottom: 4 }).borderRadius(8).margin({ right: 4, bottom: 4 })
+    .backgroundColor(primary || selected() ? $r('sys.color.background_emphasize') :
+      $r('sys.color.comp_background_tertiary'))
+    .id('quallens.tree.' + id).enabled(!model.busy).onClick(action)
+    .accessibilityText(label()).accessibilitySelected(selected())
+}
+
 /** 组件结构：折叠树、快速/完整读取、属性/样式/布局与宿主登记的数据流。 */
 @ComponentV2
 export struct ComponentTreeView {
@@ -12,7 +26,7 @@ export struct ComponentTreeView {
   @Local auto: boolean = false;
   @Local timer: number = -1;
 
-  aboutToDisappear(): void { this.stopAuto(); }
+  aboutToDisappear(): void { this.setAuto(false); }
   private stopAuto(): void {
     if (this.timer >= 0) { clearInterval(this.timer); this.timer = -1; }
   }
@@ -20,53 +34,113 @@ export struct ComponentTreeView {
     this.auto = value;
     this.stopAuto();
     if (value) {
-      this.timer = setInterval(() => {
-        if (this.model.opened && !this.model.busy && !this.model.componentDetail) { this.model.inspect(); }
+      const timer: number = setInterval(() => {
+        if (this.timer !== timer || !this.model.opened || this.model.busy || this.model.componentDetail) { return; }
+        if (this.model.module === 'data' && this.model.dataTab === 'components') { this.model.inspect(); }
       }, 1000);
+      this.timer = timer;
     }
   }
   private indent(depth: number): number { return Math.min(depth, 8) * 8; }
   @Builder
-  private treeRow(node: ComponentRecord) {
+  private treeRow(row: RepeatItem<ComponentRecord>) {
     Row({ space: 2 }) {
-      Row().width(this.indent(node.depth)).height(1)
-      if (node.childrenCount > 0) {
+      Row().width(this.indent(row.item.depth)).height(1)
+      if (row.item.childrenCount > 0) {
         Button({ type: ButtonType.Normal }) {
           SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([$r('sys.color.font_secondary')])
-            .rotate({ angle: this.model.componentExpanded.includes(node.uniqueId) ? 90 : 0 })
-        }.width(44).height(44).padding(0).borderRadius(8).backgroundColor(Color.Transparent)
-          .onClick(() => this.model.toggleComponent(node.uniqueId))
-          .accessibilityText((this.model.componentExpanded.includes(node.uniqueId) ? this.model.label('折叠 ', 'Collapse ') : this.model.label('展开 ', 'Expand ')) + node.type)
+            .rotate({ angle: this.model.componentExpanded.includes(row.item.uniqueId) ? 90 : 0 })
+        }.width(this.model.touchTarget).height(this.model.touchTarget).padding(0).borderRadius(8)
+          .backgroundColor(Color.Transparent)
+          .onClick(() => this.model.toggleComponent(row.item.uniqueId))
+          .accessibilitySelected(this.model.componentExpanded.includes(row.item.uniqueId))
+          .accessibilityText((this.model.componentExpanded.includes(row.item.uniqueId) ?
+            this.model.label('折叠 ', 'Collapse ') : this.model.label('展开 ', 'Expand ')) + row.item.type)
       } else {
-        Row().width(44).height(1)
+        Row().width(this.model.touchTarget).height(1)
       }
+      Button({ type: ButtonType.Normal }) {
       Row({ space: 6 }) {
       Column({ space: 1 }) {
         Row({ space: 4 }) {
-          Text(node.type).fontSize(12).fontColor($r('sys.color.font_primary')).maxLines(1)
+          Text(row.item.type).fontSize(12).fontColor($r('sys.color.font_primary')).maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-          if (node.componentId) {
-            Text('#' + node.componentId).fontSize(9).fontColor($r('sys.color.font_tertiary')).maxLines(1)
+          if (row.item.componentId) {
+            Text('#' + row.item.componentId).fontSize(12).fontColor($r('sys.color.font_secondary')).maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
         }.width('100%')
-        Text(node.uniqueId + ' · ' + node.width.toFixed(1) + '×' + node.height.toFixed(1) + 'vp' +
-          (node.visible ? '' : this.model.label(' · 隐藏', ' · Hidden'))).fontSize(9).fontColor($r('sys.color.font_secondary')).maxLines(1)
+        Text(row.item.uniqueId + ' · ' + row.item.width.toFixed(1) + '×' + row.item.height.toFixed(1) + 'vp' +
+          (row.item.visible ? '' : this.model.label(' · 隐藏', ' · Hidden')))
+          .fontSize(12).fontColor($r('sys.color.font_secondary')).maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-      if (node.watched) {
+      if (row.item.watched) {
         Row().width(6).height(6).borderRadius(3).backgroundColor($r('sys.color.warning'))
       }
       Row().width(6).height(6).borderRadius(3)
-        .backgroundColor(node.visible ? $r('sys.color.font_emphasize') : $r('sys.color.font_tertiary'))
-      }.layoutWeight(1).constraintSize({ minHeight: 44 })
-      .onClick(() => this.model.openComponentDetail(node.uniqueId))
-      .accessibilityText(node.type + '，ID ' + node.uniqueId + this.model.label('，尺寸 ', ', size ') + node.width.toFixed(1) + ' × ' +
-        node.height.toFixed(1) + '，' + (node.visible ? this.model.label('可见', 'Visible') : this.model.label('隐藏', 'Hidden')) + (node.watched ? this.model.label('，观测中', ', being watched') : ''))
+        .backgroundColor(row.item.visible ? $r('sys.color.font_emphasize') : $r('sys.color.font_tertiary'))
+      }.width('100%')
+      }.layoutWeight(1).padding(0).backgroundColor(Color.Transparent)
+      .constraintSize({ minWidth: this.model.touchTarget, minHeight: this.model.touchTarget })
+      .onClick(() => this.model.openComponentDetail(row.item, wrapBuilder(buildComponentDetail)))
+      .accessibilityText(row.item.type + ', ID ' + row.item.uniqueId + this.model.label('，尺寸 ', ', size ') +
+        row.item.width.toFixed(1) + ' × ' + row.item.height.toFixed(1) + ', ' +
+        (row.item.visible ? this.model.label('可见', 'Visible') : this.model.label('隐藏', 'Hidden')) +
+        (row.item.watched ? this.model.label('，观测中', ', being watched') : ''))
     }.width('100%').constraintSize({ minHeight: 44 }).padding({ left: 6, right: 8 })
-      .backgroundColor(this.model.componentDetail?.uniqueId === node.uniqueId ?
+      .backgroundColor(this.model.componentDetail?.uniqueId === row.item.uniqueId ?
         $r('sys.color.comp_background_tertiary') : Color.Transparent)
   }
+  build() {
+    Column({ space: 6 }) {
+      Flex({ wrap: FlexWrap.Wrap }) {
+        treeToolButton(this.model, 'fast', () => this.model.label('快速', 'Fast'), () => { this.model.componentProfile = 'fast'; },
+          () => this.model.componentProfile === 'fast')
+        treeToolButton(this.model, 'full', () => this.model.label('完整', 'Full'), () => { this.model.componentProfile = 'full'; },
+          () => this.model.componentProfile === 'full')
+        treeToolButton(this.model, 'auto', () => this.auto ? this.model.label('停止自动', 'Stop auto refresh') :
+          this.model.label('自动刷新', 'Auto refresh'), () => this.setAuto(!this.auto), () => this.auto)
+        treeToolButton(this.model, 'read', () => this.model.label('读取', 'Read'),
+          () => this.model.run(async () => this.model.inspect()), () => false, true)
+      }.width('100%')
+      TextInput({ text: this.model.componentQuery,
+        placeholder: this.model.label('搜索类型/组件 ID', 'Search by type or component ID') })
+        .maxLength(128).width('100%').constraintSize({ minHeight: this.model.touchTarget }).fontSize(14)
+        .backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(8)
+        .onChange((value: string) => { this.model.componentQuery = value; })
+      Flex({ wrap: FlexWrap.Wrap }) {
+        treeToolButton(this.model, 'visible', () => this.model.componentOnlyVisible ?
+          this.model.label('仅可见', 'Visible only') : this.model.label('全部', 'All'),
+          () => { this.model.componentOnlyVisible = !this.model.componentOnlyVisible; },
+          () => this.model.componentOnlyVisible)
+        treeToolButton(this.model, 'collapse', () => this.model.label('折叠', 'Collapse'),
+          () => { this.model.componentExpanded = []; }, () => false)
+      }.width('100%')
+      if (!this.model.tree.nodes.length) {
+        Text(this.model.label('尚未读取组件结构', 'Component tree not loaded yet')).fontSize(12).fontColor($r('sys.color.font_secondary'))
+          .width('100%').padding({ top: 24, bottom: 24 }).textAlign(TextAlign.Center)
+      } else {
+        Column() {
+          Repeat(this.model.componentRows()).each((row: RepeatItem<ComponentRecord>) => { this.treeRow(row) })
+            .key((node: ComponentRecord) => String(node.instanceId))
+        }.width('100%').backgroundColor($r('sys.color.comp_background_primary')).borderRadius(12).clip(true)
+        Text(this.model.tree.nodes.length + ' / ' + (this.model.componentProfile === 'full' ? 2000 : 256) +
+          this.model.label(' 节点 · ', ' nodes · ') + this.model.tree.profile + this.model.label(' 模式', ' mode') +
+          (this.model.tree.truncated ? this.model.label(' · 已截断', ' · Truncated') : '')).fontSize(10)
+          .fontColor(this.model.tree.truncated ? $r('sys.color.warning') : $r('sys.color.font_secondary'))
+          .width('100%')
+        Text(this.model.tree.missing.join('\n')).fontSize(12).fontColor($r('sys.color.font_secondary'))
+          .width('100%').maxLines(4).textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+}
+
+@ComponentV2
+struct ComponentDetailView {
+  @Require @Param model: DebugPanelModel;
+
   @Builder
   private kvTable(rows: HeaderEntry[]) {
     if (!rows.length) {
@@ -123,34 +197,28 @@ export struct ComponentTreeView {
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
   @Builder
-  private detailSheet() {
-    if (this.model.componentDetail) { this.detailSheetContent(this.model.componentDetail) }
-  }
-  @Builder
   private detailSheetContent(detail: ComponentRecord) {
     Scroll() {
       Column({ space: 8 }) {
-        Row({ space: 8 }) {
-          Column({ space: 1 }) {
+        Column({ space: 1 }) {
             Text(detail.type + ' #' + detail.uniqueId).fontSize(16)
               .fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_primary')).maxLines(1)
             Text(detail.componentId || this.model.label('无组件 ID', 'No component ID')).fontSize(10)
               .fontColor($r('sys.color.font_secondary')).maxLines(1)
-          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-          Button({ type: ButtonType.Normal }) {
-            Text(this.model.label('高亮', 'Highlight')).fontSize(12).fontColor(Color.White)
-          }.height(44).padding({ left: 10, right: 10 }).borderRadius(8)
-            .backgroundColor($r('sys.color.background_emphasize'))
-            .onClick(() => this.model.highlightComponent(detail.uniqueId))
-          Button({ type: ButtonType.Normal }) {
-            Text(this.model.componentWatched.includes(detail.uniqueId) ? this.model.label('停止观测', 'Stop watching') : this.model.label('观测', 'Watch'))
-              .fontSize(12).fontColor($r('sys.color.font_emphasize'))
-          }.height(44).padding({ left: 10, right: 10 }).borderRadius(8)
-            .backgroundColor($r('sys.color.comp_background_tertiary'))
-            .onClick(() => this.model.toggleComponentWatch(detail.uniqueId,
-              !this.model.componentWatched.includes(detail.uniqueId)))
+        }.width('100%').alignItems(HorizontalAlign.Start)
+        Flex({ wrap: FlexWrap.Wrap }) {
+          treeToolButton(this.model, 'highlight', () => this.model.label('高亮', 'Highlight'),
+            () => this.model.highlightComponent(detail), () => false, true)
+          treeToolButton(this.model, 'watch', () => this.model.componentWatched.includes(detail.uniqueId) ?
+            this.model.label('停止观测', 'Stop watching') : this.model.label('观测', 'Watch'),
+            () => this.model.toggleComponentWatch(detail,
+              !this.model.componentWatched.includes(detail.uniqueId)),
+            () => this.model.componentWatched.includes(detail.uniqueId))
         }.width('100%')
-        PanelTabs({ labels: [this.model.label('属性', 'Attributes'), this.model.label('样式', 'Styles'), this.model.label('布局', 'Layout'), this.model.label('数据流', 'Data flow')], values: ['attrs', 'styles', 'layout', 'flow'],
+        PanelTabs({ english: this.model.isEnglish(), target: this.model.touchTarget,
+          labels: [this.model.label('属性', 'Attributes'), this.model.label('样式', 'Styles'),
+            this.model.label('布局', 'Layout'), this.model.label('数据流', 'Data flow')],
+          values: ['attrs', 'styles', 'layout', 'flow'],
           counts: [detail.attributes.length, detail.styles.length, 0, 0],
           active: this.model.componentDetailTab,
           change: (value: string) => { this.model.componentDetailTab = value; } })
@@ -163,66 +231,17 @@ export struct ComponentTreeView {
         } else {
           this.flowTab(detail)
         }
-        Text(this.model.label('关闭', 'Close')).fontSize(12).fontColor($r('sys.color.font_emphasize')).width('100%')
-          .textAlign(TextAlign.Center).height(44).onClick(() => this.model.closeComponentDetail())
+        treeToolButton(this.model, 'close', () => this.model.label('关闭', 'Close'),
+          () => this.model.closeComponentDetail(), () => false)
       }.padding(16).width('100%')
     }.width('100%').height('100%').align(Alignment.TopStart).scrollBar(BarState.Auto)
   }
   build() {
-    Column({ space: 6 }) {
-      Row({ space: 4 }) {
-        Row({ space: 2 }) {
-          Text(this.model.label('快速', 'Fast')).fontSize(11).padding({ left: 8, right: 8, top: 5, bottom: 5 }).borderRadius(6)
-            .fontColor(this.model.componentProfile === 'fast' ? Color.White : $r('sys.color.font_primary'))
-            .backgroundColor(this.model.componentProfile === 'fast' ? $r('sys.color.background_emphasize') :
-              $r('sys.color.comp_background_tertiary'))
-            .onClick(() => { this.model.componentProfile = 'fast'; })
-          Text(this.model.label('完整', 'Full')).fontSize(11).padding({ left: 8, right: 8, top: 5, bottom: 5 }).borderRadius(6)
-            .fontColor(this.model.componentProfile === 'full' ? Color.White : $r('sys.color.font_primary'))
-            .backgroundColor(this.model.componentProfile === 'full' ? $r('sys.color.background_emphasize') :
-              $r('sys.color.comp_background_tertiary'))
-            .onClick(() => { this.model.componentProfile = 'full'; })
-        }
-        Blank()
-        Text(this.auto ? this.model.label('停止自动', 'Stop auto refresh') : this.model.label('自动刷新', 'Auto refresh')).fontSize(11).fontColor($r('sys.color.font_emphasize'))
-          .padding({ left: 8, right: 8, top: 5, bottom: 5 }).onClick(() => this.setAuto(!this.auto))
-        Text(this.model.label('读取', 'Read')).fontSize(11).fontColor(Color.White).padding({ left: 10, right: 10, top: 5, bottom: 5 })
-          .borderRadius(6).backgroundColor($r('sys.color.background_emphasize'))
-          .onClick(() => this.model.run(async () => this.model.inspect()))
-      }.width('100%').width('100%')
-      Row({ space: 6 }) {
-        TextInput({ text: this.model.componentQuery, placeholder: this.model.label('搜索类型/组件 ID', 'Search by type or component ID') })
-          .maxLength(128).layoutWeight(1).constraintSize({ minHeight: 44 }).fontSize(12)
-          .backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(8)
-          .onChange((value: string) => { this.model.componentQuery = value; })
-        Text(this.model.componentOnlyVisible ? this.model.label('仅可见', 'Visible only') : this.model.label('全部', 'All')).fontSize(11)
-          .fontColor($r('sys.color.font_emphasize')).padding({ left: 8, right: 8, top: 5, bottom: 5 })
-          .backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(6)
-          .onClick(() => { this.model.componentOnlyVisible = !this.model.componentOnlyVisible; })
-        Text(this.model.label('折叠', 'Collapse')).fontSize(11).fontColor($r('sys.color.font_emphasize'))
-          .padding({ left: 8, right: 8, top: 5, bottom: 5 })
-          .onClick(() => { this.model.componentExpanded = []; })
-      }.width('100%')
-      if (!this.model.tree.nodes.length) {
-        Text(this.model.label('尚未读取组件结构', 'Component tree not loaded yet')).fontSize(12).fontColor($r('sys.color.font_secondary'))
-          .width('100%').padding({ top: 24, bottom: 24 }).textAlign(TextAlign.Center)
-      } else {
-        Column() {
-          ForEach(this.model.componentRows(), (node: ComponentRecord) => { this.treeRow(node) },
-            (node: ComponentRecord) => String(node.uniqueId))
-        }.width('100%').backgroundColor($r('sys.color.comp_background_primary')).borderRadius(12).clip(true)
-        Text(this.model.tree.nodes.length + ' / ' + (this.model.componentProfile === 'full' ? 2000 : 256) +
-          this.model.label(' 节点 · ', ' nodes · ') + this.model.tree.profile + this.model.label(' 模式', ' mode') +
-          (this.model.tree.truncated ? this.model.label(' · 已截断', ' · Truncated') : '')).fontSize(10)
-          .fontColor(this.model.tree.truncated ? $r('sys.color.warning') : $r('sys.color.font_secondary'))
-          .width('100%')
-        Text(this.model.tree.missing.join('\n')).fontSize(9).fontColor($r('sys.color.font_tertiary'))
-          .width('100%').maxLines(4).textOverflow({ overflow: TextOverflow.Ellipsis })
-      }
-    }.width('100%').alignItems(HorizontalAlign.Start)
-    .bindSheet(this.model.componentDetail !== undefined, this.detailSheet(), {
-      height: SheetSize.LARGE, dragBar: true, showClose: true,
-      onDisappear: () => this.model.closeComponentDetail()
-    })
+    if (this.model.componentDetail) { this.detailSheetContent(this.model.componentDetail) }
   }
+}
+
+@Builder
+function buildComponentDetail(model: DebugPanelModel) {
+  ComponentDetailView({ model: model })
 }

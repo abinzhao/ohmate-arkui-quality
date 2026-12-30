@@ -121,8 +121,8 @@ export function analyzePerformanceAst(analysis: QualityAnalysis, parser: ArkPars
         if (names.includes('Param') && objectLike)
           report(member.name ?? member, 'ARKUI-PARAM-LARGE-PAYLOAD', '对象或数组型 @Param 载荷较大时需核对传递成本',
             'An object/array @Param payload may be expensive to pass',
-            '确认子组件是否只需要少量字段；必要时拆分参数或保持稳定对象身份，但不要破坏输入契约。',
-            'Check whether only a few fields are consumed; split parameters or keep stable identity without breaking the input contract.',
+            '声明类型不能证明载荷规模；先核对实际大小、变更频率与渲染 Trace，再决定是否拆分或保持稳定对象身份。',
+            'Type alone does not establish payload size; check actual size, update frequency and a rendering Trace before changing the input contract.',
             'hmos-arkui-performance-analysis/references/component/data-transfer.md');
       }
       let builderNode: AstNode | undefined;

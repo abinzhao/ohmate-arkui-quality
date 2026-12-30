@@ -3,13 +3,20 @@ import type { ManagedArtifact } from '../artifacts.js';
 import type { BaselineSummary } from '@quallens/contracts';
 import type { ScanQualityData } from '../quality-analysis.js';
 
-export type DesignDevice = 'phone' | 'foldable' | 'tablet' | 'pc' | 'wearable' | 'tv' | 'cockpit';
+export const DESIGN_DEVICES = ['phone', 'foldable', 'tablet', 'pc', 'wearable', 'tv', 'cockpit'] as const;
+export type DesignDevice = typeof DESIGN_DEVICES[number];
+
+export function platformDesignDevice(value: unknown): DesignDevice | undefined {
+  return value === '2in1' ? 'pc' : DESIGN_DEVICES.find(device => device === value);
+}
 
 export interface DesignReviewInput {
   projectRoot: string;
   product?: string;
   devices?: DesignDevice[];
   pages?: string[];
+  /** Opt in to reviewing test sources of the selected modules, outside product coverage. */
+  includeTests?: boolean;
   /** Project-relative JSON file with runtime/device evidence for verification items and rules. */
   evidence?: string;
   /** Project-relative design contract (or ui-design spec JSON) to compare against the implementation. */
@@ -35,6 +42,8 @@ export interface DesignEvidenceEntry {
   /** Fingerprints of the reviewed input used to produce the running build. */
   sourceHash?: string;
   contractHash?: string;
+  /** 实际采集的页面标签集合指纹；小范围成功不能覆盖大范围的失败证据。 */
+  pageScopeHash?: string;
   /** Fold state the evidence was captured in (for example `open` or `triple`). */
   state?: string;
   /** Device theme the evidence was captured in; absent means the device's own theme. */
@@ -70,6 +79,7 @@ export interface DesignContract {
 export interface DesignContractComparison {
   matchedPages: string[];
   missingPages: string[];
+  uncheckedPages?: string[];
   extraPages: string[];
   missingStates: { page: string; states: string[] }[];
   missingComponents: { page: string; components: string[] }[];
@@ -85,6 +95,13 @@ export interface DesignPage {
   hdsComponents: string[];
   states: string[];
   source: 'route' | 'entry' | 'selected';
+}
+
+export interface DesignPageSelection {
+  requested?: string[];
+  matched: string[];
+  unmatched: string[];
+  omitted?: number;
 }
 
 export interface DesignColorToken { name: string; value: string; file: string; dark?: string }
@@ -105,6 +122,10 @@ export interface DesignProfile {
   compatibleApi?: number;
   modules: string[];
   devices: DesignDevice[];
+  /** Module declarations before platform aliases or explicit review filters are applied. */
+  declaredDeviceTypes?: string[];
+  pageSelection?: DesignPageSelection;
+  includeTests?: boolean;
   locales: string[];
   pages: DesignPage[];
   components: string[];
@@ -272,7 +293,7 @@ export interface DesignAudit {
 export interface DesignReviewData {
   schemaVersion: 'quallens.design-review/1.0';
   summary: string;
-  reviewOptions: Pick<DesignReviewInput, 'product' | 'devices' | 'pages' | 'evidence' | 'contract' | 'contractArtifact'>;
+  reviewOptions: Pick<DesignReviewInput, 'product' | 'devices' | 'pages' | 'includeTests' | 'evidence' | 'contract' | 'contractArtifact'>;
   comparisonEligible: boolean;
   qualityInputs: ScanQualityData['qualityInputs'];
   profile: DesignProfile;

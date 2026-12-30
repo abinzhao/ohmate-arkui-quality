@@ -684,21 +684,23 @@ test('ArkUI extra rules cover rendering, container, Param and watcher contracts'
   const first = 'hiAppEvent.addWatcher(this.first);';
   await has(watcherPrefix + page('Text("x")', '', `aboutToAppear() { ${first} } aboutToDisappear() { hiAppEvent.removeWatcher(this.first); }`),
     'ARKUI-HIAPP-WATCHER-LEAK', false);
-  const literalPaired = await inspect(watcherPrefix + page('Text("x")', 'private watcherId: string = "";',
-    'aboutToAppear() { this.watcherId = hiAppEvent.addWatcher({ name: "x" }); } aboutToDisappear() { hiAppEvent.removeWatcher(this.watcherId); }'));
+  const savedWatcher = 'private watcher: hiAppEvent.Watcher | undefined;';
+  const saveAndRegister = 'aboutToAppear() { const active = { name: "x" }; this.watcher = active; hiAppEvent.addWatcher(active); }';
+  const literalPaired = await inspect(watcherPrefix + page('Text("x")', savedWatcher,
+    saveAndRegister + ' aboutToDisappear() { hiAppEvent.removeWatcher(this.watcher!); }'));
   assert.equal(literalPaired.findings.filter(item => item.ruleId === 'ARKUI-HIAPP-WATCHER-LEAK').length, 0);
-  const literalPairedElsewhere = await inspect(watcherPrefix + page('Text("x")', 'private watcherId: string = "";',
-    `aboutToAppear() { this.watcherId = hiAppEvent.addWatcher({ name: "x" }); } aboutToDisappear() { this.cleanUp(); } cleanUp() { hiAppEvent.removeWatcher(this.watcherId); }`));
+  const literalPairedElsewhere = await inspect(watcherPrefix + page('Text("x")', savedWatcher,
+    saveAndRegister + ' aboutToDisappear() { this.cleanUp(); } cleanUp() { hiAppEvent.removeWatcher(this.watcher!); }'));
   assert.equal(literalPairedElsewhere.findings.filter(item => item.ruleId === 'ARKUI-HIAPP-WATCHER-LEAK').length, 0);
-  const literalUnpaired = await inspect(watcherPrefix + page('Text("x")', 'private watcherId: string = "";',
-    'aboutToAppear() { this.watcherId = hiAppEvent.addWatcher({ name: "x" }); } aboutToDisappear() { hiAppEvent.removeWatcher(this.other); }'));
+  const literalUnpaired = await inspect(watcherPrefix + page('Text("x")', savedWatcher,
+    saveAndRegister + ' aboutToDisappear() { hiAppEvent.removeWatcher(this.other); }'));
   assert.equal(literalUnpaired.findings.filter(item => item.ruleId === 'ARKUI-HIAPP-WATCHER-LEAK').length, 1);
   const oneMissing = await inspect(watcherPrefix + page('Text("x")', '', `
     aboutToAppear() { ${first} hiAppEvent.addWatcher(this.second); hiAppEvent.removeWatcher(this.second); }
     aboutToDisappear() { this.cleanUp(); } cleanUp() { hiAppEvent.removeWatcher(this.first); }`));
   assert.equal(oneMissing.findings.filter(item => item.ruleId === 'ARKUI-HIAPP-WATCHER-LEAK').length, 1);
   await has(page('Text("x").onTouch((event) => { const x = event.touches[0].screenX; })'), 'ARKUI-DEPRECATED-TOUCH-COORD');
-  await has(page('Text("x").clip(true)'), 'ARKUI-DEPRECATED-CLIP-MASK');
+  await has(page('Text("x").clip(new Rect())'), 'ARKUI-DEPRECATED-CLIP-MASK');
 });
 
 test('watcher 规则区分真实 SDK 绑定、确定退订和无法证明的扩展分支', async () => {

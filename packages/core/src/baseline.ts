@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { stableHash, type BaselineEntry, type BaselineFile, type BaselineSummary, type Finding, type QualityRun } from '@quallens/contracts';
 import { projectTaskReport } from './task-spec.js';
+import { scanActionSummary } from './quality-actions.js';
 
 export const BASELINE_SCHEMA = 'quallens.baseline/1';
 export const BASELINE_RELATIVE_PATH = '.quallens/baseline.json';
@@ -98,7 +99,8 @@ export async function readBaseline(projectRoot: string, requested?: string, opti
 
 export interface BaselineApplication {
   run: QualityRun;
-  summary: BaselineSummary;
+  /** 旧扫描没有生产者记录的基线前分母时不补零。 */
+  summary: BaselineSummary & { preBaselineRawFindingCount?: number };
 }
 
 /** 只读投影：抑制数量与新增数量一起返回，报告不会因为基线而显得“更干净”。 */
@@ -148,7 +150,7 @@ export function applyBaseline(run: QualityRun, file: BaselineFile | undefined, r
   let stale = 0;
   for (const key of active.keys()) if (!groups.has(key)) stale += 1;
 
-  const summary: BaselineSummary = { ...empty, matched, suppressed: suppressedIds.size, fresh: fresh.length, expired, stale,
+  const summary: BaselineApplication['summary'] = { ...empty, matched, suppressed: suppressedIds.size, fresh: fresh.length, expired, stale,
     byRule: [...byRule.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20).map(([ruleId, count]) => ({ ruleId, count })),
     suppressedFindings: suppressedList, ...(suppressedIds.size > suppressedList.length ? { suppressedTruncated: true } : {}) };
   const data = run.data && typeof run.data === 'object' ? run.data as Record<string, unknown> : undefined;
@@ -156,7 +158,16 @@ export function applyBaseline(run: QualityRun, file: BaselineFile | undefined, r
     ? (data.qualityDimensions as { findingIds?: string[] }[]).map(dimension => dimension.findingIds
       ? { ...dimension, findingIds: dimension.findingIds.filter(id => !suppressedIds.has(id)) } : dimension)
     : undefined;
-  const nextData = data ? { ...data, ...(dimensions ? { qualityDimensions: dimensions } : {}), baseline: summary } : { baseline: summary };
+  const nextData: Record<string, unknown> = { ...data, ...(dimensions ? { qualityDimensions: dimensions } : {}), baseline: summary };
+  if (run.taskType === 'scan' && data && 'actionSummary' in data) {
+    const prior = data.actionSummary as { rawFindingCount?: number } | null;
+    const raw = prior?.rawFindingCount;
+    if (typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= run.findings.length)
+      summary.preBaselineRawFindingCount = raw;
+    // 只有位置齐全才能重建剩余行动；截断的样本既不能作分母，也不能证明行动清零。
+    if (raw === run.findings.length) nextData.actionSummary = scanActionSummary(fresh);
+    else delete nextData.actionSummary;
+  }
   const next: QualityRun = { ...run, findings: fresh, data: nextData };
   // 报告投影在扫描结束时已按全量发现生成；抑制后必须重建，否则 CLI/IDE 读到的仍是旧列表。
   if (run.report) next.report = projectTaskReport(next);

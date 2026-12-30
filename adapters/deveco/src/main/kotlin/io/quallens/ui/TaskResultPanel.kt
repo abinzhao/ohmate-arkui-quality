@@ -388,6 +388,7 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         badge.text = QualityPresentation.type(task?.type, task?.label)
         badge.accessibleContext.accessibleName = badge.text
         val run = state.report
+        val scan = run?.takeIf { it.get("taskType")?.asString == "scan" }
         val staleView = view != null && view?.report !== run
         buildTask = task?.takeIf { it.type in setOf("build", "sync") }
         val build = buildTask?.runtimeResult?.getAsJsonObject("data")?.takeIf { it.has("steps") }
@@ -442,17 +443,14 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         overview.update(run)
         timeline.update(run)
         status.foreground = QualityPresentation.color(task?.status)
-        summary.text = if (task == null) "" else if (buildSummary != null) buildSummary else if (task.runtimeResult != null) task.message
+        val taskSummary = if (task == null) "" else if (buildSummary != null) buildSummary else if (task.runtimeResult != null) task.message
         else if (task.type == "preflight") (run?.getAsJsonObject("data")?.get("summary")?.asString
             ?.takeIf { it.isNotBlank() } ?: WorkbenchText.localize(task.message))
         else if (!WorkbenchText.isChinese)
             englishSummary(task.type, task.status, run)
-        else buildString {
-            if (run?.get("taskType")?.asString == "scan") append(WorkbenchText.text(
-                "已整理 ${run.getAsJsonArray("findings").size()} 条风险线索\n",
-                "${run.getAsJsonArray("findings").size()} findings collected\n"))
-            append(WorkbenchText.localize(task.message))
-        }
+        else WorkbenchText.localize(task.message)
+        summary.text = if (scan == null) taskSummary else
+            listOf(scanCountSummary(scan), taskSummary).filter { it.isNotBlank() }.joinToString("\n")
         inputCard.isVisible = task?.type != "agent" && run != null
         integrityCard.isVisible = build == null && task?.type != "agent" && (run != null || task?.status == "failed")
         evidenceInput.text = run?.let {
@@ -480,7 +478,6 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
         crashButton.isEnabled = crashButton.isVisible && !state.active && task?.archived == false
         associateButton.isVisible = crashButton.isVisible
         associateButton.isEnabled = crashButton.isEnabled && task?.crashInput != null
-        val scan = run?.takeIf { it.get("taskType")?.asString == "scan" }
         if (scanInput !== scan) {
             scanInput = scan
             pendingTab = null
@@ -526,10 +523,20 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
             if (run == null || resultTab.isSelected) (content.layout as CardLayout).show(content, "conversation")
         }
     }
+    private fun scanCountSummary(run: JsonObject): String {
+        val counts = run.get("data")?.takeIf { it.isJsonObject }?.asJsonObject?.get("actionSummary")
+            ?.takeIf { it.isJsonObject }?.asJsonObject
+        fun count(key: String) = counts?.get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }
+            ?.let { runCatching { it.asBigDecimal.longValueExact() }.getOrNull() }?.takeIf { it in 0..9_007_199_254_740_991L }
+        val unknown = WorkbenchText.text("未知", "Unknown")
+        val actions = count("actionCount")?.toString() ?: unknown
+        val raw = count("rawFindingCount")?.toString() ?: run.get("findings")?.takeIf { it.isJsonArray }?.asJsonArray?.size()
+            ?.let { WorkbenchText.text("未知（已列 ${it} 条）", "Unknown ($it listed)") } ?: unknown
+        return WorkbenchText.text("剩余行动：$actions · 原始发现：$raw", "Remaining actions: $actions · Raw findings: $raw")
+    }
     private fun englishSummary(type: String, taskStatus: String, run: JsonObject?): String {
         val data = run?.getAsJsonObject("data")
         val counts = when (type) {
-            "scan" -> run?.getAsJsonArray("findings")?.let { WorkbenchText.text("${it.size()} 条风险线索", "${it.size()} findings") }
             "docs" -> data?.getAsJsonArray("symbols")?.let { WorkbenchText.text("${it.size()} 个契约", "${it.size()} contracts") }
             "crash" -> data?.getAsJsonArray("candidates")?.let { WorkbenchText.text("${it.size()} 条规则建议，需结合现场确认",
                 "${it.size()} rule suggestions; on-site confirmation required") }

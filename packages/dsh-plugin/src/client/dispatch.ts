@@ -10,6 +10,7 @@
  */
 import type { Translate } from './locale.js';
 import { copyText } from './receipt.js';
+import { isGovernOperation, type GovernOperation } from '../operations.js';
 
 /** The instruction language follows the active DSH language. */
 export type Lang = 'zh' | 'en';
@@ -41,6 +42,11 @@ export interface UiDesignForm {
   palette: string;
 }
 
+export interface ReviewForm {
+  pages: string;
+  devices: string[];
+}
+
 /** Values collected by the device section form. */
 export interface DeviceForm {
   serial: string;
@@ -65,6 +71,7 @@ export interface AppGalleryForm {
   reinstall: boolean;
 }
 
+export { reviewPages, validReviewPages } from '../review-pages.js';
 const lines = (value: string): string[] => value.split(/[\n,，]/).map(item => item.trim()).filter(Boolean);
 const quoted = (value: string): string => JSON.stringify(value);
 
@@ -100,9 +107,16 @@ export function actionPrompt(lang: Lang, action: 'status' | 'scan' | 'diagnose' 
         : 'Use the QualLens quallens_deep tool on one project artifact. If I have not named an artifact, ask me for the path and the operation (sourcemap/freeze/fd/heap/trace) instead of guessing. Do not edit source; summarize briefly and keep the artifact path and gaps.';
     default:
       return lang === 'zh'
-        ? '请用 QualLens 的 quallens_govern 工具做一次只读治理分析。我没有指定维度时，默认跑 accessibility，并在结论里说明用的是哪个维度。不要编辑源码，结果简短总结并保留报告路径与缺口。'
-        : 'Use the QualLens quallens_govern tool for one read-only governance analysis. When I have not named a dimension, run accessibility and say so in the summary. Do not edit source; summarize briefly and keep the report path and gaps.';
+        ? '先询问要检查的治理领域；确认前不要运行 quallens_govern。'
+        : 'Ask which governance domain to inspect before running quallens_govern.';
   }
+}
+
+export function governPrompt(lang: Lang, operation: GovernOperation): string {
+  if (!isGovernOperation(operation)) throw Error('Unknown DSH governance operation');
+  return intro(lang, 'quallens_govern', args([['operation', operation]])) + (lang === 'zh'
+    ? '只检查当前工程的这个领域；需要文件或报告时先询问，不推测路径。'
+    : 'Inspect only this domain in the current project. Ask for any required files or reports; do not guess paths.');
 }
 
 /**
@@ -115,8 +129,8 @@ export function actionPrompt(lang: Lang, action: 'status' | 'scan' | 'diagnose' 
  */
 export function fixPreviewPrompt(lang: Lang, count: number): string {
   return lang === 'zh'
-    ? `请只做修复预览：针对最近一次 QualLens 结果中的发现（最多 ${count} 条，fixCapability="safe-local" 的优先，其余给出人工步骤），逐条给出最小 diff、涉及文件与验证方式。不要写文件、不要执行 fix apply、不要改源码；如果信息不足，说明缺什么。`
-    : `Preview fixes only: for up to ${count} findings from the latest QualLens result (fixCapability="safe-local" first, manual steps for the rest), show the minimal diff, the files touched and how to verify each one. Do not write files, do not run fix apply, do not edit source; if evidence is missing, say what is missing.`;
+    ? `请只预览本次报告中 fixCapability="safe-local" 且有明确修复方案的发现，最多 ${count} 条。给出最小 diff 和验证方式；样本没有方案时说明缺口，不用人工项凑数。不要写文件、不要执行 fix apply、不要改源码。`
+    : `Preview up to ${count} findings from this report with fixCapability="safe-local" and an evidenced edit plan. Show the minimal diff and verification steps. Report a missing plan rather than substituting manual findings. Do not write files, run fix apply, or edit source.`;
 }
 
 /** One-line summary of the form, so the instruction carries the same choices the panel shows. */
@@ -160,12 +174,13 @@ export function designReviewPrompt(lang: Lang, pages: string[], devices: string[
 }
 
 /** Compose the design-brief instruction: the model writes prose over the tool's evidence. */
-export function designBriefPrompt(lang: Lang): string {
+export function designBriefPrompt(lang: Lang, pages: string[] = [], devices: string[] = []): string {
+  const scope = args([['pages', pages], ['devices', devices]]);
   return lang === 'zh'
-    ? '请先运行 QualLens 的 quallens_design_review 工具获取最新设计审阅证据，然后基于该结果写一份可执行的设计简报：'
+    ? `请先运行 QualLens 的 quallens_design_review 工具${scope}获取最新设计审阅证据，然后基于该结果写一份可执行的设计简报：`
       + '1) 现状与页面/组件覆盖；2) 按 P0/P1 排序列出问题组与涉及页面；3) 颜色与深色模式缺口；'
       + '4) 三到五条整改建议，每条给出验证方式。只引用工具返回的证据，不要臆造；明确说明静态审阅不替代真机、读屏、对比度与字体缩放验证。'
-    : 'First run the QualLens quallens_design_review tool for fresh evidence, then write an actionable design brief: '
+    : `First run the QualLens quallens_design_review tool${scope} for fresh evidence, then write an actionable design brief: `
       + '1) current page/component coverage; 2) issue groups ordered P0/P1 with affected pages; 3) color and dark-mode gaps; '
       + '4) three to five fixes, each with a verification step. Cite only evidence the tool returned, never invent it, and state that static review does not replace real-device, screen-reader, contrast or font-scale checks.';
 }

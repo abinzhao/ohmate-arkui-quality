@@ -1,19 +1,22 @@
-import { FrameCallback, UIContext } from '@kit.ArkUI';
+import { ComponentContent, FrameCallback, UIContext } from '@kit.ArkUI';
 import { accessibility } from '@kit.AccessibilityKit';
 import { common } from '@kit.AbilityKit';
 import { image } from '@kit.ImageKit';
+import { i18n } from '@kit.LocalizationKit';
 import { DebugRuntime } from './DebugRuntime';
 import { PanelFiles } from './PanelFiles';
 import { ComponentRecord, ComponentTree } from './ComponentInspector';
+import { ComponentProjection, sameComponent } from './ComponentProjection';
 import { ImportedIssue } from './IssueArchive';
 import { PerformanceSample, CaptureRecord, TimingRecord } from './Performance';
+import { MetricWindow, projectMetric } from './MetricWindow';
 import { CrashCase } from './PlatformDiagnostics';
 import { SessionRecord } from './SessionJournal';
 import { WebDescriptor } from './WebDebug';
-import { RuntimeInfoSnapshot } from './RuntimeInfo';
+import { InfoField, RuntimeInfoSnapshot } from './RuntimeInfo';
 import { DesignProbe, DesignSnapshot } from './DesignProbe';
 import { EVENT_TRACE_ID_LIMIT, redact } from './EventStore';
-import { parseRequestHeaders, filterTimeline } from './PanelLogic';
+import { parseRequestHeaders, filterTimeline, PanelListRow, panelListRows } from './PanelLogic';
 import { MockRule } from './MockRules';
 import { ExtensionDescriptor } from './PanelExtensions';
 import {
@@ -97,6 +100,7 @@ export class DebugPanelModel {
   private context: common.UIAbilityContext;
   private unsubscribe: (() => void) | undefined;
   private generation: number = 0;
+  private refreshQueued: boolean = false;
   private resourceGeneration: number = 0;
   private activePlugin: string = '';
   private pluginOperation: Promise<void> = Promise.resolve();
@@ -128,19 +132,39 @@ export class DebugPanelModel {
   @Trace samples: PerformanceSample[] = [];
   @Trace captures: CaptureRecord[] = [];
   @Trace timings: TimingRecord[] = [];
+  @Trace timingOffset: number = 0;
   @Trace resources: StorageDescriptor[] = [];
   @Trace rows: StorageRow[] = [];
   @Trace schema: StorageRow[] = [];
   @Trace states: StateSample[] = [];
   @Trace tree: ComponentTree = new ComponentTree();
+  private indexedTree?: ComponentTree;
+  private projection: ComponentProjection = new ComponentProjection([]);
+  private inspected: boolean = false;
+  private detailSheet?: ComponentContent<DebugPanelModel>;
+  private detailSheetClosing: boolean = false;
+  private highlightAfterDismiss?: ComponentRecord;
   @Trace webs: WebDescriptor[] = [];
   @Trace plugins: PluginDescriptor[] = [];
+  @Trace pluginCount: number = 0;
   @Trace crashes: CrashCase[] = [];
   @Trace crashDetail: CrashCase | undefined = undefined;
   @Trace related: RelatedEvidence | undefined = undefined;
   @Trace relatedPage: number = 0;
   @Trace relatedDetailId: string = '';
   @Trace info: RuntimeInfoSnapshot = new RuntimeInfoSnapshot();
+  @Trace fontScale: number = 1;
+  @Trace touchTarget: number = 48;
+  @Trace systemLanguage: string = '';
+  @Computed
+  get infoRows(): PanelListRow<InfoField>[] {
+    return panelListRows(this.info.fields, (f: InfoField) => f.source.length + ':' + f.source + f.label);
+  }
+  @Computed
+  get storageRows(): PanelListRow<StorageRow>[] {
+    const resource = this.resourceId;
+    return panelListRows(this.rows, (r: StorageRow) => resource.length + ':' + resource + r.key);
+  }
   @Trace design: DesignSnapshot = new DesignSnapshot();
   @Trace logQuery: string = '';
   @Trace logLevel: string = '';
@@ -179,6 +203,8 @@ export class DebugPanelModel {
   @Trace dataTab: string = 'resources';
   @Trace chartWindow: number = 60;
   @Trace chartMetric: string = 'cpu';
+  @Computed
+  get metricWindow(): MetricWindow { return projectMetric(this.samples, this.chartMetric, this.chartWindow); }
   @Trace exportPath: string = '';
   @Trace logPage: number = 0;
   @Trace timelinePage: number = 0;
@@ -248,6 +274,7 @@ export class DebugPanelModel {
   constructor(runtime: DebugRuntime, ui: UIContext, context: common.UIAbilityContext, windowId: string) {
     this.runtime = runtime; this.ui = ui; this.context = context; this.files = new PanelFiles(context); this.windowId = windowId;
     this.config = runtime.configuration.getCurrentConfig();
+    this.updatePresentation(context.config?.fontSizeScale);
     this.module = this.config.panel === 'overview' ? '' : this.config.panel;
     if (this.module) { this.paths.pushPath({ name: 'quallens.' + this.module }); }
   }
@@ -283,22 +310,39 @@ export class DebugPanelModel {
     if (this.disposed || this.opened) { return; }
     this.mounted = true; this.opened = true; this.generation++;
     const generation: number = this.generation;
-    this.unsubscribe = this.runtime.subscribe(() => this.ui.runScopedTask(() => {
-      if (this.opened && generation === this.generation) { this.refresh(); }
-    }));
-    this.runtime.panelOpened(); this.refresh(); this.captureDesign();
+    this.unsubscribe = this.runtime.subscribe(() => {
+      if (!this.opened || generation !== this.generation || this.refreshQueued) { return; }
+      this.refreshQueued = true;
+      this.ui.runScopedTask(() => {
+        if (!this.opened || generation !== this.generation) { return; }
+        this.ui.postFrameCallback(new PanelFrame(() => {
+          if (!this.opened || generation !== this.generation) { return; }
+          this.refreshQueued = false;
+          this.refresh();
+        }));
+      });
+    });
+    this.runtime.panelOpened();
+    this.refresh();
+    if (this.module === 'design') {
+      this.ui.postFrameCallback(new PanelFrame(() => {
+        if (this.opened && this.module === 'design' && generation === this.generation) { this.captureDesign(); }
+      }));
+    }
   }
   close(): void {
     if (!this.opened) { return; }
     if (this.related) { this.closeRelated(); }
+    this.closeComponentDetail();
     this.opened = false; this.generation++; this.resourceGeneration++; this.cancelFieldFocus();
     this.loadingRows = false;
+    this.refreshQueued = false;
     this.designLoading = false;
     this.unsubscribe?.(); this.unsubscribe = undefined;
     this.runtime.panelClosed(); this.storagePlan = undefined;
     this.requestHeaders = ''; this.requestBody = ''; this.requestUrl = redact(this.requestUrl);
     this.mockEditorOpen = false; this.envEditorOpen = false;
-    this.componentDetail = undefined; this.closeWeb();
+    this.closeWeb();
     this.closePlugin();
   }
   dispose(): void { this.close(); this.disposed = true; this.cancelFieldFocus(); this.scrollers.clear(); }
@@ -313,6 +357,7 @@ export class DebugPanelModel {
     this.requestHeaders = ''; this.requestBody = ''; this.closeResource();
     this.mockEditorOpen = false; this.envEditorOpen = false; this.closeWeb(); this.extensionId = isExtension ? id.slice(4) : '';
     this.paths.clear(); this.paths.pushPath({ name: 'quallens.' + id });
+    this.refresh();
     this.run(async () => { await this.runtime.configuration.setPanel(id); });
     if (id === 'design') { this.captureDesign(); }
   }
@@ -334,13 +379,19 @@ export class DebugPanelModel {
       return true;
     }
     if (this.crashDetail) { this.showCrash(undefined); this.timelineTab = 'crash'; return true; }
-    if (this.componentDetail) { this.componentDetail = undefined; return true; }
+    if (this.componentDetail) { this.closeComponentDetail(); return true; }
     if (this.webId) { this.closeWeb(); return true; }
     if (this.module === 'timeline' && this.timelineTab === 'crash') { this.timelineTab = 'trace'; return true; }
     if (this.captureDetail) { this.captureDetail = undefined; return true; }
     if (this.resourceId) { this.closeResource(); return true; }
     if (this.selectedPlugin) { this.closePlugin(); return true; }
-    if (this.module) { this.module = ''; this.extensionId = ''; this.paths.clear(); return true; }
+    if (this.module) {
+      this.module = '';
+      this.extensionId = '';
+      this.paths.clear();
+      this.refresh();
+      return true;
+    }
     this.close(); return true;
   }
   run(work: () => Promise<void>): void {
@@ -359,13 +410,20 @@ export class DebugPanelModel {
   label(chinese: string, english: string): string {
     return this.isEnglish() ? english : chinese;
   }
-  private isEnglish(): boolean {
+  updatePresentation(scale?: number): void {
+    if (scale !== undefined && Number.isFinite(scale) && scale > 0) { this.fontScale = scale; }
+    // 应用配置可能仍带有宿主显式语言，不能用它推断系统语言。
+    if (this.config.language === 'system') { this.systemLanguage = i18n.System.getSystemLanguage(); }
+  }
+  isEnglish(): boolean {
     if (this.config.language !== 'system') { return this.config.language === 'en'; }
-    const language: string = this.info.fields.find(item => item.label === '语言')?.value ?? '';
-    return /^en(?:[-_]|$)/i.test(language);
+    return /^en(?:[-_]|$)/i.test(this.systemLanguage);
   }
   private networkActionError(message: string): string {
     switch (message) {
+      case 'COMPONENT_STALE':
+      case 'WINDOW_MISSING':
+        return this.label('组件已变化或不可用，请重新读取组件树。', 'The component changed. Read the component tree again.');
       case 'MOCK_RULE_FILE_FORMAT': return this.label('模拟规则文件格式错误。', 'The mock rules file is not valid.');
       case 'MOCK_RULE_FILE_LIMIT': return this.label('模拟规则文件超出大小或条数限制。', 'The mock rules file exceeds the size or rule limit.');
       case 'MOCK_RULE_INVALID': return this.label('模拟规则无效，请检查输入。', 'Check the fields in the mock rule.');
@@ -461,42 +519,65 @@ export class DebugPanelModel {
   }
   refresh(): void {
     if (!this.opened || this.disposed) { return; }
+    const previousLanguage = this.config.language;
     this.config = this.runtime.configuration.getCurrentConfig();
-    this.stats = this.runtime.events.stats();
-    this.journalFlushedAt = this.runtime.journal.lastFlushedAt;
-    this.journalOverwritten = this.runtime.journal.lastOverwritten;
-    this.journalError = this.runtime.journal.lastError;
+    if (previousLanguage !== 'system' && this.config.language === 'system') { this.updatePresentation(); }
+    const page = this.module;
+    if (!page || page === 'logs') { this.stats = this.runtime.events.stats(); }
+    if (page === 'timeline') {
+      this.journalFlushedAt = this.runtime.journal.lastFlushedAt;
+      this.journalOverwritten = this.runtime.journal.lastOverwritten;
+      this.journalError = this.runtime.journal.lastError;
+    }
     this.refreshEvidence();
-    this.samples = this.runtime.performance.samples(); this.captures = this.runtime.performance.snapshots();
-    this.timings = this.runtime.performance.timings();
-    this.resources = this.runtime.storage.list(); this.states = this.runtime.states.list();
-    this.webs = this.runtime.web.list(); this.plugins = this.runtime.plugins.list();
-    this.extensionList = this.runtime.extensions.list();
-    this.mockRules = this.runtime.network.listMockRules();
-    this.networkCondition = this.runtime.network.currentCondition();
-    if (this.activePlugin && !this.plugins.some((plugin: PluginDescriptor) => plugin.id === this.activePlugin)) {
-      // Unregister already releases the plugin; only discard the panel's stale presentation.
-      this.activePlugin = ''; this.selectedPlugin = ''; this.pluginContent = '';
+    if (page === 'performance') {
+      this.samples = this.runtime.performance.samples();
+      this.captures = this.runtime.performance.snapshots();
+      this.timings = this.runtime.performance.timings();
+      this.timingOffset = this.runtime.performance.timingOffset;
+    }
+    if (page === 'storage' || page === 'data') { this.resources = this.runtime.storage.list(); }
+    if (page === 'data') { this.states = this.runtime.states.list(); }
+    if (page === 'web') { this.webs = this.runtime.web.list(); }
+    if (!page) { this.pluginCount = this.runtime.plugins.count; }
+    if (!page || page.startsWith('ext:')) { this.extensionList = this.runtime.extensions.list(); }
+    if (page === 'network') {
+      this.mockRules = this.runtime.network.listMockRules();
+      this.networkCondition = this.runtime.network.currentCondition();
+    }
+    if (page === 'plugins') {
+      this.plugins = this.runtime.plugins.list();
+      if (this.activePlugin && !this.plugins.some((plugin: PluginDescriptor) => plugin.id === this.activePlugin)) {
+        // Unregister already released it. Discard only the stale presentation.
+        this.activePlugin = '';
+        this.selectedPlugin = '';
+        this.pluginContent = '';
+      }
     }
     this.info = this.runtime.infoSnapshot;
-    if (this.module === 'design' && this.design.timestamp === 0) { this.captureDesign(); }
   }
   private refreshEvidence(): void {
-    const eventsRevision = this.runtime.events.snapshotRevision();
-    const networkRevision = this.runtime.network.snapshotRevision();
-    const faultsRevision = this.runtime.faults.snapshotRevision();
-    if (!this.paused && eventsRevision !== this.logsRevision) { this.refreshLogs(); }
-    if (eventsRevision !== this.timelineRevision) {
+    const page = this.module;
+    const related = this.related?.kind;
+    const linked = related === 'logs' || related === 'requests';
+    const stream = page === 'performance' || page === 'timeline' || page === 'web' || linked;
+    const requests = page === 'performance' || page === 'network' || page === 'web';
+    const eventsRevision = stream || page === 'logs' ? this.runtime.events.snapshotRevision() : -1;
+    const networkRevision = requests || linked ? this.runtime.network.snapshotRevision() : -1;
+    if (page === 'logs' && !this.paused && eventsRevision !== this.logsRevision) { this.refreshLogs(); }
+    if (stream && eventsRevision !== this.timelineRevision) {
       this.events = this.runtime.events.timeline();
       this.timelineRevision = eventsRevision;
     }
-    if (networkRevision !== this.networkRevision) { this.refreshNetwork(); }
-    if (faultsRevision !== this.faultsRevision) {
-      // 最新故障仍优先展示；不在其它数据更新时重建故障列表。
-      this.crashes = this.runtime.faults.list().sort((a: CrashCase, b: CrashCase): number => b.timestamp - a.timestamp);
-      this.faultsRevision = faultsRevision;
+    if (requests && networkRevision !== this.networkRevision) { this.refreshNetwork(); }
+    if (page === 'timeline') {
+      const revision = this.runtime.faults.snapshotRevision();
+      if (revision !== this.faultsRevision) {
+        this.crashes = this.runtime.faults.list().sort((a: CrashCase, b: CrashCase): number =>
+          b.timestamp - a.timestamp);
+        this.faultsRevision = revision;
+      }
     }
-    const related = this.related?.kind;
     if ((related === 'logs' || related === 'requests') &&
       (eventsRevision !== this.relatedTimelineRevision || networkRevision !== this.relatedNetworkRevision)) {
       this.updateRelatedTrace(related, this.events);
@@ -1138,75 +1219,119 @@ export class DebugPanelModel {
     this.replay = value; this.detail = undefined; this.crashDetail = undefined; this.timelinePage = 0;
     this.timelineTab = value.faultText ? 'crash' : 'trace'; this.notify(this.label('已校验：只读回放', 'Verified: read-only replay'));
   }
+  private treeIndex(): ComponentProjection {
+    if (this.indexedTree !== this.tree) {
+      this.projection = new ComponentProjection(this.tree.nodes);
+      this.indexedTree = this.tree;
+    }
+    return this.projection;
+  }
   inspect(): void {
+    const old = this.treeIndex();
     this.tree = this.runtime.inspector(this.windowId).snapshot(this.componentProfile);
-    this.componentExpanded = this.tree.nodes.filter((node: ComponentRecord) => node.depth <= 1)
-      .map((node: ComponentRecord) => node.uniqueId);
-    this.componentDetail = undefined;
+    const index = this.treeIndex();
+    if (this.inspected) {
+      this.componentExpanded = this.componentExpanded.filter((id: number) =>
+        sameComponent(old.byId.get(id), index.byId.get(id)));
+    } else if (this.tree.nodes.length) {
+      this.componentExpanded = this.tree.nodes.filter((node: ComponentRecord) => node.depth <= 1)
+        .map((node: ComponentRecord) => node.uniqueId);
+      this.inspected = true;
+    }
+    const detail = this.componentDetail;
+    if (detail && !sameComponent(detail, index.byId.get(detail.uniqueId))) { this.closeComponentDetail(); }
     this.componentWatched = this.tree.nodes.filter((node: ComponentRecord) => node.watched)
       .map((node: ComponentRecord) => node.uniqueId);
   }
   componentRows(): ComponentRecord[] {
-    const query = this.componentQuery.trim().toLowerCase();
-    if (query) {
-      const visible: Set<number> = new Set();
-      for (const node of this.tree.nodes) {
-        if (!(node.type + ' ' + node.componentId + ' ' + node.uniqueId).toLowerCase().includes(query)) { continue; }
-        let current: ComponentRecord | undefined = node;
-        let guard = 0;
-        while (current && guard++ < 64) {
-          visible.add(current.uniqueId);
-          const parentId: number = current.parentUniqueId;
-          current = parentId ? this.tree.nodes.find((item: ComponentRecord) => item.uniqueId === parentId) : undefined;
-        }
-      }
-      return this.tree.nodes.filter((node: ComponentRecord) => visible.has(node.uniqueId));
-    }
-    const expanded = new Set(this.componentExpanded);
-    const result: ComponentRecord[] = [];
-    for (const node of this.tree.nodes) {
-      if (node.depth > 0 && !expanded.has(node.parentUniqueId)) { continue; }
-      if (this.componentOnlyVisible && !node.visible) { continue; }
-      result.push(node);
-    }
-    return result;
+    return this.treeIndex().project(this.componentExpanded, this.componentQuery, this.componentOnlyVisible);
   }
   toggleComponent(id: number): void {
     this.componentExpanded = this.componentExpanded.includes(id) ?
       this.componentExpanded.filter((value: number) => value !== id) : this.componentExpanded.concat([id]);
   }
-  openComponentDetail(id: number): void {
+  openComponentDetail(node: ComponentRecord, builder: WrappedBuilder<[DebugPanelModel]>): void {
     this.run(async () => {
-      this.componentDetail = this.runtime.inspector(this.windowId).detail(id);
+      if (this.detailSheet) { return; }
+      const detail = this.runtime.inspector(this.windowId).detail(node.uniqueId, node);
+      const content = new ComponentContent(this.ui, builder, this);
+      this.detailSheet = content;
+      this.componentDetail = detail;
       this.componentDetailTab = 'attrs';
+      try {
+        await this.ui.openBindSheet(content, {
+          height: SheetSize.LARGE, dragBar: true, showClose: true,
+          onDisappear: () => this.componentDetailDisappeared(content)
+        });
+      } catch (error) {
+        if (this.detailSheet === content) {
+          this.highlightAfterDismiss = undefined;
+          this.componentDetailDisappeared(content);
+        }
+        throw error as Error;
+      }
     });
   }
-  closeComponentDetail(): void { this.componentDetail = undefined; }
-  toggleComponentWatch(id: number, enabled: boolean): void {
+  closeComponentDetail(): void {
+    this.highlightAfterDismiss = undefined;
+    this.dismissComponentSheet().catch((error: Error) => {
+      if (this.opened && !this.disposed) { this.notifyError(errorText(error)); }
+      this.runtime.report(error);
+    });
+  }
+  private async dismissComponentSheet(): Promise<void> {
+    const content = this.detailSheet;
+    if (!content) { this.componentDetail = undefined; return; }
+    if (this.detailSheetClosing) { return; }
+    this.detailSheetClosing = true;
+    try {
+      // 关闭原生容器必须使用打开时的内容实例；清空 ArkTS 详情只会移除内部控件。
+      await this.ui.closeBindSheet(content);
+    } catch (error) {
+      if (this.detailSheet === content) {
+        this.detailSheetClosing = false;
+        this.highlightAfterDismiss = undefined;
+        throw error as Error;
+      }
+    }
+  }
+  private componentDetailDisappeared(content: ComponentContent<DebugPanelModel>): void {
+    if (this.detailSheet !== content) { return; }
+    const node = this.highlightAfterDismiss;
+    this.detailSheet = undefined;
+    this.detailSheetClosing = false;
+    this.highlightAfterDismiss = undefined;
+    this.componentDetail = undefined;
+    content.dispose();
+    if (!node || !this.opened || this.disposed) { return; }
+    try {
+      this.runtime.inspector(this.windowId).select(node.uniqueId, node);
+      this.close();
+    } catch (error) {
+      this.notifyError(this.networkActionError(redact(errorText(error as Error))));
+      this.runtime.report(error as Error);
+    }
+  }
+  toggleComponentWatch(node: ComponentRecord, enabled: boolean): void {
     this.run(async () => {
-      this.runtime.inspector(this.windowId).watch(id, enabled);
-      this.componentWatched = enabled ? this.componentWatched.concat([id]).filter((value: number, index: number, all: number[]) =>
-        all.indexOf(value) === index) : this.componentWatched.filter((value: number) => value !== id);
-      this.tree = this.runtime.inspector(this.windowId).snapshot(this.componentProfile);
+      this.runtime.inspector(this.windowId).watch(node.uniqueId, enabled, node);
+      this.inspect();
     });
   }
-  highlightComponent(id: number): void {
-    this.runtime.inspector(this.windowId).select(id);
-    this.close();
+  highlightComponent(node: ComponentRecord): void {
+    this.run(async () => {
+      if (!sameComponent(this.componentDetail, node)) { throw new Error('COMPONENT_STALE'); }
+      this.runtime.inspector(this.windowId).assertCurrent(node);
+      if (!this.detailSheet || this.detailSheetClosing) { return; }
+      this.highlightAfterDismiss = node;
+      await this.dismissComponentSheet();
+    });
   }
   statesForComponent(node: ComponentRecord): StateSample[] {
     return this.states.filter((state: StateSample) => state.componentId === node.componentId ||
       state.affectedComponents.includes(node.componentId));
   }
   parentChain(node: ComponentRecord): ComponentRecord[] {
-    const result: ComponentRecord[] = [];
-    let parentId = node.parentUniqueId;
-    let guard = 0;
-    while (parentId && guard++ < 64) {
-      const parent = this.tree.nodes.find((item: ComponentRecord) => item.uniqueId === parentId);
-      if (!parent) { break; }
-      result.push(parent); parentId = parent.parentUniqueId;
-    }
-    return result;
+    return this.treeIndex().parents(node.uniqueId);
   }
 }

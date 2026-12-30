@@ -279,6 +279,7 @@ class PluginSlot {
 }
 export class PluginRegistry {
   private slots: Map<string, PluginSlot> = new Map();
+  get count(): number { return this.slots.size; }
   private configuration: Configuration;
   private events: EventStore;
   private disposed: boolean = false;

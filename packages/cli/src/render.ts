@@ -476,7 +476,13 @@ export function renderText(command: string, result: CliResult, version: string):
     const baseline = data?.baseline as BaselineSummary | undefined;
     if (baseline?.present)
       lines.push(`基线：抑制 ${baseline.suppressed} 条已确认 · 新增 ${baseline.fresh} 条 · 过期 ${baseline.expired} · 失效 ${baseline.stale}`);
-    lines.push(result.verified ? '复验：已复验' : '复验：未复验 · 完成不等于通过');
+    const reading = result.report.reading;
+    if (reading) {
+      const scope = { 'current-file': '当前文件', project: '工程', changed: '变更文件', unknown: '未知' };
+      const coverage = { complete: '完整', partial: '部分', unknown: '未知' };
+      const verification = { verified: '已复验', 'not-run': '未复验', partial: '部分', stale: '已过期', unknown: '未知' };
+      lines.push(`范围：${scope[reading.scope]} · 检查覆盖：${coverage[reading.coverage]} · 复验：${verification[reading.verification]}`);
+    } else lines.push(result.verified ? '复验：已复验' : '复验：未复验 · 完成不等于通过');
     if (result.report.kind === 'appgallery') {
       const summary = data?.summary as Record<string, number> | undefined;
       if (summary) lines.push(summary.triggeredRules === undefined ?

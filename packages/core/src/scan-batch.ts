@@ -6,6 +6,7 @@ import { QualityAnalysis, type QualityDimension, type QualityDimensionId } from 
 import { analyzeCrossFile, parseCrossFileFacts, type CrossFileFacts } from './cross-file.js';
 import { readQualityExclude } from './quality-exclude.js';
 import { scanRuleDetails } from './quality-rule-registry.js';
+import { scanActionSummary } from './quality-actions.js';
 import { analyzeRenderPaths } from './render-paths.js';
 
 export interface ScanBatchLimits { maxFiles?: number; maxBytes?: number }
@@ -83,6 +84,7 @@ export function mergeScanRuns(runs: QualityRun[], meta: ScanBatchMeta): QualityR
     mergedData = {
       ...data,
       ruleDetails: scanRuleDetails(findings),
+      actionSummary: scanActionSummary(findings),
       qualityDimensions: data.qualityDimensions.map(dimension => {
         const parts = runs.map(run => (run.data as ScanQualityData | undefined)?.qualityDimensions
           ?.find(candidate => candidate.id === dimension.id)).filter((item): item is QualityDimension => !!item);
@@ -237,6 +239,7 @@ export class CrossFileBatchCoverage {
     if (contracts) contracts.status = dimensionStatus(contracts);
     if (performance) performance.status = dimensionStatus(performance);
     data.ruleDetails = scanRuleDetails(merged.findings);
+    data.actionSummary = scanActionSummary(merged.findings);
     const excluded = quality.excludedSummary();
     if (excluded.test || excluded.configured) {
       quality.data.excluded = excluded;

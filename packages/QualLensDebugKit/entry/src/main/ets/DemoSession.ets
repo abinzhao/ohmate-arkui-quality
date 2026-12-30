@@ -345,8 +345,13 @@ export class DemoSession {
       })));
       release.push(runtime.storage.register(kit.createCacheDirectoryResource('demo.cache', this.context.cacheDir, 'demo_cache', true)));
     } catch (error) {
-      for (const remove of release.reverse()) {
-        try { await remove(); } catch (cleanup) { this.report(cleanup as Error); }
+      for (let index = release.length - 1; index >= 0; index--) {
+        try {
+          const released: Promise<void> = release[index]();
+          await released;
+        } catch (cleanup) {
+          this.report(cleanup as Error);
+        }
       }
       throw error as Error;
     }

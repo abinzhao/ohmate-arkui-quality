@@ -74,7 +74,7 @@ export function localCrashComparisonModel(value: unknown, revision?: number): Cr
   return chatTextModel(config, 'chat', true, revision);
 }
 
-async function directLoopbackResponse(url: URL, body: string, headers: Record<string, string>, signal: AbortSignal): Promise<string> {
+async function directLoopbackResponse(url: URL, body: string, headers: Record<string, string>, signal: AbortSignal, firstByte?: () => void): Promise<string> {
   const request = url.protocol === 'https:' ? httpsRequest : httpRequest;
   const response = await new Promise<IncomingMessage>((resolve, reject) => {
     const call = request(url, { method: 'POST', agent: false, signal,
@@ -89,6 +89,7 @@ async function directLoopbackResponse(url: URL, body: string, headers: Record<st
     const parts: Buffer[] = [];
     for await (const part of response) {
       signal.throwIfAborted();
+      if (!size && part.length) firstByte?.();
       if ((size += part.length) > 256 * 1024) throw new ModelError('MODEL_OUTPUT_LIMIT');
       parts.push(part as Buffer);
     }
@@ -96,8 +97,9 @@ async function directLoopbackResponse(url: URL, body: string, headers: Record<st
   } finally { response.destroy(); }
 }
 
-function chatResponseContent(body: string, key: string | undefined): string {
+function chatResponseContent(body: string, key: string | undefined, observer?: Parameters<CrashModelTransport['complete']>[3]): string {
   const value = JSON.parse(body), choice = value?.choices?.[0];
+  observer?.usage(value?.usage?.prompt_tokens, value?.usage?.completion_tokens);
   if (choice?.finish_reason !== 'stop' || typeof choice.message?.content !== 'string' ||
     !choice.message.content.trim() || choice.message.tool_calls?.length)
     throw new ModelError('MODEL_INCOMPLETE: 模型未完整返回正文');
@@ -111,7 +113,7 @@ function chatTextModel(provider: ProviderConfig, profile: OutputProfile = 'chat'
   const url = providerUrl(provider), model = config.model;
   return {
     identity: { provider: provider.type, endpoint: config.endpoint, model },
-    async complete(messages, outerSignal, expectedMessagesHash) {
+    async complete(messages, outerSignal, expectedMessagesHash, observer) {
       const signal = AbortSignal.any([outerSignal, AbortSignal.timeout(45000)]);
       try {
         signal.throwIfAborted();
@@ -130,9 +132,9 @@ function chatTextModel(provider: ProviderConfig, profile: OutputProfile = 'chat'
         if (Buffer.byteLength(body) > (messages.some(message => message.images?.length) ? 12 * 1024 * 1024 : 192 * 1024))
           throw new ModelError('MODEL_INPUT_LIMIT');
         if (direct) {
-          const text = await directLoopbackResponse(url, body, modelHeaders(provider, key), signal);
+          const text = await directLoopbackResponse(url, body, modelHeaders(provider, key), signal, observer?.firstByte);
           signal.throwIfAborted();
-          try { return chatResponseContent(text, key); }
+          try { return chatResponseContent(text, key, observer); }
           catch (error) { if (error instanceof SyntaxError) throw new ModelError('MODEL_RESPONSE_FORMAT'); throw error; }
         }
         const response = await fetch(url, { method: 'POST', redirect: 'error', signal,
@@ -148,12 +150,13 @@ function chatTextModel(provider: ProviderConfig, profile: OutputProfile = 'chat'
             signal.throwIfAborted();
             const next = await reader.read();
             if (next.done) break;
+            if (!bytes && next.value.length) observer?.firstByte();
             if ((bytes += next.value.length) > 256 * 1024) throw new ModelError('MODEL_OUTPUT_LIMIT');
             parts.push(next.value);
           }
         } finally { await reader.cancel(); }
         signal.throwIfAborted();
-        return chatResponseContent(Buffer.concat(parts).toString('utf8'), key);
+        return chatResponseContent(Buffer.concat(parts).toString('utf8'), key, observer);
       } catch (error) {
         if (outerSignal.aborted) throw new ModelError('CANCELLED');
         if (signal.aborted) throw new ModelError('MODEL_TIMEOUT');

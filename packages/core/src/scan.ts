@@ -5,6 +5,7 @@ import { contentHash, LineIndex, positionAt, stableHash, stableHashWithArrayChun
 import { discoverParser, type ArkParser, type AstNode } from './parser.js';
 import { readQualityExclude } from './quality-exclude.js';
 import { QualityAnalysis, type ScanQualityData } from './quality-analysis.js';
+import { scanActionSummary } from './quality-actions.js';
 import { analyzeScanArkUi } from './scan-arkui-rules.js';
 import { analyzeCrossFile, crossFileFacts, type CrossFileFacts } from './cross-file.js';
 import { analyzeRenderPaths, collectRenderFacts } from './render-paths.js';
@@ -34,7 +35,7 @@ export interface ScanInput {
   batchFactCount?: number;
 }
 export const RULE_VERSION = '0.14.0';
-export const SCAN_AST_SEMANTICS = 8;
+export const SCAN_AST_SEMANTICS = 10;
 const MAX_RETAINED_SOURCE_ASTS = 512;
 const MAX_RETAINED_SOURCE_BYTES = 4 * 1024 * 1024;
 const memoryPhases = channel('quallens.scan.memory');
@@ -316,7 +317,7 @@ async function analyzeSources(input: ScanInput, quality: QualityAnalysis, parser
       for (const diagnostic of file.parseDiagnostics) run.errors.push(`${snapshot.file}:${diagnostic.start}: ${typeof diagnostic.messageText === 'string' ? diagnostic.messageText : JSON.stringify(diagnostic.messageText)}`);
     } else {
       const { local, preorder, componentCandidates } = analyzeQualityAst(quality, parser, file, snapshot, sdk, limits,
-        input.targetApi === undefined ? 20 : input.targetApi, linkParents);
+        input.targetApi === undefined ? 20 : input.targetApi, linkParents, deprecations);
       analyzeDeprecatedApi(quality, parser, file, snapshot, deprecations, sdk.version, input.targetApi === undefined ? 20 : input.targetApi);
       analyzeScanArkUi(quality, parser, file, snapshot, evidenceId, input, sdk, componentCandidates);
       const summary = input.scanScope === 'project' ? crossFileFacts(parser, file, snapshot.file) : undefined;
@@ -424,6 +425,7 @@ async function scanBody(input: ScanInput): Promise<QualityRun> {
   run.errors = run.errors.map(error => error.replace(
     /^(.+):(\d+):/, (_match, file, offset) => `${file}:${Math.max(0, Number(offset) - prefix.length)}:`));
   const data = run.data as ScanQualityData;
+  data.actionSummary = scanActionSummary(run.findings);
   for (const dimension of data.qualityDimensions) {
     // IDs include original offsets; re-project membership after dropping virtual wrapper findings.
     dimension.findingIds = dimension.findingIds.flatMap(id => remappedIds.has(id) ? [remappedIds.get(id)!] : []);

@@ -1,6 +1,6 @@
 {
   "name": "@quallens/agent-runtime",
-  "version": "0.8.7",
+  "version": "0.8.8",
   "private": true,
   "type": "module",
   "exports": "./src/index.ts",

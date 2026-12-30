@@ -1,11 +1,10 @@
-import type { ProviderConfig, QualityRun } from '@quallens/contracts';
+import { stableHash, type ProviderConfig, type QualityRun } from '@quallens/contracts';
 import type { CrashModelTransport } from '@quallens/core';
 import { redact } from '@quallens/core';
 import { createTextModel } from '../providers/index.js';
 import { ConfigStore } from '../storage/config.js';
 import { ResourceLocks } from '../storage/locks.js';
 import { appendAudit, globalExtendedStore, memoryEntryId, normalizeMemoryText, normalizeMemoryTrigger, projectStore } from './store.js';
-import { mergeEntries } from './merge.js';
 import { MEMORY_LIMITS, isMemoryKind, type MemoryEntry, type MemoryKind } from './types.js';
 import { PROMPT_REGISTRY_VERSION, detectLocale, memoryExtractionSystem, type PromptLocale } from '../prompts/registry.js';
 
@@ -147,19 +146,26 @@ export async function extractProjectMemory(root: string, run: QualityRun, option
       boundedEntries.length = 0;
     }
     if (options.dryRun) return { status: 'completed', entries: boundedEntries, written: 0, prompt, rejected };
-    let written = 0;
+    const persisted: MemoryEntry[] = [];
     for (const entry of boundedEntries) {
-      if (entry.scope === 'project') {
-        const store = projectStore(root), current = await store.read();
-        await store.write(mergeEntries(current.entries, [entry]), current.meta?.revision ?? 0);
-      } else {
-        const store = globalExtendedStore(options.home), current = await store.read();
-        await store.write(mergeEntries(current.entries, [{ ...entry, status: 'pending' }]), current.meta?.revision ?? 0);
+      const store = entry.scope === 'project' ? projectStore(root) : globalExtendedStore(options.home);
+      try {
+        const result = await store.appendExtracted(entry.scope === 'project' ? entry : { ...entry, status: 'pending' });
+        if (!result) {
+          rejected.merged = (rejected.merged ?? 0) + 1;
+          await appendAudit(root, { event: 'extract-merged', runId: run.runId, entryId: entry.id, scope: entry.scope });
+          continue;
+        }
+        persisted.push(result);
+        await appendAudit(root, { event: 'extract-entry', runId: run.runId, entryId: result.id,
+          scope: result.scope, kind: result.kind, status: result.status, text: result.text, entryHash: stableHash(result) });
+      } catch (error) {
+        const reason = (error as Error).message.split(':')[0];
+        if (!['MEMORY_CAPACITY', 'MEMORY_SIZE', 'MEMORY_STALE'].includes(reason)) throw error;
+        rejected[reason] = (rejected[reason] ?? 0) + 1;
+        await appendAudit(root, { event: 'extract-refused', runId: run.runId, entryId: entry.id, scope: entry.scope, reason });
       }
-      written++;
-      await appendAudit(root, { event: 'extract-entry', runId: run.runId, entryId: entry.id,
-        scope: entry.scope, kind: entry.kind, status: entry.status, text: entry.text });
     }
-    return { status: 'completed', entries: boundedEntries, written, prompt, rejected };
+    return { status: 'completed', entries: persisted, written: persisted.length, prompt, rejected };
   } finally { await lease.release(); }
 }

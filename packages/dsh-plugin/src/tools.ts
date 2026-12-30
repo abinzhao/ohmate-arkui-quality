@@ -2,6 +2,7 @@ import type { Context } from '@deepseek-ai/cordis';
 import { defineTool } from './schema.js';
 import type {} from './service.js';
 import { cardMeta } from './card.js';
+import { GOVERN_OPERATIONS, type GovernOperation } from './operations.js';
 import { renderResult, type DshResult } from './normalize.js';
 
 export const name = 'quallens-tools';
@@ -37,6 +38,16 @@ const resultSchema = {
         } },
       },
     },
+    facts: { type: 'object', additionalProperties: false, properties: {
+      coverage: { type: 'string', required: true, enum: ['complete', 'partial', 'unknown'] },
+      evidenceGaps: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 500 } },
+      verification: { type: 'string', enum: ['not-run', 'verified', 'stale', 'partial', 'unknown'] },
+      scope: { type: 'string', enum: ['current-file', 'project', 'changed', 'unknown'] },
+      execution: { type: 'string', enum: ['queued', 'running', 'completed', 'incomplete', 'failed', 'cancelled'] },
+      comparisonKey: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+      ...Object.fromEntries(['total', 'actionCount', 'high', 'medium', 'low', 'safeLocal', 'manual', 'plannedCrossFile', 'none']
+        .map(key => [key, { type: 'integer', minimum: 0 }])),
+    } },
     counts: { type: 'object', additionalProperties: true },
     findings: { type: 'array', required: true, items: {
       type: 'object', additionalProperties: false,
@@ -101,7 +112,7 @@ const resultSchema = {
         path: { type: 'string', required: true }, contentHash: { type: 'string' }, bytes: { type: 'integer' } },
     } },
     details: { type: 'json', required: true },
-    verification: { type: 'string', required: true, enum: ['not-run', 'verified', 'stale', 'partial'] },
+    verification: { type: 'string', required: true, enum: ['not-run', 'verified', 'stale', 'partial', 'unknown'] },
     truncated: { type: 'boolean', required: true },
     nextActions: { type: 'array', required: true, items: { type: 'string' } },
   },
@@ -199,7 +210,7 @@ export function apply(ctx: Context): void {
     name: 'quallens_govern',
     description: 'Run one QualLens read-only governance analysis: impact, tests, privacy, size, dependencies, accessibility, lifecycle, power, release-config, multidevice, app-config, migration, architecture, or web-security. Returns bounded findings, coverage, gaps, and an artifact path.',
     parameters: {
-      operation: { type: 'string', required: true, enum: ['impact', 'tests', 'privacy', 'size', 'dependencies', 'accessibility', 'lifecycle', 'power', 'release-config', 'multidevice', 'app-config', 'migration', 'architecture', 'web-security'] as const },
+      operation: { type: 'string', required: true, enum: GOVERN_OPERATIONS },
       product: { type: 'string' },
       changedFiles: { type: 'array', items: { type: 'string' } },
       report: { type: 'string', description: 'Project-relative test/build report path.' },
@@ -212,7 +223,7 @@ export function apply(ctx: Context): void {
     timeoutMs: 180000,
     async execute(args, exec) {
       const result = await ctx.quallens.govern({
-        operation: args.operation as 'impact' | 'tests' | 'privacy' | 'size' | 'dependencies' | 'accessibility' | 'lifecycle' | 'power' | 'release-config' | 'multidevice' | 'app-config' | 'migration' | 'architecture' | 'web-security',
+        operation: args.operation as GovernOperation,
         ...(args.product ? { product: args.product } : {}),
         ...(args.changedFiles ? { changedFiles: args.changedFiles } : {}),
         ...(args.report ? { report: args.report } : {}),
@@ -265,7 +276,8 @@ export function apply(ctx: Context): void {
     description: 'Run the QualLens H7 design review over the current HarmonyOS product: UI/theme/color/component/accessibility risk from source and resources. Read-only; reports stay in the managed QualLens artifact store and never replace real-device, screen-reader, contrast, font-scale, RTL or ATS verification.',
     parameters: {
       product: { type: 'string', description: 'HarmonyOS product name for multi-product projects.' },
-      pages: { type: 'array', items: { type: 'string' }, description: 'Optional page route filters, at most 64.' },
+      pages: { type: 'array', minItems: 1, items: { type: 'string' },
+        description: 'Omit for the whole product; otherwise supply 1-64 distinct selectors. Commas, full-width commas and newlines separate selectors.' },
       devices: { type: 'array', items: { type: 'string', enum: ['phone', 'foldable', 'tablet', 'pc', 'wearable', 'tv'] as const },
         description: 'Target device classes; defaults to the product deviceTypes.' },
     },
@@ -560,7 +572,7 @@ export function apply(ctx: Context): void {
       evidence: { type: 'string', required: true, description: 'Project-relative design evidence JSON path.' },
       contract: { type: 'string', description: 'Optional project-relative design contract JSON to recheck.' },
       product: { type: 'string', description: 'HarmonyOS product name for multi-product projects.' },
-      pages: { type: 'array', items: { type: 'string' }, description: 'Optional page route filters, at most 64.' },
+      pages: { type: 'array', minItems: 1, items: { type: 'string' }, description: 'Optional page route filters; omit for all pages.' },
       devices: { type: 'array', items: { type: 'string', enum: ['phone', 'foldable', 'tablet', 'pc', 'wearable', 'tv'] as const },
         description: 'Target device classes; defaults to the product deviceTypes.' },
     },

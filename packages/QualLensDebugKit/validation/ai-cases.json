@@ -2,7 +2,9 @@
   "schemaVersion": "quallens.ai-eval/1.0",
   "cases": [
     { "id": "greeting", "prompt": "你好，用两句话说明你能帮我做什么", "expectSkills": [], "expectKnowledge": false },
-    { "id": "foreach-key", "prompt": "ForEach 缺少 key 会有什么问题？只给结论和依据", "expectSkills": ["harmonyos-ui-rendering-control"], "expectKnowledge": true },
+    { "id": "cooking", "prompt": "周末怎么煮面条", "expectSkills": [], "expectKnowledge": false },
+    { "id": "cross-domain", "prompt": "How do I make a shopping wishlist?", "expectSkills": [], "expectKnowledge": false },
+    { "id": "foreach-key", "prompt": "ForEach 缺少 key 会有什么问题？只给结论和依据", "match":"first", "forbidden":["hmos-jscrash-analysis"], "expectSkills": ["harmonyos-ui-rendering-control"], "expectKnowledge": true },
     { "id": "lazyforeach", "prompt": "LazyForEach 的数据源怎么写", "expectSkills": ["harmonyos-ui-rendering-control"], "expectKnowledge": true },
     { "id": "list-child", "prompt": "List 的直接子组件应该怎么写", "expectSkills": ["harmonyos-arkui-scrollable-components"], "expectKnowledge": true },
     { "id": "state-v2", "prompt": "@Local 和 @Param 在 ComponentV2 里怎么用", "expectSkills": ["arkts-state-management-v2"], "expectKnowledge": true },

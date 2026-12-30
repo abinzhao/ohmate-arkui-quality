@@ -1,6 +1,8 @@
 import type { TextSnapshot } from '@quallens/contracts';
 import type { ArkParser, AstNode } from './parser.js';
 import type { QualityAnalysis } from './quality-analysis.js';
+import type { sourceBindingLookup } from './quality-arguments.js';
+import type { ApiDeprecationCatalog } from './quality-deprecated.js';
 
 const unsupportedUtility = new Set(['Pick', 'Omit', 'Exclude', 'Extract', 'NonNullable', 'ReturnType',
   'InstanceType', 'Parameters', 'ConstructorParameters', 'ThisType', 'Uppercase', 'Lowercase',
@@ -8,7 +10,8 @@ const unsupportedUtility = new Set(['Pick', 'Omit', 'Exclude', 'Extract', 'NonNu
 
 /** AST-only ArkTS contract checks. Type inference, overload resolution and cross-file semantics stay out. */
 export function analyzeArktsContract(analysis: QualityAnalysis, parser: ArkParser, source: AstNode,
-  snapshot: TextSnapshot, targetApi: number | null, preorder: readonly AstNode[]) {
+  snapshot: TextSnapshot, targetApi: number | null, preorder: readonly AstNode[],
+  binding: ReturnType<typeof sourceBindingLookup>, catalog: ApiDeprecationCatalog) {
   const k = parser.SyntaxKind, text = (node: AstNode): string => node?.getText(source) ?? '';
   const decorators = (node: AstNode): string[] => (node?.modifiers ?? node?.decorators ?? [])
     .filter((m: AstNode) => m.kind === k.Decorator).map((m: AstNode) => text(m.expression).split('(')[0]);
@@ -30,6 +33,19 @@ export function analyzeArktsContract(analysis: QualityAnalysis, parser: ArkParse
   const nearestFunction = (node: AstNode): AstNode => {
     for (let p = node.parent; p; p = p.parent) if (functionLike.has(p.kind)) return p;
     return undefined;
+  };
+  const sdkVoidOverride = (node: AstNode): string | undefined => {
+    if (node.kind !== k.MethodDeclaration || hasModifier(node, k.StaticKeyword)) return;
+    const base = node.parent.heritageClauses?.find((c: AstNode) => c.token === k.ExtendsKeyword)?.types[0]?.expression;
+    if (base?.kind !== k.Identifier) return;
+    const decl = binding(base.text, base), named = decl?.kind === k.ImportSpecifier;
+    const clause = named ? decl.parent.parent : decl;
+    if (clause?.kind !== k.ImportClause || clause.isTypeOnly || decl.isTypeOnly) return;
+    const spec = clause.parent.moduleSpecifier.text, imported = named && (decl.propertyName ?? decl.name).text;
+    const module = named ? catalog.kitBindings.get(spec)?.get(imported) : spec;
+    const actual = module && catalog.defaultVoidCallbacks.get(module);
+    if (actual && (!named || actual.name === imported) && actual.methods.has(node.name.text))
+      return `${actual.name}.${node.name.text}`;
   };
   analysis.checked('arkts-contract', snapshot.file);
   analysis.missing('arkts-contract', '仅做 AST 可判定的语法契约检查；类型推断、重载解析和跨文件语义未验证',
@@ -53,9 +69,15 @@ export function analyzeArktsContract(analysis: QualityAnalysis, parser: ArkParse
         '把函数提升到模块或类作用域，必要时用箭头函数。', 'Move the function to module or class scope; use an arrow function when appropriate.'));
     if ((node.kind === k.FunctionDeclaration || node.kind === k.MethodDeclaration) &&
       hasModifier(node, k.AsyncKeyword) && !node.type)
-      once(node, 'ARKTS-ASYNC-RETURN-TYPE', () => report(node.name ?? node, 'ARKTS-ASYNC-RETURN-TYPE',
-        'async 函数缺少显式返回类型', 'Async function lacks an explicit return type',
-        '显式标注 Promise<T> 或 Promise<void>。', 'Annotate Promise<T> or Promise<void> explicitly.'));
+      once(node, 'ARKTS-ASYNC-RETURN-TYPE', () => {
+        const callback = sdkVoidOverride(node);
+        report(node.name ?? node, 'ARKTS-ASYNC-RETURN-TYPE',
+          '建议明确 async 返回类型；缺少标注本身不证明签名错误', 'Consider an explicit async return type; omission is not a signature error',
+          callback ? `${callback} 的 SDK 声明为 void。无需异步时可改为同步 void；确需异步时显式标注 Promise<T> 并核对回调契约。` :
+            '按实际返回值标注 Promise<T> 或 Promise<void>；覆写须核对基类签名。签名不兼容以编译器诊断为准。',
+          callback ? `The SDK declares ${callback} as void. Use synchronous void if no async work is needed; otherwise annotate Promise<T> and verify the callback contract.` :
+            'Annotate Promise<T> or Promise<void> for the actual return value and check the base signature. Incompatibility requires compiler evidence.');
+      });
     if (node.kind === k.Constructor) for (const parameter of node.parameters ?? []) {
       if ((parameter.modifiers ?? []).some((m: AstNode) => [k.PublicKeyword, k.PrivateKeyword, k.ProtectedKeyword, k.ReadonlyKeyword].includes(m.kind)))
         once(parameter, 'ARKTS-CTOR-PROP-DECL', () => report(parameter, 'ARKTS-CTOR-PROP-DECL',

@@ -99,3 +99,11 @@ export struct NestedLabLayout {
     } } } } } }.width('100%')
   }
 }
+
+/** 官方 Lint 阳性：只有 build 的无状态叶组件。仅用于静态对照，不挂载。 */
+@ComponentV2
+export struct OfficialLintLeaf {
+  build() {
+    Text('Lint control')
+  }
+}

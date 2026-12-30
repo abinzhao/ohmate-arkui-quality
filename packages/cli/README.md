@@ -34,6 +34,7 @@ quallens docs search "ArkUI 状态管理"
 | `doctor`、`environment check/install` | 检查工具链、安装受管依赖 |
 | `project` | 读取工程上下文（产品、模块、SDK），不执行扫描 |
 | `scan [--file <相对路径>]` | 检查当前文件或整个工程 |
+| `ci --project <工程目录> --official` | 对本轮扫描涉及的 ArkTS 源码追加本机 DevEco 官方检查，报告保留编译错误和未完成的检查 |
 | `analyze --kind crash\|diagnostics\|build` | 分析崩溃日志、诊断日志或构建输出 |
 | `diagnose [--input <日志>] [--compact]` | 无模型统一诊断；`--compact` 输出有界结果 |
 | `fix preview\|apply\|revert` | 安全修复预览、应用、撤销 |

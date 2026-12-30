@@ -1,6 +1,6 @@
 # QualLens 质镜 用户文档
 
-QualLens（质镜）面向 HarmonyOS 开发者提供四个正式产物。当前版本为 [0.8.7](../releases/0.8.7.md)：
+QualLens（质镜）面向 HarmonyOS 开发者提供四个产物。0.8.8 的功能与兼容边界见[发行说明](../releases/0.8.8.md)和[验收记录](../acceptance/0.8.8.md)。
 
 | 产物 | 适用场景 | 文档 |
 |---|---|---|
@@ -33,12 +33,12 @@ QualLens（质镜）面向 HarmonyOS 开发者提供四个正式产物。当前�
 
 需要固定版本或离线安装时，使用[正式发行附件与校验清单](#获取发行文件)。
 
-| 产物 | 0.8.7 在线渠道 | 离线安装 |
+| 产物 | 0.8.8 在线安装 | 同版本离线安装 |
 |---|---|---|
-| IDE 插件 | [JetBrains Marketplace Stable](https://plugins.jetbrains.com/plugin/36714) 已上架。可在 DevEco **Settings → Plugins → Marketplace** 搜索 **QualLens** | **Install Plugin from Disk** → `quallens-deveco-plugin-0.8.7.zip` |
-| CLI | [npm](https://www.npmjs.com/package/@quallens/cli/v/0.8.7)：`npm install --global --ignore-scripts @quallens/cli@0.8.7` | `npm install --global --ignore-scripts ./quallens-cli-0.8.7.tgz` |
-| Debug Kit HAR | OHPM 0.8.7 尚未公开，请用发行附件 | 声明 `"@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.8.7.har"` 后执行 `ohpm install` |
-| DSH 插件 | [npm](https://www.npmjs.com/package/@quallens/dsh-plugin/v/0.8.7) 已公开。在 **插件 → 添加插件** 搜索 `@quallens/dsh-plugin` 并核对版本 | `dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.7.tgz` |
+| IDE 插件 | 在 [JetBrains Marketplace Stable](https://plugins.jetbrains.com/plugin/36714) 核对版本；审核期间使用右侧 ZIP | **Install Plugin from Disk** → `quallens-deveco-plugin-0.8.8.zip` |
+| CLI | [npm](https://www.npmjs.com/package/@quallens/cli/v/0.8.8)：`npm install --global --ignore-scripts @quallens/cli@0.8.8` | `npm install --global --ignore-scripts ./quallens-cli-0.8.8.tgz` |
+| Debug Kit HAR | 在 OHPM 中心仓核对 `@quallens/debug-kit@0.8.8`；审核期间使用右侧 HAR | 声明 `"@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.8.8.har"` 后执行 `ohpm install` |
+| DSH 插件 | [npm](https://www.npmjs.com/package/@quallens/dsh-plugin/v/0.8.8)。在 **插件 → 添加插件** 搜索 `@quallens/dsh-plugin` 并核对版本 | `dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.8.tgz` |
 
 各产物的完整步骤、首次启动配置与卸载方式见对应文档。
 
@@ -58,13 +58,13 @@ pnpm release:atomgit --apply    # 真实 TTY + ATOMGIT_TOKEN；发布回执绑�
 
 ## 获取发行文件
 
-从 [AtomGit](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.8.7)、[Gitee](https://gitee.com/abinzhao/ohmate-arkui-quality/releases/tag/v0.8.7) 或 [GitHub](https://github.com/abinzhao/ohmate-arkui-quality/releases/tag/v0.8.7) 下载下列同版本附件。0.8.7 包内 README 如有旧版文件名，以这里的附件名及各产品指南为准。
+从 [AtomGit](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.8.8)、[Gitee](https://gitee.com/abinzhao/ohmate-arkui-quality/releases/tag/v0.8.8) 或 [GitHub](https://github.com/abinzhao/ohmate-arkui-quality/releases/tag/v0.8.8) 下载下列同版本附件。安装前在附件目录核对同版校验清单。
 
 ```text
-quallens-deveco-plugin-0.8.7.zip
-quallens-cli-0.8.7.tgz
-quallens-debug-kit-0.8.7.har
-quallens-dsh-plugin-0.8.7.tgz
+quallens-deveco-plugin-0.8.8.zip
+quallens-cli-0.8.8.tgz
+quallens-debug-kit-0.8.8.har
+quallens-dsh-plugin-0.8.8.tgz
 SHA256SUMS
 ```
 

@@ -80,7 +80,9 @@
 - `packages/core/src/skill-catalog.ts` 只声明类型与读取逻辑，运行时技能清单由 `packages/core/resources/skills/catalog.json` 生成；`packages/QualLensDebugKit/validation/skills.mjs` 校验目录、文件与规则依据一致。
 - `SkillStore` 保存 `.quallens/agent/skills.json`（`auto`/`manual`/`off`、`enabled`、`disabled`）；`routeSkills` 只做本地词项匹配，最多注入 2 个技能的短契约。
 - `skill.list`/`skill.read` 暴露目录和按需正文；技能文本只作为开发指导，不授予权限、不替代确定性扫描或证据。
-- 普通聊天在领域词、错误码或问题意图命中时自动检索知识库，注入有界参考上下文；`knowledge.read` 同时接受 `kb-...` 和 `kbdoc-...`。
+- 普通聊天在领域词、错误码、显式技能或相关工程文件命中时检索；疑问句本身不会触发。合并显式资料后统一裁剪。`knowledge.read` 同时接受 `kb-...` 和 `kbdoc-...`。
+
+从 0.8.8 起，运行 `node scripts/skills-check.mjs --validity` 可离线查看固定快照、适用范围、复核日期、每条失效引用的替代资料或退役理由，以及团队规则能否计入检测。原始技能文本和来源 hash 保留。[社区技能广场](https://matrix.openharmony.cn/#/skillSquare) 仅提供候选；贡献者应注明来源及适用系统，按[官方 API 参考](https://developer.huawei.com/consumer/cn/doc/doccenter-references/api/development-intro-api)核对，在兼容下限及目标 SDK 各回放正例和反例，并提交人工审阅。证据未齐时保留参考身份。`TEAM-*` 仅为人工定位知识；新增自动规则需另立检测器、证据和回归。
 
 
 ## 9. 故障分析与规则

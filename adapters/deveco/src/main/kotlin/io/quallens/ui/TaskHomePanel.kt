@@ -2,10 +2,55 @@ package io.quallens.ui
 
 import com.google.gson.JsonObject
 import com.intellij.ui.components.JBScrollPane
-import com.intellij.util.ui.JBUI
 import io.quallens.service.QualityTask
 import java.awt.*
 import javax.swing.*
+
+private class HomeProjectLabel : JLabel() {
+    init {
+        name = "quallens.home-project"
+        putClientProperty("html.disable", true)
+    }
+
+    fun showName(value: String) {
+        toolTipText = value
+        getAccessibleContext().accessibleName = value
+        fitName()
+    }
+
+    override fun updateUI() {
+        super.updateUI()
+        font = WorkbenchStyles.font(11f, true)
+        foreground = WorkbenchStyles.text
+        fitName()
+    }
+
+    override fun setBounds(x: Int, y: Int, width: Int, height: Int) {
+        super.setBounds(x, y, width, height)
+        fitName()
+    }
+
+    private fun fitName() {
+        val full = toolTipText ?: return
+        val metrics = getFontMetrics(font)
+        val span = width - insets.left - insets.right
+        val shown = if (width <= 0 || metrics.stringWidth(full) <= span) full else {
+            val stem = full.substringBeforeLast('.', full).ifEmpty { full }
+            val suffix = ("…" + full.removePrefix(stem)).takeIf { metrics.stringWidth(it) <= span } ?: "…"
+            var fit = 0
+            while (fit < stem.length) {
+                val next = stem.offsetByCodePoints(fit, 1)
+                if (metrics.stringWidth(stem.take(next) + suffix) > span) break
+                fit = next
+            }
+            val boundary = (1..minOf(fit, stem.lastIndex)).lastOrNull { i ->
+                stem[i] in "-_ /" || stem[i].isUpperCase() && stem[i - 1].isLowerCase()
+            }
+            stem.take(boundary ?: fit) + suffix
+        }
+        if (text != shown) text = shown
+    }
+}
 
 /**
  * 首页：工程上下文、七个主任务、最近报告与宿主提示。
@@ -20,7 +65,7 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
                     private val dismissCli: () -> Unit = {},
                     private val switchManagedCli: () -> Unit = {},
                     private val recheckCli: () -> Unit = {}) : JPanel(BorderLayout()) {
-    private val project = WorkbenchKit.label("", 11f, true, WorkbenchStyles.text).apply { name = "quallens.home-project" }
+    private val project = HomeProjectLabel()
     private val projectMeta = WorkbenchKit.label("", 9.5f, false, WorkbenchStyles.tertiary)
     private val readiness = JLabel("").apply {
         font = WorkbenchStyles.font(9.5f); foreground = WorkbenchStyles.success; name = "quallens.home-ready"
@@ -156,17 +201,33 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
                 WorkbenchKit.text("代码、设计、上架与故障证据一页汇总", "Summarize code, design, store review and fault evidence"),
                 "quallens.home-preflight") { choose("preflight") })
         }
+        val status = JPanel(WrapLayout().apply { hgap = WorkbenchMetrics.px(6); vgap = 0 }).apply {
+            isOpaque = false
+            add(readiness); add(reconnectButton); add(diagnosticsButton)
+        }
         val context = object : JPanel(BorderLayout(WorkbenchMetrics.px(8), 0)) {
+            private fun placeStatus(span: Int) {
+                val slot = layout as BorderLayout
+                val inline = span - status.preferredSize.width - slot.hgap >= WorkbenchMetrics.px(96)
+                val position = if (inline) BorderLayout.EAST else BorderLayout.SOUTH
+                if (slot.getConstraints(status) != position) {
+                    slot.removeLayoutComponent(status)
+                    slot.addLayoutComponent(status, position)
+                }
+            }
+            override fun getPreferredSize(): Dimension {
+                placeStatus(WorkbenchStyles.viewportSpan(this) ?: width)
+                return super.getPreferredSize()
+            }
+            override fun doLayout() {
+                placeStatus(width)
+                super.doLayout()
+            }
             override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
         }.apply {
             isOpaque = false; name = "quallens.home-context-row"
             add(WorkbenchKit.vertical(project, projectMeta), BorderLayout.CENTER)
-            add(object : JPanel(WrapLayout().apply { hgap = WorkbenchMetrics.px(6); vgap = 0 }) {
-                override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
-            }.apply {
-                isOpaque = false
-                add(readiness); add(reconnectButton); add(diagnosticsButton)
-            }, BorderLayout.EAST)
+            add(status, BorderLayout.EAST)
         }
         val hosting = WorkbenchKit.note("info",
             WorkbenchKit.text("关闭面板不会中断正在进行的检查，回来后可以继续看结果。",
@@ -218,9 +279,12 @@ class TaskHomePanel @JvmOverloads constructor(private val choose: (String) -> Un
         update(projectName, module, sdk, bridgeState, tasks, "")
     fun update(projectName: String, module: String, sdk: String, bridgeState: String, tasks: List<QualityTask>,
                detail: String, cliStatus: JsonObject? = null, archiveReady: Boolean = true) {
-        project.text = projectName.ifBlank { WorkbenchKit.text("当前工程", "Current project") }
-        project.toolTipText = project.text
-        projectMeta.text = listOf(module, sdk).filter { it.isNotBlank() }.joinToString(" · ")
+        val fullName = projectName.trim().ifBlank { WorkbenchKit.text("当前工程", "Current project") }
+        project.showName(fullName)
+        val modulePath = module.trim().replace('\\', '/')
+        val detailPath = if (modulePath.substringAfterLast('/') == fullName)
+            modulePath.substringBeforeLast('/', "") else modulePath
+        projectMeta.text = listOf(detailPath, sdk).filter { it.isNotBlank() }.joinToString(" · ")
         projectMeta.isVisible = projectMeta.text.isNotBlank()
         val ready = bridgeState == "ready"
         val connecting = bridgeState == "starting"

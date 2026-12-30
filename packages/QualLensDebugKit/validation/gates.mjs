@@ -15,6 +15,63 @@ import { overallStatus, classifySourceVersion, classifyReleaseCheck, classifyPer
   classifyHostEvidence, assessCiReceipts, classifyIndependent, RELEASE_READINESS_SCHEMA,
   DEFAULT_TARGET_VERSION } from '../../../scripts/release-readiness.mjs';
 import { qualityGate } from '../../core/src/index.ts';
+import * as guard from '../../hvigor-plugin/src/release-guard.ts';
+
+test('进程内对照必须来自同环境、不同调试包，实测触发可见且生产重复观测为零', () => {
+  const h = value => contentHash(value);
+  const phase = (n) => ({ listener:n, preferencesOpen:n, preferencesRead:n, collection:n });
+  const lane = (label, n) => ({ contentHash:h(label), policyIdentity:h('policy-'+label), rounds:[1,2].map(i => ({
+    launchId:label+i, traceFile:label+i+'.trace', cold:phase(n), background:phase(0), resume:phase(n), event:phase(n) })) });
+  const sample = {schemaVersion:'quallens.process-observation/1', deviceKind:'physical', api:20,
+    deviceHash:h('device'), systemBuild:'test-build', observer:'synthetic-observer', procedureHash:h('steps'),
+    positive:lane('debug',1), release:lane('off',0) };
+  const facts = {contentHash:h('off'),policyIdentity:h('policy-off'),uncompressedBytes:1024};
+  const files = [...sample.positive.rounds,...sample.release.rounds].map(r=>r.traceFile);
+  assert.equal(guard.validProcessObservation(sample,facts,files),false,'文件名和摘要不能代替可复算事件');
+  const rawFiles = new Map();
+  for (const [group,subject] of [['positive','debug'],['release','release']]) for (const round of sample[group].rounds) {
+    const events = [];
+    for (const phaseName of ['cold','background','resume','event']) {
+      events.push({ phase:phaseName, kind:'begin' });
+      for (const [kind,n] of Object.entries(round[phaseName])) for (let i=0;i<n;i++) events.push({phase:phaseName,kind});
+      events.push({ phase:phaseName, kind:'end' });
+    }
+    rawFiles.set(round.traceFile,{schemaVersion:'quallens.process-trace/1',api:sample.api,deviceKind:'physical',
+      deviceHash:sample.deviceHash,systemBuild:sample.systemBuild,observer:sample.observer,procedureHash:sample.procedureHash,
+      subject,kitEnabled:subject==='debug',contentHash:sample[group].contentHash,policyIdentity:sample[group].policyIdentity,
+      launchId:round.launchId,events});
+  }
+  assert.equal(guard.validProcessObservation(sample,facts,rawFiles),true);
+  for (const alter of [
+    v=>{v.events.splice(1,0,{phase:'cold',kind:'listener'});},v=>{v.launchId='other';},v=>{v.deviceHash=h('other');},
+    v=>{v.contentHash=h('other');},v=>{v.events.pop();},v=>{v.events[0].kind='end';},v=>{v.kitEnabled=true;},
+    v=>{v.subject='debug';},v=>{v.events=[];},v=>{v.events[1].phase='resume';}
+  ]) {
+    const broken=structuredClone(rawFiles);alter(broken.get('off1.trace'));
+    assert.equal(guard.validProcessObservation(sample,facts,broken),false);
+  }
+  for (const mutate of [
+    s=>s.positive.rounds.forEach(r => { for (const p of ['cold','background','resume','event']) r[p].listener=0; }),
+    s=>{s.release.rounds[1].resume.preferencesRead=1;}, s=>{delete s.release.rounds[0].event;},
+    s=>{s.positive.contentHash=s.release.contentHash;},s=>{s.release.policyIdentity=h('old');},
+    s=>{s.deviceKind='emulator';},s=>{s.release.rounds[1].launchId=s.release.rounds[0].launchId;},
+    s=>{s.release.rounds[1].traceFile='unbound.trace';}
+  ]) { const broken=structuredClone(sample); mutate(broken); assert.equal(guard.validProcessObservation(broken,facts,rawFiles),false); }
+});
+
+test('生产凭据按内容及策略独立寻址，并兼容旧版单策略归档',async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ql-policy-'));
+  try {
+    const content=contentHash('identical hap'), a=contentHash('off'), b=contentHash('auto');
+    const facts=policyIdentity=>({contentHash:content,policyIdentity,uncompressedBytes:0});
+    const read=async k=>(await guard.readPolicyEvidence(dir,facts(k)))?.value.label;
+    const file=(name,k,label)=>fs.writeFile(path.join(dir,name+'.json'),JSON.stringify({contentHash:content,policyIdentity:k,label}));
+    await file(content,a,'old off'); assert.equal(await read(a),'old off'); assert.equal(await read(b),undefined);
+    await file(guard.policyEvidenceName(facts(a)).slice(0,-5),a,'new off');
+    await file(guard.policyEvidenceName(facts(b)).slice(0,-5),b,'new auto');
+    assert.deepEqual([await read(a),await read(b)],['new off','new auto']);
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
 
 test('M2 显式宿主包拒绝相对路径和冲突选包，不进入宿主启动', () => {
   const invoke = args => spawnSync(process.execPath,

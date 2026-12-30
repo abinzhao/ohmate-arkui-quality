@@ -280,6 +280,41 @@ public class NativeComponentsCheck {
             } catch (javax.swing.text.BadLocationException failure) { throw new AssertionError(failure); }
         }
     }
+    static void verifyHomeFileContext(TaskHomePanel home, JFrame frame, QualityTask task, int width) {
+        String file = "ResourceLabExamples.ets";
+        var context = (JPanel) named(home, "quallens.home-context-row");
+        var copy = (Container) ((BorderLayout) context.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+        var meta = (JTextArea) copy.getComponent(1);
+        home.update(file, file, "", "ready", java.util.List.of(task));
+        frame.validate();
+        layout(home);
+        check(!meta.isVisible(), "module fallback repeats the filename at " + width);
+        var title = (JLabel) named(home, "quallens.home-project");
+        check(file.equals(title.getToolTipText()) && file.equals(title.getAccessibleContext().getAccessibleName()),
+            "the complete filename must survive clipping");
+        String shown = title.getText();
+        var metrics = title.getFontMetrics(title.getFont());
+        check(!shown.isBlank() && metrics.stringWidth(shown) <= title.getWidth(), "single-line title fits at " + width);
+        if (metrics.stringWidth(file) > title.getWidth()) {
+            check(shown.matches("(Resource(Lab)?)?…\\.ets"), "keep identifier word boundaries and extension: " +
+                shown + " at viewport " + width + ", title " + title.getWidth() + ", font " + title.getFont().getSize2D() +
+                ", row " + context.getWidth() + ", status " + named(home, "quallens.home-ready").getWidth());
+        } else check(shown.equals(file), "title should expand back to its full name");
+        var primary = (JButton) named(home, "quallens.home-check-current");
+        var viewport = ((JScrollPane) named(home, "quallens.home-scroll")).getViewport();
+        check(primary.isEnabled() && viewport.getViewRect().contains(
+            SwingUtilities.convertRectangle(primary.getParent(), primary.getBounds(), viewport.getView())),
+            "the primary action remains reachable on the first screen at " + width);
+        home.update(file, "entry/src/" + file, "API 26", "ready", java.util.List.of(task));
+        check(meta.isVisible() && meta.getText().equals("entry/src · API 26"), "retain only additional path and SDK info");
+        String unbroken = "componentwithaverylongunbrokenidentifierforthenarrowtoolwindow.ets";
+        home.update(unbroken, unbroken, "", "ready", java.util.List.of(task));
+        frame.validate();
+        layout(home);
+        String shortName = title.getText();
+        check(shortName.startsWith("c") && shortName.endsWith(".ets") && metrics.stringWidth(shortName) <= title.getWidth(),
+            "an identifier without word boundaries must retain an identifiable prefix: " + shortName);
+    }
     public static void main(String[] args) throws Exception {
         if (java.util.Arrays.equals(args, new String[]{"--icons-only"})) {
             SwingUtilities.invokeAndWait(NativeComponentsCheck::verifyTintedIconPaint);
@@ -320,6 +355,7 @@ public class NativeComponentsCheck {
                         frame.validate();
                         layout(home);
                         verifyRecentReportLayout(home, width, scale, "default");
+                        verifyHomeFileContext(home, frame, recentTask, width);
                     }
                 } finally {
                     frame.dispose();
@@ -327,7 +363,7 @@ public class NativeComponentsCheck {
                 System.out.println("PASS: recent report layout (3 widths × 3 font scales)");
                 return;
             }
-            check("QualLensDebugKit".equals(((JTextArea) named(home, "quallens.home-project")).getText()), "home shows the project name");
+            check("QualLensDebugKit".equals(((JComponent) named(home, "quallens.home-project")).getToolTipText()), "home shows the project name");
             check(named(home, "quallens.home-report-recent-scan-1") instanceof AbstractButton, "home shows recent report rows");
             // 设计审阅与 UI 设计是两个独立入口。
             for (String name : new String[]{"quallens.home-check", "quallens.home-fault", "quallens.home-docs", "quallens.home-design-review", "quallens.home-ui-design", "quallens.home-runtime", "quallens.home-appgallery", "quallens.home-preflight"})

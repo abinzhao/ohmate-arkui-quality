@@ -21,7 +21,7 @@ The bundle patch contributes four rows: `quallens` (service), `quallens-tools`, 
 - `quallens_status` — CLI and HarmonyOS project context.
 - `quallens_scan` — static scan of one project-relative file or the current product.
 - `quallens_diagnose` — compact unified diagnosis with optional crash/deep input.
-- `quallens_govern` — impact, tests, privacy, size, dependencies, accessibility, lifecycle, or power.
+- `quallens_govern` — 14 governance domains, including impact, dependencies, accessibility, power, migration, architecture and web security.
 - `quallens_deep` — sourcemap, freeze, FD, heap, or trace analysis.
 - `quallens_query` — bundled QualLens documentation and fault-rule lookup.
 - `quallens_design_review` — H7 design review over the current product (UI, theme, color, components, accessibility heuristics).
@@ -57,7 +57,13 @@ Panel data comes from two places that agree because both project the same file. 
 
 Report preview is graded by what the artifact is. A design or release report is HTML and a poster is a PNG or SVG, and the file preview renders neither as written; the host serves the workspace's `.quallens/` over its loopback origin (`GET /api/quallens/report`), so those open in a Browser tab and the Assets tab draws its first three posters as thumbnails. Markdown, JSON, logs and directories keep the file preview. That route is GET-only, answers the loopback or registered host, serves nothing outside `.quallens/`, and accepts the cross-site loads a report page makes from the app origin.
 
-The Overview tab compares results from the same tool and workspace. **Preview fix** asks the model for a read-only review. If a check provides a small deterministic edit, the result card can show its actual added and removed text as an excerpt. The sidebar does not offer a write action.
+Overview compares consecutive complete static scans only when project, product, scope, configuration and input identities match. A complete static scope does not establish runtime performance or final HAP size: the card and panel list the outstanding evidence separately. Missing inputs, failure, cancellation or truncated source reports still prevent comparison. Deltas use full totals; sample changes do not prove fixes. Use Core archive comparison across source revisions. A legacy result without a verification receipt shows unknown.
+
+**Preview fix** is read-only and requires a known positive safe-local count. A manual high-risk finding still needs attention. Unknown risk or fix counts stay unknown, even if a sample has no such finding. Selecting **Governance** opens the fourteen DSH domains; only an explicit selection sends one operation to the model. Sending or copying the instruction does not complete it.
+
+Scan cards separate raw rule findings from Core's grouped remediation actions. Two rules can point to one action without losing either rule ID. Neither total is inferred from the displayed sample; missing action summaries show an unknown action count.
+
+Design review and brief share their page and device filters. Commas, full-width commas and newlines are accepted; duplicates are removed without rewriting the draft. Omit the tool's `pages` argument for the whole product. An explicitly empty filter is rejected before the CLI runs; a receipt that does not confirm the requested selectors is incomplete. Filters survive tab changes. Each workspace and session has its own draft, so returning to a session can restore its page and device selections. Asset validation reports dimensions, screenshot format, copy length, layout and contrast separately. A generated poster or a legacy aggregate alone cannot establish that these checks passed.
 
 A fresh install is discoverable without opening the guide: `/quallens` lists the panel and six one-shot runs (seven rows total), and a dismissible strip above the composer names the panel once per workspace root.
 

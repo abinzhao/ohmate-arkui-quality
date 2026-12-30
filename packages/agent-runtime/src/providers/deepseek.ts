@@ -18,7 +18,7 @@ export function deepseekTextModel(config: Omit<ProviderConfig, 'type'>, profile:
   url.pathname = url.pathname.replace(/\/$/, '') + '/chat/completions';
   return {
     identity: { provider: 'deepseek', endpoint: config.endpoint, model: config.model },
-    async complete(messages, outerSignal, expectedMessagesHash) {
+    async complete(messages, outerSignal, expectedMessagesHash, observer) {
       const signal = AbortSignal.any([outerSignal, AbortSignal.timeout(45000)]);
       try {
         signal.throwIfAborted();
@@ -53,12 +53,14 @@ export function deepseekTextModel(config: Omit<ProviderConfig, 'type'>, profile:
             signal.throwIfAborted();
             const next = await reader.read();
             if (next.done) break;
+            if (!bytes && next.value.length) observer?.firstByte();
             if ((bytes += next.value.length) > 256 * 1024) throw new ModelError('MODEL_OUTPUT_LIMIT');
             parts.push(next.value);
           }
         } finally { await reader.cancel(); }
         signal.throwIfAborted();
         const value = JSON.parse(Buffer.concat(parts).toString('utf8'));
+        observer?.usage(value?.usage?.prompt_tokens, value?.usage?.completion_tokens);
         const choice = value.choices?.[0];
         if (choice?.finish_reason !== 'stop' || typeof choice.message?.content !== 'string' ||
           !choice.message.content.trim() || choice.message.tool_calls?.length)

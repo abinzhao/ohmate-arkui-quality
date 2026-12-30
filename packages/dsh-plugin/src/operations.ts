@@ -10,3 +10,10 @@ export const RESULT_OPERATIONS = [
 ] as const;
 
 export type ResultOperation = (typeof RESULT_OPERATIONS)[number];
+
+/** DSH exposes one read-only tool with these operations, not the full CLI/MCP catalog. */
+export const GOVERN_OPERATIONS = ['impact', 'tests', 'privacy', 'size', 'dependencies', 'accessibility',
+  'lifecycle', 'power', 'release-config', 'multidevice', 'app-config', 'migration', 'architecture', 'web-security'] as const;
+export type GovernOperation = typeof GOVERN_OPERATIONS[number];
+export const isGovernOperation = (value: unknown): value is GovernOperation =>
+  GOVERN_OPERATIONS.some(operation => operation === value);

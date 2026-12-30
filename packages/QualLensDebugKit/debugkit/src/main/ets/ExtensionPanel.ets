@@ -122,7 +122,7 @@ export struct ExtensionPanel {
       } else if (section.kind === 'code') {
         DebugReadout({ value: section.text || this.text('无内容', 'No content'), code: true })
       } else if (section.kind === 'json') {
-        StructuredValue({ text: section.text ?? '', maxHeight: 260 })
+        StructuredValue({ english: this.language === 'en', text: section.text ?? '', maxHeight: 260 })
       } else if (section.kind === 'actions' && section.actions) {
         Flex({ wrap: FlexWrap.Wrap }) {
           ForEach(section.actions, (action: ExtensionAction) => { this.actionButton(action) },

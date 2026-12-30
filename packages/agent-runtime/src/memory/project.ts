@@ -10,9 +10,9 @@ import { evolutionMemory } from '../evolution/active.js';
 import { projectLearnings, type ProjectLearnings } from './learnings.js';
 import { readGlobalPersonalStyle, readProjectTeamLaw, type GlobalPersonalStyle, type ProjectTeamLaw } from './agents-md.js';
 import { DEFAULT_GLOBAL_MEMORY } from './default-global-memory.js';
-import { clipContext, queryIdentity, type MemoryQuery } from './relevance.js';
-import { homeDirectory, projectStore, globalStylePath, projectMemoryPath } from './store.js';
-import { memoryBudget, type MemoryBudget, type MemoryEntry } from './types.js';
+import { clipContext, matchContext, queryIdentity, type MemoryQuery } from './relevance.js';
+import { homeDirectory, projectStore, globalStylePath, projectMemoryPath, renderMemoryMarkdown } from './store.js';
+import { memoryBudget, type MemoryBudget, type MemoryEntry, type MemoryFileReview } from './types.js';
 
 const TEAM_LAW_LIMIT = 12 * 1024;
 const PERSONAL_LIMIT = 4 * 1024;
@@ -36,7 +36,8 @@ export interface MemorySnapshot {
   global: GlobalPersonalStyle & { injected: boolean };
   teamLaw: ProjectTeamLaw & { injected: boolean };
   personalStyle: { text: string; injected: boolean; truncated: boolean; usedDefault: boolean };
-  projectKnowledge: { path: string; entries: MemoryEntry[]; text: string; injected: boolean; truncated: boolean; legacy: boolean };
+  projectKnowledge: { path: string; entries: MemoryEntry[]; text: string; injected: boolean; truncated: boolean; legacy: boolean;
+    reconciliation?: 'needed' };
   projectFiles: { files: { path: string; hash: string; bytes: number; injected: boolean }[]; injected: boolean; truncated: boolean };
   learnings: ProjectLearnings & { injected: boolean };
   evolution?: Awaited<ReturnType<typeof evolutionMemory>>['snapshot'];
@@ -88,7 +89,8 @@ export class ProjectMemory {
 
   async resolve(snapshots: TextSnapshot[] = [], acceptedConfig?: ProjectAgentConfig, query?: MemoryQuery): Promise<MemorySnapshot & { userContext: { memory?: string; rules?: string } }> {
     const config = acceptedConfig ?? await new ConfigStore(this.root).read();
-    const files = [...new Set((['memory', 'rules'] as const).flatMap(key => Object.keys(config[key].metadata?.sourceHashes ?? {})))];
+    const files = [...new Set([...(config.memory.enabled ? Object.keys(config.memory.metadata?.sourceHashes ?? {}) : []),
+      ...Object.keys(config.rules.metadata?.sourceHashes ?? {})])];
     const environment = await memoryEnvironment(this.root, config, files, snapshots);
     const tier: MemoryBudget['tier'] = query?.contextTokens !== undefined && query.contextTokens <= 8 * 1024 ? 'tiny' :
       query?.contextTokens !== undefined && query.contextTokens <= 16 * 1024 ? 'minimal' :
@@ -110,22 +112,25 @@ export class ProjectMemory {
     const rules = composeRules(config, projectRules, ruleStatus === 'active',
       [team.teamLawText, team.guidanceText].filter(Boolean).join('\n\n'), personalText, tier);
 
-    const projectDoc = referenceLimit === 0
+    const readMemory = config.memory.enabled && referenceLimit > 0;
+    const projectDoc = !readMemory
       ? { path: projectMemoryPath(this.root), text: '', entries: [], meta: null, exists: false, truncated: false }
       : await projectStore(this.root).read();
     // 文件一旦存在就是事实源；清空条目后不能让旧的 config.memory.text 重新注入。
-    const useLegacy = referenceLimit > 0 && !projectDoc.exists && Boolean(config.memory.text);
+    const useLegacy = readMemory && !projectDoc.exists && Boolean(config.memory.text);
     const legacy = useLegacy;
     // 注入正文不含受管文件的标题和说明；空文件视为没有项目知识。
-    const projectBody = projectDoc.text.split('\n').filter(line => !/^#\s/.test(line) && !/^>\s?/.test(line)).join('\n').trim();
-    const projectText = useLegacy ? config.memory.text : projectDoc.exists && projectDoc.entries.length ? projectBody : '';
     const projectEntries = useLegacy ? [] : projectDoc.exists ? projectDoc.entries : [];
+    const eligible = projectEntries.filter(e => e.status === 'active' && !privateContext(e.text + '\n' + (e.trigger ?? '')) &&
+      (!e.trigger || matchContext(query, e.trigger, e.source?.files, true).score > 0));
+    const projectText = useLegacy ? config.memory.text : renderMemoryMarkdown(eligible, 'project')
+      .split('\n').filter(line => !/^#\s/.test(line) && !/^>\s?/.test(line)).join('\n').trim();
     const emptyLearnings: ProjectLearnings = { schemaVersion: 2, runs: 0, updatedAt: '', rules: [], files: [], sources: [],
       selection: { queryHash: queryIdentity(query), selected: [], skipped: 0, truncated: false } };
-    const learned = referenceLimit === 0 ? emptyLearnings : await projectLearnings(this.root, query, snapshots);
+    const learned = readMemory ? await projectLearnings(this.root, query, snapshots) : emptyLearnings;
     const emptyEvolution = { blocks: [], snapshot: { revision: -1, enabled: false, unavailable: false, candidates: [],
       matches: [], queryHash: queryIdentity(query), identity: stableHash({ skipped: true }) } };
-    const evolution = referenceLimit === 0 ? emptyEvolution : await evolutionMemory(this.root, config, snapshots, query);
+    const evolution = readMemory ? await evolutionMemory(this.root, config, snapshots, query) : emptyEvolution;
     const segments: MemorySnapshot['budget']['segments'] = [];
     let combined = '';
     const append = (kind: string, text: string, whole = false, limit = referenceLimit) => {
@@ -153,8 +158,8 @@ export class ProjectMemory {
     evolution.snapshot.identity = stableHash({ ...evolution.snapshot, identity: undefined });
 
     const memoryHasText = Boolean(projectText || learned.text || evolution.blocks.length);
-    const memoryStatus: ContextView['status'] = !memoryHasText ? 'empty' : !config.memory.enabled ? 'disabled' :
-      memoryReasons.length ? 'needs-review' : 'active';
+    const memoryStatus: ContextView['status'] = !config.memory.enabled ? 'disabled' : !memoryHasText ?
+      (projectDoc.reconciliation ? 'needs-review' : 'empty') : memoryReasons.length ? 'needs-review' : 'active';
     const contexts = {
       memory: { metadata: config.memory.metadata ?? null, enabled: config.memory.enabled, status: memoryStatus,
         reasons: memoryReasons, injected: memoryStatus === 'active' && Boolean(userContext.memory) },
@@ -181,6 +186,7 @@ export class ProjectMemory {
       personalStyle: { text: personalText, injected: rules.usage.personal.bytes > 0,
         truncated: global.truncated || rules.usage.personal.truncated, usedDefault: global.usedDefault },
       projectKnowledge: { path: projectMemoryPath(this.root), entries: projectEntries, text: projectText,
+        ...(projectDoc.reconciliation ? { reconciliation: projectDoc.reconciliation } : {}),
         injected: Boolean(knowledgeText), truncated: projectDoc.truncated || knowledgeText.length < projectText.length, legacy },
       projectFiles, learnings, evolution: evolution.snapshot,
       budget: { limitBytes: referenceLimit, usedBytes, truncated: segments.some(s => s.truncated),
@@ -207,7 +213,12 @@ export class ProjectMemory {
     if (privateContext(current.text)) throw Error('CONTEXT_PRIVATE');
     const environment = await memoryEnvironment(this.root, config,
       files ?? Object.keys(current.metadata?.sourceHashes ?? {}), [], true);
+    const store = projectStore(this.root), doc = kind === 'memory' ? await store.read() : undefined;
+    const fileReview = doc && (doc.reconciliation || doc.entries.some(e => e.status === 'pending')) ? store.previewMarkdown(doc) : undefined;
+    if (fileReview && (privateContext(fileReview.text) || fileReview.metadataOnly?.some(e => privateContext(e.text + '\n' + (e.trigger ?? '')))))
+      throw Error('CONTEXT_PRIVATE');
     const body = { kind, revision: config.revision, scope: environment.scope, environmentHash: stableHash(environment),
+      ...(fileReview ? { fileReview } : {}),
       sourceHashes: environment.sourceHashes, before: { text: current.text, metadata: current.metadata ?? null } };
     return { ...body, identity: stableHash(body) };
   }
@@ -221,14 +232,19 @@ export class ProjectMemory {
     };
     await verify();
     registry.register({ id: 'memory.review', version: CORE_VERSION,
-      description: `复核工程${plan.kind === 'memory' ? '记忆' : '规则'}，绑定当前SDK/规则及${Object.keys(plan.sourceHashes).length}个来源文件；正文不变`,
+      description: `复核工程${plan.kind === 'memory' ? '记忆' : '规则'}，绑定当前SDK/规则及${Object.keys(plan.sourceHashes).length}个来源文件` +
+        (plan.fileReview?.pending?.length ? `；启用预览列出的 ${plan.fileReview.pending.length} 条待确认记忆` : '') +
+        (plan.fileReview?.metadataOnly?.length ? `；以正文为准，移除仅元数据保留的 ${plan.fileReview.metadataOnly.length} 条旧记录` : ''),
       inputSchema: { type: 'object', additionalProperties: false, properties: {} }, outputSchema: {},
       effect: 'install', requiredCapabilities: ['memory:write'], timeoutMs: 30000, outputLimit: 256 * 1024,
       resourceLocks: ['config-operation'] }, async (_args, signal) => {
       signal.throwIfAborted(); await verify();
-      const config = await new ConfigStore(root).reviewContext(plan.kind, plan.revision, Object.keys(plan.sourceHashes), plan.environmentHash);
+      const edit = plan.fileReview;
+      const config = await new ConfigStore(root).reviewContext(plan.kind, plan.revision, Object.keys(plan.sourceHashes), plan.environmentHash,
+        edit ? async () => { await projectStore(root).reviewMarkdown(edit); } : undefined);
       return { data: { config, memory: await this.resolve() } };
-    }, { projectRoot: root, targets: [path.join(root, '.quallens/agent/config.json')], configRevision: plan.revision,
+    }, { projectRoot: root, targets: [path.join(root, '.quallens/agent/config.json'),
+      ...(plan.fileReview ? [projectStore(root).file, projectStore(root).metaFile] : [])], configRevision: plan.revision,
       executableHash: stableHash({ version: CORE_VERSION, plan: plan.identity }), verify });
     return 'memory.review';
   }
@@ -236,5 +252,6 @@ export class ProjectMemory {
 
 export interface MemoryReviewPlan {
   identity: string; kind: ContextKind; revision: number; scope: string; environmentHash: string;
+  fileReview?: MemoryFileReview;
   sourceHashes: Record<string, string>; before: { text: string; metadata: ContextMetadata | null };
 }

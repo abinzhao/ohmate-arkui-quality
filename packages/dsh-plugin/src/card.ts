@@ -11,6 +11,8 @@
  * that JSON came from a CLI payload this plugin does not own.
  */
 import type { DshResult } from './normalize.js';
+import { posterValidation, type PosterReceipt } from './poster-validation.js';
+import { readReportFacts } from './report-facts.js';
 
 export interface DesignBlock {
   pages: { title: string; route?: string }[];
@@ -18,6 +20,7 @@ export interface DesignBlock {
   /** Totals the CLI reports even when it omits the lists themselves. */
   pageCount?: number;
   componentCount?: number;
+  unmatchedPages?: string[];
   colors: { role: string; value?: string; dark?: string; status?: string }[];
   groups: { id: string; title: string; severity: string; count: number; dimension?: string }[];
   dimensions: { id: string; label: string; status: string }[];
@@ -27,7 +30,7 @@ export interface DesignBlock {
 
 export interface AssetsBlock {
   variants: { device?: string; theme?: string; path?: string; html?: string }[];
-  validation: { status?: string; missing: string[] };
+  validation: PosterReceipt;
   root?: string;
   exported: number;
 }
@@ -94,6 +97,7 @@ export interface CardMeta {
   code: string;
   summary: string;
   project?: { root: string; product?: string };
+  facts?: DshResult['facts'];
   counts: Record<string, number>;
   coverage: { id: string; label: string; status: string; checked?: number; total?: number; missing?: number }[];
   findings: {
@@ -149,6 +153,8 @@ function designBlock(details: Record<string, unknown>): DesignBlock | undefined 
   // rather than lists, so both shapes are read.
   const pageCount = Array.isArray(profile?.pages) ? pages.length : num(profile?.pages);
   const componentCount = Array.isArray(profile?.components) ? components.length : num(profile?.components);
+  const unmatchedPages = arr(rec(profile?.pageSelection)?.unmatched).flatMap(value =>
+    typeof value === 'string' ? [text(value, 200)] : []).slice(0, 6);
   const colors = arr(theme?.semanticRoles).flatMap(value => {
     const item = rec(value);
     const role = str(item?.role);
@@ -184,19 +190,22 @@ function designBlock(details: Record<string, unknown>): DesignBlock | undefined 
   }).slice(0, 6);
   const missingDark = arr(theme?.missingDark).flatMap(value => str(value) ? [text(str(value) as string, 60)] : []).slice(0, 6);
   const hardcoded = num(theme?.hardcodedColorCount);
-  if (!pages.length && !components.length && !colors.length && !groups.length && !dimensions.length && !missingDark.length) {
+  if (pageCount === undefined && componentCount === undefined && !unmatchedPages.length &&
+    !colors.length && !groups.length && !dimensions.length && !missingDark.length) {
     return undefined;
   }
   return {
     pages, components, colors, groups, dimensions, missingDark,
     ...(pageCount !== undefined ? { pageCount } : {}),
     ...(componentCount !== undefined ? { componentCount } : {}),
+    ...(unmatchedPages.length ? { unmatchedPages } : {}),
     ...(hardcoded !== undefined ? { hardcoded } : {}),
   };
 }
 
 /** The poster run's variants, validation and output root. */
-function assetsBlock(details: Record<string, unknown>, counts: Record<string, number>): AssetsBlock | undefined {
+function assetsBlock(result: DshResult): AssetsBlock {
+  const details = result.details ?? {};
   const variants = arr(details.variants).flatMap(value => {
     const item = rec(value);
     if (!item) return [];
@@ -216,21 +225,13 @@ function assetsBlock(details: Record<string, unknown>, counts: Record<string, nu
       ...(htmlPath ? { html: text(htmlPath, 160) } : {}),
     }];
   }).slice(0, 8);
-  const validation = rec(details.validation) ?? {};
-  const missing = arr(validation.missing).flatMap(value => {
-    if (typeof value === 'string') return [text(value, 120)];
-    const item = rec(value);
-    const label = str(item?.text) ?? str(item?.message) ?? str(item?.id);
-    return label ? [text(label, 120)] : [];
-  }).slice(0, 5);
+  const validation = posterValidation(details.validation, result.status, result.gaps);
   const root = str(details.artifactsRoot);
-  const exported = counts.exported ?? 0;
-  if (!variants.length && !missing.length && !root && !str(validation.status)) return undefined;
   return {
     variants,
-    validation: { ...(str(validation.status) ? { status: str(validation.status) as string } : {}), missing },
+    validation: { ...validation, missing: validation.missing.slice(0, 5).map(gap => text(gap, 200)) },
     ...(root ? { root: text(root, 200) } : {}),
-    exported,
+    exported: result.counts.exported ?? 0,
   };
 }
 
@@ -342,6 +343,7 @@ function cardRows(result: DshResult): CardRow[] {
 
 /** Build one bounded card payload; never throws so a card can't fail the tool result. */
 export function cardMeta(result: DshResult, resultId = result.artifacts[0]?.contentHash): CardMeta {
+  const facts = readReportFacts(result.facts);
   const details: Record<string, unknown> = {};
   for (const key of ['action', 'operation', 'statusAfter', 'faultlog', 'logType', 'preview', 'limitation', 'review', 'ai', 'lint', 'arkts']) {
     const value = result.details?.[key];
@@ -355,7 +357,7 @@ export function cardMeta(result: DshResult, resultId = result.artifacts[0]?.cont
   let excluded: ExcludedBlock | undefined;
   try {
     if (result.operation === 'design_review' || result.operation === 'design_evidence') design = designBlock(result.details ?? {});
-    if (result.operation === 'assets') assets = assetsBlock(result.details ?? {}, result.counts);
+    if (result.operation === 'assets') assets = assetsBlock(result);
     if (result.operation === 'ui_design') ui = uiBlock(result.details ?? {});
     excluded = excludedBlock(result.details ?? {});
     device = deviceBlock(result);
@@ -372,6 +374,7 @@ export function cardMeta(result: DshResult, resultId = result.artifacts[0]?.cont
     summary: text(result.summary, 300),
     ...(result.project ? { project: { root: result.project.root, ...(result.project.product ? { product: result.project.product } : {}) } } : {}),
     counts: result.counts,
+    ...(facts ? { facts } : {}),
     coverage: result.coverage.slice(0, 6).map(item => ({
       id: item.id, label: item.label, status: item.status,
       ...(item.checked !== undefined ? { checked: item.checked } : {}),

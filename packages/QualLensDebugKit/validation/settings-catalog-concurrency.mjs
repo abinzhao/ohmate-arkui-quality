@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { after, before, test } from 'node:test';
+import { stableHash } from '../../contracts/src/identity.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { build } from 'esbuild';
 
@@ -108,14 +109,95 @@ test('project/global receipts distinguish unchanged, committed and conflicting s
   assert.equal(noop.payload.config.revision, projectOnly.payload.config.revision);
 });
 
-test('first write creates a missing custom home; legacy unconditional writes still serialize', async t => {
+test('设置窗绑定打开表单时的 Markdown 和审阅版本，冲突不消耗配置版本', async t => {
+  const dir = path.join(scratch, 'memory-edit-cas');
+  const home = path.join(scratch, 'memory-edit-home');
+  const a = await bridge(t, dir, home), b = await bridge(t, dir, home);
+  const initial = (await a.send('open', {operation:'config.read'})).payload;
+  const before = {hash:hash(initial.projectMemory.text), revision:initial.projectMemory.meta?.revision ?? 0};
+  await b.send('other', {operation:'memory.project.write',expectedHash:before.hash,text:'- 新增约定'});
+  const change = expectedMemory => ({operation:'settings.save',project:{expectedRevision:initial.config.revision,
+    expectedMemory, changes:{'memory.text':'- 窗口草稿','selection.automatic':false}}});
+  const failed = await a.send('save-stale',change(before));
+  assert.equal(failed.payload?.receipt.project,'conflict');
+  assert.equal(failed.payload.config.revision,initial.config.revision);
+  assert.equal(failed.payload.projectMemory.entries[0].text,'新增约定');
+  const current = failed.payload.projectMemory;
+  const ok = await a.send('save-current',change({revision:current.meta.revision,hash:hash(current.text)}));
+  assert.equal(ok.payload?.receipt.project,'saved');
+  assert.equal(ok.payload.projectMemory.entries[0].text,'窗口草稿');
+});
+
+test('首次创建仍兼容旧客户端，既有全局正文不接受无条件覆盖', async t => {
   const home = path.join(scratch, 'first-home'), c = await bridge(t, path.join(scratch, 'first-project'), home);
   await fs.rmdir(home);
   const read = await c.send('default', { operation: 'memory.global.read' });
   const first = await c.send('write', { operation: 'memory.global.write', expectedHash: read.payload.hash, text: 'first' });
   assert.equal(first.payload?.hash, hash('first'), JSON.stringify(first.error));
   const next = await c.send('legacy', { operation: 'memory.global.write', text: 'second' });
-  assert.equal(next.payload?.hash, hash('second'));
+  assert.equal(next.error?.code, 'MEMORY_STALE');
+  assert.equal((await c.send('check', { operation: 'memory.global.read' })).payload.text, 'first');
+});
+
+test('两个 Bridge 不给旧项目草稿代填哈希或版本，元数据独立变化也冲突', async t => {
+  const dir=path.join(scratch,'project-write-cas'), home=path.join(scratch,'project-write-home');
+  const a=await bridge(t,dir,home), b=await bridge(t,dir,home);
+  const op={operation:'memory.project.write'}, read={operation:'memory.project.read'};
+  const created=await a.send('create',{...op,text:'- 起始'});
+  assert.ok(created.payload?.document);
+  const before=(await a.send('open',read)).payload.document;
+  const after=await b.send('change',{...op,text:'- 新版',expectedHash:hash(before.text),expectedRevision:before.meta.revision});
+  assert.equal(after.payload?.document.entries[0].text,'新版');
+  const doc=after.payload.document;
+  for (const [index, opts] of [{},{expectedHash:hash(doc.text)},{expectedRevision:doc.meta.revision},
+    {expectedRevision:before.meta.revision,expectedHash:hash(doc.text)}].entries()) {
+    assert.equal((await a.send('old-'+index,{...op,...opts,text:'- 旧稿'})).error?.code,'MEMORY_STALE');
+  }
+  const initial=(await a.send('settings',{operation:'config.read'})).payload;
+  const stale=await a.send('old-settings',{operation:'settings.save',project:{expectedRevision:initial.config.revision,
+    changes:{'memory.text':'- 旧稿'}}});
+  assert.equal(stale.payload?.receipt.project,'conflict');
+  assert.equal((await a.send('verify',read)).payload.document.text,doc.text);
+});
+
+test('Bridge 撤销没有创建回执的手写条目时，不删除也不消耗版本', async t => {
+  const dir=path.join(scratch,'undo-manual');
+  const b=await bridge(t,dir,path.join(scratch,'undo-manual-home'));
+  const doc=(await b.send('create',{operation:'memory.project.write',text:'- 手写记忆'})).payload.document;
+  await b.send('audit',{operation:'memory.audit'});
+  const result=await b.send('undo',{operation:'memory.undo',scope:'project',id:doc.entries[0].id});
+  assert.equal(result.payload?.removed,false);
+  assert.deepEqual((await b.send('check',{operation:'memory.project.read'})).payload.document,doc);
+});
+
+test('撤销绑定打开审计时的版本、条目和最后一次创建；竞争与重复撤销无副作用', async t => {
+  const dir=path.join(scratch,'undo-revision'),home=path.join(scratch,'undo-revision-home');
+  const a=await bridge(t,dir,home), b=await bridge(t,dir,home);
+  const op={operation:'memory.project.write'};
+  const doc=(await a.send('seed',{...op,text:'- 自动条目'})).payload.document;
+  const meta=doc.meta, entry=meta.entries[0];
+  entry.origin='auto'; entry.source={runId:'source-run'};
+  const folder=path.join(dir,'.quallens/agent/memory'), file=path.join(folder,'audit.jsonl');
+  await fs.writeFile(path.join(folder,'project.meta.json'),JSON.stringify(meta));
+  const receipt={event:'extract-entry',entryId:entry.id,scope:'project',runId:'source-run',entryHash:stableHash(entry)};
+  await fs.writeFile(file,JSON.stringify(receipt)+'\n');
+  const audit={operation:'memory.audit'}, undo={operation:'memory.undo',id:entry.id,scope:'project'};
+  await a.send('open',audit);
+  await b.send('change',{...op,text:'- 自动条目\n- 另一个条目',expectedHash:hash(doc.text),expectedRevision:meta.revision});
+  assert.equal((await a.send('old',undo)).error?.code,'MEMORY_STALE');
+  await a.send('reopen',audit);
+  await fs.appendFile(file,JSON.stringify({event:'extract-merged',scope:'project',entryId:entry.id})+'\n');
+  assert.equal((await a.send('duplicate',undo)).payload?.removed,false);
+  await fs.writeFile(file,JSON.stringify(receipt)+'\n');
+  await Promise.all([a.send('preview-a',audit),b.send('preview-b',audit)]);
+  const both=await Promise.all([a.send('undo-a',undo),b.send('undo-b',undo)]);
+  assert.equal(both.filter(r=>r.payload?.removed===true).length,1);
+  assert.equal(both.filter(r=>r.error?.code==='MEMORY_STALE' || r.payload?.removed===false).length,1);
+  const current=(await a.send('read',{operation:'memory.project.read'})).payload.document;
+  assert.deepEqual(current.entries.map(e=>e.text),['另一个条目']);
+  await a.send('check-audit',audit);
+  assert.equal((await a.send('again',undo)).payload?.removed,false);
+  assert.equal((await a.send('end',{operation:'memory.project.read'})).payload.document.meta.revision,current.meta.revision);
 });
 
 for (const cancel of [false, true]) test('startup reads contend at catalog: ' + (cancel ? 'cancel waiter' : 'both complete'), async t => {

@@ -308,7 +308,7 @@ export class ConfigStore {
     finally { await handle.close(); }
   }
   /** 乐观 revision + 独占锁；失败仅清理本次临时文件，绝不覆盖较新配置。 */
-  async update(expectedRevision: number, value: unknown): Promise<ProjectAgentConfig> {
+  async update(expectedRevision: number, value: unknown, beforeCommit?: () => Promise<void>): Promise<ProjectAgentConfig> {
     const candidate = validateConfig(value);
     if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw Error('CONFIG_REVISION');
     await this.read();
@@ -346,11 +346,13 @@ export class ConfigStore {
       const beforeGlobal = composeRulesText(current.globalRules), afterGlobal = composeRulesText(next.globalRules);
       if (afterGlobal !== beforeGlobal && privateContext(afterGlobal))
         throw Error('CONTEXT_PRIVATE: 请移除凭据、联系方式或设备标识后保存');
+      await beforeCommit?.();
       return this.write(file, next, stored?.config ?? null);
     });
   }
   /** Host-only reviewed operation; config.update cannot replace source provenance or rebind stale content. */
-  async reviewContext(kind: ContextKind, expectedRevision: number, files: string[], expectedEnvironment?: string): Promise<ProjectAgentConfig> {
+  async reviewContext(kind: ContextKind, expectedRevision: number, files: string[], expectedEnvironment?: string,
+    beforeCommit?: () => Promise<void>): Promise<ProjectAgentConfig> {
     if (!['memory', 'rules'].includes(kind) || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw Error('CONFIG_REVISION');
     await this.read();
     return this.locked(async file => {
@@ -367,6 +369,7 @@ export class ConfigStore {
       // Re-read immediately before the atomic write; a review must not approve a changed file baseline.
       if (stableHash(await memoryEnvironment(this.projectRoot, current, files, [], true)) !== stableHash(environment))
         throw Error('MEMORY_STALE');
+      await beforeCommit?.();
       return this.write(file, next, stored?.config ?? null);
     });
   }

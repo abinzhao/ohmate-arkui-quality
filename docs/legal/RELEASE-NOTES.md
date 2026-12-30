@@ -1,3 +1,7 @@
+## 0.8.8
+
+[发行说明](../releases/0.8.8.md) · [验收记录](../acceptance/0.8.8.md) · [安装渠道](../user/README.md#安装四个产物)
+
 ## 0.8.7
 
 [发行说明](../releases/0.8.7.md) · [附件下载与校验](../user/README.md#获取发行文件) · [安装渠道](../user/README.md#安装四个产物) · [验收记录](../acceptance/0.8.7.md)

@@ -75,7 +75,7 @@ const { build } = createRequire(path.resolve('package.json'))('esbuild');
 // Execute the actual model. Only device services and ArkUI decorators are replaced;
 // these tests make no claim about rendering, native focus or platform file pickers.
 const deviceStubs = {
-  '@kit.ArkUI': 'export class FrameCallback {}\nexport const window = globalThis.testWindow;',
+  '@kit.ArkUI': 'export class FrameCallback {}\nexport const window = globalThis.testWindow; export const ComponentContent = globalThis.testContent;',
   '@kit.PerformanceAnalysisKit': 'export class FaultLogExtensionAbility {} export const hiAppEvent = globalThis.appEvents; export const hidebug = {}; export const hilog = globalThis.testHilog;',
   '@kit.ArkTS': 'export const taskpool = {}; export const util = globalThis.testUtil;',
   '@kit.ArkData': 'export const preferences = {}; export const relationalStore = {};',
@@ -84,6 +84,7 @@ const deviceStubs = {
   '@kit.ArkWeb': 'export const webview = {};',
   '@kit.AbilityKit': 'export const common = {};',
   '@kit.AccessibilityKit': 'export const accessibility = globalThis.testAccessibility;',
+  '@kit.LocalizationKit': 'export const i18n = globalThis.testI18n;',
   '@kit.ImageKit': 'export const image = {};',
   '@kit.CoreFileKit': `export const fileIo = globalThis.testFiles; export const statfs = {};
     export const picker = { DocumentViewPicker: class {
@@ -92,12 +93,14 @@ const deviceStubs = {
     } };`,
   './ProcessProbe': 'export const sampleProcess = () => [];',
   './PlatformArchive': 'export const SystemArchiveCodec = globalThis.testArchiveCodec;',
-  './ComponentInspector': 'export class ComponentTree { nodes = []; missing = []; }',
   './RuntimeInfo': 'export class RuntimeInfoSnapshot { fields = []; missing = []; }'
 };
 const bundle = await build({
   stdin: { contents: `export { DebugPanelModel } from './DebugPanelModel';
     export { DesignProbe } from './DesignProbe';
+    export { ComponentInspector } from './ComponentInspector';
+    export * from './PanelLogic';
+    export * from './JsonOutline';
     export { Network } from './Network';
     export { WebDebug } from './WebDebug';
     export { MockRule } from './MockRules';
@@ -140,12 +143,18 @@ const sandbox = {
   testDeviceInfo: {},
   testWindow: { AvoidAreaType: { TYPE_SYSTEM: 0, TYPE_CUTOUT: 1, TYPE_NAVIGATION_INDICATOR: 2, TYPE_KEYBOARD: 3 } },
   testAccessibility: { isScreenReaderOpenSync: () => false, async sendAccessibilityEvent() {} },
+  testI18n: { System: { getSystemLanguage: () => 'zh-Hans-CN' } },
   testHilog: { info() {}, warn() {} },
-  ObservedV2: value => value, Trace: () => {}, $r: name => name,
+  ObservedV2: value => value, Trace: () => {}, Computed: () => {}, $r: name => name,
   appEvents: {
     domain: { OS: 'OS' }, event: { APP_FREEZE: 'APP_FREEZE', APP_CRASH: 'APP_CRASH' },
     async setEventParam() {}, addWatcher(watcher) { this.watcher = watcher; return {}; }, removeWatcher() { this.watcher = undefined; }
   },
+  testContent: class {
+    constructor(ui, builder, model) { Object.assign(this, { ui, builder, model, disposed: false }); }
+    dispose() { assert.equal(this.disposed, false); this.disposed = true; }
+  },
+  SheetSize: { LARGE: 'large' },
   NavPathStack: class { paths = []; pushPath(p) { this.paths.push(p); } pop() { return this.paths.pop(); } clear() { this.paths = []; } },
   Scroller: class { scrollTo() {} scrollBy() {} }
 };
@@ -1026,6 +1035,577 @@ function model(storage = {}) {
   value.refresh = () => {};
   return value;
 }
+
+test('QL-22 current, last valid time and actual peak belong to the selected metric window', () => {
+  const view = model();
+  view.chartWindow = 30;
+  for (const [rows, expected] of [
+    [[], [-1, -1, -1, 0, -1]],
+    [[0], [0, 0, 0, 1, 40000]],
+    [[0.2, 0.4], [0.4, 0.3, 0.4, 2, 41000]],
+    [[0.2, 0.4, -1], [-1, 0.3, 0.4, 2, 41000]],
+    [[-1, NaN, Infinity], [-1, -1, -1, 0, -1]]
+  ]) {
+    view.samples = rows.map((cpuPercent, i) => ({ timestamp: 40000 + 1000 * i, cpuPercent }));
+    if (rows.length) view.samples.unshift({ timestamp: 100, cpuPercent: 99 });
+    const { current, average, peak, count, lastValidAt } = view.metricWindow;
+    assert.deepEqual([current, Number(average.toFixed(3)), peak, count, lastValidAt], expected);
+  }
+  view.chartMetric = 'pss';
+  view.samples = [{ timestamp: 10, pssBytes: 0, cpuPercent: 99 }, { timestamp: 20, pssBytes: -1 }];
+  assert.equal(view.metricWindow.current, -1);
+  assert.equal(view.metricWindow.peak, 0);
+});
+
+test('QL-23 gaps split both area and stroke, and missing metrics cannot carry draw-gap marks', () => {
+  const view = model();
+  view.samples = [0, 0.5, -1, NaN, 0.2, -1, 0].map((cpuPercent, timestamp) =>
+    ({ timestamp, cpuPercent, maxFrameGapMs: timestamp >= 2 ? 51 : 50 }));
+  const { segments } = view.metricWindow;
+  assert.deepEqual(Array.from(segments, segment => Array.from(segment, p => p.timestamp)), [[0, 1], [4], [6]]);
+  assert.deepEqual(Array.from(segments.flat()).filter(p => p.drawGap).map(p => p.timestamp), [4, 6]);
+});
+
+function liveTreeFixture() {
+  const reads = [], effects = [], observers = [], live = new Map(), roots = new Map();
+  function frame(id, key, parent = null, type = 'Row') {
+    const f = { id, key, parent, type, children: [], attached: true, disposed: false,
+      isAttached() { return this.attached; }, isDisposed() { return this.disposed; },
+      getParent() { return this.parent; }, getUniqueId() { return this.id; }, getId() { return this.key; },
+      getNodeType() { return this.type; }, getMeasuredSize: () => ({ width: 48, height: 48 }),
+      getPositionToWindowWithTransform: () => ({ x: 4, y: 8 }), getOpacity: () => 1, isVisible: () => true,
+      isClipToFrame: () => false, getChildrenCount() { return this.children.length; },
+      getChild(i) { return this.children[i] ?? null; }, getInspectorInfo() { reads.push(this); return { title: 'value' }; } };
+    live.set(id, f);
+    if (parent) parent.children.push(f);
+    return f;
+  }
+  const root = frame(11, 'root-A'), other = frame(12, 'root-B'), child = frame(25, 'same-label', root);
+  roots.set(root.key, root); roots.set(other.key, other);
+  const ui = { px2vp: n => n, getFrameNodeById: key => roots.get(key) ?? [...live.values()].find(n => n.key === key),
+    getFrameNodeByUniqueId: id => live.get(id), getUIInspector: () => ({ createComponentObserver(id) {
+      const handlers = new Map();
+      const ob = { id, handlers, on(k, cb) { handlers.set(k, cb); }, off(k, cb) { if (handlers.get(k) === cb) handlers.delete(k); } };
+      observers.push(ob); return ob;
+    } }) };
+  const view = model();
+  const inspector = new sandbox.module.exports.ComponentInspector(ui, 'main', root.key,
+    { record: () => effects.push('event'), log() {} },
+    { recordLayout: () => effects.push('layout'), recordDraw: () => effects.push('draw') },
+    item => { if (item) effects.push('selected:' + item.uniqueId); }, [root.key, other.key]);
+  inspector.setActive(true); view.runtime.inspector = () => inspector;
+  view.runtime.report = () => {}; view.close = () => { view.opened = false; };
+  view.inspect();
+  const row = view.tree.nodes.find(r => r.uniqueId === child.id);
+  function replace() {
+    root.children = []; child.attached = false;
+    return frame(child.id, child.key, root, child.type);
+  }
+  return { inspector, view, root, child, other, roots, row, effects, observers, reads, replace, frame };
+}
+
+test('QL-25 captured actions refuse a replaced node and the wrong registered root before any side effect', () => {
+  for (const mutation of ['same-id-and-label', 'other-root', 'renamed', 'new-registered-root']) {
+    const f = liveTreeFixture(), id = f.row.uniqueId;
+    const detail = f.inspector.detail(id, f.row);
+    if (mutation === 'same-id-and-label') f.replace();
+    if (mutation === 'other-root') { f.root.children = []; f.child.parent = f.other; f.other.children = [f.child]; }
+    if (mutation === 'renamed') f.child.key = 'other-label';
+    if (mutation === 'new-registered-root') {
+      f.root.attached = false; const fresh = f.frame(f.root.id, f.root.key); f.roots.set(f.root.key, fresh);
+      f.child.parent = fresh; fresh.children = [f.child];
+    }
+    for (const act of [() => f.inspector.detail(id, f.row), () => f.inspector.select(id, detail),
+      () => f.inspector.watch(id, true, detail)]) assert.throws(act, /COMPONENT_STALE/, mutation);
+    assert.deepEqual(f.reads, [f.child], mutation); assert.deepEqual(f.effects, [], mutation);
+    assert.equal(f.observers.length, 0);
+  }
+});
+test('QL-25 captured watch does not cross ID reuse, including a queued callback or stale stop', () => {
+  const f = liveTreeFixture(), id = f.row.uniqueId;
+  const savedApi = sandbox.testDeviceInfo.sdkApiVersion;
+  try {
+    sandbox.testDeviceInfo.sdkApiVersion = 20;
+    f.inspector.watch(id, true, f.row);
+    assert.equal(f.observers[0].id, 'same-label');
+    const late = f.observers[0].handlers.get('draw');
+    f.replace(); late(); assert.deepEqual(f.effects, [], 'removed nodes must not emit a draw');
+    const fresh = f.inspector.snapshot().nodes.find(r => r.uniqueId === id);
+    assert.equal(fresh.watched, false);
+    sandbox.testDeviceInfo.sdkApiVersion = 26;
+    f.inspector.watch(id, true, fresh); assert.equal(f.observers.at(-1).id, id);
+    assert.throws(() => f.inspector.watch(id, false, f.row), /COMPONENT_STALE/);
+    late(); assert.deepEqual(f.effects, [], 'old callback must not remove or update the new subscription');
+    f.observers.at(-1).handlers.get('layout')(); assert.deepEqual(f.effects, ['layout']);
+    f.inspector.select(id, fresh); assert.deepEqual(f.effects, ['layout', 'selected:25']);
+    f.inspector.watch(id, false, fresh); assert.equal(f.observers.at(-1).handlers.size, 0);
+  } finally { sandbox.testDeviceInfo.sdkApiVersion = savedApi; }
+});
+test('QL-25 captured detail refuses stale highlight and watch, keeps the panel and requests a reread', async () => {
+  const f = liveTreeFixture(), detail = f.inspector.detail(f.row.uniqueId, f.row);
+  f.view.componentDetail = detail; f.replace();
+  for (const op of [() => f.view.highlightComponent(detail), () => f.view.toggleComponentWatch(detail, true)]) {
+    assert.doesNotThrow(op); await new Promise(resolve => setImmediate(resolve));
+    assert.equal(f.view.opened, true); assert.equal(f.view.componentDetail, detail);
+    assert.match(f.view.error, /重新读取/); assert.deepEqual(f.effects, []); assert.equal(f.observers.length, 0);
+  }
+  f.view.inspect(); assert.equal(f.view.componentDetail, undefined, 'an identical-looking replacement is a new instance');
+});
+
+const sheetTick = () => new Promise(resolve => setImmediate(resolve));
+function nativeDetailFixture() {
+  const f = liveTreeFixture(), opened = [], closed = [];
+  delete f.view.close;
+  f.view.runtime.panelClosed = () => {};
+  f.view.ui.openBindSheet = async (content, options) => { opened.push({ content, options }); };
+  f.view.ui.closeBindSheet = async content => {
+    assert.equal(content, opened.at(-1).content, '关闭必须指向打开时的原生内容实例');
+    closed.push(content);
+  };
+  async function open() {
+    f.view.openComponentDetail(f.row, {});
+    await sheetTick();
+    assert.ok(opened.length, '详情必须实际打开当前窗口的原生 Sheet');
+    return opened.at(-1);
+  }
+  return { ...f, opened, closed, open };
+}
+
+test('QL-25/31 高亮实际请求关闭同一 Sheet，直到原生退场才重新校验并选中', async () => {
+  for (const scenario of ['live', 'replaced-during-exit', 'panel-closed', 'manual']) {
+    const f = nativeDetailFixture(), sheet = await f.open(), detail = f.view.componentDetail;
+    assert.equal(detail.instanceId, f.row.instanceId);
+    if (scenario === 'manual') {
+      sheet.options.onDisappear();
+    } else {
+      f.view.highlightComponent(detail);
+      await sheetTick();
+      assert.deepEqual(f.closed, [sheet.content]);
+      assert.equal(f.view.opened, true);
+      assert.equal(f.view.componentDetail, detail, '保留仍占有触摸事件的原生详情内容，直到退场');
+      assert.deepEqual(f.effects, []);
+      if (scenario === 'replaced-during-exit') f.replace();
+      if (scenario === 'panel-closed') {
+        f.view.close();
+        f.view.runtime.subscribe = () => () => {};
+        f.view.runtime.panelOpened = () => {};
+        f.view.open();
+      }
+      sheet.options.onDisappear();
+    }
+    await sheetTick();
+    assert.equal(f.view.busy, false);
+    assert.equal(sheet.content.disposed, true);
+    assert.equal(f.view.componentDetail, undefined);
+    assert.equal(f.view.opened, scenario !== 'live');
+    if (scenario === 'replaced-during-exit') assert.match(f.view.error, /重新读取/);
+    sheet.options.onDisappear();
+    assert.deepEqual(f.effects, scenario === 'live' ? ['selected:25'] : []);
+  }
+});
+
+test('QL-31 原生关闭失败可重试；过期的退场回调不会关闭后来打开的详情', async () => {
+  const f = nativeDetailFixture(), first = await f.open(), detail = f.view.componentDetail;
+  const close = f.view.ui.closeBindSheet;
+  f.view.ui.closeBindSheet = async () => { throw Error('native close refused'); };
+  f.view.highlightComponent(detail);
+  await sheetTick();
+  assert.match(f.view.error, /native close refused/);
+  assert.equal(f.view.componentDetail, detail);
+  assert.equal(first.content.disposed, false);
+  assert.deepEqual(f.effects, []);
+  f.view.ui.closeBindSheet = close;
+  assert.equal(f.view.back(), true);
+  await sheetTick();
+  assert.deepEqual(f.closed, [first.content]);
+  first.options.onDisappear();
+  const second = await f.open();
+  first.options.onDisappear();
+  assert.notEqual(second.content, first.content);
+  assert.ok(f.view.componentDetail);
+  f.view.highlightComponent(f.view.componentDetail);
+  await sheetTick(); second.options.onDisappear();
+  assert.deepEqual(f.effects, ['selected:25']);
+});
+
+function inspectorFixture() {
+  const view = model();
+  const nodes = Array.from({ length: 5 }, (_, i) => ({
+    uniqueId: i + 1, parentUniqueId: i, depth: i, windowId: 'main', type: i === 4 ? 'Leaf' : 'Branch',
+    componentId: 'component-' + i, visible: true, watched: false
+  }));
+  view.runtime.inspector = () => ({ snapshot: () => ({ nodes: nodes.map(node => ({ ...node })) }) });
+  const ids = () => Array.from(view.componentRows(), node => node.uniqueId);
+  return { view, nodes, ids };
+}
+test('QL-24 collapsed ancestors hide all descendants; visible search retains only connected visible paths', () => {
+  const { view, nodes, ids } = inspectorFixture();
+  view.inspect();
+  view.componentExpanded = [1, 2, 3, 4];
+  for (const id of [1, 2, 3, 4]) {
+    view.toggleComponent(id);
+    assert.deepEqual(ids(), [1, 2, 3, 4, 5].slice(0, id));
+    view.toggleComponent(id);
+  }
+  view.componentExpanded = [];
+  view.componentQuery = 'LEAF';
+  assert.deepEqual(ids(), [1, 2, 3, 4, 5]);
+  view.componentOnlyVisible = true;
+  for (const index of [4, 2]) {
+    nodes[index].visible = false;
+    view.inspect();
+    assert.deepEqual(ids(), []);
+    nodes[index].visible = true;
+  }
+  view.componentOnlyVisible = false;
+  assert.deepEqual(ids(), [1, 2, 3, 4, 5]);
+  view.componentQuery = '';
+  assert.deepEqual(ids(), [1]);
+});
+test('QL-25 resampling keeps surviving expansion and detail, but never inherits removed or replaced identities', () => {
+  const { view, nodes, ids } = inspectorFixture();
+  view.inspect();
+  assert.deepEqual(ids(), [1, 2, 3]);
+  view.toggleComponent(3);
+  view.toggleComponent(4);
+  view.componentDetail = { ...nodes[3], attributes: [{ key: 'sample', value: 'held' }] };
+  for (let i = 0; i < 3; i++) {
+    view.inspect();
+    assert.deepEqual(ids(), [1, 2, 3, 4, 5]);
+    assert.equal(view.componentDetail.attributes[0].value, 'held');
+  }
+  const removed = nodes.splice(3);
+  view.inspect();
+  assert.equal(view.componentDetail, undefined);
+  nodes.push(...removed);
+  view.inspect();
+  assert.deepEqual(ids(), [1, 2, 3, 4]);
+  nodes[2].componentId = 'different-node-with-reused-id';
+  view.inspect();
+  assert.deepEqual(ids(), [1, 2, 3]);
+});
+test('QL-25 stopped, off-page and unmounted tree timers do not sample', async () => {
+  const dir = path.resolve('packages/QualLensDebugKit/debugkit/src/main/ets');
+  const source = await fs.readFile(path.join(dir, 'ComponentTreeView.ets'), 'utf8');
+  const view = source.slice(source.indexOf('export struct ComponentTreeView'));
+  const methods = view.slice(0, view.indexOf('  @Builder')).replace('export struct ', 'export class ')
+    .replace(/@(?:ComponentV2|Local|Require|Param)\s*/g, '');
+  const result = await build({ stdin: { contents: methods + '\n}', loader: 'ts', resolveDir: dir },
+    bundle: true, write: false, loader: { '.ets': 'ts' }, resolveExtensions: ['.ets', '.ts'], format: 'cjs' });
+  let tick, reads = 0, id = 0;
+  const scope = { module: { exports: {} }, setInterval: fn => { tick = fn; return ++id; }, clearInterval() {} };
+  vm.runInNewContext(result.outputFiles[0].text, scope);
+  const tree = new scope.module.exports.ComponentTreeView();
+  tree.model = { module: 'data', dataTab: 'components', opened: true, inspect() { reads++; } };
+  tree.setAuto(true); tick(); tick(); tick();
+  tree.setAuto(false); tick();
+  assert.equal(reads, 3);
+  tree.setAuto(true);
+  tree.model.module = 'logs'; tick();
+  tree.model.module = 'data'; tree.model.dataTab = 'states'; tick();
+  tree.model.dataTab = 'components'; tree.model.opened = false; tick();
+  tree.aboutToDisappear(); tree.model.opened = true; tick();
+  assert.equal(reads, 3);
+});
+test('QL-30 mutable HAR lists bind Repeat items by identity and serialize only opened details', async () => {
+  const panel = await fs.readFile('packages/QualLensDebugKit/debugkit/src/main/ets/DebugPanel.ets', 'utf8');
+  for (const list of ['infoRows', 'timings', 'storageRows', 'webs', 'plugins']) {
+    assert.ok(panel.includes('Repeat(this.model.' + list + ')'), list);
+  }
+  assert.doesNotMatch(panel, /=> JSON\.stringify\((field|timing|row|web|plugin)\)/);
+  assert.doesNotMatch(panel, /StructuredValue\(\{ text: JSON\.stringify/);
+});
+test('QL-30 retained timing keys survive eviction even for identical names and timestamps', () => {
+  const monitor = new PerformanceMonitor({}, { record() {} }, () => 123);
+  monitor.setActive(true, false);
+  const keys = () => Array.from(monitor.timings(), (_, i) => monitor.timingOffset + i);
+  for (let i = 0; i < 100; i++) monitor.recordTiming('same', 1, 'a', 'b');
+  const before = keys();
+  monitor.recordTiming('same', 1, 'a', 'b');
+  assert.equal(new Set(before).size, 100);
+  assert.deepEqual(keys().slice(0, -1), before.slice(1));
+  assert.equal(keys().at(-1), 100);
+  assert.deepEqual(Object.keys(monitor.timings()[0]).sort(), ['durationMs', 'end', 'name', 'start', 'timestamp']);
+});
+test('QL-30 storage and device row keys distinguish duplicates and do not encode hot values', () => {
+  const view = model();
+  view.rows = [{ key: 'a', type: 'string', value: 'old' }, { key: 'a', type: 'string', value: 'first' },
+    { key: 'a:1', type: 'string', value: 'other' }];
+  view.info.fields = view.rows.map(r => ({ label: r.key, value: r.value, source: 'same' }));
+  const keys = rows => Array.from(rows, r => r.key);
+  const stored = keys(view.storageRows);
+  const info = keys(view.infoRows);
+  assert.equal(new Set(stored).size, 3);
+  assert.equal(new Set(info).size, 3);
+  view.rows = view.rows.map(r => ({ ...r, value: 'new' }));
+  view.info.fields = view.info.fields.map(f => ({ ...f, value: 'new' }));
+  assert.deepEqual(keys(view.storageRows), stored);
+  assert.deepEqual(keys(view.infoRows), info);
+  assert.equal(view.storageRows[0].value.value, 'new');
+});
+
+const quantile = (ms, fraction) => Number([...ms].sort((a, b) => a - b)[Math.ceil(ms.length * fraction) - 1].toFixed(3));
+test('QL-29 panel open, notification bursts, inactive streams and close (Node model, not UI frames)', async t => {
+  const openMs = [];
+  const calls = { tree: 0, samples: 0, snapshots: 0, timings: 0, mocks: 0, storage: 0, states: 0, web: 0, plugins: 0 };
+  const track = key => () => { calls[key]++; return []; };
+  const events = new EventStore('panel-profile');
+  let listener, afterClose = 0;
+  const frames = [];
+  const ui = { runScopedTask: f => f(), postFrameCallback: f => frames.push(f) };
+  const flush = () => { for (const frame of frames.splice(0)) frame.onFrame(1); };
+  const runtime = {
+    configuration: { getCurrentConfig: () => ({ panel: 'overview' }), setPanel: async () => {} },
+    subscribe: fn => { listener = fn; return () => { listener = undefined; }; }, panelOpened() {}, panelClosed() {},
+    inspector: () => ({ snapshot: track('tree') }), journal: {}, events,
+    network: { records: () => [], snapshotRevision: () => 0, listMockRules: track('mocks'), currentCondition: () => 'normal' },
+    faults: { list: () => [], snapshotRevision: () => 0 },
+    performance: { samples: track('samples'), snapshots: track('snapshots'), timings: track('timings') },
+    storage: { list: track('storage') }, states: { list: track('states') }, web: { list: track('web') },
+    plugins: { count: 2, list: track('plugins') }, extensions: { list: () => [] }
+  };
+  let refreshes = 0;
+  for (let cycle = 0; cycle < 30; cycle++) {
+    const view = new DebugPanelModel(runtime, ui, {}, 'benchmark');
+    const refresh = view.refresh.bind(view);
+    view.refresh = () => { refreshes++; refresh(); };
+    view.designProbe.capture = async () => ({ timestamp: 1 });
+    const start = performance.now();
+    view.open();
+    openMs.push(performance.now() - start);
+    listener(); listener(); listener(); flush();
+    listener(); view.close();
+    const before = refreshes;
+    flush();
+    afterClose += refreshes - before;
+    await Promise.resolve();
+  }
+  t.diagnostic(JSON.stringify({ method: 'node-model-no-render', cycles: 30, openP50ms: quantile(openMs, 0.5),
+    openP95ms: quantile(openMs, 0.95), refreshes, afterClose, calls }));
+  assert.deepEqual(Object.values(calls), Object.values(calls).map(() => 0));
+  assert.equal(refreshes, 60, 'initial hydration and one refresh for the visible frame per opening');
+  assert.equal(afterClose, 0);
+  const view = new DebugPanelModel(runtime, ui, {}, 'navigation');
+  view.open();
+  assert.equal(view.pluginCount, 2, 'home badge reads count without copying descriptors');
+  view.navigate('performance');
+  assert.ok(calls.samples > 0 && calls.snapshots > 0 && calls.timings > 0);
+  assert.equal(calls.tree, 0);
+  await new Promise(resolve => setImmediate(resolve));
+  view.navigate('data');
+  assert.ok(calls.storage > 0 && calls.states > 0);
+  await new Promise(resolve => setImmediate(resolve));
+  view.navigate('web');
+  assert.ok(calls.web > 0);
+  await new Promise(resolve => setImmediate(resolve));
+  view.navigate('network');
+  assert.ok(calls.mocks > 0);
+  await new Promise(resolve => setImmediate(resolve));
+  view.back();
+  assert.equal(view.pluginCount, 2);
+  view.dispose();
+});
+
+test('QL-30 unchanged tree queries reuse rows at 256/2000 nodes (Node model, not device trace)', t => {
+  const results = [];
+  for (const count of [256, 2000]) {
+    const view = model();
+    const nodes = Array.from({ length: count }, (_, i) => {
+      const depth = i % 16;
+      return { uniqueId: i + 1, parentUniqueId: depth ? i : 0, depth, visible: true,
+        componentId: 'item-' + i, type: depth === 15 ? 'Needle' : 'Branch' };
+    });
+    view.tree = { nodes };
+    const ms = [];
+    let reused = true;
+    for (let i = 0; i < 30; i++) {
+      view.componentQuery = i % 2 === 0 ? 'needle' : '';
+      const start = performance.now();
+      const rows = view.componentRows();
+      ms.push(performance.now() - start);
+      reused = view.componentRows() === rows && reused;
+      assert.equal(rows.length, i % 2 === 0 ? count : count / 16);
+    }
+    t.diagnostic(JSON.stringify({ method: 'node-model-search-clear', count, calls: ms.length, reused,
+      p50ms: quantile(ms, 0.5), p95ms: quantile(ms, 0.95) }));
+    results.push(reused);
+  }
+  assert.deepEqual(results, [true, true], 'unchanged inputs should reuse the last row projection');
+});
+
+// Execute the production Canvas methods with a command recorder, without simulating ArkUI layout.
+async function chartRecorder() {
+  const dir = path.resolve('packages/QualLensDebugKit/debugkit/src/main/ets');
+  const source = await fs.readFile(path.join(dir, 'PerformanceChart.ets'), 'utf8');
+  const methods = source.slice(0, source.indexOf('\n  build()')).replace('export struct ', 'export class ')
+    .replace(/@(?:Monitor\([^\n]*\)|ComponentV2|Local|Require|Param)\s*/g, '');
+  const result = await build({ stdin: { contents: methods + '\n}', loader: 'ts', resolveDir: dir },
+    loader: { '.ets': 'ts' }, resolveExtensions: ['.ets', '.ts'], bundle: true, write: false,
+    format: 'cjs', platform: 'node', target: 'node22' });
+  const scope = { module: { exports: {} }, $r: name => name, CanvasRenderingContext2D: class {},
+    RenderingContextSettings: class {} };
+  vm.runInNewContext(result.outputFiles[0].text, scope);
+  const chart = new scope.module.exports.PerformanceChart();
+  const areas = [], marks = [], labels = [];
+  let line = [], arc;
+  chart.context = {
+    beginPath() { line = []; arc = undefined; }, moveTo(x, y) { line.push([x, y]); },
+    lineTo(x, y) { line.push([x, y]); }, closePath() {}, clearRect() {}, stroke() {},
+    arc(x, y) { arc = [x, y]; }, fill() { if (arc) marks.push([this.fillStyle, ...arc]); else areas.push(line); },
+    fillText(s, x, y) { labels.push([s, x, y, this.font]); },
+    measureText(s) { return { width: s.length * parseFloat(this.font) * 0.65 }; }
+  };
+  chart.sysColor = resource => resource;
+  chart.ready = true;
+  return { chart, areas, marks, labels };
+}
+test('QL-22 QL-23 recorded area paths never bridge gaps, marks and speech use actual valid points', async () => {
+  const { chart, areas, marks } = await chartRecorder();
+  const view = model();
+  view.samples = [0.2, 0.4, -1, 0, 0.1, -1].map((cpuPercent, i) =>
+    ({ timestamp: 60000 + 1000 * i, cpuPercent, maxFrameGapMs: i === 2 || i === 4 ? 60 : 0 }));
+  Object.assign(chart, { samples: view.samples, series: view.metricWindow, chartWidth: 700 });
+  chart.draw();
+  assert.equal(areas.length, 2, 'one independent closed fill per contiguous run');
+  assert.ok(Math.max(...areas[0].map(p => p[0])) < Math.min(...areas[1].map(p => p[0])));
+  assert.equal(marks.filter(([color]) => color === 'sys.color.warning').length, 1);
+  assert.match(chart.summary, /峰值 0\.4%/);
+  assert.match(chart.summary, /当前未知/);
+});
+const panelSource = name => fs.readFile('packages/QualLensDebugKit/debugkit/src/main/ets/' + name + '.ets', 'utf8');
+test('QL-27 跟随系统读取当前系统语言，不能沿用应用覆盖、空回调或旧快照', t => {
+  let system = 'zh-Hans-CN', choice = 'en';
+  t.mock.method(sandbox.testI18n.System, 'getSystemLanguage', () => system);
+  const runtime = { configuration: { getCurrentConfig: () => ({ panel: 'environment', language: choice }) },
+    infoSnapshot: { fields: [{ label: '语言', value: 'en-US' }] } };
+  const host = { config: { fontSizeScale: 1, language: 'en-US' } };
+  const view = new DebugPanelModel(runtime, {}, host, 'main');
+  view.opened = true;
+  const read = mode => { choice = mode; view.refresh(); return view.label('日志', 'Logs'); };
+  assert.equal(read('en'), 'Logs');
+  assert.equal(read('system'), '日志', '不等宿主语言回调，从 en 直接回到中文系统');
+  assert.equal(read('zh-CN'), '日志');
+  system = 'en-GB';
+  assert.equal(read('zh-CN'), '日志', '显式中文优先');
+  assert.equal(read('system'), 'Logs', '显式期间系统已变，切回必须读取当前值');
+  system = 'zh-Hans-CN';
+  view.updatePresentation(1.75);
+  assert.equal(view.fontScale, 1.75);
+  assert.equal(view.label('日志', 'Logs'), '日志', '跟随期间的环境通知也须刷新');
+});
+test('QL-27 mounted home shortcuts, accessibility labels and groups reread the current language', async () => {
+  const src = await panelSource('DebugPanel'), ts = createRequire(path.resolve('package.json'))('typescript');
+  const home = src.slice(src.indexOf('private home()'), src.indexOf('\n  }', src.indexOf('private home()')));
+  const view = model(), labels = [], group = [], speak = [];
+  function bind(name, args) {
+    const builder = src.slice(src.indexOf('private ' + name + '(')).split('\n  }')[0];
+    const title = args[name === 'quickEntry' ? 1 : 0];
+    const getter = re => {
+      const expression = builder.match(re)?.[1]; assert.ok(expression, name);
+      return () => vm.runInNewContext(expression, { title });
+    };
+    (name === 'quickEntry' ? labels : group).push(getter(/\bText\((.*)\)\.fontSize/));
+    if (name === 'quickEntry') speak.push(getter(/\.accessibilityText\((.*)\)\s*$/m));
+  }
+  const host = { text: (zh, en) => view.label(zh, en), quickEntry: (...a) => bind('quickEntry', a),
+    moduleGroup: (...a) => bind('moduleGroup', a) };
+  view.config.language = 'system'; view.updatePresentation(1);
+  for (const m of home.matchAll(/this\.(?:quickEntry|moduleGroup)\(/g)) {
+    const source = ts.createSourceFile('call.ts', home.slice(m.index), ts.ScriptTarget.Latest, true);
+    const call = source.statements[0].expression; assert.ok(ts.isCallExpression(call));
+    vm.runInNewContext('(function(){' + call.getText(source) + '}).call(host)', { host, $r: v => v });
+  }
+  for (const language of ['zh-CN', 'en', 'zh-CN']) {
+    view.config.language = language;
+    const english = language === 'en';
+    const expected = english ? ['Logs', 'Network', 'Metrics', 'Timeline'] : ['日志', '抓包', '性能', '轨迹'];
+    assert.deepEqual(labels.map(read => read()), expected);
+    assert.deepEqual(speak.map(read => read()), expected);
+    assert.deepEqual(group.map(read => read()), english ? ['Environment and data', 'Tools and resources'] : ['环境与数据', '工具与资料']);
+  }
+});
+test('QL-26 touch and pointer controls use a 48vp baseline and the current display physical scale', async () => {
+  const { panelTouchTarget } = sandbox.module.exports;
+  assert.equal(panelTouchTarget(0, NaN, 0), 48);
+  assert.equal(panelTouchTarget(240, 240, 2), 48);
+  const target = panelTouchTarget(300, 320, 1.25);
+  assert.equal(target, 71);
+  for (const dpi of [300, 320]) assert.ok(target * 1.25 * 25.4 / dpi >= 7);
+  const tree = await panelSource('ComponentTreeView');
+  const button = tree.slice(tree.indexOf('function treeToolButton('), tree.indexOf('\n}', tree.indexOf('function treeToolButton(')));
+  assert.match(button, /Button\(/);
+  assert.match(button, /minWidth: model.touchTarget, minHeight: model.touchTarget/);
+  assert.match(button, /accessibilitySelected/);
+  for (const id of ['fast', 'full', 'auto', 'read', 'visible', 'collapse']) {
+    assert.ok(tree.includes("treeToolButton(this.model, '" + id + "'"), id);
+  }
+  assert.match(tree, /Flex\(\{ wrap: FlexWrap.Wrap/);
+});
+test('QL-27 tabs and structured values keep bilingual counts, including on language change', async () => {
+  const { panelTabLabel, JsonOutline, jsonNodePreview } = sandbox.module.exports;
+  assert.equal(panelTabLabel('Logs', 23, true), 'Logs, 23 items');
+  assert.equal(panelTabLabel('Log', 1, true), 'Log, 1 item');
+  assert.equal(panelTabLabel('日志', 23, false), '日志，23 条');
+  assert.equal(panelTabLabel('Logs', 0, true), 'Logs');
+  const root = JsonOutline.parse('[{"key":"literal 项"}]').root;
+  assert.equal(jsonNodePreview(root, false), '[…] 1 项');
+  assert.equal(jsonNodePreview(root, true), '[…] 1 item');
+  assert.equal(jsonNodePreview(root.children[0].children[0], true), '"literal 项"');
+  const tabs = await panelSource('PanelTabs');
+  assert.match(tabs, /ScrollDirection.Horizontal/);
+  assert.doesNotMatch(tabs, /fontSize\(9\)|TextOverflow.Ellipsis/);
+  for (const name of ['DebugPanel', 'ExtensionPanel', 'ComponentTreeView']) {
+    const source = await panelSource(name);
+    for (const call of source.matchAll(/(?:StructuredValue|PanelTabs)\(\{([^}]+)/g)) assert.match(call[1], /english:/);
+  }
+});
+test('QL-27 recorded axis labels scale at 100/175%, narrow charts omit colliding times; missing summary is localized', async () => {
+  const { chart, labels } = await chartRecorder();
+  const view = model();
+  view.chartMetric = 'pss';
+  view.samples = [{ timestamp: 180000, pssBytes: 34567890 }, { timestamp: 181000, pssBytes: -1 }];
+  Object.assign(chart, { metric: 'pss', english: true, series: view.metricWindow });
+  for (const width of [200, 359, 840]) for (const scale of [1, 1.75]) {
+    labels.length = 0;
+    chart.chartWidth = width; chart.fontScale = scale; chart.draw();
+    assert.match(chart.summary, /Current unknown.*Last valid.*Average.*Peak/);
+    assert.ok(labels.length > 0 && labels.every(l => parseFloat(l[3]) >= 12 * scale));
+    const times = labels.filter(([s]) => s.includes(':'));
+    assert.ok(times.length >= 1);
+    if (times.length === 2) assert.ok(times[0][1] + 16 * 12 * scale * 0.65 <= times[1][1], 'time labels overlap');
+  }
+  view.samples = [];
+  chart.series = view.metricWindow;
+  chart.draw();
+  assert.equal(chart.summary, 'Waiting for samples');
+});
+test('QL-31 highlight tint follows semantic outline without dimming the border or intercepting touches', async () => {
+  const overlay = await panelSource('DebugOverlay');
+  const highlight = overlay.slice(overlay.indexOf('if (this.state.visible && this.state.selected'),
+    overlay.indexOf('// Mount on first open'));
+  assert.doesNotMatch(highlight, /#[0-9a-f]{6,8}/i);
+  assert.match(highlight, /backgroundColor\(\$r\('sys.color.background_emphasize'\)\)\.opacity\(/);
+  assert.match(highlight, /border\(\{ width: 2, color: \$r\('sys.color.background_emphasize'\)/);
+  assert.match(highlight, /hitTestBehavior\(HitTestMode.None\)/);
+  assert.doesNotMatch(await panelSource('ComponentTreeView'), /\.width\('100%'\)\.width\('100%'\)/);
+});
+test('QL-32 home adapts continuously to available width; caps four actions and keeps one scroll host', async () => {
+  const { panelHomeLayout } = sandbox.module.exports;
+  for (const [width, scale, groups, shortcuts] of [[359, 1, 1, 4], [359, 1.75, 1, 2], [600, 1, 1, 4],
+    [839, 1, 1, 4], [840, 1, 2, 4], [1440, 1, 2, 4], [1440, 1.75, 2, 4]]) {
+    const layout = panelHomeLayout(width, scale);
+    assert.equal(layout.groups, groups);
+    assert.equal(layout.shortcuts, shortcuts);
+    assert.ok(layout.shortcutWidth <= width - 24);
+    assert.ok(layout.shortcutWidth / shortcuts <= 150 * scale, 'wide shortcuts are capped');
+  }
+  const panel = await panelSource('DebugPanel');
+  const home = panel.slice(panel.indexOf('private home()'), panel.indexOf('private overview()'));
+  assert.equal(home.match(/Scroll\(this.model.scroller\('home'\)\)/g)?.length, 1);
+  assert.match(home, /GridRow\(\{ columns: this.homeLayout.groups/);
+  assert.match(home, /GridRow\(\{ columns: this.homeLayout.shortcuts/);
+  assert.match(home, /width\(this.homeLayout.shortcutWidth\)/);
+});
 test('英文网络提示保留错误原因，且不把内部网络状态显示为用户标签', async () => {
   const view = model();
   const errors = [];
@@ -1085,7 +1665,7 @@ test('读屏开启时错误只走主动播报，播报失败仍显示 Toast', as
   } finally { Object.assign(accessibility, original); }
 });
 
-test('four panels reuse unchanged evidence and refresh each stream when its input changes', () => {
+test('QL-29 four active pages reuse unchanged evidence and refresh their own streams when input changes', () => {
   let time = 1000, networkRevision = 0, faultRevision = 0;
   let condition = 'normal';
   const runtimeEvents = new EventStore('refresh', () => time, 1000, 1048576, 1000);
@@ -1109,30 +1689,32 @@ test('four panels reuse unchanged evidence and refresh each stream when its inpu
   const panels = Array.from({ length: 4 }, (_, idx) => {
     const value = new DebugPanelModel(runtime, {}, {}, String(idx));
     value.opened = true;
+    value.module = ['logs', 'logs', 'network', 'timeline'][idx];
     return value;
   });
   const tick = () => panels.forEach(panel => panel.refresh());
   for (let index = 0; index < 150; index++) tick();
-  assert.deepEqual(calls, { logs: 4, timeline: 4, network: 4, faults: 4 });
+  assert.deepEqual(calls, { logs: 2, timeline: 1, network: 1, faults: 1 });
   condition = 'slow'; tick();
-  assert.ok(panels.every(panel => panel.networkCondition === 'slow'));
-  assert.deepEqual(calls, { logs: 4, timeline: 4, network: 4, faults: 4 });
+  assert.equal(panels[2].networkCondition, 'slow');
+  assert.deepEqual(calls, { logs: 2, timeline: 1, network: 1, faults: 1 });
   rows.push({ id: 'new' }); networkRevision++;
   tick();
-  assert.deepEqual(calls, { logs: 4, timeline: 4, network: 8, faults: 4 });
-  assert.equal(panels[0].requests[0].id, 'new');
+  assert.deepEqual(calls, { logs: 2, timeline: 1, network: 2, faults: 1 });
+  assert.equal(panels[2].requests[0].id, 'new');
   faults.push({ id: 'older', timestamp: 2 }, { id: 'newer', timestamp: 3 }); faultRevision++;
   tick();
-  assert.equal(calls.faults, 8);
-  assert.equal(panels[0].crashes[0].id, 'newer');
-  panels[0].networkQuery = 'missing'; panels[0].refreshNetwork();
-  assert.equal(panels[0].requests.length, 0, 'filters must apply even when the underlying revision is unchanged');
+  assert.equal(calls.faults, 2);
+  assert.equal(panels[3].crashes[0].id, 'newer');
+  panels[2].networkQuery = 'missing'; panels[2].refreshNetwork();
+  assert.equal(panels[2].requests.length, 0, 'filters must apply even when the underlying revision is unchanged');
+  assert.ok(panels[3].events.length > 0);
   panels[0].paused = true;
   time = 2300;
   tick();
   assert.equal(panels[0].logs.length, 1);
   assert.equal(panels[1].logs.length, 0, 'expiry must invalidate the live view without new capture');
-  assert.equal(panels[0].events.length, 0, 'pausing logs must not freeze the timeline');
+  assert.equal(panels[3].events.length, 0, 'pausing logs must not freeze the timeline');
   panels[0].paused = false; tick();
   assert.equal(panels[0].logs.length, 0);
 });
@@ -1145,11 +1727,12 @@ test('扩展详情按自身路由读取，切换后回到旧路径仍使用正�
   assert.equal(model.extensionDescriptorOrEmpty('retry').title, 'Retry');
   assert.equal(model.extensionDescriptorOrEmpty('removed').id, '');
 });
-test('30 panel reopen cycles detach listeners and discard queued updates from older openings', async () => {
+test('QL-29 30 design reopen cycles detach listeners and discard queued updates from older openings', async () => {
   const value = model();
   value.opened = false;
   const subscriptions = new Set();
   const queue = [];
+  const frames = [];
   const captures = [];
   let refreshes = 0, openings = 0;
   value.runtime.subscribe = listener => {
@@ -1159,12 +1742,16 @@ test('30 panel reopen cycles detach listeners and discard queued updates from ol
   value.runtime.panelOpened = () => { ++openings; };
   value.runtime.panelClosed = () => { --openings; };
   value.ui.runScopedTask = callback => queue.push(callback);
+  value.ui.postFrameCallback = frame => frames.push(frame);
+  value.module = 'design';
   value.refresh = () => { ++refreshes; };
   value.designProbe.capture = () => new Promise(resolve => captures.push(resolve));
 
   for (let cycle = 0; cycle < 30; cycle++) {
     value.open();
     assert.equal(subscriptions.size, 1);
+    assert.equal(captures.length, cycle, 'design tree is not read synchronously at open');
+    for (const frame of frames.splice(0)) frame.onFrame(1);
     for (const listener of subscriptions) listener();
     value.close();
     assert.equal(subscriptions.size, 0);
@@ -1172,6 +1759,7 @@ test('30 panel reopen cycles detach listeners and discard queued updates from ol
   }
   value.open();
   for (const refresh of queue) refresh();
+  for (const frame of frames.splice(0)) frame.onFrame(1);
   assert.equal(refreshes, 31, 'callbacks queued by closed panels must never refresh the current panel');
   assert.equal(captures.length, 31, 'each reopened panel can capture current design evidence');
   for (const finish of captures.slice(0, 30)) finish({ timestamp: 1 });

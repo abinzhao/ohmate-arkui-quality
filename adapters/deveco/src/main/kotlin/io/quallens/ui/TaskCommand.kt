@@ -2,7 +2,7 @@ package io.quallens.ui
 
 data class CompletionToken(val symbol: Char, val query: String, val start: Int, val end: Int)
 
-data class TaskCommand(val action: String, val file: String? = null, val prompt: String = "") {
+data class TaskCommand(val action: String, val file: String? = null, val prompt: String = "", val includeTests: Boolean = false) {
     companion object {
         val choices = linkedMapOf("工程扫描" to "/scan project", "当前文件" to "/scan current",
             "组件/方法文档" to "/docs", "分析故障" to "/crash", "发布前体检" to "/preflight", "工程配置" to "/context",
@@ -24,6 +24,9 @@ data class TaskCommand(val action: String, val file: String? = null, val prompt:
             ?.let { it.groupValues[1].ifEmpty { it.groupValues[2] } }?.takeIf(::validReference)
         fun withoutReference(text: String): String =
             if (referencePath(text) != null) text.replace(Regex("""(?:^|\s)@(?:"[^"]+"|\S+)\s*$"""), "") else text
+        fun designReviewPages(values: Iterable<String>): List<String> =
+            values.flatMap { it.split(',', '，', '\n') }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                .also { require(it.size <= 64) { "设计审阅最多选择 64 个页面" } }
         fun parse(text: String): TaskCommand {
             val trimmed = text.trim()
             val match = Regex("""\s+@(?:"([^"]+)"|(\S+))$""").find(trimmed)
@@ -34,6 +37,10 @@ data class TaskCommand(val action: String, val file: String? = null, val prompt:
                 val prompt = command.removePrefix("/ask ").trim()
                 require(prompt.isNotEmpty() && prompt.length <= 16000 && !prompt.contains('\u0000')) { "请输入问题，最多16000字符" }
                 return TaskCommand("agent", file, prompt)
+            }
+            // Page filters need the original newlines; other commands normalize whitespace below.
+            Regex("""^/design-preview(?:\s+(--include-tests))?(?:\s+--pages(?:\s+|=)([\s\S]+))?$""").matchEntire(command)?.let {
+                return TaskCommand("design-preview", file, it.groupValues[2], it.groupValues[1].isNotEmpty())
             }
             val normalized = command.replace(Regex("\\s+"), " ")
             val action = when {

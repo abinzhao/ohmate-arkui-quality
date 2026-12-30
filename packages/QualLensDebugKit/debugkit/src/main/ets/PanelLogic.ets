@@ -1,5 +1,45 @@
 import { HeaderEntry, RuntimeEvent } from './RuntimeTypes';
 
+export interface PanelListRow<T> { key: string; value: T }
+
+export function panelTouchTarget(xDpi: number, yDpi: number, pxPerVp: number): number {
+  if (![xDpi, yDpi, pxPerVp].every((n: number) => Number.isFinite(n) && n > 0)) { return 48; }
+  // Size for touch (7 mm) even when a mouse is attached to the same display.
+  return Math.max(48, Math.ceil(7 * Math.max(xDpi, yDpi) / (25.4 * pxPerVp)));
+}
+
+export function panelTabLabel(label: string, count: number, english: boolean): string {
+  if (!(count > 0)) { return label; }
+  return english ? label + ', ' + count + (count === 1 ? ' item' : ' items') : label + '，' + count + ' 条';
+}
+
+export interface HomeLayout {
+  groups: number;
+  shortcuts: number;
+  shortcutWidth: Length;
+}
+
+export function panelHomeLayout(width: number, scale: number, padding: number = 12): HomeLayout {
+  const available = Math.max(0, width - 2 * padding);
+  const fontScale = Math.max(1, scale);
+  const minimum = 72 * fontScale;
+  const shortcuts = available >= 4 * minimum + 24 ? 4 : available >= 2 * minimum + 8 ? 2 : 1;
+  return { groups: width >= 840 && available >= 2 * 264 * fontScale + 12 ? 2 : 1,
+    shortcuts: width > 0 ? shortcuts : 4,
+    shortcutWidth: width > 0 ? Math.min(available, shortcuts * 144 + (shortcuts - 1) * 8) : '100%' };
+}
+
+/** An occurrence suffix distinguishes duplicate display keys without hashing their mutable values. */
+export function panelListRows<T>(rows: T[], identity: (row: T) => string): PanelListRow<T>[] {
+  const seen: Map<string, number> = new Map();
+  return rows.map((value: T): PanelListRow<T> => {
+    const id = identity(value);
+    const occurrence = seen.get(id) ?? 0;
+    seen.set(id, occurrence + 1);
+    return { key: occurrence + ':' + id, value: value };
+  });
+}
+
 export class SafeBounds {
   width: number = 0;
   height: number = 0;

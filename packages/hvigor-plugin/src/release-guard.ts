@@ -15,6 +15,72 @@ const validationBundle = 'io.quallens.quality.validation';
 const hash = (data: Buffer | string) => createHash('sha256').update(data).digest('hex');
 const behaviorChecks = ['no-entry', 'no-listener', 'no-preferences', 'no-collection', 'business-smoke'];
 export interface ArtifactFacts { contentHash: string; uncompressedBytes: number; policyIdentity: string }
+const observationPhases = ['cold', 'background', 'resume', 'event'] as const;
+const observationCounters = ['listener', 'preferencesOpen', 'preferencesRead', 'collection'] as const;
+const object = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** 一轮的四个完整时段必须来自同一次启动；没有起止标记的空轨迹不等于观察到了零次调用。 */
+function matchesTrace(trace: unknown, observation: Record<string, unknown>, group: Record<string, unknown>,
+  round: Record<string, unknown>, positive: boolean): boolean {
+  if (!object(trace) || trace.schemaVersion !== 'quallens.process-trace/1' ||
+    ['api','deviceKind','deviceHash','systemBuild','observer','procedureHash'].some(k => trace[k] !== observation[k]) ||
+    trace.launchId !== round.launchId || trace.contentHash !== group.contentHash || trace.policyIdentity !== group.policyIdentity ||
+    trace.subject !== (positive ? 'debug' : 'release') || trace.kitEnabled !== positive ||
+    !Array.isArray(trace.events) || trace.events.length < 8 || trace.events.length > 100_000) return false;
+  const events: readonly unknown[] = trace.events;
+  let index = 0;
+  for (const phase of observationPhases) {
+    const start = events[index++];
+    if (!object(start) || start.phase !== phase || start.kind !== 'begin') return false;
+    const totals = { listener:0, preferencesOpen:0, preferencesRead:0, collection:0 };
+    let ended = false;
+    while (index < events.length) {
+      const event: unknown = events[index++];
+      if (!object(event) || event.phase !== phase) return false;
+      if (event.kind === 'end') { ended = true; break; }
+      const counter = observationCounters.find(value => value === event.kind);
+      if (!counter) return false;
+      totals[counter]++;
+    }
+    const declared = round[phase];
+    if (!ended || !object(declared) || observationCounters.some(k => totals[k] !== declared[k])) return false;
+  }
+  return index === events.length;
+}
+/** 只判定本包、本策略和同设备正对照；跨 API、跨策略矩阵另行汇总。 */
+export function validProcessObservation(raw: unknown, facts: ArtifactFacts, verifiedTraces: ReadonlyMap<string, unknown>): boolean {
+  const obj = object;
+  const label = (v: unknown): v is string => typeof v === 'string' && !!v.trim() && v.length <= 256;
+  const digest = (v: unknown): boolean => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
+  if (!(verifiedTraces instanceof Map) || !obj(raw) || raw.schemaVersion !== 'quallens.process-observation/1' || raw.deviceKind !== 'physical' ||
+    !Number.isSafeInteger(raw.api) || Number(raw.api) < 20 || !digest(raw.deviceHash) || !digest(raw.procedureHash) ||
+    !label(raw.systemBuild) || !label(raw.observer) || !obj(raw.positive) || !obj(raw.release) ||
+    raw.positive.contentHash === raw.release.contentHash || !digest(raw.positive.contentHash) || !digest(raw.positive.policyIdentity) ||
+    raw.release.policyIdentity === raw.positive.policyIdentity || raw.release.contentHash !== facts.contentHash ||
+    raw.release.policyIdentity !== facts.policyIdentity) return false;
+  const ids = new Set<string>(), files = new Set<string>();
+  const counts = observationCounters;
+  for (const [i, group] of [raw.positive,raw.release].entries()) {
+    if (!Array.isArray(group.rounds) || group.rounds.length < 2 || group.rounds.length > 128) return false;
+    for (const record of group.rounds) {
+      if (!obj(record) || !label(record.launchId) || ids.has(record.launchId) || !label(record.traceFile) ||
+        files.has(record.traceFile) || !matchesTrace(verifiedTraces.get(record.traceFile), raw, group, record, i === 0)) return false;
+      ids.add(record.launchId); files.add(record.traceFile);
+      const observed = new Set<string>();
+      for (const name of observationPhases) {
+        const phase = record[name];
+        if (!obj(phase)) return false;
+        for (const key of counts) {
+          const n = phase[key];
+          if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0 || (i === 1 && n !== 0)) return false;
+          if (n > 0) observed.add(key);
+        }
+      }
+      if (i === 0 && observed.size !== counts.length) return false;
+    }
+  }
+  return true;
+}
 export function inspectReleaseEntries(entries: { name: string; data: Buffer }[]): string[] {
   const errors: string[] = [];
   const module = entries.find(e => e.name === 'module.json');
@@ -45,7 +111,7 @@ export function validateReleaseEvidence(facts: ArtifactFacts, value: any, behavi
     !value.behavior.evidenceFiles.includes(value.behavior.receiptFile) ||
     typeof value.behavior.receiptFile !== 'string' ||
     !Number.isFinite(Date.parse(value.behavior.measuredAt)) ||
-    behaviorReceipt?.schemaVersion !== 'quallens.release-behavior/1.0' ||
+    !['quallens.release-behavior/1.0','quallens.release-behavior/2.0'].includes(behaviorReceipt?.schemaVersion) ||
     behaviorReceipt.method !== 'device-runtime' || behaviorReceipt.deviceRun !== true ||
     behaviorReceipt.candidateContentHash !== facts.contentHash || behaviorReceipt.policyIdentity !== facts.policyIdentity ||
     behaviorReceipt.measuredAt !== value.behavior.measuredAt ||
@@ -71,6 +137,21 @@ async function checkedFile(root: string, relative: string, limit: number): Promi
   const stat = await fs.stat(file);
   if (!stat.isFile() || stat.size > limit) throw Error('GUARD_SIZE');
   return fs.readFile(file);
+}
+export function policyEvidenceName(facts: Pick<ArtifactFacts,'contentHash'|'policyIdentity'>): string {
+  if (![facts.contentHash, facts.policyIdentity].every(s => /^[a-f0-9]{64}$/.test(s))) throw Error('EVIDENCE_IDENTITY');
+  return facts.contentHash + '.' + facts.policyIdentity + '.json';
+}
+export async function readPolicyEvidence(root: string, facts: ArtifactFacts) {
+  for (const [i, name] of [policyEvidenceName(facts), facts.contentHash + '.json'].entries()) {
+    let bytes: Buffer;
+    try { bytes = await checkedFile(root, name, 1024 * 1024); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue; throw error; }
+    const value = JSON.parse(bytes.toString('utf8'));
+    if (i === 1 && value?.policyIdentity !== facts.policyIdentity) continue;
+    return { name, value };
+  }
+  return undefined;
 }
 async function disassemble(abc: Buffer, output: string): Promise<string> {
   const home = process.env.DEVECO_SDK_HOME;
@@ -155,21 +236,45 @@ export async function verifyRelease(root: string, state: KitBuildState, module: 
     }
     report.layers.sourceResources = 'passed'; report.layers.artifact = 'passed';
     const evidenceRoot = path.join(root, '.quallens/release-evidence');
-    const evidenceText = await checkedFile(evidenceRoot, `${facts.contentHash}.json`, 1024 * 1024).catch(error => {
-      if (error.code === 'ENOENT') return undefined;
-      throw error;
-    });
-    const evidence = evidenceText ? JSON.parse(evidenceText.toString('utf8')) : undefined;
-    let behaviorReceipt: unknown;
+    const evidence = (await readPolicyEvidence(evidenceRoot, facts))?.value;
+    let behaviorReceipt: { schemaVersion?: string; observationFile?: string } | undefined;
+    const verified = new Set<string>();
     if (evidence) {
       for (const name of [...(evidence.behavior?.evidenceFiles ?? []), ...(evidence.size?.evidenceFiles ?? [])]) {
         if (typeof name !== 'string' || !/^[a-f0-9]{64}$/.test(evidence.files?.[name])) throw Error('EVIDENCE_FILE: 缺少hash');
         const bytes = await checkedFile(evidenceRoot, name, 16 * 1024 * 1024);
         if (hash(bytes) !== evidence.files[name]) throw Error('EVIDENCE_HASH');
+        if (bytes.length) verified.add(name);
         if (name === evidence.behavior?.receiptFile) behaviorReceipt = JSON.parse(bytes.toString('utf8'));
       }
     }
     report.missing = validateReleaseEvidence(facts, evidence, behaviorReceipt);
+    // 历史形状可离线回放；新生产构建不能用只有五个布尔值的回执签收。
+    if (evidence?.behavior) {
+      const name = behaviorReceipt?.observationFile;
+      const listed: string[] = evidence.behavior.evidenceFiles;
+      const bytes = name && listed.includes(name) && verified.has(name) ? await checkedFile(evidenceRoot, name, 1024 * 1024) : undefined;
+      const traces = new Map<string, unknown>();
+      let traceBytes = 0;
+      const observation: unknown = bytes && JSON.parse(bytes.toString('utf8'));
+      if (object(observation)) for (const group of [observation.positive, observation.release]) {
+        if (!object(group) || !Array.isArray(group.rounds) || group.rounds.length > 128) throw Error('EVIDENCE_BEHAVIOR');
+        for (const round of group.rounds) {
+          const f = object(round) ? round.traceFile : null;
+          if (typeof f !== 'string' || f === name || f === evidence.behavior.receiptFile || traces.has(f) ||
+            !listed.includes(f) || !verified.has(f)) throw Error('EVIDENCE_BEHAVIOR');
+          const original = await checkedFile(evidenceRoot, f, 16 * 1024 * 1024);
+          traceBytes += original.length;
+          if (traceBytes > 32 * 1024 * 1024) throw Error('EVIDENCE_BEHAVIOR: 原始观察超过总读取上限');
+          if (hash(original) !== evidence.files[f]) throw Error('EVIDENCE_HASH');
+          traces.set(f, JSON.parse(original.toString('utf8')));
+        }
+      }
+      if (behaviorReceipt?.schemaVersion !== 'quallens.release-behavior/2.0' || !bytes ||
+        hash(bytes) !== evidence.files[name!] ||
+        !validProcessObservation(observation, facts, traces))
+        throw Error('EVIDENCE_BEHAVIOR: 缺少与本包匹配的进程内观测或可检出的 Debug 正对照');
+    }
     if (evidence) {
       if (!report.missing.includes('behavior')) report.layers.behavior = 'passed';
       if (!report.missing.includes('size')) report.layers.size = 'passed';

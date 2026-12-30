@@ -28,7 +28,7 @@ export interface AgentInput {
   design?: AgentDesignMode;
   /** Runtime-derived context; callers must not use these fields to grant permissions. */
   skillContext?: string; skillSelections?: AgentSkillSelection[];
-  knowledgeContext?: { reason: string; hits: AgentKnowledgeHit[] };
+  knowledgeContext?: { reason: string; hits: AgentKnowledgeHit[]; budget?: { omitted: number; clipped: number; duplicates: number } };
 }
 export interface PreparedInput extends AgentInput {
   history: AgentMessage[]; snapshots: TextSnapshot[]; userContext: { memory?: string; rules?: string };

@@ -128,7 +128,7 @@ export async function* anthropicStream(config: ProviderConfig, messages: ModelMe
 }
 export function anthropicTextModel(config: ProviderConfig, profile: OutputProfile = 'chat', revision?: number): CrashModelTransport {
   return { identity: { provider: config.type, endpoint: config.endpoint, model: config.model },
-    async complete(messages, outer, expectedMessagesHash) {
+    async complete(messages, outer, expectedMessagesHash, observer) {
       const signal = AbortSignal.any([outer, AbortSignal.timeout(45000)]);
       try {
         signal.throwIfAborted();
@@ -143,12 +143,14 @@ export function anthropicTextModel(config: ProviderConfig, profile: OutputProfil
           for (;;) {
             const next = await reader.read();
             if (next.done) break;
+            if (!bytes && next.value.length) observer?.firstByte();
             if ((bytes += next.value.length) > 256 * 1024) throw Error('MODEL_OUTPUT_LIMIT');
             parts.push(next.value);
           }
         } finally { await reader.cancel(); }
         signal.throwIfAborted();
         const value = JSON.parse(Buffer.concat(parts).toString('utf8'));
+        observer?.usage(value?.usage?.input_tokens, value?.usage?.output_tokens);
         if (!['end_turn', 'stop_sequence'].includes(value.stop_reason) || !Array.isArray(value.content) ||
           value.content.some((block: { type: string; text: unknown } | null) =>
             !block || block.type !== 'text' || typeof block.text !== 'string')) throw Error('MODEL_INCOMPLETE');

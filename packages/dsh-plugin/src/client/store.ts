@@ -1,4 +1,6 @@
 /** 按会话和工程记录最近的工具结果，供侧栏读取；磁盘恢复由 results.ts 管理。 */
+import { readReportFacts, type ReportFacts } from '../report-facts.js';
+import type { PosterReceipt } from '../poster-validation.js';
 
 /** Bounded structured extras the panel renders beyond counts and findings. */
 export interface DesignBlock {
@@ -6,6 +8,7 @@ export interface DesignBlock {
   components: string[];
   pageCount?: number;
   componentCount?: number;
+  unmatchedPages?: string[];
   colors: { role: string; value?: string; dark?: string; status?: string }[];
   groups: { id: string; title: string; severity: string; count: number; dimension?: string }[];
   dimensions: { id: string; label: string; status: string }[];
@@ -35,7 +38,7 @@ export interface ExcludedBlock {
 
 export interface AssetsBlock {
   variants: { device?: string; theme?: string; path?: string; html?: string }[];
-  validation: { status?: string; missing: string[] };
+  validation: { status?: string; checks?: PosterReceipt['checks']; missing: string[] };
   root?: string;
   exported: number;
 }
@@ -76,6 +79,7 @@ export interface CardMeta {
   code: string;
   summary: string;
   project?: { root: string; product?: string };
+  facts?: ReportFacts;
   counts?: Record<string, number>;
   coverage?: { id: string; label: string; status: string; checked?: number; total?: number; missing?: number }[];
   findings?: { ruleId: string; severity: string; file: string; line?: number; message: string; fixCapability?: string; diffFragment?: string }[];
@@ -190,7 +194,7 @@ export function recordResult(sessionId: string | undefined, meta: CardMeta,
     record.previous.set(meta.op, replaced);
     record.history.set(meta.op, [replaced, ...(record.history.get(meta.op) ?? [])].slice(0, 5));
   }
-  record.byOp.set(meta.op, meta);
+  record.byOp.set(meta.op, meta.facts === undefined ? meta : { ...meta, facts: readReportFacts(meta.facts) });
   record.order = [meta.op, ...record.order.filter(op => op !== meta.op)]
     .sort((left, right) => {
       const a = record.restoredAt.get(left), b = record.restoredAt.get(right);

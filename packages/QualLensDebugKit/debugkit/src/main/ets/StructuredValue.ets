@@ -1,10 +1,14 @@
 import { pasteboard } from '@kit.BasicServicesKit';
-import { JsonNode, JsonOutline } from './JsonOutline';
+import { JsonNode, JsonOutline, jsonNodePreview } from './JsonOutline';
 
 /** JSON/对象的结构化查看器：树形折叠、格式化、原始三态；只读且按节点上限截断。 */
 @ComponentV2
 export struct StructuredValue {
   @Param text: string = '';
+  @Param record: Object | undefined = undefined;
+  @Param english: boolean = false;
+  @Computed
+  get sourceText(): string { return this.record ? JSON.stringify(this.record, null, 2) : this.text; }
   @Param maxHeight: number = 320;
   @Param defaultMode: string = 'tree';
   @Local mode: string = 'tree';
@@ -16,16 +20,21 @@ export struct StructuredValue {
   private lastText: string = '';
 
   aboutToAppear(): void { this.parse(); }
-  @Monitor('text')
+  @Monitor('sourceText')
   textChanged(): void { this.parse(); }
+  @Monitor('english')
+  languageChanged(): void { this.refreshRows(); }
+  private label(chinese: string, english: string): string { return this.english ? english : chinese; }
 
   private parse(): void {
-    if (this.text === this.lastText) { return; }
-    this.lastText = this.text;
-    this.jsonOutline = JsonOutline.parse(this.text);
+    if (this.sourceText === this.lastText) { return; }
+    this.lastText = this.sourceText;
+    this.jsonOutline = JsonOutline.parse(this.sourceText);
     this.formatted = '';
     if (!this.jsonOutline.error) {
-      try { this.formatted = JSON.stringify(JSON.parse(this.text) as Object, null, 2); } catch (_) { /* 保留原始文本。 */ }
+      try {
+        this.formatted = this.record ? this.sourceText : JSON.stringify(JSON.parse(this.sourceText) as Object, null, 2);
+      } catch (_) { /* 保留原始文本。 */ }
     }
     this.expanded = ['$'];
     this.query = '';
@@ -33,7 +42,7 @@ export struct StructuredValue {
       this.jsonOutline.root && (this.jsonOutline.root.kind === 'object' || this.jsonOutline.root.kind === 'array') ? 'tree' : 'formatted';
     this.refreshRows();
   }
-  private refreshRows(): void { this.rows = this.jsonOutline.flatten(this.expanded, this.query); }
+  private refreshRows(): void { this.rows = this.jsonOutline.flatten(this.expanded, this.query, this.english); }
   private toggle(node: JsonNode): void {
     if (!node.expandable) { return; }
     this.expanded = this.expanded.includes(node.path) ?
@@ -57,26 +66,32 @@ export struct StructuredValue {
   private async copy(text: string): Promise<void> {
     const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
     await pasteboard.getSystemPasteboard().setData(data);
-    try { this.getUIContext().getPromptAction().showToast({ message: '已复制', duration: 1500 }); } catch (_) {}
+    try {
+      this.getUIContext().getPromptAction().showToast({ message: this.label('已复制', 'Copied'), duration: 1500 });
+    } catch (_) {}
   }
   private rowMenu(node: JsonNode): MenuElement[] {
     const items: MenuElement[] = [
-      { value: '复制路径', action: () => { this.copy(node.path); } },
-      { value: '复制值', action: () => { this.copy(node.valueText || node.preview); } }
+      { value: this.label('复制路径', 'Copy path'), action: () => { this.copy(node.path); } },
+      { value: this.label('复制值', 'Copy value'),
+        action: () => { this.copy(node.valueText || jsonNodePreview(node, this.english)); } }
     ];
     if (node.expandable) {
-      items.push({ value: this.expanded.includes(node.path) ? '折叠子树' : '展开子树',
+      items.push({ value: this.expanded.includes(node.path) ? this.label('折叠子树', 'Collapse subtree') :
+        this.label('展开子树', 'Expand subtree'),
         action: () => { this.toggle(node); } });
     }
     return items;
   }
   @Builder
-  private segment(label: string, value: string) {
-    Text(label).fontSize(12).textAlign(TextAlign.Center).layoutWeight(1)
-      .constraintSize({ minHeight: 44 }).borderRadius(8)
-      .fontColor(this.mode === value ? Color.White : $r('sys.color.font_primary'))
+  private segment(chinese: string, english: string, value: string) {
+    Button({ type: ButtonType.Normal }) {
+      Text(this.label(chinese, english)).fontSize(13).textAlign(TextAlign.Center)
+        .fontColor(this.mode === value ? Color.White : $r('sys.color.font_primary'))
+    }.constraintSize({ minWidth: 48, minHeight: 48 }).padding({ left: 8, right: 8 }).borderRadius(8)
       .backgroundColor(this.mode === value ? $r('sys.color.background_emphasize') : Color.Transparent)
-      .onClick(() => { this.mode = value; }).accessibilityText(label).accessibilitySelected(this.mode === value)
+      .onClick(() => { this.mode = value; }).accessibilityText(this.label(chinese, english))
+      .accessibilitySelected(this.mode === value)
   }
   @Builder
   private treeRow(node: JsonNode) {
@@ -92,26 +107,28 @@ export struct StructuredValue {
       Text() {
         Span(node.key).fontColor($r('sys.color.font_emphasize'))
         Span(': ').fontColor($r('sys.color.font_secondary'))
-        Span(node.preview).fontColor(this.valueColor(node.kind))
-      }.fontFamily('monospace').fontSize(11).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        Span(jsonNodePreview(node, this.english)).fontColor(this.valueColor(node.kind))
+      }.fontFamily('monospace').fontSize(12).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
         .layoutWeight(1).textAlign(TextAlign.Start)
       Text('⋯').fontSize(14).fontColor($r('sys.color.font_secondary')).width(44).height(44)
         .textAlign(TextAlign.Center)
-        .bindMenu(this.rowMenu(node)).accessibilityText('复制或展开')
+        .bindMenu(this.rowMenu(node)).accessibilityText(this.label('复制或展开', 'Copy or expand'))
     }.width('100%').constraintSize({ minHeight: 44 }).padding({ left: 6, right: 4 })
       .onClick(() => this.toggle(node))
-      .accessibilityText(node.key + ' ' + node.kind + ' ' + node.preview)
+      .accessibilityText(node.key + ' ' + node.kind + ' ' + jsonNodePreview(node, this.english))
   }
   @Builder
   private tree() {
-    Row({ space: 6 }) {
-      TextInput({ text: this.query, placeholder: '搜索 key / value' })
-        .maxLength(256).layoutWeight(1).constraintSize({ minHeight: 44 }).fontSize(12)
+    TextInput({ text: this.query, placeholder: this.label('搜索键或值', 'Search keys or values') })
+        .maxLength(256).width('100%').constraintSize({ minHeight: 48 }).fontSize(14)
         .backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(8)
         .onChange((value: string) => { this.query = value; this.refreshRows(); })
-        .accessibilityText('搜索 JSON')
-      Button('展开2层').constraintSize({ minHeight: 44 }).onClick(() => this.expandDepth())
-      Button('折叠').constraintSize({ minWidth: 44, minHeight: 44 }).onClick(() => this.collapseAll())
+        .accessibilityText(this.label('搜索 JSON', 'Search JSON'))
+    Flex({ wrap: FlexWrap.Wrap }) {
+      Button(this.label('展开2层', 'Expand two levels')).constraintSize({ minHeight: 48 })
+        .onClick(() => this.expandDepth())
+      Button(this.label('折叠', 'Collapse')).constraintSize({ minWidth: 48, minHeight: 48 })
+        .onClick(() => this.collapseAll())
     }.width('100%')
     List({ space: 0 }) {
       ForEach(this.rows, (node: JsonNode) => {
@@ -120,39 +137,42 @@ export struct StructuredValue {
     }.width('100%').height(Math.min(this.maxHeight, Math.max(120, this.rows.length * 44 + 8)))
       .scrollBar(BarState.Auto)
       .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
-    Row({ space: 6 }) {
-      Text(this.jsonOutline.nodeCount + ' 节点').fontSize(10).fontColor($r('sys.color.font_secondary'))
+    Flex({ wrap: FlexWrap.Wrap }) {
+      Text(this.jsonOutline.nodeCount + this.label(' 节点', ' nodes')).fontSize(12)
+        .fontColor($r('sys.color.font_secondary')).margin({ right: 8 })
       if (this.jsonOutline.truncated) {
-        Text('已截断').fontSize(10).fontColor($r('sys.color.warning'))
+        Text(this.label('已截断', 'Truncated')).fontSize(12).fontColor($r('sys.color.warning')).margin({ right: 8 })
       }
-      Blank()
-      Text('长按行复制路径/值').fontSize(10).fontColor($r('sys.color.font_tertiary'))
+      Text(this.label('选择行菜单复制路径或值', 'Use the row menu to copy a path or value'))
+        .fontSize(12).fontColor($r('sys.color.font_secondary'))
     }.width('100%')
   }
   @Builder
   private raw() {
     Scroll() {
-      Text(this.text || '无内容').fontFamily('monospace').fontSize(12).fontColor($r('sys.color.font_primary'))
+      Text(this.sourceText || this.label('无内容', 'No content')).fontFamily('monospace').fontSize(12)
+        .fontColor($r('sys.color.font_primary'))
         .lineHeight(19).width('100%').copyOption(CopyOptions.LocalDevice).textAlign(TextAlign.Start)
     }.width('100%').constraintSize({ maxHeight: this.maxHeight }).scrollBar(BarState.Auto)
   }
   build() {
     Column({ space: 6 }) {
-      Row({ space: 2 }) {
+      Flex({ wrap: FlexWrap.Wrap }) {
         if (this.jsonOutline.root) {
-          this.segment('树形', 'tree')
-          if (this.formatted) { this.segment('格式化', 'formatted') }
+          this.segment('树形', 'Tree', 'tree')
+          if (this.formatted) { this.segment('格式化', 'Formatted', 'formatted') }
         }
-        this.segment('原始', 'raw')
+        this.segment('原始', 'Raw', 'raw')
       }.width('100%').padding(2).backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(8)
       if (this.jsonOutline.error && this.mode === 'tree') {
-        Text(this.jsonOutline.error + '；已切换到原始文本').fontSize(11).fontColor($r('sys.color.warning')).width('100%')
+        Text(this.label('无有效 JSON，显示原始文本', 'No valid JSON. Showing raw text.'))
+          .fontSize(12).fontColor($r('sys.color.warning')).width('100%')
         this.raw()
       } else if (this.mode === 'tree') {
         this.tree()
       } else if (this.mode === 'formatted') {
         Scroll() {
-          Text(this.formatted || this.text).fontFamily('monospace').fontSize(12)
+          Text(this.formatted || this.sourceText).fontFamily('monospace').fontSize(12)
             .fontColor($r('sys.color.font_primary')).lineHeight(19).width('100%')
             .copyOption(CopyOptions.LocalDevice).textAlign(TextAlign.Start)
         }.width('100%').constraintSize({ maxHeight: this.maxHeight }).scrollBar(BarState.Auto)

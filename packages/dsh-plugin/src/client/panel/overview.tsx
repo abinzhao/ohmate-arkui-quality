@@ -6,12 +6,14 @@
  * section never derives a health claim of its own beyond ranking the recorded
  * counts, and the suggested next step names the reason it was chosen.
  */
-import { createElement, type ReactNode } from 'react';
-import { actionPrompt, fixPreviewPrompt } from '../dispatch.js';
-import { diffCards } from '../diff.js';
-import { Block, Button, Card, CardHead, Chip, Dot, Empty, KV, Line, PathLink, StatusPill } from '../ui.js';
+import { createElement, useState, type ReactNode } from 'react';
+import { actionPrompt, fixPreviewPrompt, governPrompt } from '../dispatch.js';
+import { GOVERN_OPERATIONS, isGovernOperation, type GovernOperation } from '../../operations.js';
+import { comparableTrend, diffCards, isRiskReport, nextStepKey, previewCount } from '../diff.js';
+import { Block, Button, Card, CardHead, Chip, Dot, Empty, KV, Line, PathLink, Select, StatusPill } from '../ui.js';
 import type { PanelApi } from './context.js';
 import type { CardMeta } from '../store.js';
+import { ScanCoverage } from '../scan-coverage.js';
 
 /** Operations that describe the whole product and therefore feed the health line. */
 const HEALTH_OPS = ['diagnose', 'scan', 'status', 'check'] as const;
@@ -28,42 +30,21 @@ function healthSource(cards: PanelApi['cards']): CardMeta | undefined {
 const coverageTone = (status: string): 'ok' | 'warn' | 'idle' =>
   status === 'checked' ? 'ok' : status === 'partial' ? 'warn' : 'idle';
 
-/** Suggested next step, chosen from the recorded facts and labelled with its reason. */
-function suggestion(meta: CardMeta | undefined, api: PanelApi): { text: string; action: 'scan' | 'diagnose' } {
-  if (!meta) return { text: api.t('overview.suggestScan'), action: 'scan' };
-  const counts = meta.counts ?? {};
-  if ((counts.gaps ?? 0) > 0 || (meta.gaps ?? []).length > 0) return { text: api.t('overview.suggestGaps'), action: 'diagnose' };
-  if (meta.findings?.some(finding => finding.fixCapability === 'safe-local')) {
-    return { text: api.t('overview.suggestFix'), action: 'diagnose' };
-  }
-  return { text: api.t('overview.suggestClean'), action: 'diagnose' };
-}
-
 /** A signed delta, so a zero still reads as "unchanged" rather than "missing". */
 const signed = (value: number): string => (value > 0 ? `+${value}` : String(value));
 
 /** The overview tab. */
 export function OverviewSection({ api }: { api: PanelApi }): ReactNode {
   const { cards, t } = api;
+  const [domain, setDomain] = useState<GovernOperation | ''>('');
   const meta = healthSource(cards);
-  const counts = meta?.counts ?? {};
-  const diff = meta ? diffCards(cards.previous.get(meta.op), meta) : undefined;
-  // Official checks report one total and carry a capped sample; say both.
-  const total = typeof counts.total === 'number' ? counts.total : undefined;
-  const returned = typeof counts.findings === 'number' ? counts.findings : undefined;
-  const truncated = total !== undefined && returned !== undefined && total > returned;
-  // The card carries at most five findings; the count is the real size.
-  const fixable = Math.max(counts.findings ?? 0, (meta?.findings ?? []).length);
-  // Bars are scaled to the largest count in the window; the current result is
-  // the leftmost bar, so the row reads newest-to-oldest like the rest of the panel.
-  const runs = meta ? [meta, ...(cards.history.get(meta.op) ?? []).filter(item => item !== meta)].slice(0, 5) : [];
-  const peak = Math.max(1, ...runs.map(run => run.counts?.findings ?? run.counts?.total ?? 0));
-  const trend = runs.map(run => {
-    const count = run.counts?.findings ?? run.counts?.total ?? 0;
-    return { count, status: run.status, height: 6 + (count / peak) * 26 };
-  });
-  const safeLocal = (meta?.findings ?? []).filter(finding => finding.fixCapability === 'safe-local').length;
-  const next = suggestion(meta, api);
+  const facts = meta?.facts;
+  const previous = meta && cards.previous.get(meta.op);
+  const diff = meta && diffCards(previous, meta);
+  const trend = meta ? comparableTrend(meta, cards.history.get(meta.op) ?? []) : [];
+  const peak = Math.max(1, ...trend);
+  const safeLocal = previewCount(meta);
+  const next = nextStepKey(meta);
   const artifacts: { path: string }[] = [];
   for (const op of cards.order) {
     for (const artifact of cards.byOp.get(op)?.artifacts ?? []) {
@@ -72,7 +53,7 @@ export function OverviewSection({ api }: { api: PanelApi }): ReactNode {
     }
     if (artifacts.length >= 6) break;
   }
-  const send = (action: 'status' | 'scan' | 'diagnose' | 'check' | 'deep' | 'govern') => async () => {
+  const send = (action: 'status' | 'scan' | 'diagnose' | 'check') => async () => {
     api.note(await api.send(actionPrompt(api.lang, action)));
   };
   return createElement('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
@@ -85,16 +66,14 @@ export function OverviewSection({ api }: { api: PanelApi }): ReactNode {
         }),
         createElement('div', { className: 'ql-meta ql-wrap' }, meta.summary),
         createElement('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-          typeof counts.high === 'number' && counts.high > 0
-            ? createElement(Chip, { title: t('severity.high') }, `${t('severity.high')} ${counts.high}`) : null,
-          typeof counts.medium === 'number' && counts.medium > 0
-            ? createElement(Chip, { title: t('severity.medium') }, `${t('severity.medium')} ${counts.medium}`) : null,
-          typeof counts.low === 'number' && counts.low > 0
-            ? createElement(Chip, { title: t('severity.low') }, `${t('severity.low')} ${counts.low}`) : null,
-          typeof counts.findings === 'number' && counts.findings > 0
-            ? createElement(Chip, null, truncated
-              ? `${t('card.findings')} ${counts.findings}/${total}`
-              : `${t('card.findings')} ${counts.findings}`) : null),
+          ...(['high', 'medium', 'low'] as const).map(level => facts?.[level] !== undefined
+            ? createElement(Chip, { key: level }, `${t(`severity.${level}`)} ${facts[level]}`) : null),
+          isRiskReport(meta) ? createElement(Chip, null, `${t(meta.op === 'scan' ? 'report.rawFindings' : 'card.findings')} ${facts?.total ?? t('common.unknown')}`) : null,
+          meta.op === 'scan' ? createElement(Chip, null, `${t('report.actionCount')} ${facts?.actionCount ?? t('common.unknown')}`) : null,
+          isRiskReport(meta) ? createElement(Chip, null, `${t('report.sample')} ${meta.findings?.length ?? 0}`) : null),
+        meta.op === 'scan' ? createElement(ScanCoverage, { facts, t }) : null,
+        isRiskReport(meta) ? createElement(KV, { label: t('report.verification'),
+          value: facts?.verification ? t(`verify.${facts.verification}`) : t('common.unknown') }) : null,
         meta.project?.root ? createElement(KV, { label: t('overview.project'), value: meta.project.root }) : null)
       : createElement(Empty, { text: artifacts.length ? t('overview.noResultButArtifacts') : t('overview.noResult') }),
 
@@ -122,13 +101,13 @@ export function OverviewSection({ api }: { api: PanelApi }): ReactNode {
       ? createElement(Card, null,
         createElement(CardHead, { title: t('trend.title'), meta: t('trend.runs') }),
         createElement('div', { className: 'ql-trend' },
-          ...trend.map((row, index) => createElement('span', {
+          ...trend.map((count, index) => createElement('span', {
             key: `trend-${index}`, className: `ql-trend-bar${index === 0 ? ' ql-trend-now' : ''}`,
-            title: `${row.count} · ${row.status}`,
-            style: { height: `${Math.max(6, Math.round(row.height))}px` },
+            title: String(count),
+            style: { height: `${Math.round(6 + count / peak * 26)}px` },
           }))),
         createElement('div', { className: 'ql-sub' },
-          `${t('trend.latest')} ${trend[0].count} · ${t('trend.oldest')} ${trend[trend.length - 1].count}`))
+          `${t('trend.latest')} ${trend[0]} · ${t('trend.oldest')} ${trend[trend.length - 1]}`))
       : null,
 
     // What changed since the result this one replaced: the panel recorded the
@@ -141,26 +120,25 @@ export function OverviewSection({ api }: { api: PanelApi }): ReactNode {
           diff.high ? createElement(Chip, null, `${t('severity.high')} ${signed(diff.high)}`) : null,
           diff.medium ? createElement(Chip, null, `${t('severity.medium')} ${signed(diff.medium)}`) : null,
           diff.low ? createElement(Chip, null, `${t('severity.low')} ${signed(diff.low)}`) : null,
-          createElement(Chip, null, `${t('diff.added')} ${diff.added}`),
-          createElement(Chip, null, `${t('diff.removed')} ${diff.removed}`),
-          diff.statusChanged
-            ? createElement(Chip, null, `${t('diff.status')} ${t(`status.${diff.statusChanged.from}` as any)} → ${t(`status.${diff.statusChanged.to}` as any)}`)
-            : null),
-        diff.findings === 0 && diff.added === 0 && diff.removed === 0
-          ? createElement('div', { className: 'ql-sub' }, t('diff.same')) : null)
-      : null,
+          createElement(Chip, null, `${t('diff.added')} ${diff.sample.added}`),
+          createElement(Chip, null, `${t('diff.removed')} ${diff.sample.removed}`)),
+        createElement('div', { className: 'ql-sub' },
+          `${t('report.sample')} ${diff.sample.before} → ${diff.sample.after} · ${t('diff.sampleOnly')}`))
+      : previous && meta && isRiskReport(meta) ? createElement('div', { className: 'ql-sub' }, t('diff.unavailable')) : null,
 
     // The sidebar can request a preview; it does not own an approved write.
-    meta && fixable > 0
+    safeLocal !== undefined && safeLocal > 0
       ? createElement(Card, null,
-        createElement(CardHead, { title: t('fix.title'), meta: safeLocal > 0 ? `${safeLocal}/${fixable}` : `${fixable}` }),
+        createElement(CardHead, { title: t('fix.title'), meta: safeLocal }),
         createElement('div', { className: 'ql-meta ql-wrap' }, t('fix.previewOnly')),
         createElement('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 2 } },
           createElement(Button, {
             label: t('fix.preview'), primary: true,
-            onClick: async () => { api.note(await api.send(fixPreviewPrompt(api.lang, Math.min(fixable, 10)))); },
+            onClick: async () => { api.note(await api.send(fixPreviewPrompt(api.lang, Math.min(safeLocal, 10)))); },
           })))
-      : null,
+      : meta && isRiskReport(meta) && meta.status === 'completed' && facts?.safeLocal === undefined
+        ? createElement('div', { className: 'ql-meta' }, t('fix.unknown'),
+          meta.artifacts?.[0] ? createElement(PathLink, { path: meta.artifacts[0].path, onOpen: api.openPath }) : null) : null,
 
     (meta?.coverage ?? []).length
       ? createElement(Card, null,
@@ -185,14 +163,23 @@ export function OverviewSection({ api }: { api: PanelApi }): ReactNode {
 
     createElement(Card, null,
       createElement(CardHead, { title: t('overview.next') }),
-      createElement('div', { className: 'ql-meta ql-wrap' }, next.text),
+      createElement('div', { className: 'ql-meta ql-wrap' }, t(next)),
       createElement('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 2 } },
-        createElement(Button, { label: t('actions.scan'), primary: next.action === 'scan', onClick: send('scan') }),
+        createElement(Button, { label: t('actions.scan'), primary: next === 'overview.suggestScan', onClick: send('scan') }),
         createElement(Button, { label: t('actions.diagnose'), onClick: send('diagnose') }),
         createElement(Button, { label: t('actions.check'), onClick: send('check') })),
       createElement('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-        createElement(Button, { label: t('actions.status'), small: true, ghost: true, onClick: send('status') }),
-        createElement(Button, { label: t('actions.govern'), small: true, ghost: true, onClick: send('govern') }))),
+        createElement(Button, { label: t('actions.status'), small: true, ghost: true, onClick: send('status') })),
+      createElement('details', { className: 'ql-advanced' },
+        createElement('summary', null, t('actions.govern')),
+        createElement('p', { className: 'ql-meta ql-wrap' }, t('govern.scope')),
+        createElement(Select, { label: t('govern.domain'), value: domain,
+          options: [{ value: '', label: t('govern.choose') }, ...GOVERN_OPERATIONS.map(value => ({
+            value, label: `${t(`govern.${value}`)} (${value})` }))],
+          onChange: value => setDomain(isGovernOperation(value) ? value : '') }),
+        createElement(Button, { label: t('govern.send'), disabled: !domain, onClick: async () => {
+          if (domain) api.note(await api.send(governPrompt(api.lang, domain)));
+        } }))),
 
     createElement(Card, null,
       createElement(CardHead, { title: t('overview.recent'), meta: artifacts.length || undefined }),

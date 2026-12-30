@@ -201,7 +201,7 @@ export async function runDiagnosis(analyze: AnalysisExecutor, input: DiagnosisIn
     result: item.result.length > limits.maxEvidenceChars ? `${item.result.slice(0, limits.maxEvidenceChars)}…[截断]` : item.result }));
   const report = projectCoverageReport({
     taskId: stableHash({ policy: DIAGNOSIS_POLICY, projectId: context?.projectId ?? contentHash(input.projectRoot) }).slice(0, 16),
-    kind: 'diagnosis', status, startedAt, finishedAt,
+    kind: 'diagnosis', status, startedAt, finishedAt, scanScope: context ? 'project' : 'unknown',
     scope: [...new Set([...(context?.modules.map(module => module.path) ?? []),
       ...uniqueFindings.map(finding => finding.file)])].slice(0, 5000),
     findings: boundedFindings, evidence: boundedEvidence, missing: bounded(missing), errors: bounded(errors),

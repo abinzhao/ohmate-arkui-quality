@@ -9,9 +9,7 @@ import { appGalleryPath, assessUiDesignBrief, copyManagedArtifact, previewNative
 import { approvalRequest, confirm } from './approval.js';
 import { outcome, readInput, type CliIO, type CliResult, type TerminalControls } from './io.js';
 
-function list(value: unknown, limit: number): string[] {
-  if (value === undefined) return [];
-  const items = String(value).split(',').map(item => item.trim()).filter(Boolean);
+function list(items: string[], limit: number): string[] {
   if (items.length > limit) throw Error('CLI_ARGUMENT: 列表项超过上限');
   return [...new Set(items)];
 }
@@ -108,16 +106,21 @@ export async function designCommand(command: Command, host: CliHost, io: CliIO, 
   if (command.name === 'design brief') return designBrief(command, io);
   if (command.name === 'design component') return designComponent(command, host, io, terminal);
   const o = command.options;
-  const devices = list(o.devices, 6) as DesignDevice[];
+  const devices = list(String(o.devices ?? '').split(',').map(item => item.trim()).filter(Boolean), 6) as DesignDevice[];
   const args: Record<string, unknown> = {};
   for (const [flag, key] of [['product', 'product']] as const)
     if (o[flag] !== undefined) args[key] = o[flag];
   if (devices.length) args.devices = devices;
-  if (o.pages !== undefined) args.pages = list(o.pages, 64);
+  if (o.pages !== undefined) {
+    const pages = new Set(String(o.pages).split(/[,，\n]/).map(item => item.trim()).filter(Boolean));
+    if (pages.size > 64) throw Error('CLI_ARGUMENT: 列表项超过上限');
+    args.pages = [...pages];
+  }
   if (o.evidence !== undefined) args.evidence = String(o.evidence);
   if (o.contract !== undefined) args.contract = String(o.contract);
   if (o.previous !== undefined) args.previous = String(o.previous);
   if (o.baseline) args.baseline = true;
+  if (o['include-tests'] === true) args.includeTests = true;
   const run = await host.analysis.execute('design-review', { ...args, projectRoot: host.root }, io.signal) as QualityRun;
   const data = run.data as DesignReviewData;
   let exported: string[] = [];
@@ -131,7 +134,9 @@ export async function designCommand(command: Command, host: CliHost, io: CliIO, 
     gaps: report.gaps.slice(0, 20) } : undefined;
   const compact = { runId: run.runId, taskType: run.taskType, status: run.status, inputHash: run.inputHash,
     summary: data.summary, findings: run.findings.slice(0, 20), missing: run.missing, exported,
-    profile: { product: data.profile.product, devices: data.profile.devices, pages: data.profile.pages.length,
+    profile: { product: data.profile.product, devices: data.profile.devices, declaredDeviceTypes: data.profile.declaredDeviceTypes,
+      pageSelection: data.profile.pageSelection, ...(data.profile.includeTests ? { includeTests: true } : {}),
+      pages: data.profile.pages.length,
       components: data.profile.components.length, visualSystem: data.profile.visualSystem.colors.length },
     audit: { checkedFiles: data.audit.checkedFiles, dimensions: data.audit.dimensions,
       findings: data.audit.findings.length, missing: data.audit.missing.slice(0, 20),

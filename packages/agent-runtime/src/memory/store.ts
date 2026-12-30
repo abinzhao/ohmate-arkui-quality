@@ -1,5 +1,4 @@
 import fs from 'node:fs/promises';
-import { constants } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { contentHash, stableHash } from '@quallens/contracts';
@@ -7,9 +6,8 @@ import { redact } from '@quallens/core';
 import { atomicText, isMissing, managedDirectory, readBounded } from '../storage/files.js';
 import { ResourceLocks } from '../storage/locks.js';
 import { DEFAULT_GLOBAL_MEMORY } from './default-global-memory.js';
-import { clipContext } from './relevance.js';
 import { MEMORY_LIMITS, MEMORY_SCHEMA_VERSION, type MemoryDocument, type MemoryEntry, type MemoryKind,
-  type MemoryLayer, type MemoryMeta, type MemoryScope, type MemoryStatus, isMemoryKind } from './types.js';
+  type MemoryFileReview, type MemoryLayer, type MemoryMeta, type MemoryScope, isMemoryKind } from './types.js';
 import { mergeEntries } from './merge.js';
 
 const HEADINGS: Record<MemoryKind, string> = {
@@ -17,6 +15,9 @@ const HEADINGS: Record<MemoryKind, string> = {
   decision: '决策', lesson: '经验', 'open-question': '待确认'
 };
 const KIND_BY_HEADING = new Map(Object.entries(HEADINGS).map(([kind, heading]) => [heading, kind as MemoryKind]));
+const TITLES = { global: '# QualLens 全局记忆（扩展）', project: '# QualLens 项目记忆' };
+const NOTES = { global: '> 机器级扩展记忆；个人风格核心在 ~/.agents/AGENTS.md。可直接编辑。',
+  project: '> 项目级记忆；团队法则在项目 AGENTS.md，本文件是项目知识补充。可直接编辑。' };
 
 export function homeDirectory(): string {
   const configured = process.env.QUALLENS_HOME;
@@ -92,60 +93,88 @@ export function validateMemoryEntry(value: unknown, scope: MemoryScope): MemoryE
 
 export function parseMemoryMarkdown(text: string, scope: MemoryScope,
   layer: MemoryLayer = scope === 'global' ? 'personal-style' : 'project-knowledge'): MemoryEntry[] {
+  return parseMarkdown(text, scope, layer);
+}
+
+function parseMarkdown(text: string, scope: MemoryScope,
+  layer: MemoryLayer = scope === 'global' ? 'personal-style' : 'project-knowledge',
+  legacy = false, spans?: Map<string, [number, number][]>): MemoryEntry[] {
   const entries: MemoryEntry[] = [];
   let kind: MemoryKind = scope === 'global' ? 'preference' : 'convention';
-  let current: { kind: MemoryKind; text: string[]; trigger?: string } | null = null;
+  let current: { kind: MemoryKind; text: string[]; trigger?: string; start: number; end: number } | null = null;
+  let prose: string[] = [];
+  const flushProse = () => {
+    const raw = prose.join('\n').trim(); prose = [];
+    if (!raw.trim()) return;
+    const now = new Date().toISOString();
+    for (const part of splitMemoryText(raw)) if (part.trim()) {
+      entries.push({ id: memoryEntryId(scope, 'convention', part), scope, layer, kind: 'convention', text: part,
+        tags: ['legacy'], confidence: 1, status: 'active', origin: 'legacy', createdAt: now, updatedAt: now });
+    }
+  };
   const flush = () => {
     if (!current) return;
     const body = normalizeMemoryText(current.text.join('\n'));
     const trigger = current.trigger ? normalizeMemoryTrigger(current.trigger) : '';
     if (body) {
       const now = new Date().toISOString();
-      entries.push({ id: memoryEntryId(scope, current.kind, body, trigger), scope, layer,
-        kind: current.kind, text: body, ...(trigger ? { trigger } : {}), tags: [current.kind],
-        confidence: 1, status: 'active', origin: 'user', createdAt: now, updatedAt: now });
+      if (!legacy && Buffer.byteLength(body) > MEMORY_LIMITS.entryBytes) throw Error('MEMORY_SIZE');
+      for (const part of legacy ? splitMemoryText(body) : [body]) if (part.trim()) {
+        const id = memoryEntryId(scope, current.kind, part, trigger);
+        entries.push({ id, scope, layer, kind: current.kind, text: part, ...(trigger ? { trigger } : {}), tags: [current.kind],
+          confidence: 1, status: 'active', origin: 'user', createdAt: now, updatedAt: now });
+        if (spans && part === body) {
+          const ranges = spans.get(id) ?? []; ranges.push([current.start, current.end]); spans.set(id, ranges);
+        }
+      }
     }
     current = null;
   };
-  for (const line of text.split('\n')) {
+  const managedHeader = text.trimStart().startsWith(TITLES[scope]);
+  for (const match of text.matchAll(/[^\r\n]*(?:\r\n|\r|\n|$)/g)) {
+    if (!match[0]) continue;
+    const line = match[0].replace(/[\r\n]+$/, ''), start = match.index!, end = start + match[0].length;
+    if (managedHeader && (line === TITLES[scope] || line === NOTES[scope])) { flush(); flushProse(); continue; }
     const heading = /^##\s+(.+?)\s*$/.exec(line);
-    if (heading) {
-      flush();
-      kind = KIND_BY_HEADING.get(heading[1].trim()) ?? kind;
+    if (heading && KIND_BY_HEADING.has(heading[1].trim())) {
+      flush(); flushProse();
+      kind = KIND_BY_HEADING.get(heading[1].trim())!;
       continue;
     }
     const bullet = /^\s*[-*]\s+(.*)$/.exec(line);
     if (bullet && !/^\s{2,}/.test(line)) {
-      flush();
-      current = { kind, text: [bullet[1].trim()] };
+      flush(); flushProse();
+      current = { kind, text: [bullet[1].trim()], start, end };
       continue;
     }
-    if (current) {
+    if (current && (!line.trim() || /^\s/.test(line))) {
       // `>` 是新格式；`-`/`*` 兼容旧文件。正文续行统一缩进两格，因此不会与条目起始混淆。
       const trigger = /^\s{2,}[>*\-]\s*适用[:：]\s*(.+)$/.exec(line);
+      if (line.trim()) current.end = end;
       if (trigger) current.trigger = trigger[1].trim();
       else if (line.trim()) current.text.push(line.trim());
-    }
+    } else { flush(); prose.push(line); }
   }
-  flush();
-  // 纯文本旧记忆整体保留；受管文件只有标题/说明或空分组时不生成“标题即记忆”的伪条目。
-  if (!entries.length && text.trim()) {
-    const body = normalizeMemoryText(text.split('\n')
-      .filter(line => !/^#{1,6}\s/.test(line) && !/^>\s?/.test(line)).join('\n')).slice(0, MEMORY_LIMITS.entryBytes);
-    if (body) {
-      const now = new Date().toISOString();
-      entries.push({ id: memoryEntryId(scope, 'convention', body), scope, layer, kind: 'convention', text: body,
-        tags: ['legacy'], confidence: 1, status: 'active', origin: 'user', createdAt: now, updatedAt: now });
-    }
-  }
-  return entries.slice(0, scope === 'global' ? MEMORY_LIMITS.globalEntries : MEMORY_LIMITS.projectEntries);
+  flush(); flushProse();
+  if (entries.length > (scope === 'global' ? MEMORY_LIMITS.globalEntries : MEMORY_LIMITS.projectEntries))
+    throw Error('MEMORY_CAPACITY: 请先归档并移除不再使用的条目');
+  return entries;
 }
 
-export function renderMemoryMarkdown(entries: MemoryEntry[], scope: MemoryScope): string {
-  const title = scope === 'global' ? '# QualLens 全局记忆（扩展）' : '# QualLens 项目记忆';
-  const note = scope === 'global'
-    ? '> 机器级扩展记忆；个人风格核心在 ~/.agents/AGENTS.md。可直接编辑。'
-    : '> 项目级记忆；团队法则在项目 AGENTS.md，本文件是项目知识补充。可直接编辑。';
+/** 旧段落的展示切片按 UTF-8 计量；原 Markdown 单独按原字节保存。 */
+export function splitMemoryText(text: string): string[] {
+  const chunks: string[] = [];
+  let part = '', size = 0;
+  for (const char of text) {
+    const bytes = Buffer.byteLength(char);
+    if (size + bytes > MEMORY_LIMITS.entryBytes) { chunks.push(part); part = ''; size = 0; }
+    part += char; size += bytes;
+  }
+  if (part) chunks.push(part);
+  return chunks;
+}
+
+function renderGroups(entries: MemoryEntry[]): string {
   const groups = new Map<MemoryKind, MemoryEntry[]>();
   for (const entry of entries) {
     const list = groups.get(entry.kind) ?? [];
@@ -161,7 +190,27 @@ export function renderMemoryMarkdown(entries: MemoryEntry[], scope: MemoryScope)
     });
     return `## ${HEADINGS[kind]}\n\n${lines.join('\n')}`;
   });
-  return `${title}\n\n${note}\n\n${blocks.join('\n\n')}\n`;
+  return blocks.join('\n\n');
+}
+
+export function renderMemoryMarkdown(entries: MemoryEntry[], scope: MemoryScope): string {
+  return `${TITLES[scope]}\n\n${NOTES[scope]}\n\n${renderGroups(entries)}\n`;
+}
+
+const bodyId = (e: MemoryEntry) => memoryEntryId(e.scope, e.kind, e.text, e.trigger);
+
+function reconciledReview(doc: MemoryDocument, scope: MemoryScope): MemoryFileReview {
+  if (doc.truncated) throw Error('MEMORY_CAPACITY: 请先归档过量的条目');
+  const { meta } = doc;
+  const text = doc.missingMarkdown && meta ? renderMemoryMarkdown(meta.entries, scope) : doc.text;
+  if (doc.missingMarkdown && contentHash(text) !== meta?.contentHash) throw Error('MEMORY_STALE: 正文缺失，请从备份恢复原文');
+  const ids = new Set(doc.entries.map(bodyId));
+  const metadataOnly = doc.reconciliation && !doc.missingMarkdown ? meta?.entries.filter(e => !ids.has(bodyId(e))) : undefined;
+  const pending = doc.entries.filter(e => e.status === 'pending' && (!doc.reconciliation ||
+    !meta?.entries.some(old => old.status === 'pending' && bodyId(old) === bodyId(e))))
+    .map(({ id, text, trigger, supersedes }) => ({ id, text, trigger, supersedes }));
+  return { hash: contentHash(doc.text), revision: meta?.revision ?? 0, text,
+    ...(pending.length ? { pending } : {}), ...(metadataOnly?.length ? { metadataOnly } : {}) };
 }
 
 async function readText(file: string, maxBytes: number, allowSymlink = false): Promise<string | null> {
@@ -202,7 +251,7 @@ export async function writeGlobalStyle(home: string, text: string, expectedHash?
   const lease = await globalStyleLease(home, signal);
   try {
     const current = await readGlobalStyle(home, DEFAULT_GLOBAL_MEMORY);
-    if (expectedHash !== undefined && expectedHash !== current.hash) throw Error('MEMORY_STALE');
+    if (expectedHash === undefined ? current.exists : expectedHash !== current.hash) throw Error('MEMORY_STALE');
     signal?.throwIfAborted();
     await writeText(current.path, stored);
     return await readGlobalStyle(home, DEFAULT_GLOBAL_MEMORY);
@@ -216,45 +265,176 @@ export class MemoryFileStore {
 
   async read(): Promise<MemoryDocument> {
     const text = await readText(this.file, this.maxBytes);
-    if (text === null) return { path: this.file, text: '', entries: [], meta: null, exists: false, truncated: false };
     const meta = await this.readMeta();
-    const entries = meta?.entries ?? parseMemoryMarkdown(text, this.scope);
-    return { path: this.file, text, entries, meta, exists: true, truncated: Buffer.byteLength(text) >= this.maxBytes };
+    if (text === null) return { path: this.file, text: '', entries: [], meta, exists: Boolean(meta), truncated: false,
+      ...(meta ? { reconciliation: 'needed' as const, missingMarkdown: true as const } : {}) };
+    const mismatch = !meta || meta.contentHash !== contentHash(text);
+    let entries: MemoryEntry[], truncated = false;
+    try { entries = meta && !mismatch ? meta.entries : this.parseEdit(text, meta?.entries ?? [], true, true); }
+    catch (error) {
+      if (!(error instanceof Error) || !error.message.startsWith('MEMORY_CAPACITY')) throw error;
+      entries = []; truncated = true; // 原文可供用户归档；超限文件不得部分注入或自动写回。
+    }
+    return { path: this.file, text, entries, meta, exists: true, truncated,
+      ...(mismatch ? { reconciliation: 'needed' as const } : {}) };
+  }
+
+  private parseEdit(text: string, previous: MemoryEntry[], unconfirmed: boolean, legacy: boolean): MemoryEntry[] {
+    const indexed = new Map<string, MemoryEntry[]>();
+    for (const entry of previous) {
+      const key = bodyId(entry);
+      const bucket = indexed.get(key) ?? []; bucket.push(entry); indexed.set(key, bucket);
+    }
+    return parseMarkdown(text, this.scope, undefined, legacy).map(e => {
+      const bucket = indexed.get(e.id) ?? [];
+      const exact = bucket.filter(old => old.text === e.text && old.trigger === e.trigger);
+      const matches = exact.length ? exact : bucket;
+      const old = matches.find(item => item.status === 'rejected' || item.status === 'stale') ??
+        matches.find(item => item.status === 'pending') ?? matches[0];
+      if (!old) return unconfirmed ? { ...e, status: 'pending' } : e;
+      if (exact.length) return old;
+      return { ...old, text: e.text, trigger: e.trigger, origin: 'user', updatedAt: e.updatedAt,
+        status: old.status === 'active' && unconfirmed ? 'pending' : old.status };
+    });
   }
 
   private async readMeta(): Promise<MemoryMeta | null> {
-    const text = await readText(this.metaFile, this.maxBytes + 64 * 1024);
+    const text = await readText(this.metaFile, this.maxBytes + 256 * 1024);
     if (text === null) return null;
     try {
       const value = JSON.parse(text) as MemoryMeta;
       if (!value || value.schemaVersion !== MEMORY_SCHEMA_VERSION || value.scope !== this.scope ||
         !Number.isSafeInteger(value.revision) || value.revision < 0 || !Array.isArray(value.entries) ||
-        value.entries.length > (this.scope === 'global' ? MEMORY_LIMITS.globalEntries : MEMORY_LIMITS.projectEntries)) return null;
+        value.entries.length > (this.scope === 'global' ? MEMORY_LIMITS.globalEntries : MEMORY_LIMITS.projectEntries) ||
+        typeof value.contentHash !== 'string' || !/^[a-f0-9]{64}$/.test(value.contentHash)) throw Error('MEMORY_METADATA');
       return { ...value, entries: value.entries.map(entry => validateMemoryEntry(entry, this.scope)) };
-    } catch { return null; }
+    } catch { throw Error('MEMORY_METADATA: 请先从备份恢复元数据'); }
   }
 
-  async write(entries: MemoryEntry[], revision?: number): Promise<MemoryDocument> {
-    const clean = entries.slice(0, this.scope === 'global' ? MEMORY_LIMITS.globalEntries : MEMORY_LIMITS.projectEntries)
-      .map(entry => validateMemoryEntry(entry, this.scope));
-    const text = renderMemoryMarkdown(clean, this.scope);
-    if (Buffer.byteLength(text) > this.maxBytes) throw Error('MEMORY_SIZE');
-    const meta: MemoryMeta = { schemaVersion: MEMORY_SCHEMA_VERSION, revision: (revision ?? (await this.read()).meta?.revision ?? 0) + 1,
+  private async transaction(change: (current: MemoryDocument) => MemoryEntry[] | undefined, revision?: number,
+    expectedHash?: string, markdown?: string): Promise<MemoryDocument> {
+    const lease = await new ResourceLocks(this.root).acquireTransaction(this.scope === 'project' ? 'project-memory' : 'global-memory');
+    try {
+      const current = await this.read();
+      if (markdown !== undefined && current.exists && (revision === undefined || expectedHash === undefined) ||
+        revision !== undefined && revision !== (current.meta?.revision ?? 0) ||
+        expectedHash !== undefined && expectedHash !== contentHash(current.text) ||
+        current.reconciliation && expectedHash === undefined) throw Error('MEMORY_STALE: 请重新读取并核对项目记忆');
+      const next = change(current);
+      if (!next) return current;
+      const text = markdown ?? this.structuredText(current, next);
+      return await this.persist(next, (current.meta?.revision ?? 0) + 1, text);
+    } finally { await lease.release(); }
+  }
+
+  private structuredText(current: MemoryDocument, entries: MemoryEntry[]): string {
+    if (!current.exists || current.text === renderMemoryMarkdown(current.entries, this.scope))
+      return renderMemoryMarkdown(entries, this.scope);
+    // 非标准排版只追加新分组，或撤回可精确匹配的分组，绝不从条目重绘手写段落。
+    const bodies = (list: MemoryEntry[]) => JSON.stringify(list.map(e => [e.kind, e.text, e.trigger ?? '']));
+    const before = current.entries;
+    if (entries.length >= before.length && bodies(entries.slice(0, before.length)) === bodies(before)) {
+      if (entries.length === before.length) return current.text;
+      const text = current.text + '\n\n' + renderGroups(entries.slice(before.length)) + '\n';
+      if (bodies(parseMarkdown(text, this.scope, undefined, true)) === bodies(entries)) return text;
+    } else if (entries.length + 1 === before.length) {
+      const removed = before.find(e => !entries.some(other => other.id === e.id));
+      if (removed) {
+        const block = '\n\n' + renderGroups([removed]) + '\n', at = current.text.indexOf(block);
+        const spans = new Map<string, [number, number][]>();
+        parseMarkdown(current.text, this.scope, undefined, true, spans);
+        const ranges = spans.get(bodyId(removed)) ?? [];
+        if (ranges.length === 1) {
+          const [start, end] = at >= 0 && at === current.text.lastIndexOf(block) ? [at, at + block.length] : ranges[0];
+          const text = current.text.slice(0, start) + current.text.slice(end);
+          if (bodies(parseMarkdown(text, this.scope, undefined, true)) === bodies(entries)) return text;
+        }
+      }
+    }
+    throw Error('MEMORY_STALE: 无法无损修改手写排版，请从记忆编辑器复核原文');
+  }
+
+  private async persist(entries: MemoryEntry[], revision: number, text: string): Promise<MemoryDocument> {
+    if (entries.length > (this.scope === 'global' ? MEMORY_LIMITS.globalEntries : MEMORY_LIMITS.projectEntries))
+      throw Error('MEMORY_CAPACITY: 请先归档并移除不再使用的条目');
+    const clean = entries.map(entry => validateMemoryEntry(entry, this.scope));
+    if (text.includes('\0') || Buffer.byteLength(text) > this.maxBytes) throw Error('MEMORY_SIZE');
+    const meta: MemoryMeta = { schemaVersion: MEMORY_SCHEMA_VERSION, revision,
       scope: this.scope, contentHash: contentHash(text), updatedAt: new Date().toISOString(), entries: clean };
+    const json = JSON.stringify(meta, null, 2) + '\n';
+    if (Buffer.byteLength(json) > this.maxBytes + 256 * 1024) throw Error('MEMORY_SIZE');
+    // 先写状态。若正文未写成，读者只见待协调的旧正文，不会把未确认条目当成已授权知识。
+    await writeText(this.metaFile, json);
     await writeText(this.file, text);
-    await writeText(this.metaFile, JSON.stringify(meta, null, 2) + '\n');
     return { path: this.file, text, entries: clean, meta, exists: true, truncated: false };
   }
 
-  async append(entries: MemoryEntry[]): Promise<MemoryDocument> {
-    const current = await this.read();
-    const merged = mergeEntries(current.entries, entries);
-    return this.write(merged, current.meta?.revision ?? 0);
+  write(entries: MemoryEntry[], revision?: number, expectedHash?: string): Promise<MemoryDocument> {
+    return this.transaction(() => entries, revision, expectedHash);
   }
 
-  async remove(id: string): Promise<MemoryDocument> {
-    const current = await this.read();
-    return this.write(current.entries.filter(entry => entry.id !== id), current.meta?.revision ?? 0);
+  previewMarkdown(current: MemoryDocument): MemoryFileReview {
+    return reconciledReview(current, this.scope);
+  }
+
+  reviewMarkdown(review: MemoryFileReview): Promise<MemoryDocument> {
+    return this.saveMarkdown(review.text, review.revision, review.hash, review);
+  }
+
+  writeMarkdown(text: string, revision?: number, expectedHash?: string): Promise<MemoryDocument> {
+    return this.saveMarkdown(text, revision, expectedHash);
+  }
+
+  private saveMarkdown(text: string, revision?: number, expectedHash?: string, review?: MemoryFileReview): Promise<MemoryDocument> {
+    if (text.includes('\0') || Buffer.byteLength(text) > this.maxBytes) return Promise.reject(Error('MEMORY_SIZE'));
+    return this.transaction(current => {
+      if (review && stableHash(this.previewMarkdown(current)) !== stableHash(review)) throw Error('MEMORY_STALE');
+      if (current.missingMarkdown && current.meta) {
+        if (contentHash(text) !== current.meta.contentHash) throw Error('MEMORY_STALE: 正文缺失，须恢复与元数据匹配的原文');
+        return current.meta.entries;
+      }
+      if (current.reconciliation && current.meta && !review)
+        throw Error('MEMORY_STALE: 正文与元数据不一致，请先复核两份内容');
+      const entries = this.parseEdit(text, current.entries, current.reconciliation === 'needed' && !review, text === current.text);
+      const confirm = review?.pending?.map(e => e.id) ?? [];
+      if (!confirm.length) return entries;
+      const approvals = confirm.map(id => {
+        const matches = entries.filter(e => e.id === id);
+        if (matches.length !== 1 || matches[0].status !== 'pending') throw Error('MEMORY_STALE');
+        return { ...matches[0], origin: 'user' as const, status: 'active' as const, updatedAt: new Date().toISOString() };
+      });
+      return mergeEntries(entries, approvals);
+    }, revision, expectedHash, text);
+  }
+
+  append(entries: MemoryEntry[]): Promise<MemoryDocument> {
+    return this.transaction(current => mergeEntries(current.entries, entries));
+  }
+
+  async appendExtracted(entry: MemoryEntry): Promise<MemoryEntry | undefined> {
+    let created: MemoryEntry | undefined;
+    await this.transaction(current => {
+      const merged = mergeEntries(current.entries, [entry]);
+      if (merged.length === current.entries.length) return undefined;
+      created = merged[merged.length - 1];
+      return merged;
+    });
+    return created;
+  }
+
+  async undoExtracted(id: string, entryHash: string | undefined, revision?: number): Promise<{ document: MemoryDocument; removed: boolean }> {
+    let removed = false;
+    const document = await this.transaction(current => {
+      const matches = current.entries.filter(e => e.id === id);
+      if (matches.length !== 1 || matches[0].origin !== 'auto' || !entryHash || stableHash(matches[0]) !== entryHash) return undefined;
+      removed = true;
+      return current.entries.filter(e => e.id !== id);
+    }, revision);
+    return { document, removed };
+  }
+
+  remove(id: string): Promise<MemoryDocument> {
+    return this.transaction(current => current.entries.filter(entry => entry.id !== id));
   }
 }
 
@@ -266,16 +446,30 @@ export function globalExtendedStore(home = homeDirectory()): MemoryFileStore {
   return new MemoryFileStore(home, 'global', globalExtendedPath(home), globalExtendedMetaPath(home), MEMORY_LIMITS.globalStoreBytes);
 }
 
-export async function appendAudit(root: string, event: Record<string, unknown>): Promise<void> {
-  const file = auditPath(root);
-  await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-  let existing = '';
-  try { existing = (await readBounded(file, 1024 * 1024)).toString('utf8'); } catch { /* new audit */ }
-  const line = JSON.stringify({ schemaVersion: 1, at: new Date().toISOString(), ...event,
-    text: typeof event.text === 'string' ? redact(event.text).slice(0, 2000) : undefined }) + '\n';
+async function appendAuditLocked(root: string, event: Record<string, unknown>): Promise<void> {
+  const limit = 1024 * 1024, file = auditPath(root);
+  await managedDirectory(root, ['.quallens', 'agent', 'memory'], true);
+  const existing = await readText(file, limit) ?? '';
   const lines = existing.split('\n').filter(Boolean);
-  const bounded = [...lines.slice(-1999), line.trimEnd()].join('\n') + '\n';
-  await atomicText(file, clipContext(bounded, 1024 * 1024));
+  if (lines.length && !existing.endsWith('\n')) {
+    // 兼容旧版从字节上限截断的尾行，有效的无换行记录仍保留。
+    try { JSON.parse(lines[lines.length - 1]); } catch { lines.pop(); }
+  }
+  lines.push(JSON.stringify({ schemaVersion: 1, at: new Date().toISOString(), ...event,
+    text: typeof event.text === 'string' ? redact(event.text).slice(0, 2000) : undefined }));
+  let bytes = 0, start = lines.length;
+  while (start > 0 && lines.length - start < 2000) {
+    const size = Buffer.byteLength(lines[start - 1]) + 1;
+    if (size > limit - bytes) break;
+    bytes += size; start--;
+  }
+  if (start === lines.length) throw Error('MEMORY_SIZE');
+  await atomicText(file, lines.slice(start).join('\n') + '\n');
+}
+
+export async function appendAudit(root: string, event: Record<string, unknown>): Promise<void> {
+  const lease = await new ResourceLocks(root).acquireTransaction('memory-audit');
+  try { await appendAuditLocked(root, event); } finally { await lease.release(); }
 }
 
 export async function readAudit(root: string, limit = 100): Promise<Record<string, unknown>[]> {
@@ -285,6 +479,39 @@ export async function readAudit(root: string, limit = 100): Promise<Record<strin
       try { return [JSON.parse(line) as Record<string, unknown>]; } catch { return []; }
     });
   } catch { return []; }
+}
+
+export interface ExtractionUndoPreview {
+  id: string; scope: MemoryScope; entryHash: string; revision: number; eventHash: string;
+}
+
+function lastExtractionEvent(events: Record<string, unknown>[]) {
+  for (let i = events.length - 1; i >= 0; i--)
+    if (['extract-entry', 'extract-merged', 'undo'].includes(String(events[i].event))) return events[i];
+  return undefined;
+}
+
+export async function previewExtractionUndo(root: string, events: Record<string, unknown>[]): Promise<ExtractionUndoPreview | undefined> {
+  const last = lastExtractionEvent(events);
+  if (last?.event !== 'extract-entry' || typeof last.entryId !== 'string' || typeof last.entryHash !== 'string' ||
+    (last.scope !== 'project' && last.scope !== 'global')) return undefined;
+  const doc = await (last.scope === 'project' ? projectStore(root) : globalExtendedStore()).read();
+  if (doc.reconciliation || !doc.meta || !doc.entries.some(e => e.origin === 'auto' && e.id === last.entryId && stableHash(e) === last.entryHash))
+    return undefined;
+  return { id: last.entryId, scope: last.scope, entryHash: last.entryHash, revision: doc.meta.revision, eventHash: stableHash(last) };
+}
+
+export async function undoLastExtraction(root: string, scope: MemoryScope, id: string, preview?: ExtractionUndoPreview) {
+  const store = scope === 'project' ? projectStore(root) : globalExtendedStore();
+  const lease = await new ResourceLocks(root).acquireTransaction('memory-audit');
+  try {
+    const last = lastExtractionEvent(await readAudit(root));
+    if (!preview || preview.scope !== scope || preview.id !== id || !last || preview.eventHash !== stableHash(last))
+      return { document: await store.read(), removed: false };
+    const result = await store.undoExtracted(id, preview.entryHash, preview.revision);
+    if (result.removed) await appendAuditLocked(root, { event: 'undo', entryId: id, scope });
+    return result;
+  } finally { await lease.release(); }
 }
 
 /** Ensure the canonical personal-style file exists without rewriting user content. */

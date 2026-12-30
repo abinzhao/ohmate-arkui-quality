@@ -4,15 +4,53 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { spawnSync } from 'node:child_process';
+import { devecoCli } from './cli-path.mjs';
 import { discoverParser } from '../../core/src/parser.ts';
-import { contentHash } from '../../contracts/src/index.ts';
+import { contentHash, stableHash } from '../../contracts/src/index.ts';
+import { qualitySdkRoot, sdkDeclarationFingerprint } from '../../core/src/quality-sdk.ts';
+import { sdkEtsRoot } from '../../core/src/quality-deprecated.ts';
 import { archiveScan, buildCrossFileIndex, CrossFileBatchCoverage, executeTask, discoverFiles, planScanBatches, mergeScanRuns, qualityGate, readArchivedReport, scan, scanBatched, ScanCache } from '../../core/src/index.ts';
 import { projectScanCacheDirectory, runProjectScan } from '../../agent-runtime/src/tools/project-scan.ts';
 import { mergeOfficialFindings } from '../../core/src/quality-merge.ts';
 
 const json = value => JSON.stringify(value, null, 2);
 
-async function project() {
+test('QL-08 QL-44 reject generation 8 entries before projecting warm findings and actions', async t => {
+  const cacheDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-rule-cache-'));
+  t.after(() => fs.rm(cacheDirectory, { recursive: true, force: true }));
+  const text = `@ComponentV2 struct Page { build() { Column() {
+    Text('a').clip(true)
+    ForEach([1], (x: number) => { Text(x.toString()) }, (x: number) => JSON.stringify(x))
+  } } }`;
+  const file = { file: 'View.ets', text, revision: 'same-input', contentHash: contentHash(text) };
+  const input = { projectRoot: '.', files: [file], cacheDirectory };
+  const cold = await scan(input), cache = new ScanCache(cacheDirectory);
+  const { entries } = await cache.load();
+  const parser = discoverParser(), root = qualitySdkRoot();
+  const { version, apiVersion, platformVersion } = JSON.parse(await fs.readFile(path.join(root, '../oh-uni-package.json'), 'utf8'));
+  const prior = stableHash({ schema: 'quallens.scan-cache/1', rules: '0.14.0', astSemantics: 8,
+    parser: { version: parser.version, sdkVersion: parser.sdkVersion },
+    sdk: { version, api: apiVersion, platformVersion, fingerprint: await sdkDeclarationFingerprint(undefined, sdkEtsRoot()), root },
+    options: { maxDepth: 5, maxBuildComponents: 80, targetApi: 20, maxStateConsumers: 8 }, scanScope: 'current-file',
+    configurationHash: null, moduleScope: null, selectedModules: null, exclusion: null, sourceMode: 'file',
+    parserPath: null, sdkDeclarationsPath: null });
+  const entry = entries.get(file.file);
+  const legacy = { ...cold.findings[0], id: 'legacy-clip-true', ruleId: 'ARKUI-DEPRECATED-CLIP-MASK' };
+  entry.findings.push(legacy);
+  await cache.save(prior, entries);
+  const fresh = await scan(input);
+  assert.equal(fresh.data.incremental.status, 'invalidated');
+  assert.equal(fresh.data.incremental.hits, 0);
+  assert.ok(!fresh.findings.some(f => f.id === legacy.id));
+  const warm = await scan(input);
+  assert.equal(warm.data.incremental.status, 'hit');
+  assert.deepEqual(warm.findings, cold.findings);
+  assert.deepEqual(warm.data.actionSummary, cold.data.actionSummary);
+  assert.equal(warm.data.actionSummary.actionCount, warm.findings.length - 1);
+});
+
+async function project(overrides = {}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-p2-scan-'));
   const files = {
     'build-profile.json5': json({ app: { products: [{ name: 'default', targetSdkVersion: '26', compatibleSdkVersion: '20' }] },
@@ -29,13 +67,75 @@ async function project() {
     'entry/src/main/ets/pages/Second.ets': `@ComponentV2\nstruct Second {\n  @Local name: string = ''\n  build() {\n    Column() {\n      Text(this.name).fontSize(12).fontSize(12)\n    }\n  }\n}\n`,
     'entry/src/main/ets/pages/Third.ets': `@ComponentV2\nstruct Third {\n  build() {\n    Column() {\n      Text('ok')\n    }\n  }\n}\n`
   };
-  for (const [file, text] of Object.entries(files)) {
+  for (const [file, text] of Object.entries({ ...files, ...overrides })) {
     const target = path.join(root, file);
     await fs.mkdir(path.dirname(target), { recursive: true });
     await fs.writeFile(target, text);
   }
   return root;
 }
+
+test('QL-11 真实 CI 只在显式模式采集同范围 ArkTS 签名证据', async t => {
+  let official;
+  try {
+    official = devecoCli();
+    await fs.access(path.join(sdkEtsRoot(), 'api/@ohos.application.BackupExtensionAbility.d.ts'));
+  } catch { return t.skip('未安装 DevEco CLI 或 SDK；真实官检正反例未验证'); }
+  const dir = 'entry/src/main/ets/pages/', file = dir + 'Second.ets', excluded = dir + 'Third.ets';
+  const source = await fs.readFile('packages/QualLensDebugKit/entry/src/main/ets/entrybackupability/EntryBackupAbility.ets', 'utf8');
+  const incompatible = source.replace('bundleVersion: BundleVersion', 'bundleVersion: string');
+  assert.notEqual(incompatible, source);
+  const root = await fs.realpath(await project({
+    [dir + 'Index.ets']: "@Entry\n@ComponentV2\nstruct Index { build() { Text('ok') } }",
+    [file]: source, [excluded]: incompatible,
+    '.quallens/quality-exclude.json': json({ schemaVersion: 'quallens.quality-exclude/1.0', paths: [excluded] })
+  }));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-ci-arkts-'));
+  t.after(() => fs.rm(temp, { recursive: true, force: true }));
+  const cli = path.join(temp, 'quallens.mjs');
+  await createRequire(path.resolve('package.json'))('esbuild').build({ entryPoints: ['packages/cli/src/main.ts'], outfile: cli,
+    bundle: true, platform: 'node', format: 'esm', target: 'node22',
+    banner: { js: 'import { createRequire as __r } from "node:module"; const require = __r(import.meta.url);' } });
+  const ci = (flags, env = {}) => {
+    const result = spawnSync(process.execPath, [cli, 'ci', '--product', 'default', '--gate', 'high', '--report-format', 'json', '--output', '-', ...flags],
+      { cwd: root, timeout: 50000, maxBuffer: 8 << 20, encoding: 'utf8', env: { ...process.env, HOME: temp,
+        QUALLENS_HOME: temp, QUALLENS_MEMORY_EXTRACTION: 'off', QUALLENS_NODE: process.execPath, QUALLENS_DEVECO_CLI: official, ...env } });
+    assert.ifError(result.error);
+    const raw = result.stdout.trim() || result.stderr.trim();
+    return { code: result.status, report: JSON.parse(raw) };
+  };
+  const good = ci(['--official']);
+  assert.equal(good.code, 0, JSON.stringify(good.report.missing));
+  assert.equal(good.report.data.officialSources.arkts.status, 'completed');
+  assert.equal(good.report.environment.officialArkts.files, 2);
+  assert.ok(good.report.report.evidence.some(e => e.source === 'devecocli check arkts'));
+  assert.equal(good.report.report.execution.finishedAt, good.report.finishedAt);
+  assert.ok(!good.report.findings.some(f => f.provenance === 'official' && f.severity === 'high'));
+  await fs.writeFile(path.join(root, file), incompatible);
+  const unavailable = { QUALLENS_DEVECO_CLI: path.join(temp, 'not-installed') };
+  const local = ci([], unavailable);
+  assert.equal(local.code, 0, JSON.stringify(local.report.missing));
+  assert.equal(local.report.data.officialSources, undefined);
+  const bad = ci(['--official']);
+  assert.equal(bad.code, 1, JSON.stringify(bad.report.missing));
+  const errors = bad.report.findings.filter(f => f.provenance === 'official' && f.severity === 'high');
+  assert.ok(errors.length > 0 && errors.every(f => f.file === file), JSON.stringify(errors));
+  const signature = errors.find(f => f.message.includes('onRestore'));
+  const signatureLine = incompatible.split(/\r?\n/).findIndex(line => line.includes('async onRestore(')) + 1;
+  assert.ok(signature && signature.line === signatureLine && signature.column > 0 && signature.range.end > signature.range.start && signature.evidence.some(id =>
+    bad.report.evidence.some(e => e.id === id && e.source === file && e.contentHash === contentHash(incompatible))));
+  const missing = ci(['--official'], { DEVECO_SDK_HOME: path.join(temp, 'missing-sdk') });
+  assert.equal(missing.code, 2);
+  assert.match(missing.report.missing.join(' '), /官方.*未验证/);
+  assert.equal(missing.report.environment.officialArkts.status, 'unverified');
+  const noCli = ci(['--official'], unavailable);
+  assert.equal(noCli.code, 2);
+  assert.match(noCli.report.missing.join(' '), /官方.*未验证/);
+  t.diagnostic(`devecocli ${bad.report.evidence.find(e => e.source === 'devecocli check arkts').sourceVersion}: ` +
+    `合法=${good.code}，不兼容=${bad.code}（${signature.ruleId}，${file}:${signature.line}:${signature.column}），` +
+    `默认=${local.code}，缺 SDK=${missing.code}；同范围 ${good.report.environment.officialArkts.files}/2，已排除 1`);
+});
 
 async function snapshots(root) {
   const found = await discoverFiles(root, { roots: ['entry/src/main/ets'], maxFiles: 5000, maxBytes: 32 * 1024 * 1024 });

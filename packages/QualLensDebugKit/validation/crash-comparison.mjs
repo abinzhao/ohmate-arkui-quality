@@ -6,6 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
+import { request as httpRequest } from 'node:http';
+import { Duplex } from 'node:stream';
+import { once } from 'node:events';
 import * as core from '../../core/src/index.ts';
 import * as runtime from '../../agent-runtime/src/index.ts';
 import { stableHash } from '../../contracts/src/index.ts';
@@ -194,6 +197,7 @@ test('同一样本只生成一次规则候选，模型改判不改变定位且�
   assert.equal(observed.rule.inputHash, observed.model.inputHash);
   assert.deepEqual(observed.rule.location, observed.model.location);
   assert.ok(observed.model.answer.evidenceIds.length);
+  assert.deepEqual(observed.model.sentCandidateIds, JSON.parse(body).candidates.map(item => item.pattern.id));
   assert.equal(JSON.parse(body).facts.signal, 'SIGABRT');
   assert.doesNotMatch(body, /COMPARISON_RAW_SENTINEL|PRIVATE_MEMORY_SENTINEL|thread:3189|EcmaVM::CheckThread/);
   assert.doesNotMatch(JSON.stringify(observed), /COMPARISON_RAW_SENTINEL|模型文本不可进入报告|不采纳的建议/);
@@ -249,14 +253,20 @@ test('明确保持纯规则的补证不能启动模型', async () => {
   assert.equal(requests, 0);
 });
 
+function scoringRow(caseId, truth, rule, choice, status = 'completed', attempts = 1, elapsedMs = 1) {
+  const inputHash = stableHash(caseId), ids = ['a', 'b'];
+  const answer = id => id ? { patternId: id, evidenceIds: ['fact:' + id] } : null;
+  return { caseId, inputHash, inputStatus: 'ready', truth: truth ? { expectedPattern: truth } : null,
+    candidateIds: ids, evidence: ids.map(id => ({ id: 'fact:' + id, text: id })),
+    rule: { inputHash, answer: answer(rule), elapsedMs },
+    model: { inputHash, status, attempts, sentCandidateIds: attempts ? ids : [], answer: answer(choice),
+      elapsedMs: attempts ? 5 : null, totalMs: attempts ? elapsedMs + 5 : null } };
+}
+
 test('成绩区分改对、改错、错改及规则兜底，失败样本留在固定分母', async () => {
   assert.equal(typeof runtime.summarizeCrashComparison, 'function', 'CRASH_COMPARE_CONTRACT_RED');
-  const make = (caseId, truth, choose, elapsedMs) => ({
-    caseId, inputStatus: 'ready', truth: truth ? { expectedPattern: truth } : null,
-    candidateIds: ['a', 'b'], rule: { answer: { patternId: 'a', evidenceIds: ['fact:a'] }, elapsedMs },
-    model: { status: choose ? 'completed' : 'timeout', answer: choose ? { patternId: choose, evidenceIds: ['fact:b'] } : null,
-      elapsedMs: 5, totalMs: elapsedMs + 5 }
-  });
+  const make = (caseId, truth, choose, elapsedMs) => scoringRow(caseId, truth, 'a', choose,
+    choose ? 'completed' : 'timeout', 1, elapsedMs);
   const result = runtime.summarizeCrashComparison([
     make('better', 'b', 'b', 10), make('worse', 'a', 'b', 20), make('wrong', 'c', 'b', 30),
     make('unchanged', 'a', 'a', 40), make('timeout', 'a', null, 50), make('unlabeled', null, 'b', 60)
@@ -270,19 +280,69 @@ test('成绩区分改对、改错、错改及规则兜底，失败样本留在�
 });
 
 test('规则弃答与模型超时分开计分，缺证回复不算改判', () => {
-  const hit = { patternId: 'a', evidenceIds: ['fact:a'] };
-  const rows = [
-    { rule: { answer: null }, model: { status: 'completed', answer: hit } },
-    { rule: { answer: hit }, model: { status: 'timeout', answer: null } },
-    { rule: { answer: hit }, model: { status: 'completed', answer: { patternId: 'b', evidenceIds: [] } } },
-    { rule: { answer: hit }, model: { status: 'skipped', reason: 'approval-denied', answer: null } }
-  ].map(row => ({ ...row, inputStatus: 'ready', candidateIds: ['a', 'b'], truth: { expectedPattern: 'a' } }));
+  const rows = [scoringRow('new', 'a', null, 'a'), scoringRow('timeout', 'a', 'a', null, 'timeout'),
+    scoringRow('invalid', 'a', 'a', 'b'), scoringRow('denied', 'a', 'a', null, 'skipped', 0)];
+  rows[2].model.answer.evidenceIds = [];
   const summary = runtime.summarizeCrashComparison(rows);
-  assert.equal(summary.netGain, -2);
+  assert.equal(summary.netGain, -1);
   assert.equal(summary.changes.improved, 1);
   assert.equal(summary.changes.regressed, 0);
   assert.equal(summary.modelStatuses.timeout, 1);
   assert.equal(summary.modelStatuses.skipped, 1);
+});
+
+test('QL38 错配、缺身份和未发伪回答不贡献成绩；已发失败仍占冻结分母和配对净增', () => {
+  const different = scoringRow('different', 'b', 'a', 'b');
+  different.model.inputHash = stableHash('another');
+  const missing = scoringRow('missing', 'b', 'a', 'b');
+  missing.inputHash = missing.rule.inputHash = missing.model.inputHash = null;
+  const ruleMismatch = scoringRow('ruleMismatch', 'b', 'a', 'b');
+  ruleMismatch.rule.inputHash = stableHash('another');
+  const stale = scoringRow('stale', 'a', 'a', null, 'skipped');
+  stale.model.reason = 'approval-stale';
+  const rows = [different, missing, ruleMismatch, stale, scoringRow('not-sent', 'b', 'a', 'b', 'completed', 0),
+    scoringRow('bad-cite', 'b', 'a', 'b'), scoringRow('failed', 'a', 'a', null, 'timeout'),
+    scoringRow('better', 'b', 'a', 'b'), scoringRow('unlabeled', null, 'a', 'b')];
+  rows[5].model.answer.evidenceIds = ['fact:not-in-report'];
+  const s = runtime.summarizeCrashComparison(rows);
+  assert.equal(s.changes.improved, 1);
+  assert.equal(s.accuracy.samples, 8);
+  assert.equal(s.accuracy.modelHits, 1);
+  assert.equal(s.accuracy.modelRate, 1 / 8);
+  assert.equal(s.modelStatuses.timeout, 1);
+  assert.equal(s.netGain, 0);
+  assert.deepEqual(s.coverage.all, { sent: 8, paired: 4, answered: 2 });
+  assert.deepEqual(s.coverage.labeled, { sent: 7, paired: 3, answered: 1 });
+  const unpaired = runtime.summarizeCrashComparison([different, missing, ruleMismatch, stale]);
+  assert.equal(unpaired.netGain, null);
+  assert.equal(unpaired.accuracy.modelRate, null);
+});
+
+test('QL38 未准入的重复例不计标注，读入失败或未运行的标注不从分母消失', () => {
+  const missing = scoringRow('missing', 'a', null, null, 'not-run', 0);
+  const pending = scoringRow('pending', 'a', null, null, 'not-run', 0);
+  const duplicate = scoringRow('duplicate', 'a', null, null, 'not-run', 0);
+  missing.inputStatus = 'invalid'; pending.inputStatus = 'not-run'; duplicate.inputStatus = 'duplicate';
+  const s = runtime.summarizeCrashComparison([missing, pending, duplicate, scoringRow('valid', 'a', 'a', 'a')]);
+  assert.equal(s.samples, 4);
+  assert.equal(s.accuracy.samples, 3);
+  assert.equal(s.accuracy.modelRate, 1 / 3);
+  assert.equal(s.netGain, 0);
+  assert.deepEqual(s.coverage.labeled, { sent: 1, paired: 1, answered: 1 });
+});
+
+test('QL38 旧本机协议也保留已通过校验的额外引用，不采纳模型解释', async () => {
+  let cited;
+  const observation = await core.compareCrash({ ...input, modelTransport: local(async messages => {
+    const payload = JSON.parse(messages[1].content), selected = JSON.parse(response(messages, generic));
+    const extra = payload.evidenceIds.find(id => !selected.evidenceIds.includes(id));
+    assert.ok(extra);
+    cited = [extra, ...selected.evidenceIds];
+    return JSON.stringify({ ...selected, evidenceIds: cited });
+  }) });
+  assert.deepEqual(observation.model.answer.evidenceIds, cited);
+  assert.ok(cited.every(id => observation.evidence.some(item => item.id === id)));
+  assert.doesNotMatch(JSON.stringify(observation), /模型文本不可进入报告/);
 });
 
 const modelEntry = {
@@ -305,7 +365,8 @@ async function reviewFixture(t, reply) {
     const messages = requests.at(-1).body.messages;
     if (reply) return reply(messages);
     const { patternId, evidenceIds } = JSON.parse(response(messages, generic));
-    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ patternId, evidenceIds }) } }] });
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ patternId, evidenceIds }) } }],
+      usage: { prompt_tokens: 123, completion_tokens: 24 } });
   });
   return { root, store, home, options: { projectRoot: root, input: 'fault.log' }, requests };
 }
@@ -331,9 +392,97 @@ test('规则可独立完成，不读取损坏的模型配置；规则报告可�
   const old = structuredClone(report);
   old.reportId = randomUUID();
   delete old.summary.netGain;
+  delete old.summary.coverage;
   delete old.cases[0].evidenceDelta;
   await runtime.saveCrashComparisonReport(root, old);
   assert.deepEqual((await runtime.readCrashComparisonSummary(root, old.reportId)).summary, old.summary);
+});
+
+test('QL38 仅批准计划不是发送；旧版两种摘要按原口径校验回读', async t => {
+  const { root, requests } = await reviewFixture(t);
+  await fs.writeFile(path.join(root, 'cases.json'), JSON.stringify({ schemaVersion: 'quallens.crash-compare-manifest/1',
+    cases: [{ caseId: 'denied', input: 'fault.log', truth: { expectedPattern: specific } }] }));
+  const report = await runtime.runCrashComparison({ projectRoot: root, manifest: 'cases.json',
+    review: { modelId: 'chosen', authorize: async () => null } });
+  assert.equal(requests.length, 0);
+  assert.equal(report.summary.accuracy.samples, 1);
+  assert.equal(report.summary.accuracy.modelRate, null);
+  assert.equal(report.summary.netGain, null);
+  assert.deepEqual(report.summary.coverage.labeled, { sent: 0, paired: 0, answered: 0 });
+  assert.deepEqual(report.cases[0].model.sentCandidateIds, []);
+  assert.match(runtime.renderCrashComparisonMarkdown(report), /模型未评测/);
+  await runtime.saveCrashComparisonReport(root, report);
+  assert.deepEqual((await runtime.readCrashComparisonSummary(root, report.reportId)).summary, report.summary);
+  for (const schema of ['quallens.crash-comparison/1', 'quallens.crash-comparison/2']) {
+    const old = structuredClone(report);
+    old.reportId = randomUUID();
+    old.schemaVersion = schema;
+    delete old.review.plan.payloads[0].candidateIds;
+    const { planHash, ...scope } = old.review.plan;
+    old.review.plan.planHash = stableHash(scope);
+    if (schema.endsWith('/1')) delete old.review;
+    delete old.cases[0].model.sentCandidateIds;
+    delete old.summary.coverage;
+    old.summary.accuracy.modelRate = 0;
+    if (schema.endsWith('/1')) delete old.summary.netGain;
+    else old.summary.netGain = -1;
+    await runtime.saveCrashComparisonReport(root, old);
+    assert.deepEqual((await runtime.readCrashComparisonSummary(root, old.reportId)).summary, old.summary);
+  }
+});
+
+test('QL38 只记录白名单过滤后实际发送的候选', async t => {
+  const { root, requests } = await reviewFixture(t);
+  await fs.writeFile(path.join(root, 'fault.log'), 'Pid:101\nReason:Signal:SIGABRT(SI_TKILL)\nFault thread info:\n' +
+    'Tid:101, Name:fixture\n#00 pc 1 libfixture.so\n' + asanReport);
+  await fs.writeFile(path.join(root, 'cases.json'), JSON.stringify({ schemaVersion: 'quallens.crash-compare-manifest/1',
+    cases: [{ caseId: 'filtered', input: 'fault.log', truth: { expectedPattern: 'NATIVE-HEAP-UAF' } }] }));
+  const report = await runtime.runCrashComparison({ projectRoot: root, manifest: 'cases.json',
+    review: { modelId: 'chosen', authorize: async p => p.planHash } });
+  const sent = JSON.parse(requests[0].body.messages[1].content).candidates.map(c => c.pattern.id);
+  const row = report.cases[0];
+  assert.ok(row.candidateIds.includes('NATIVE-HEAP-UAF') && !sent.includes('NATIVE-HEAP-UAF'));
+  assert.deepEqual(report.review.plan.payloads[0].candidateIds, sent);
+  assert.deepEqual(row.model.sentCandidateIds, sent);
+  assert.equal(report.summary.changes.notCovered, 0);
+  assert.equal(report.summary.coverage.sentCandidateMisses, 1);
+});
+
+test('QL38 保留成功校验的全部模型引用，不能用所选规则的最小引用覆盖', async t => {
+  let returned;
+  const { options } = await reviewFixture(t, messages => {
+    const payload = JSON.parse(messages[1].content);
+    const required = payload.candidates.find(c => c.pattern.id === generic).evidenceIds;
+    const extra = payload.evidence.find(e => !required.includes(e.id));
+    assert.ok(extra);
+    returned = [extra.id, ...required];
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+      patternId: generic, evidenceIds: returned
+    }) } }] });
+  });
+  const r = await runtime.runCrashComparison({ ...options, review: { modelId: 'chosen', authorize: async p => p.planHash } });
+  const row = r.cases[0];
+  assert.deepEqual(row.model.answer.evidenceIds, returned);
+  assert.ok(returned.every(id => row.evidence.some(e => e.id === id)));
+  assert.deepEqual(row.evidenceDelta.retained, row.rule.answer.evidenceIds.filter(id => returned.includes(id)));
+  await runtime.saveCrashComparisonReport(options.projectRoot, r);
+  assert.deepEqual((await runtime.readCrashComparisonSummary(options.projectRoot, r.reportId)).summary, r.summary);
+});
+
+test('QL38 已获批但提供方在发出前拒绝上下文预算，不记发送或模型成绩', async t => {
+  const { store, root, requests } = await reviewFixture(t);
+  const settings = await store.read();
+  await store.update(root, settings.revision, modelEntries(settings).map(m => m.id !== 'chosen' ? m :
+    { ...m, provider: { ...m.provider, capabilities: { contextTokens: 32 } } }), settings.defaultModelId);
+  await fs.writeFile(path.join(root, 'cases.json'), JSON.stringify({ schemaVersion: 'quallens.crash-compare-manifest/1',
+    cases: [{ caseId: 'budget', input: 'fault.log', truth: { expectedPattern: specific } }] }));
+  const r = await runtime.runCrashComparison({ projectRoot: root, manifest: 'cases.json',
+    review: { modelId: 'chosen', authorize: async p => p.planHash } });
+  assert.equal(requests.length, 0);
+  assert.equal(r.cases[0].model.attempts, 0);
+  assert.deepEqual(r.cases[0].model.sentCandidateIds, []);
+  assert.equal(r.summary.netGain, null);
+  assert.equal(r.summary.accuracy.modelRate, null);
 });
 
 test('获准后只向选中服务发送绑定哈希的闭集证据，规则结果仅计算一次', async t => {
@@ -371,6 +520,13 @@ test('获准后只向选中服务发送绑定哈希的闭集证据，规则结�
   assert.equal(report.cases[0].rule.answer.patternId, specific);
   assert.equal(report.cases[0].model.answer.patternId, generic);
   assert.equal(report.cases[0].evidenceDelta.status, 'changed');
+  const meter = report.cases[0].model.measurement;
+  assert.ok(meter.firstResponseMs >= 0 && meter.firstResponseMs <= report.cases[0].model.elapsedMs);
+  assert.deepEqual([meter.inputTokens, meter.outputTokens], [123,24]);
+  assert.equal(report.model.provider,'openai');
+  assert.equal(report.model.contextTokens,null);
+  assert.match(runtime.renderCrashComparisonMarkdown(report), /可核对引用：规则 1\/1，模型 1\/1/);
+  assert.match(runtime.renderCrashComparisonMarkdown(report), /计费用量.*123.*24/);
   assert.ok(report.cases[0].evidenceDelta.ruleOnly.length > 0);
   assert.match(runtime.renderCrashComparisonMarkdown(report), /净增命中：-1[\s\S]*请求所用的脱敏证据编号/);
   assert.deepEqual(report.cases[0].rule.location, report.cases[0].model.location);
@@ -455,7 +611,20 @@ test('没有 Key 时保留规则结果，不向 DSH 请求审批或发送样本'
 
 test('在途取消保留真实尝试记录，但迟到响应不能覆盖规则基线', async t => {
   const abort = new AbortController();
-  const { options, requests } = await reviewFixture(t, messages => {
+  const { options, requests } = await reviewFixture(t, async messages => {
+    // 让替身走 HTTP 客户端实际写入的边界，内存流不创建连接或端口。
+    const chunks = [];
+    const wire = new Duplex({ read() {}, write(chunk, _encoding, done) { chunks.push(chunk); done(); } });
+    const req = httpRequest({ method: 'POST', createConnection: () => wire });
+    const finished = once(req, 'finish'), response = once(req, 'response');
+    req.end(JSON.stringify(messages));
+    await finished;
+    assert.ok(Buffer.concat(chunks).includes(Buffer.from(JSON.stringify(messages))));
+    wire.push('HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n');
+    wire.push(null);
+    const [res] = await response;
+    res.resume();
+    await once(res, 'end');
     abort.abort();
     const { patternId, evidenceIds } = JSON.parse(response(messages, generic));
     return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ patternId, evidenceIds }) } }] });
@@ -469,6 +638,8 @@ test('在途取消保留真实尝试记录，但迟到响应不能覆盖规则�
   assert.equal(report.cases[0].model.status, 'cancelled');
   assert.equal(report.cases[0].model.answer, null);
   assert.equal(report.cases[0].model.attempts, 1);
+  assert.equal(report.summary.coverage.all.sent, 1);
+  assert.equal(report.summary.coverage.all.answered, 0);
 });
 
 test('批量在整批重新校验之前不发首例，真值即使成功复核也只留本地', async t => {

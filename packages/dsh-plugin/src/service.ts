@@ -25,6 +25,8 @@ import {
   type CliEnvelope, type DshResult, type TaskProgressView,
 } from './normalize.js';
 import { findProjectRoot } from './project.js';
+import { reviewPages, validPageSelectors } from './review-pages.js';
+import type { GovernOperation } from './operations.js';
 import { buildCommand } from './shell.js';
 import { registerResultRoutes } from './routes.js';
 import { clampInteger, queryArguments, requireCliValue } from './query-arguments.js';
@@ -239,7 +241,7 @@ export default class QuallensService extends Service {
   }
 
   async govern(args: {
-    operation: 'impact' | 'tests' | 'privacy' | 'size' | 'dependencies' | 'accessibility' | 'lifecycle' | 'power' | 'release-config' | 'multidevice' | 'app-config' | 'migration' | 'architecture' | 'web-security';
+    operation: GovernOperation;
     product?: string;
     changedFiles?: string[];
     report?: string;
@@ -340,12 +342,12 @@ export default class QuallensService extends Service {
     const argv = ['design', 'preview', '--project', root, '--evidence', evidence, '--format', 'json'];
     if (contract) argv.push('--contract', contract);
     if (args.product?.trim()) argv.push('--product', requireCliValue(args.product, 'product', 128));
-    const pages = this.validateTextList(args.pages, 'pages', 64, 200);
-    if (pages.length) argv.push('--pages', pages.join(','));
+    const pages = this.reviewPageFilter(args.pages);
+    if (pages) argv.push('--pages', pages.join(','));
     const devices = this.validateEnumList(args.devices, 'devices', DESIGN_DEVICES);
     if (devices.length) argv.push('--devices', devices.join(','));
     const envelope = await this.run(argv, exec, 180000, root);
-    const result = normalizeDesignEvidence(envelope, { root, maxFindings: this.settings.maxFindings, evidence,
+    const result = normalizeDesignEvidence(envelope, { root, maxFindings: this.settings.maxFindings, evidence, pages,
       ...(contract ? { contract } : {}) });
     return this.withArtifactAndLines(result, exec, root);
   }
@@ -474,12 +476,12 @@ export default class QuallensService extends Service {
     if (!root) throw new QuallensError('未找到 HarmonyOS 工程根', 'QUALLENS_PROJECT');
     const argv = ['design', 'preview', '--project', root, '--format', 'json'];
     if (args.product?.trim()) argv.push('--product', requireCliValue(args.product, 'product', 128));
-    const pages = this.validateTextList(args.pages, 'pages', 64, 200);
-    if (pages.length) argv.push('--pages', pages.join(','));
+    const pages = this.reviewPageFilter(args.pages);
+    if (pages) argv.push('--pages', pages.join(','));
     const devices = this.validateEnumList(args.devices, 'devices', DESIGN_DEVICES);
     if (devices.length) argv.push('--devices', devices.join(','));
     const envelope = await this.run(argv, exec, 180000, root);
-    const result = normalizeDesignReview(envelope, { root, maxFindings: this.settings.maxFindings });
+    const result = normalizeDesignReview(envelope, { root, maxFindings: this.settings.maxFindings, pages });
     return this.withArtifactAndLines(result, exec, root);
   }
 
@@ -1093,6 +1095,16 @@ export default class QuallensService extends Service {
       throw new ToolArgsError([`${label} must be a hex color such as #0A59F7`]);
     }
     return text;
+  }
+
+  private reviewPageFilter(values: string[] | undefined): string[] | undefined {
+    if (values === undefined) return undefined;
+    if (!Array.isArray(values) || !values.every(value => typeof value === 'string'))
+      throw new ToolArgsError(['pages must be an array of strings']);
+    const pages = reviewPages(values);
+    if (!validPageSelectors(pages))
+      throw new ToolArgsError(['pages requires 1-64 valid selectors of at most 200 characters; omit it for an unfiltered review']);
+    return pages;
   }
 
   private validateTextList(values: string[] | undefined, label: string, max: number, maxLength: number): string[] {
