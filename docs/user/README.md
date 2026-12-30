@@ -33,11 +33,11 @@ QualLens（质镜）面向 HarmonyOS 开发者提供四个产物。0.8.8 的功�
 
 需要固定版本或离线安装时，使用[正式发行附件与校验清单](#获取发行文件)。
 
-2026-12-30 18:06（北京时间）核验：三个托管平台的 0.8.8 发行附件已可下载。两个 npm 包已受理（HTTP 202），公开注册表仍返回 0.8.7；待 0.8.8 的 DSH 包可公开下载并校验后再更新稳定索引。OHPM 已受理审核，JetBrains Stable 更新编号为 `1244236`，公开列表尚未列出 0.8.8。需要立即安装请使用下表右栏。
+2026-12-30 18:11（北京时间）核验：三个托管平台的 0.8.8 发行附件均可下载。CLI 和 DSH 插件已在官方 npm 公开，两个 `latest` 均为 0.8.8，下载内容与发行包一致；DSH 稳定索引已更新。JetBrains Stable 的 0.8.8 已上架。OHPM 已受理审核，审核期间可下载同版本 HAR 离线安装。
 
 | 产物 | 0.8.8 在线安装 | 同版本离线安装 |
 |---|---|---|
-| IDE 插件 | 在 [JetBrains Marketplace Stable](https://plugins.jetbrains.com/plugin/36714) 核对版本；审核期间使用右侧 ZIP | **Install Plugin from Disk** → `quallens-deveco-plugin-0.8.8.zip` |
+| IDE 插件 | 在 DevEco Marketplace 搜索 **QualLens**，或打开 [Stable 版 0.8.8](https://plugins.jetbrains.com/plugin/36714-quallens-arkui-quality/versions/stable/1244236) | **Install Plugin from Disk** → `quallens-deveco-plugin-0.8.8.zip` |
 | CLI | [npm](https://www.npmjs.com/package/@quallens/cli/v/0.8.8)：`npm install --global --ignore-scripts @quallens/cli@0.8.8` | `npm install --global --ignore-scripts ./quallens-cli-0.8.8.tgz` |
 | Debug Kit HAR | 在 OHPM 中心仓核对 `@quallens/debug-kit@0.8.8`；审核期间使用右侧 HAR | 声明 `"@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.8.8.har"` 后执行 `ohpm install` |
 | DSH 插件 | [npm](https://www.npmjs.com/package/@quallens/dsh-plugin/v/0.8.8)。在 **插件 → 添加插件** 搜索 `@quallens/dsh-plugin` 并核对版本 | `dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.8.tgz` |

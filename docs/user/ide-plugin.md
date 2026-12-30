@@ -21,7 +21,7 @@
 
 ## 1. 安装与升级
 
-在 [JetBrains Marketplace Stable](https://plugins.jetbrains.com/plugin/36714) 查看 0.8.8 是否已公开。在 DevEco **Settings → Plugins → Marketplace** 搜索 **QualLens** 并安装，然后重启 DevEco Studio；若宿主暂时搜索不到，请使用[正式发行 ZIP](README.md#获取发行文件)。
+0.8.8 已在 [JetBrains Marketplace Stable](https://plugins.jetbrains.com/plugin/36714-quallens-arkui-quality/versions/stable/1244236) 上架。在 DevEco **Settings → Plugins → Marketplace** 搜索 **QualLens** 并安装，然后重启 DevEco Studio；若宿主暂时搜索不到，请使用[正式发行 ZIP](README.md#获取发行文件)。
 
 也可以从本地发行 ZIP 安装：
 
