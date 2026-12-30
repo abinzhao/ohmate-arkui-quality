@@ -36,7 +36,7 @@ QualLens 补的是这三段连续性，而不是替换 IDE：
 
 ## 安装
 
-以下命令以 0.8.7 本地发行包为例，产物目录为 `dist/quallens-0.8.7/`。已发布版本见 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases)；npm、OHPM、IDE 市场和 DSH 索引以各渠道实际可安装版本为准。在四件套及清单所在的目录校验：
+从 [0.8.7 正式发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.8.7) 下载四件套；通过市场安装见[各渠道入口](docs/user/README.md#安装四个产物)。下载附件后，在四件套及清单所在的目录校验：
 
 ```sh
 shasum -a 256 -c SHA256SUMS
@@ -48,16 +48,16 @@ shasum -a 256 -c SHA256SUMS
 2. 选择 `quallens-deveco-plugin-0.8.7.zip`，重启 DevEco Studio。
 3. 打开 HarmonyOS 工程，在右侧或底部找到 **QualLens** 工具窗口。
 
-插件市场审核通过并上架后，可在 **Settings → Plugins → Marketplace** 搜索 **QualLens** 安装；若暂时搜索不到，请使用本地 ZIP。详见 [IDE 插件使用指南](docs/user/ide-plugin.md)。
+也可从 [JetBrains Marketplace Stable](https://plugins.jetbrains.com/plugin/36714) 获取 0.8.7。在 DevEco **Settings → Plugins → Marketplace** 搜索 **QualLens**；若宿主暂时搜索不到，请使用本地 ZIP。详见 [IDE 插件使用指南](docs/user/ide-plugin.md)。
 
 ### CLI
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.8.7.tgz
+npm install --global --ignore-scripts @quallens/cli@0.8.7
 quallens --version
 ```
 
-安装正式渠道版本可执行 `npm install --global --ignore-scripts @quallens/cli`。详见 [CLI 使用指南](docs/user/cli.md)。
+离线安装时，把包名换成已下载并校验的 `./quallens-cli-0.8.7.tgz`。详见 [CLI 使用指南](docs/user/cli.md)。
 
 ### Debug Kit HAR
 

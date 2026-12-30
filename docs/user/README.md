@@ -1,6 +1,6 @@
 # QualLens 质镜 用户文档
 
-QualLens（质镜）面向 HarmonyOS 开发者提供四个默认产物，以下以 0.8.7 本地构建包为例：
+QualLens（质镜）面向 HarmonyOS 开发者提供四个正式产物。当前版本为 [0.8.7](../releases/0.8.7.md)：
 
 | 产物 | 适用场景 | 文档 |
 |---|---|---|
@@ -11,7 +11,7 @@ QualLens（质镜）面向 HarmonyOS 开发者提供四个默认产物，以下�
 
 ## 选择指南
 
-- 日常在 DevEco Studio 内开发：优先使用 **IDE 插件**，首页提供检查、故障分析、组件/方法文档、运行调试和上架审核五个任务。
+- 日常在 DevEco Studio 内开发：优先使用 **IDE 插件**，首页提供检查、故障分析、组件/方法文档、设计审阅、UI 设计、运行调试和上架审核七个任务。
 - 准备应用市场材料：查看 [上架审核材料指南](appgallery.md)，未配置模型也可运行本地预检。
 - 需要在 CI、脚本、远程终端或外部 Agent 中执行：使用 **CLI**。
 - 需要在 DeepSeek Harness 中使用结构化 QualLens 工具：安装可选的 **DSH 插件**。
@@ -23,7 +23,7 @@ QualLens（质镜）面向 HarmonyOS 开发者提供四个默认产物，以下�
 
 ## 安装前准备
 
-- **IDE 插件**：DevEco Studio 261.*。
+- **IDE 插件**：声明兼容 DevEco Studio 261.* / 262.*，262 实机验证待补。
 - **CLI**：Node.js 22 或更高版本；macOS、Linux 或 Windows 终端；Windows 代码路径已接入，实机验证待补（见 [Windows 兼容矩阵](windows-compatibility.md)）。
 - **Debug Kit HAR**：HarmonyOS 6.0.0（API20）及以上；推荐使用 API26 工具链构建；消费工程需要自行声明 INTERNET 等业务权限。
 - **DSH 插件**：已安装 DeepSeek Harness，并能打开 DSH Desktop 或使用 `dsh` CLI。
@@ -31,18 +31,14 @@ QualLens（质镜）面向 HarmonyOS 开发者提供四个默认产物，以下�
 
 ## 安装四个产物
 
-发布后可从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 下载四个发行文件，下载后先在发行目录校验：
+需要固定版本或离线安装时，使用[正式发行附件与校验清单](#获取发行文件)。
 
-```sh
-shasum -a 256 -c SHA256SUMS
-```
-
-| 产物 | 安装方式 | 命令或入口 |
+| 产物 | 0.8.7 在线渠道 | 离线安装 |
 |---|---|---|
-| IDE 插件 | 本地 ZIP | **Settings → Plugins → Install Plugin from Disk**，选择 `quallens-deveco-plugin-0.8.7.zip` |
-| CLI | npm 安装本地 TGZ | `npm install --global --ignore-scripts ./quallens-cli-0.8.7.tgz` |
-| Debug Kit HAR | 本地 HAR | 声明 `"@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.8.7.har"` 后执行 `ohpm install` |
-| DSH 插件 | 本地 TGZ | `dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.7.tgz` |
+| IDE 插件 | [JetBrains Marketplace Stable](https://plugins.jetbrains.com/plugin/36714) 已上架。可在 DevEco **Settings → Plugins → Marketplace** 搜索 **QualLens** | **Install Plugin from Disk** → `quallens-deveco-plugin-0.8.7.zip` |
+| CLI | [npm](https://www.npmjs.com/package/@quallens/cli/v/0.8.7)：`npm install --global --ignore-scripts @quallens/cli@0.8.7` | `npm install --global --ignore-scripts ./quallens-cli-0.8.7.tgz` |
+| Debug Kit HAR | OHPM 0.8.7 尚未公开，请用发行附件 | 声明 `"@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.8.7.har"` 后执行 `ohpm install` |
+| DSH 插件 | [npm](https://www.npmjs.com/package/@quallens/dsh-plugin/v/0.8.7) 已公开。在 **插件 → 添加插件** 搜索 `@quallens/dsh-plugin` 并核对版本 | `dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.7.tgz` |
 
 各产物的完整步骤、首次启动配置与卸载方式见对应文档。
 
@@ -62,7 +58,7 @@ pnpm release:atomgit --apply    # 真实 TTY + ATOMGIT_TOKEN；发布回执绑�
 
 ## 获取发行文件
 
-0.8.7 的同版本本地构建文件如下。正式渠道的可安装版本以平台实际状态为准。
+从 [AtomGit](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases/tag/v0.8.7)、[Gitee](https://gitee.com/abinzhao/ohmate-arkui-quality/releases/tag/v0.8.7) 或 [GitHub](https://github.com/abinzhao/ohmate-arkui-quality/releases/tag/v0.8.7) 下载下列同版本附件。0.8.7 包内 README 如有旧版文件名，以这里的附件名及各产品指南为准。
 
 ```text
 quallens-deveco-plugin-0.8.7.zip

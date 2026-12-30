@@ -45,16 +45,18 @@ pnpm run test repair.mjs
 
 ## 4. CLI 快速体验
 
-从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 获取已公开版本并核对 SHA-256。以下以 `dist/quallens-0.8.7/` 中的本地构建包为例：
+通过 npm 安装当前正式版 0.8.7：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.8.7.tgz
+npm install --global --ignore-scripts @quallens/cli@0.8.7
 quallens --version
 quallens doctor --project "/path/to/harmony-project"
 quallens project --project "/path/to/harmony-project"
 quallens scan --project "/path/to/harmony-project" --file "<工程内 ArkTS 文件的相对路径>" --archive
 quallens report list --project "/path/to/harmony-project"
 ```
+
+离线时可从[正式发行入口](user/README.md#获取发行文件)下载并校验 `quallens-cli-0.8.7.tgz`，再安装该本地文件。详见 [CLI 安装与升级](user/cli.md#2-安装与升级)。
 
 `doctor` 先确认工具路径，`project` 确认打开的是包含 `build-profile.json5` 的应用工程根以及正确的产品和 API。Node 低于 22 时先切换 Node；缺 DevEco CLI 时按提示安装；找得到 CLI 但没有 SDK 时补齐 DevEco Studio/SDK 后重跑。完整静态检查不需要连接设备，也不需要选择 AI 模型。
 

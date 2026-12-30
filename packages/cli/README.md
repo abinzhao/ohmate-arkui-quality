@@ -4,15 +4,15 @@ QualLens 本地 HarmonyOS 质量工具，提供代码检查、故障分析、资
 
 ## 安装
 
-需要 Node.js 22 或更高版本。在发行文件所在目录执行：
+需要 Node.js 22 或更高版本。从 npm 安装正式版：
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.7.1.tgz
+npm install --global --ignore-scripts @quallens/cli
 quallens --version
 quallens --help
 ```
 
-安装包包含完整运行资源，不依赖在线 npm 包，也不执行安装生命周期脚本。确保 npm 全局 bin 目录在 `PATH` 中。
+离线或固定版本安装见 [CLI 用户指南](https://atomgit.com/qq_44924880/ohmate-arkui-quality/blob/master/docs/user/cli.md)。安装包包含完整运行资源，安装时无需执行生命周期脚本。确保 npm 全局 bin 目录在 `PATH` 中。
 
 ## 快速开始
 
@@ -73,7 +73,7 @@ QualLens 不提供任意 Shell，不自动写业务源码（安全修复除外�
 
 ## 说明
 
-- 完整用户指南见产品发行目录中的 CLI 文档，或仓库 `docs/user/cli.md`。
+- 完整命令和示例见 [CLI 用户指南](https://atomgit.com/qq_44924880/ohmate-arkui-quality/blob/master/docs/user/cli.md)。
 - 当前支持 macOS/Linux；Windows 尚未验证。
 - 模型凭据可通过 `DEEPSEEK_API_KEY` 或 macOS 钥匙串提供。
 - `runtime/manifest.json` 保存资源 SHA-256；许可与第三方归属见 `runtime/LICENSE` 和 `runtime/NOTICE`。

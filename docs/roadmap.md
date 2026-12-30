@@ -4,7 +4,7 @@
 
 ## 现在
 
-当前正式版为 [0.8.5](releases/0.8.5.md)。IDE 工作台、CLI、Debug Kit HAR 和 DSH 插件继续独立使用；本版验证范围和正式验收缺口见 [0.8.5 验收记录](acceptance/0.8.5.md)。旧版结论按[历史验收索引](acceptance/README.md#历史验收)追溯。
+当前正式版为 [0.8.7](releases/0.8.7.md)。IDE 工作台、CLI、Debug Kit HAR 和 DSH 插件继续独立使用。下载和渠道状态见[安装指南](user/README.md#安装四个产物)，本版验证范围见 [0.8.7 验收记录](acceptance/0.8.7.md)。旧版结论按[历史验收索引](acceptance/README.md#历史验收)追溯。
 
 ## 进行中
 
@@ -12,7 +12,7 @@
 
 1. **非实现者独立盲标**：使用未曝光真实工程与真实故障日志，逐例冻结真值并由非作者签署；模拟画像与自建冻结集不计入独立准确率。
 2. **真机与物理输入**：真机安装、物理读屏、IME 候选与完整设备业务路径仍需复验。
-3. **平台审核可见性**：ohpm 中心仓与 IDE 插件市场审核结果待确认。
+3. **平台审核可见性**：继续跟踪 Debug Kit 0.8.7 在 OHPM 中心仓的审核与索引。
 4. **Windows 与 DevEco 262+**：Windows 逻辑查验已有，实机待补；插件已声明 262 兼容，缺少真实宿主验证。
 5. **现场证据补齐**：可归因功耗读数、FD 申请栈与服务卡片系统渲染仍受环境限制。
 6. **知识库内存**：检索索引已改为列式存储，整包语料仍随进程常驻；[0.8.0 迭代快照](https://atomgit.com/qq_44924880/ohmate-arkui-quality/blob/v0.8.0/docs/internals/iteration-0.8.0.md)记录了增量 RSS 的历史预算。
@@ -23,7 +23,7 @@
 |---|---|
 | 统一任务合同 | IDE、CLI、Hvigor 与外部 Agent 共用 `TaskSpec` / `TaskReport` |
 | 发布与证据一致性 | `release:check` / `release:receipt` 覆盖四件套、发行回执、P4 与能力矩阵 |
-| 静态检查 | 12 个维度，含 ArkTS 契约、结构、状态、属性、性能、并发与废弃 API |
+| 静态检查 | 含 ArkTS 契约、结构、状态、属性、性能、并发与废弃 API；维度见[事实快照](_generated/facts.md) |
 | 故障与深度分析 | JS/Native/Freeze 事实、SourceMap、Heap、FD、Trace |
 | 设计能力 | 设计审阅、对话式 UI 设计、真机抓图与发布素材 |
 | 上架预检 | 沿依赖链的确定性检查、候选与材料缺口 |

@@ -12,8 +12,8 @@ QualLens 提供一个可选的 DeepSeek Harness（DSH）组合包，把确定性
 
 ## 产物
 
-- npm 包名：`@quallens/dsh-plugin`
-- 已发布附件：见 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases)
+- npm 正式版：[`@quallens/dsh-plugin@0.8.7`](https://www.npmjs.com/package/@quallens/dsh-plugin/v/0.8.7)
+- 已发布附件：见[正式发行入口](README.md#获取发行文件)
 - 本地构建包：`dist/dsh/quallens-dsh-plugin-0.8.7.tgz`；`dist/quallens-0.8.7/` 也包含同名文件
 - 市场索引：`docs/dsh-market-index.json`，每个发行目录也附带 `dsh-market-index.json`
 - `pnpm build:dist` 会与 IDE、CLI、Debug Kit 一起构建。
@@ -28,7 +28,7 @@ pnpm build:dsh
 
 ## 安装
 
-发布到 npm 后，可在 DSH Desktop 的 **插件 → 添加插件** 中输入完整包名 `@quallens/dsh-plugin`，确认 Host 读出的名称、简介和版本后安装。DSH 通过注册表检查该包是否声明了组合包；来源可选官方 npm 或中国大陆镜像，私有源不会自动回退到公共源。
+在 DSH Desktop 的 **插件 → 添加插件** 中输入完整包名 `@quallens/dsh-plugin`，选择官方 npm 源，确认显示版本为 0.8.7 后安装。DSH 通过注册表检查该包是否声明了组合包；如镜像尚未同步，使用官方 npm 源或同版本发行附件。
 
 需要按关键词浏览时，在 **插件 → 发现 → 索引源** 添加市场索引：
 
@@ -36,11 +36,11 @@ pnpm build:dsh
 https://api.atomgit.com/api/v5/repos/qq_44924880/ohmate-arkui-quality/raw/docs/dsh-market-index.json?ref=master
 ```
 
-该索引随正式版更新。试用候选请从预发行版下载对应 TGZ。
+该索引提供正式版 0.8.7。试用候选请从预发行版下载对应 TGZ。
 
 当前源码构建声明 DSH 宿主最低版本为 `0.2.2-rc.1`，不设上限。已发布版本以对应安装包和市场索引中的声明为准；外置 QualLens CLI 仍按独立的协议版本范围检查。
 
-离线安装时，使用同版本本地 TGZ，或从 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases) 获取已公开附件，在 DSH Desktop 的 **插件** 页面选择“从文件安装”。使用 DSH CLI 时，先打开一次桌面应用初始化 `desktop` 配置，再完全退出应用，然后在 TGZ 所在目录执行：
+离线安装时，使用同版本本地 TGZ 或[发行附件](README.md#获取发行文件)，在 DSH Desktop 的 **插件** 页面选择“从文件安装”。使用 DSH CLI 时，先打开一次桌面应用初始化 `desktop` 配置，再完全退出应用，然后在 TGZ 所在目录执行：
 
 ```sh
 dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.7.tgz

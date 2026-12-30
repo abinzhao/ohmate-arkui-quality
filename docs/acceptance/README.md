@@ -2,7 +2,7 @@
 
 当前正式版见 [0.8.7 验收记录](0.8.7.md)，最近候选见 [0.8.7-rc.1 验收记录](0.8.7-rc.1.md)。
 
-[能力矩阵](STATUS.md) 和 [capabilities.json](capabilities.json) 按各自证据绑定的源码身份解释；[P4.json](P4.json) 保留其对应版本的源码证明，[DISTRIBUTION.json](DISTRIBUTION.json) 记录当前四件套身份。旧回执只适用于各自版本。
+[能力矩阵](STATUS.md) 和 [capabilities.json](capabilities.json) 按各自证据绑定的源码身份解释；[P4.json](P4.json) 保留其对应版本的源码证明。[DISTRIBUTION.json](DISTRIBUTION.json) 记录最近正式发行的冻结四件套；复核任一发行版时使用对应标签的回执。
 
 ## 两个 P0 出口
 

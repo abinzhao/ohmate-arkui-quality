@@ -1,6 +1,6 @@
 # QualLens IDE 插件使用指南
 
-以下以 QualLens 0.8.7 本地构建包为例。DevEco Studio 261.* / 262.* 已声明兼容，262 实机验证待补。
+以下适用于 QualLens 0.8.7 正式版。DevEco Studio 261.* / 262.* 已声明兼容，262 实机验证待补。
 
 ## 目录
 
@@ -21,9 +21,7 @@
 
 ## 1. 安装与升级
 
-使用 `dist/quallens-0.8.7/` 中的本地构建包 ZIP，按下面步骤离线安装。已发布版本见 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases)，Marketplace Stable 版本以公开状态为准。
-
-插件市场审核通过并上架后，可在 **Settings → Plugins → Marketplace** 搜索 **QualLens** 并安装，然后重启 DevEco Studio；若暂时搜索不到，请使用本地 ZIP。
+0.8.7 已在 [JetBrains Marketplace Stable](https://plugins.jetbrains.com/plugin/36714) 上架。在 DevEco **Settings → Plugins → Marketplace** 搜索 **QualLens** 并安装，然后重启 DevEco Studio；若宿主暂时搜索不到，请使用[正式发行 ZIP](README.md#获取发行文件)。
 
 也可以从本地发行 ZIP 安装：
 

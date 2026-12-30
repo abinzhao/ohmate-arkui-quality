@@ -16,8 +16,8 @@
 
 | 文档 | 读者 | 内容 |
 |---|---|---|
-| [用户文档总览](user/README.md) | 最终用户 | 产物选择、安装前准备、发行文件校验 |
-| [IDE 插件](user/ide-plugin.md) | DevEco 用户 | 安装、首页八个任务、检查、故障、设计、设置与限制 |
+| [用户文档总览](user/README.md) | 最终用户 | 0.8.7 正式版安装、各渠道状态与发行文件校验 |
+| [IDE 插件](user/ide-plugin.md) | DevEco 用户 | 安装、首页七个任务、检查、故障、设计、设置与限制 |
 | [CLI](user/cli.md) | 终端与 CI 用户 | 环境、命令组、审批、配置、故障排查 |
 | [Debug Kit HAR](user/debug-kit-har.md) | HarmonyOS 应用开发者 | 接入、初始化、生产排除与面板能力 |
 | [DSH 插件](user/dsh-plugin.md) | DeepSeek Harness 用户 | 工具、技能、结果卡片与侧栏面板 |

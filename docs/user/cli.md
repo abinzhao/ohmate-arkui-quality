@@ -1,6 +1,6 @@
 # QualLens CLI 使用指南
 
-以下以 QualLens 0.8.7 本地构建包为例。
+以下适用于 QualLens 0.8.7 正式版。
 
 ## 目录
 
@@ -25,14 +25,14 @@
 
 ## 2. 安装与升级
 
-通过 npm 包名安装的是正式渠道版本：
+通过 [npm](https://www.npmjs.com/package/@quallens/cli/v/0.8.7) 安装指定版本：
 
 ```sh
-npm install --global --ignore-scripts @quallens/cli
+npm install --global --ignore-scripts @quallens/cli@0.8.7
 quallens --version
 ```
 
-离线安装可从本地构建目录 `dist/quallens-0.8.7/` 取包；已发布版本见 [AtomGit 发行页](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases)。在包所在目录执行：
+安装最新稳定版可省略版本后缀。离线安装请从[正式发行入口](README.md#获取发行文件)下载并校验同版本 TGZ，或使用本地构建目录 `dist/quallens-0.8.7/` 内的文件。在包所在目录执行：
 
 ```sh
 npm install --global --ignore-scripts ./quallens-cli-0.8.7.tgz
