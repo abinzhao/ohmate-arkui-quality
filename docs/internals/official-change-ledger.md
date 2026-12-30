@@ -1,6 +1,6 @@
 # QualLens 官方变化核对台账
 
-最近核对日期：2026-12-30。适用版本：QualLens 0.6.0 至 0.8.7-rc.1 / HarmonyOS 7（API 26）。0.8.0 的宿主与 SDK 实测范围见 [M0 基线](https://atomgit.com/qq_44924880/ohmate-arkui-quality/blob/v0.8.0/docs/internals/iteration-0.8.0-m0-baseline.md)。
+最近核对日期：2026-12-30。适用版本：QualLens 0.6.0 至 0.8.7 / HarmonyOS 7（API 26）。0.8.0 的宿主与 SDK 实测范围见 [M0 基线](https://atomgit.com/qq_44924880/ohmate-arkui-quality/blob/v0.8.0/docs/internals/iteration-0.8.0-m0-baseline.md)。
 
 2026-12-29 补充核对 0.8.7 涉及的 DevEco CLI 兼容命令：本机 1.3.12 同时列出 `6.0.0(20)` 和 `26.0.x` 两种命名；实测升级方向、报告总数与官方失败原因。处理结果见 [0.8.7 本地验收](../acceptance/0.8.7.md)。
 
