@@ -1,12 +1,12 @@
 {
   "schemaVersion": "quallens.capability-matrix/1",
-  "assessedAt": "2026-12-30T15:25:11.636Z",
-  "baselineCommit": "57a09f1b90f44c3ba00a1867f44379dc93f86940",
+  "assessedAt": "2026-12-30T16:20:59.041Z",
+  "baselineCommit": "35a310745f53c09d1c9b4846394c8851bc46cc71",
   "productSource": {
-    "sha256": "058ecc6df2a932e9a928ed39febc2cc580c9fea68bcca9fd2c5d82c8b8ebb9fb",
+    "sha256": "31b46c51d68ef928ca97de5fc59e3ada1799efa6493bef5bed8bf6ba7067f748",
     "files": 2667,
     "runtime": {
-      "sha256": "b4767bede25d006d34e96386a5bafd297493f020595cac7a873807ce69856ef5",
+      "sha256": "27de15fd265ffdac710a1a8d6c25034a2f5dc0bd8a9bac10c8c13d64dca9d46c",
       "files": 1575
     },
     "demo": {
@@ -18,7 +18,7 @@
       "files": 45
     },
     "packaging": {
-      "sha256": "41c479cb638c77d646eb56d766d205402fa5e288ada320135f0c14ba60adc275",
+      "sha256": "57ef1c564ff514a1ec3c9ea68354eb48af1f939615b36578a01079acae28dcc9",
       "files": 37
     }
   },
@@ -26,7 +26,7 @@
     {
       "id": "plugin",
       "path": "dist/quallens-0.8.9-rc.1/quallens-deveco-plugin-0.8.9-rc.1.zip",
-      "sha256": "c83ae62027b5ec13b0b204783e1e83844d718c7ac0c96a0873a122ff1c137ec0"
+      "sha256": "90d7695b92f2cdb5543bb5d35840ec0f82891b6c976aebdcd254f7f26e7d3c60"
     },
     {
       "id": "har",
@@ -36,17 +36,17 @@
     {
       "id": "cli",
       "path": "dist/quallens-0.8.9-rc.1/quallens-cli-0.8.9-rc.1.tgz",
-      "sha256": "f54c067613cbdc01235e6397bef556d08c812bf0092b7ec16f27a66744c1bb0b"
+      "sha256": "c5c54eec48d4ee297d03e63e03f890a8a5a1ef1fb30e7c145f88756296c7a76d"
     },
     {
       "id": "dsh",
       "path": "dist/quallens-0.8.9-rc.1/quallens-dsh-plugin-0.8.9-rc.1.tgz",
-      "sha256": "afae83da17ec104ac4349c68bcb6c664501bbdecc7ba1af1e29ea0c1e4f50fd6"
+      "sha256": "51be91cf19f809c2a3214ca9327b7b210149d7b08610eb6e21db9486f5d2a081"
     },
     {
       "id": "cli-runtime",
       "path": "build/node/quallens.mjs",
-      "sha256": "d0221862f03930881bfbdabae9020f5e628b01c66916457e88d7882e81744806"
+      "sha256": "ebcdb5d4fccc1acb2af29461f4d249c279c7e7feed2249c430aec8490f37af60"
     }
   ],
   "evidence": [
@@ -307,11 +307,11 @@
       "scope": "当前完整61入口、基础17项与无SDK CI回归",
       "boundary": "条件跳过不计通过；不证明设备、真实模型或独立准确率",
       "status": "verified",
-      "productSourceHash": "058ecc6df2a932e9a928ed39febc2cc580c9fea68bcca9fd2c5d82c8b8ebb9fb",
+      "productSourceHash": "31b46c51d68ef928ca97de5fc59e3ada1799efa6493bef5bed8bf6ba7067f748",
       "files": [
         {
           "path": "docs/acceptance/P4.json",
-          "sha256": "5cb476d8e671e2bd185f6afd44767e1e9ce4bb16f1934bffe9ecd3b2e283d38f",
+          "sha256": "57fcc38283383c0d9ca806752f9d9d53b8eb45f5c716385e84117bd3126a6363",
           "checks": [
             {
               "pointer": "/node/full/fail",
@@ -324,8 +324,8 @@
           ]
         },
         {
-          "path": "build/validation-0.8.9-rc.1/full.log",
-          "sha256": "34c5a212f9ae97a89f005aceca49e710e1beb759ed824527b3fb46b1abe1edaa",
+          "path": "build/qualification-0.8.9-rc.1/full.log",
+          "sha256": "b4200a54d639a19fbff15b6b24395a8828349feff98e75e0cca56c2be4120e6f",
           "checks": []
         }
       ],
@@ -337,11 +337,11 @@
       "scope": "唯一验证工程当前全部安全示例真实编译",
       "boundary": "不支持契约单列；两个编译入口均保留类型错误负向控制；不证明设备交互",
       "status": "verified",
-      "productSourceHash": "058ecc6df2a932e9a928ed39febc2cc580c9fea68bcca9fd2c5d82c8b8ebb9fb",
+      "productSourceHash": "31b46c51d68ef928ca97de5fc59e3ada1799efa6493bef5bed8bf6ba7067f748",
       "files": [
         {
-          "path": "build/validation-0.8.9-rc.1/unique-docs/component-docs.json",
-          "sha256": "1f94c1478566c9190af22b9f3b769b5fcff7e070f810d5988c1c4877fc6c9901",
+          "path": "build/qualification-0.8.9-rc.1/unique-docs/component-docs.json",
+          "sha256": "96d44f0f5235a2f65edba5c3d96eb187f8fe55707a3e1bcfa1eca643d828aa4e",
           "checks": [
             {
               "pointer": "/compilation/exitCode",
@@ -358,8 +358,8 @@
           ]
         },
         {
-          "path": "build/validation-0.8.9-rc.1/unique-docs.log",
-          "sha256": "06ec2644383a3113582b3601f00981533c669d59769b34ad98279601e1ddf8b9",
+          "path": "build/qualification-0.8.9-rc.1/unique-docs.log",
+          "sha256": "bdff130a1064ed4a3122daaac9780b7f84ade39e374e7d10c10a94222c852ce5",
           "checks": []
         }
       ],
@@ -371,11 +371,11 @@
       "scope": "hmCommunityApp真实工程公共组件全覆盖及安全示例真实编译",
       "boundary": "不支持契约单列；两个编译入口均保留类型错误负向控制；不证明设备交互",
       "status": "verified",
-      "productSourceHash": "058ecc6df2a932e9a928ed39febc2cc580c9fea68bcca9fd2c5d82c8b8ebb9fb",
+      "productSourceHash": "31b46c51d68ef928ca97de5fc59e3ada1799efa6493bef5bed8bf6ba7067f748",
       "files": [
         {
-          "path": "build/validation-0.8.9-rc.1/real-docs/component-docs.json",
-          "sha256": "c313f6c0fdd617ecf220f907526ac274946c615c5473c2c4f0ca9172a3e5f144",
+          "path": "build/qualification-0.8.9-rc.1/real-docs/component-docs.json",
+          "sha256": "a70bd221f6fa77d385973a4aece39a0c64bf75eccc25de88b8c4c1df53349e6f",
           "checks": [
             {
               "pointer": "/compilation/exitCode",
@@ -392,8 +392,8 @@
           ]
         },
         {
-          "path": "build/validation-0.8.9-rc.1/real-docs.log",
-          "sha256": "52ab1e42b3e33f3ae1d94dcb232f8303a71819bc374047c31fed33bcf0546ec3",
+          "path": "build/qualification-0.8.9-rc.1/real-docs.log",
+          "sha256": "0a5501c4658cebb5b06a9abac76fdc5433b57c5e213e5518494f885bdbd51f63",
           "checks": []
         }
       ],
@@ -405,11 +405,11 @@
       "scope": "构建态174条、76个机制与唯一ID/字段回归",
       "boundary": "条数不能替代根因正确率",
       "status": "verified",
-      "productSourceHash": "058ecc6df2a932e9a928ed39febc2cc580c9fea68bcca9fd2c5d82c8b8ebb9fb",
+      "productSourceHash": "31b46c51d68ef928ca97de5fc59e3ada1799efa6493bef5bed8bf6ba7067f748",
       "files": [
         {
           "path": "docs/acceptance/P4.json",
-          "sha256": "5cb476d8e671e2bd185f6afd44767e1e9ce4bb16f1934bffe9ecd3b2e283d38f",
+          "sha256": "57fcc38283383c0d9ca806752f9d9d53b8eb45f5c716385e84117bd3126a6363",
           "checks": [
             {
               "pointer": "/faultLibrary",
@@ -426,7 +426,7 @@
                   "procedures": 31,
                   "team": 0
                 },
-                "runtimeSha256": "d0221862f03930881bfbdabae9020f5e628b01c66916457e88d7882e81744806"
+                "runtimeSha256": "ebcdb5d4fccc1acb2af29461f4d249c279c7e7feed2249c430aec8490f37af60"
               }
             }
           ]
@@ -442,11 +442,11 @@
       "scope": "2个真实工程当前源码只读扫描及 source-only 真值复核表",
       "boundary": "没有人工真值、独立冻结或签署；不计发现率/根因正确率",
       "status": "verified",
-      "productSourceHash": "058ecc6df2a932e9a928ed39febc2cc580c9fea68bcca9fd2c5d82c8b8ebb9fb",
+      "productSourceHash": "31b46c51d68ef928ca97de5fc59e3ada1799efa6493bef5bed8bf6ba7067f748",
       "files": [
         {
-          "path": "build/validation-0.8.9-rc.1/real-projects/summary.json",
-          "sha256": "00ba4b9b61c125f67e1e7205bfe619af59f4c219fdae0388dc2c154a77cafecb",
+          "path": "build/qualification-0.8.9-rc.1/real-projects/summary.json",
+          "sha256": "f3f3bcfbaa7c775b9f56e31dffbd611a0c8d7fa3532f221b857ae57ae78a0912",
           "checks": [
             {
               "pointer": "/gates/sourceObservation",
@@ -463,7 +463,7 @@
       "scope": "当前 0.8.9-rc.1 DevEco 插件宿主回归及随附验证记录",
       "boundary": "宿主自动化与合成流式任务；真机物理输入、读屏与外部人工签署不在本记录范围",
       "status": "unverified",
-      "productSourceHash": "058ecc6df2a932e9a928ed39febc2cc580c9fea68bcca9fd2c5d82c8b8ebb9fb",
+      "productSourceHash": "31b46c51d68ef928ca97de5fc59e3ada1799efa6493bef5bed8bf6ba7067f748",
       "files": [],
       "artifactIds": [
         "plugin",
@@ -477,11 +477,11 @@
       "scope": "当前 0.8.9-rc.1 DSH 插件宿主回归及随附验证记录",
       "boundary": "不包含桌面人工鼠标键盘与真实模型人工签核",
       "status": "verified",
-      "productSourceHash": "058ecc6df2a932e9a928ed39febc2cc580c9fea68bcca9fd2c5d82c8b8ebb9fb",
+      "productSourceHash": "31b46c51d68ef928ca97de5fc59e3ada1799efa6493bef5bed8bf6ba7067f748",
       "files": [
         {
-          "path": "build/validation-0.8.9-rc.1/dsh-host.json",
-          "sha256": "65f45d4dbfd745e9d980f2a97d72f3cd2687aa2376ca4e918920c99315dab1d5",
+          "path": "build/qualification-0.8.9-rc.1/dsh-host.json",
+          "sha256": "ba4dde1748e038b97636c4c33d8eec24269b08beb71c2f3ea275477641349ece",
           "checks": [
             {
               "pointer": "/status",
@@ -489,11 +489,11 @@
             },
             {
               "pointer": "/productSource/sha256",
-              "equals": "058ecc6df2a932e9a928ed39febc2cc580c9fea68bcca9fd2c5d82c8b8ebb9fb"
+              "equals": "31b46c51d68ef928ca97de5fc59e3ada1799efa6493bef5bed8bf6ba7067f748"
             },
             {
               "pointer": "/package/tgzSha256",
-              "equals": "afae83da17ec104ac4349c68bcb6c664501bbdecc7ba1af1e29ea0c1e4f50fd6"
+              "equals": "51be91cf19f809c2a3214ca9327b7b210149d7b08610eb6e21db9486f5d2a081"
             }
           ]
         }

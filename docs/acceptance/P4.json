@@ -1,13 +1,13 @@
 {
   "schemaVersion": "quallens.acceptance-remediation/1",
   "version": "0.8.9-rc.1",
-  "baselineCommit": "57a09f1b90f44c3ba00a1867f44379dc93f86940",
-  "assessedAt": "2026-12-30T15:25:11.636Z",
+  "baselineCommit": "35a310745f53c09d1c9b4846394c8851bc46cc71",
+  "assessedAt": "2026-12-30T16:20:59.041Z",
   "productSource": {
-    "sha256": "058ecc6df2a932e9a928ed39febc2cc580c9fea68bcca9fd2c5d82c8b8ebb9fb",
+    "sha256": "31b46c51d68ef928ca97de5fc59e3ada1799efa6493bef5bed8bf6ba7067f748",
     "files": 2667,
     "runtime": {
-      "sha256": "b4767bede25d006d34e96386a5bafd297493f020595cac7a873807ce69856ef5",
+      "sha256": "27de15fd265ffdac710a1a8d6c25034a2f5dc0bd8a9bac10c8c13d64dca9d46c",
       "files": 1575
     },
     "demo": {
@@ -19,7 +19,7 @@
       "files": 45
     },
     "packaging": {
-      "sha256": "41c479cb638c77d646eb56d766d205402fa5e288ada320135f0c14ba60adc275",
+      "sha256": "57ef1c564ff514a1ec3c9ea68354eb48af1f939615b36578a01079acae28dcc9",
       "files": 37
     }
   },
@@ -29,19 +29,19 @@
       "passEntries": 61,
       "skipEntries": 0,
       "failEntries": 0,
-      "tests": 1320,
-      "pass": 1313,
+      "tests": 1323,
+      "pass": 1316,
       "fail": 0,
       "skipped": 7,
-      "logPath": "build/validation-0.8.9-rc.1/full.log",
-      "logHash": "34c5a212f9ae97a89f005aceca49e710e1beb759ed824527b3fb46b1abe1edaa"
+      "logPath": "build/qualification-0.8.9-rc.1/full.log",
+      "logHash": "b4200a54d639a19fbff15b6b24395a8828349feff98e75e0cca56c2be4120e6f"
     },
     "portable": {
       "passEntries": 41,
       "skipEntries": 20,
       "failEntries": 0,
-      "logPath": "build/validation-0.8.9-rc.1/portable.log",
-      "logHash": "a3ca25431de518801324bcc675b226d46dd5ec51bf8d9d827ee3179a110874cc"
+      "logPath": "build/qualification-0.8.9-rc.1/portable.log",
+      "logHash": "7e1798f2d99e4a186f2bab2728a2088f75e71a26222463204640e147e0696692"
     }
   },
   "docs": {
@@ -58,8 +58,8 @@
         "publicComponents": 12,
         "publicComponentsWithExample": 12
       },
-      "manifestPath": "build/validation-0.8.9-rc.1/unique-docs/component-docs.json",
-      "logPath": "build/validation-0.8.9-rc.1/unique-docs.log"
+      "manifestPath": "build/qualification-0.8.9-rc.1/unique-docs/component-docs.json",
+      "logPath": "build/qualification-0.8.9-rc.1/unique-docs.log"
     },
     "real": {
       "compilation": {
@@ -74,8 +74,8 @@
         "publicComponents": 109,
         "publicComponentsWithExample": 109
       },
-      "manifestPath": "build/validation-0.8.9-rc.1/real-docs/component-docs.json",
-      "logPath": "build/validation-0.8.9-rc.1/real-docs.log"
+      "manifestPath": "build/qualification-0.8.9-rc.1/real-docs/component-docs.json",
+      "logPath": "build/qualification-0.8.9-rc.1/real-docs.log"
     }
   },
   "faultLibrary": {
@@ -91,15 +91,15 @@
       "procedures": 31,
       "team": 0
     },
-    "runtimeSha256": "d0221862f03930881bfbdabae9020f5e628b01c66916457e88d7882e81744806"
+    "runtimeSha256": "ebcdb5d4fccc1acb2af29461f4d249c279c7e7feed2249c430aec8490f37af60"
   },
   "realProjects": {
-    "summaryPath": "build/validation-0.8.9-rc.1/real-projects/summary.json",
+    "summaryPath": "build/qualification-0.8.9-rc.1/real-projects/summary.json",
     "productSource": {
-      "sha256": "058ecc6df2a932e9a928ed39febc2cc580c9fea68bcca9fd2c5d82c8b8ebb9fb",
+      "sha256": "31b46c51d68ef928ca97de5fc59e3ada1799efa6493bef5bed8bf6ba7067f748",
       "files": 2667,
       "runtime": {
-        "sha256": "b4767bede25d006d34e96386a5bafd297493f020595cac7a873807ce69856ef5",
+        "sha256": "27de15fd265ffdac710a1a8d6c25034a2f5dc0bd8a9bac10c8c13d64dca9d46c",
         "files": 1575
       },
       "demo": {
@@ -111,7 +111,7 @@
         "files": 45
       },
       "packaging": {
-        "sha256": "41c479cb638c77d646eb56d766d205402fa5e288ada320135f0c14ba60adc275",
+        "sha256": "57ef1c564ff514a1ec3c9ea68354eb48af1f939615b36578a01079acae28dcc9",
         "files": 37
       }
     },
