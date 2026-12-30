@@ -2124,7 +2124,7 @@ public class HostToolsCheck {
             return;
         }
         if (args.length == 4 && args[3].equals("native-preview")) {
-            catalogActions(projectPath, true);
+            catalogActions(projectPath, true, true);
             return;
         }
         if (args.length == 4 && args[3].equals("knowledge-focus")) {
@@ -2243,7 +2243,7 @@ public class HostToolsCheck {
                 searchableOptions();
                 return;
             }
-            entryPoints(); catalogActions(projectPath, args[3].equals("appgallery")); memoryModelUi(); appGalleryFlow(projectPath);
+            entryPoints(); catalogActions(projectPath, args[3].equals("appgallery"), false); memoryModelUi(); appGalleryFlow(projectPath);
             designAssetsFlow(projectPath);
             searchableOptions(); return;
         }
@@ -5084,7 +5084,17 @@ public class HostToolsCheck {
         return result;
     }
 
-    private static void catalogActions(Path projectPath, boolean render) throws Exception {
+    private static void verifyCatalogSource(Path projectPath, com.google.gson.JsonObject symbol) throws Exception {
+        String id = symbol.get("id").getAsString();
+        String expected = projectPath.resolve(symbol.get("file").getAsString()) + ":" + symbol.get("start").getAsInt();
+        click("quallens.docs-source-" + id);
+        awaitOnEdt("目录条目打开声明文件并定位准确偏移 " + id, 25,
+            () -> expected.equals(editorPosition(FileEditorManager.getInstance(window.getProject()))));
+        ui(() -> { window.activate(null, true); return null; });
+        awaitOnEdt("返回当前目录条目 " + id, 15, () -> named(root(), "quallens.docs-source-" + id, true) != null);
+    }
+
+    private static void catalogActions(Path projectPath, boolean render, boolean contracts) throws Exception {
         var controller = ui(() -> field(root(), "controller"));
         var state = ui(() -> field(controller, "state"));
         var run = generateCatalogReport(controller, state);
@@ -5107,19 +5117,27 @@ public class HostToolsCheck {
             siteButton.isEnabled() == hasPreviewableSite(run), "static site preview must follow generated site availability");
         var clipboard = com.intellij.openapi.ide.CopyPasteManager.getInstance();
         var priorClipboard = ui(clipboard::getContents);
-        for (String kind : new String[]{"component", "function"}) {
+        var namedContracts = Map.of("component", "LabMetric", "function", "boundedValue",
+            "required-param", "B3RequiredLabel", "builder-slot", "B3RequiredSlot");
+        for (String scenario : contracts ? List.of("component", "function", "required-param", "builder-slot") : List.of("component", "function")) {
+            String kind = "function".equals(scenario) ? "function" : "component";
             var symbol = data.getAsJsonArray("symbols").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)
                 .filter(s -> kind.equals(s.get("kind").getAsString()))
+                .filter(s -> !contracts || namedContracts.get(scenario).equals(s.get("name").getAsString()))
                 .filter(s -> data.getAsJsonArray("examples").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)
                     .anyMatch(e -> s.get("id").equals(e.get("symbolId")) && e.has("text") && !e.get("text").getAsString().isBlank() &&
                         Set.of("passed", "unverified").contains(e.get("status").getAsString()) &&
                         !Files.exists(projectPath.resolve(e.get("file").getAsString()))))
-                .findFirst().orElseThrow();
+                .findFirst().orElseThrow(() -> new AssertionError("找不到可独占预览的目录示例 " + scenario));
             String id = symbol.get("id").getAsString();
             if (render) check(sources.stream().anyMatch(item -> item.get("source").equals(symbol.get("file")) &&
                 "reused-cache".equals(item.get("result").getAsString())), "selected " + kind + " comes from cached extraction");
             var sample = data.getAsJsonArray("examples").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)
                 .filter(e -> id.equals(e.get("symbolId").getAsString())).findFirst().orElseThrow();
+            String generated = sample.get("text").getAsString();
+            if (scenario.equals("required-param")) check(generated.contains("caption: 'QualLens example'"), "必填值须进入组件调用");
+            if (scenario.equals("builder-slot")) check(generated.contains("content: this.sampleContent") &&
+                generated.contains("@Builder") && !generated.contains("labelWidth:"), "必选插槽须绑定 Builder 并使用默认宽度");
             ui(() -> {
                 ((JComboBox<?>) named(root(), "quallens.docs-kind-filter", true)).setSelectedItem(kind);
                 return null;
@@ -5141,7 +5159,8 @@ public class HostToolsCheck {
                 check(ui(() -> sample.get("text").getAsString().equals(clipboard.getContents(java.awt.datatransfer.DataFlavor.stringFlavor))),
                     "copies actual generated " + kind + " example");
             } finally { if (priorClipboard != null) ui(() -> { clipboard.setContents(priorClipboard); return null; }); }
-            screenshot("catalog-" + kind);
+            screenshot("catalog-" + scenario);
+            if (contracts) verifyCatalogSource(projectPath, symbol);
             if (render) {
             var documents = ui(() -> visiblePage("quallens.docs-scroll"));
             var previews = ui(() -> field(controller, "previews"));
@@ -5163,20 +5182,23 @@ public class HostToolsCheck {
                             "LOADING_FRONTEND".equals(previewManager(project).getClass().getMethod("getPreviewStateEnum").invoke(previewManager(project)).toString());
                     } catch (Exception failure) { throw new AssertionError(failure); }
                 });
-                previewDiagnostic(project, previewer, "preview-loading-" + kind);
+                previewDiagnostic(project, previewer, "preview-loading-" + scenario);
                 awaitFor("row preview reaches terminal " + kind, 150, () -> !previewBusyUnchecked(documents));
                 String message = previewMessage(documents);
-                previewDiagnostic(project, previewer, "preview-terminal-" + kind);
+                previewDiagnostic(project, previewer, "preview-terminal-" + scenario);
                 check(message.contains("已加载") || message.contains("preview loaded"), "native row preview failed: " + message);
-                screenshotNative(previewer.getComponent(), "catalog-preview-" + kind);
+                screenshotNative(previewer.getComponent(), "catalog-preview-" + scenario);
                 // Previewer and QualLens share the right docking area. Return to the catalog
                 // before asserting its feedback, after capturing the displayed native page.
                 ui(() -> { window.activate(null, true); return null; });
                 awaitFor("return to primary catalog", 15, () -> root().isShowing());
                 check(ui(() -> named(root(), "quallens.docs-preview-status", true) != null), "preview feedback is visible in primary catalog");
-                screenshot("catalog-preview-feedback-" + kind);
-                passed.add("catalog-preview-" + kind + ": exact generated page, native Previewer loaded, primary feedback visible");
-                if ("component".equals(kind)) {
+                screenshot("catalog-preview-feedback-" + scenario);
+                passed.add("catalog-preview-" + scenario + ": exact generated page, native Previewer loaded, primary feedback visible");
+                if (contracts) Files.writeString(outputPath.resolve("catalog-contract-" + scenario + ".json"),
+                    new com.google.gson.Gson().toJson(Map.of("symbol", symbol, "example", sample, "message", message,
+                        "frame", "catalog-preview-" + scenario + ".png", "sourceOffsetVerified", true)));
+                if ("component".equals(scenario)) {
                     var stale = run.deepCopy();
                     var context = stale.getAsJsonArray("evidence").asList().stream()
                         .map(com.google.gson.JsonElement::getAsJsonObject)
@@ -5208,9 +5230,58 @@ public class HostToolsCheck {
             ui(() -> { ((JTextField) named(root(), "quallens.docs-search", true)).setText(""); return null; });
         }
         ui(() -> { ((JComboBox<?>) named(root(), "quallens.docs-kind-filter", true)).setSelectedItem("all"); return null; });
+        if (contracts) {
+            var unsupported = data.getAsJsonArray("examples").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)
+                .filter(sample -> "unsupported".equals(sample.get("status").getAsString())).toList();
+            check(!unsupported.isEmpty(), "工程须包含无法预览的真实条目");
+            for (var sample : unsupported) {
+                var symbol = data.getAsJsonArray("symbols").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)
+                    .filter(s -> s.get("id").equals(sample.get("symbolId"))).findFirst().orElseThrow();
+                String id = symbol.get("id").getAsString(), reason = sample.get("reason").getAsString();
+                ui(() -> { ((JTextField) named(root(), "quallens.docs-search", true)).setText(symbol.get("name").getAsString()); return null; });
+                awaitOnEdt("不支持的条目给出具体原因 " + id, 20, () -> named(root(), "quallens.docs-preview-" + id, true)
+                    instanceof JButton button && !button.isEnabled() && !reason.isBlank() && reason.equals(button.getToolTipText()));
+                verifyCatalogSource(projectPath, symbol);
+                passed.add("unsupported-source: " + symbol.get("name").getAsString() + " " + id + " " + reason);
+                screenshot("catalog-unsupported-" + id);
+            }
+            verifyMissingPreviewer(projectPath, data);
+            ui(() -> { ((JTextField) named(root(), "quallens.docs-search", true)).setText(""); return null; });
+        }
         screenshot("catalog-actions");
         passed.add("catalog: component/method type filters, live search, real preview/copy buttons, exact generated clipboard examples");
         if (!render) passed.add("UNVERIFIED: native Previewer rendering excluded from UI scope; strict appgallery mode retains its render assertions");
+    }
+    /** 只在专项隔离进程中注销 Previewer 窗口，验证发行插件的真实降级入口。 */
+    private static void verifyMissingPreviewer(Path projectPath, com.google.gson.JsonObject data) throws Exception {
+        var symbol = data.getAsJsonArray("symbols").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)
+            .filter(s -> "B3RequiredLabel".equals(s.get("name").getAsString())).findFirst().orElseThrow();
+        String id = symbol.get("id").getAsString();
+        var sample = data.getAsJsonArray("examples").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)
+            .filter(e -> id.equals(e.get("symbolId").getAsString())).findFirst().orElseThrow();
+        ui(() -> {
+            var manager = ToolWindowManager.getInstance(window.getProject());
+            manager.unregisterToolWindow("Previewer");
+            check(manager.getToolWindow("Previewer") == null, "专项隔离宿主应已卸载预览窗口");
+            ((JTextField) named(root(), "quallens.docs-search", true)).setText(symbol.get("name").getAsString());
+            return null;
+        });
+        var docs = ui(() -> visiblePage("quallens.docs-scroll"));
+        click("quallens.docs-preview-" + id);
+        awaitOnEdt("预览窗口缺席时显示同一示例的只读源码", 30, () -> {
+            var editor = FileEditorManager.getInstance(window.getProject()).getSelectedTextEditor();
+            return editor != null && editor.getVirtualFile() instanceof com.intellij.testFramework.LightVirtualFile file &&
+                !file.isWritable() && editor.getDocument().getText().equals(sample.get("text").getAsString());
+        });
+        awaitFor("只读示例回退完成", 15, () -> !previewBusyUnchecked(docs));
+        String message = previewMessage(docs);
+        check(message.contains("只读") || message.contains("read-only"), "回退状态应说明只读源码：" + message);
+        check(!Files.exists(projectPath.resolve(sample.get("file").getAsString())), "回退不得在工程生成示例页面");
+        screenshot(ui(() -> FileEditorManager.getInstance(window.getProject()).getSelectedTextEditor().getComponent()),
+            "catalog-readonly-source");
+        ui(() -> { window.activate(null, true); return null; });
+        verifyCatalogSource(projectPath, symbol);
+        passed.add("absent-previewer: read-only exact generated source, no project file, return to catalog and declaration " + id);
     }
     private static boolean previewBusyUnchecked(Object documents) {
         try { return previewBusy(documents); } catch (Exception error) { throw new AssertionError(error); }

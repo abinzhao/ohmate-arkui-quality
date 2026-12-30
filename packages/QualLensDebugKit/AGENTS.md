@@ -87,6 +87,7 @@
 - `--operations` 与 `--responsive` 需要 `fixture-server.mjs --serve` 和选定设备的 `tcp:18765` 回环映射。Web 验证用夹具特有的 DOM 节点、公开值与遮罩值断言区分真实页面和 ArkWeb 错误页。`--native-layout` 的设备发现、读树和截图统一使用 HDC；取证中断可重试一次，不自动重放点击。
 - `validation/run.mjs cli.mjs` 按已注册的 CLI 用例逐项启动进程，每项上限 120 秒；`--list-cases` 列出用例，`--case <用例名>` 运行一项。组合回归必须报告所有用例的结果，不能把超时或未运行项计为通过。
 - 文档示例在entry模块内以@Entry/@Preview页面生成，组件直接渲染，方法通过按钮调用；未知或无法安全生成的内容保持unsupported，不能补造可编译证明。Hvigor任务quallensFaultRules仅导出库，不运行样例或表示准确率通过。
+- `validation/host-tools.mjs --live-host --native-preview` 在 DevEco 逐例核对普通组件、函数、必填参数、必选 Builder 插槽的声明定位、生成文件及内容首帧；不支持的目录项须显示原因并可打开源码。在隔离进程注销 Previewer 窗口后，可预览条目须打开只读示例并可返回目录。专项与实编共用临时契约，结束后恢复工程。
 - Crash源码关联回归覆盖日志原件hash、显式帧/行号、源码hash/路径与脱敏，源码不能代替日志机制证据。`bridge.mjs`在普通FS边界fixture核验真实Worker的源码关联、符号链接拒绝、原件变化以及模型期间源码改变；这些不是另一个HarmonyOS工程，也不能代替真实宿主操作。
 - `node validation/run.mjs knowledge-issues.mjs` 覆盖错误码候选、来源范围、原文保留及 Crash 知识接入；`knowledge.mjs` 校验全量资料哈希与原保留来源暴露标记，可导出可追溯问题目录。片段回归保留原文身份、位置映射与人工修复边界。
 - `node validation/run.mjs agent-runtime.mjs` 验证循环、补充、授权、跨进程锁、产物、压缩和恢复；`bridge.mjs --native` 使用真实 DevEco SDK 做 JVM→Node 协议往返。模型与进程替身用于协议故障注入，不能替代真实模型、外部Agent、原生UI或设备验收。

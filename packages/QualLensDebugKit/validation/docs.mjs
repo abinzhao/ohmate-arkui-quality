@@ -45,7 +45,12 @@ test('公共欠账独立计算说明和可编译示例，保留受控重导出�
   const run = await docs({ projectRoot: project, targetApi: 24, files: [
     snapshot(file, `/** 展示公开组件。 */
       @Component export struct Legacy { @Prop caption: string = 'seed'; build() { Text(this.caption) } }
-      @ComponentV2 export struct Required { @BuilderParam @Require content: () => void; build() { this.content() } }
+      @ComponentV2 export struct Required {
+        @BuilderParam @Require content: () => void;
+        @Param labelWidth: number = 144;
+        @Require @Param caption: string;
+        build() { Column() { this.content() }.width(this.labelWidth) }
+      }
       @ComponentV2 struct Private { build() { Text('internal') } }
       export function generic<T>(input: T): T { return input; }`),
     snapshot(entry, "export { Required as PublicSlot } from './Public';")
@@ -57,7 +62,10 @@ test('公共欠账独立计算说明和可编译示例，保留受控重导出�
   assert.ok(!rows.some(item => item.name === 'Private'));
   assert.ok(slot.entries.some(item => item.file === entry && item.name === 'PublicSlot'));
   assert.equal(slot.exampleStatus, 'unverified');
-  assert.match(run.data.examples.find(item => item.symbolId === slot.id).text, /content: this.sampleContent/);
+  const slotPage = run.data.examples.find(item => item.symbolId === slot.id).text;
+  assert.match(slotPage, /content: this.sampleContent/);
+  assert.match(slotPage, /caption: 'QualLens example'/);
+  assert.doesNotMatch(slotPage, /labelWidth:/, '让示例使用组件声明的 144vp 宽度');
   assert.equal(legacy.exampleStatus, 'unverified');
   assert.match(run.data.examples.find(item => item.symbolId === legacy.id).text, /\n@Component\nstruct/);
   const sample = run.data.examples.find(item => item.symbolId === slot.id);
@@ -757,28 +765,7 @@ if (process.argv.includes('--live-build')) test('real Hvigor build compiles ever
 if (process.argv.includes('--live-build') && projectAt < 0) test('真实 ArkTS 编译验证重导出、V1、必选插槽、尺寸和联合回调', async () => {
   const folder = path.join(project, 'entry/src/main/ets/components');
   const files = [
-    ['B3PublicContract.ets', `/** 旧版展示组件。 */
-@Component
-export struct B3LegacyLabel {
-  @Prop caption: string = 'B3';
-  build() { Text(this.caption) }
-}
-/** 带必选插槽的容器。 */
-@ComponentV2
-export struct B3RequiredSlot {
-  @BuilderParam @Require content: () => void;
-  @Param labelWidth: number = 144;
-  build() {
-    Column() { this.content() }
-      .width(this.labelWidth)
-  }
-}
-export type B3Value = number | string;
-/** 核对联合类型和回调契约。 */
-export function b3WithCallback(value: B3Value, respond: (size: number) => void): void {
-  respond(typeof value === 'number' ? value : value.length);
-}
-`],
+    ['B3PublicContract.ets', await fs.readFile(path.join(fixtureProject, 'validation/fixtures/B3PublicContract.ets.txt'), 'utf8')],
     ['B3PublicEntry.ets', "export { B3RequiredSlot as B3Slot } from './B3PublicContract';\n"]
   ];
   const owned = [];
@@ -789,19 +776,21 @@ export function b3WithCallback(value: B3Value, respond: (size: number) => void):
       owned.push([target, text]);
     }
     const run = await generate();
-    const ids = ['B3RequiredSlot', 'B3LegacyLabel', 'b3WithCallback'].map(name => {
+    const ids = ['B3RequiredSlot', 'B3LegacyLabel', 'b3WithCallback', 'B3RequiredLabel'].map(name => {
       const row = run.data.debt.rows.find(item => item.name === name);
       assert.ok(row && row.exampleStatus === 'unverified', JSON.stringify(row));
       return row.id;
     });
     assert.match(run.data.examples.find(item => item.symbolId === ids[0]).text, /import \{ B3Slot as Subject \}/);
+    assert.doesNotMatch(run.data.examples.find(item => item.symbolId === ids[0]).text, /labelWidth:/);
+    assert.match(run.data.examples.find(item => item.symbolId === ids[3]).text, /caption: 'QualLens example'/);
     const result = await compileHere(run, ids);
     if (result.exitCode !== 0) console.error(result.log.split('\n').filter(l => /ERROR|Error Message/.test(l)).slice(0, 35).join('\n'));
     assert.equal(result.exitCode, 0);
     const compilation = run.environment.exampleCompilation;
     assert.equal(compilation.sdk.status, 'observed');
-    assert.equal(compilation.examples.length, 3);
-    assert.deepEqual(run.data.debt.rows.filter(row => ids.includes(row.id)).map(row => row.exampleStatus), ['passed', 'passed', 'passed']);
+    assert.equal(compilation.examples.length, ids.length);
+    assert.deepEqual(ids.map(id => run.data.debt.rows.find(row => row.id === id)?.exampleStatus), ids.map(() => 'passed'));
     console.log(JSON.stringify({ scenario: 'b3-examples', sdk: compilation.sdk, ids, statuses: compilation.examples.map(e => e.status) }));
   } finally {
     for (const [file, text] of owned) {

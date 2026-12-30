@@ -1,0 +1,27 @@
+/** 旧版展示组件。 */
+@Component
+export struct B3LegacyLabel {
+  @Prop caption: string = 'B3';
+  build() { Text(this.caption) }
+}
+/** 展示调用方必须传入的标题。 */
+@ComponentV2
+export struct B3RequiredLabel {
+  @Require @Param caption: string;
+  build() { Text(this.caption) }
+}
+/** 带必选插槽的容器。 */
+@ComponentV2
+export struct B3RequiredSlot {
+  @BuilderParam @Require content: () => void;
+  @Param labelWidth: number = 144;
+  build() {
+    Column() { this.content() }
+      .width(this.labelWidth)
+  }
+}
+export type B3Value = number | string;
+/** 核对联合类型和回调契约。 */
+export function b3WithCallback(value: B3Value, respond: (size: number) => void): void {
+  respond(typeof value === 'number' ? value : value.length);
+}

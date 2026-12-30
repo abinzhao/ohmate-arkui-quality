@@ -233,11 +233,18 @@ let comparisonModel;
 const dockedExamples = new Map();
 const dockedExampleDir = path.join(project, 'entry/src/main/ets/quallens_examples');
 const fixtureLock = path.join(project, 'entry/oh-package-lock.json5');
+const contractFile = path.join(project, 'entry/src/main/ets/components/B3PublicContract.ets');
+let previewContract;
 let fixtureLockBefore;
 hostRun: try {
   if (pressureReport) await fs.writeFile(path.join(paths.output, 'scan-pressure-input.json'), JSON.stringify(await scanPressure(root, stage)));
   // DevEco 打开工程时就可能刷新锁文件；只走查工作台也须恢复原始字节。
   fixtureLockBefore = await fs.readFile(fixtureLock);
+  if (previewOnly) {
+    const source = await fs.readFile(new URL('./fixtures/B3PublicContract.ets.txt', import.meta.url));
+    await fs.writeFile(contractFile, source, { flag: 'wx' });
+    previewContract = source;
+  }
   if (freezeProofInputs.every(Boolean)) {
     for (const [index, name, maxBytes] of [[0, 'captured-freeze.log', 2 * 1024 * 1024], [1, 'captured-proof.json', 8192]]) {
       const input = freezeProofInputs[index], stat = await fs.lstat(input);
@@ -579,6 +586,10 @@ hostRun: try {
   if (fixtureLockBefore) {
     const current = await fs.readFile(fixtureLock);
     if (!current.equals(fixtureLockBefore)) await fs.writeFile(fixtureLock, fixtureLockBefore);
+  }
+  if (previewContract) {
+    if (!(await fs.readFile(contractFile)).equals(previewContract)) throw Error('HOST_PREVIEW_CONTRACT_CHANGED');
+    await fs.unlink(contractFile);
   }
   if (dockedOutputOnly) {
     if (dockedExamples.size) await fs.mkdir(dockedExampleDir, { recursive: true });

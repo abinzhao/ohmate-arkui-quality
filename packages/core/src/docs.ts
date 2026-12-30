@@ -347,6 +347,8 @@ function example(symbol: PublicSymbol, inputHash: string, definitions: DocsTypeI
         else if (!p.optional) unsupported.push(`${p.name}: 插槽签名 ${p.type || '未知'} 无安全示例`);
         continue;
       }
+      // 让组件自行应用声明的默认值，避免用通用样例值覆盖尺寸、文字等属性。
+      if (p.optional && p.defaultValue !== undefined) continue;
       const projectSample = sample(p.type);
       if (projectSample !== undefined) { args.push(`${p.name}: ${projectSample}`); continue; }
       if (p.optional) continue;
@@ -546,7 +548,7 @@ export async function docs(input: DocsInput): Promise<QualityRun> {
   }
   // 类型构造与页面关系还读取文档根外的源码；编译身份须绑定这些输入。
   const sourceInputs = allFiles.map(snapshot => [snapshot.file, snapshot.contentHash]);
-  const exampleVersion = 3;
+  const exampleVersion = 4;
   // IDE 修改戳和磁盘 mtime 不是文档内容；保留在 evidence 中，不用于跨宿主编译身份。
   const inputHash = stableHash({ sourceInputs, roots: input.roots ?? ['components', 'component', 'utils'], targetApi,
     configurationHash: input.configurationHash, configurationFiles: configurationInputs, scope: input.scope, locale, exampleVersion });
