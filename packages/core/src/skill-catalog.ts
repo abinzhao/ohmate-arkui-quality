@@ -48,9 +48,11 @@ export const SKILL_CATALOG: readonly SkillCatalogEntry[] = Object.freeze(raw.ski
   entry: skill.entry, files: Object.freeze([...skill.files]), ruleIds: Object.freeze([...skill.ruleIds])
 })));
 
-/** 生成目录所依据的知识快照 hash；用于把报告与技能版本绑定。 */
 export const COMMUNITY_SKILL_REVIEW = catalog.communityReview;
+/** 生成目录所依据的知识快照 hash；用于把报告与技能版本绑定。 */
 export const SKILL_SOURCE_REVISION: string = raw.sourceRevision;
+export const SKILL_PROVENANCE = { sourceRevision: SKILL_SOURCE_REVISION, communityReview: COMMUNITY_SKILL_REVIEW,
+  sourceReview: catalog.sourceReview };
 
 export function skillById(id: string): SkillCatalogEntry | undefined {
   return SKILL_CATALOG.find(skill => skill.id === id);

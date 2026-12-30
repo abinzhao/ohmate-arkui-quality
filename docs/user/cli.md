@@ -131,6 +131,7 @@ quallens report show <runId>
 quallens report compare <runId>
 quallens report archive --input run.json
 quallens skill inspect packages/QualLensDebugKit/validation/skills/gaps
+quallens skills list
 ```
 
 `scan`、`diagnose`、`deep` 和 `heavy` 分析可用 `--output` 保存已有报告，默认 JSON；`scan` 也支持 SARIF。单文件输出必须是工程内新路径，不能覆盖已有文件。`--output -` 只向 stdout 写一份报告，不能和 `--format` 同用。`ci` 的目录模式仍写入四份报告，`-` 模式需显式选 `json`、`sarif` 或 `junit`，退出码沿用质量门禁。输出或归档失败会保留原任务状态作为诊断信息。
@@ -140,6 +141,8 @@ quallens skill inspect packages/QualLensDebugKit/validation/skills/gaps
 `report archive` 把一份终态 QualityRun JSON 写入 `.quallens/runs/`，支持 scan、design-review、appgallery、preflight、governance 与 crash；不写入检查缓存。`report compare` 读取指定报告，与它之前最近一次完整且同身份的报告比较；scan 使用范围/产品/SDK/规则/配置身份，设计审阅、上架与发布前体检使用任务/范围/规则/配置身份。结果显示「新增」「仍存在」「本次未检出」；未检出不等于已复验修复。没有可比历史时退出 `2`，JSON 保留原因；归档缺失或损坏按输入错误处理。对比不会改写归档或 CI 门禁。
 
 `skill inspect <目录>` 只做 Skill 上架材料静态预检：核对清单、AgentCard、intents、AIGC 显式/隐式标识与安全材料缺口，并列出危险模式候选；不运行 Skill，也不判定审核通过。
+
+`skills list` 可离线查看全部技能及启用状态。固定快照的失效链接逐项给出替代文件或退役原因；来源路径大小写冲突单独标注。社区候选显示人工决策和适用范围。`--format json` 的 `sourceReview` 包含复核日期、原始引用与替代路径，`communityReview` 保留已登记的正反例。
 
 ### 5.1.1 问题基线与新增门禁
 

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { contentHash, CORE_VERSION, type QualityRun, type ToolDescriptor } from '@quallens/contracts';
-import { executeTask, finalizeTask, projectTaskReport, KnowledgeIndex, type KnowledgeAccess, SKILL_CATALOG, analyzeDiagnostics, crash,
+import { executeTask, finalizeTask, projectTaskReport, KnowledgeIndex, type KnowledgeAccess, SKILL_CATALOG, SKILL_PROVENANCE, analyzeDiagnostics, crash,
   queryFaultRules, queryAppGalleryRules, uiDesign,
   trendReport, type AppGalleryData, type UiDesignDocumentSpec, type UiDesignSpec } from '@quallens/core';
 import { redactValue } from '../providers/decision.js';
@@ -240,7 +240,7 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
   add('skill.list', '列出可用的运行时技能、启用状态与入口文件；技能只是指导，不授予权限', {}, [], async () => {
     const state = options.skills ?? { schemaVersion: 1 as const, revision: 0, mode: 'auto' as const, enabled: [], disabled: [] };
     const allow = state.mode === 'manual' ? new Set(state.enabled) : null, deny = new Set(state.disabled);
-    return { data: { mode: state.mode, revision: state.revision, skills: SKILL_CATALOG.map(skill => ({
+    return { data: { mode: state.mode, revision: state.revision, ...SKILL_PROVENANCE, skills: SKILL_CATALOG.map(skill => ({
       id: skill.id, name: skill.name, description: skill.description, category: skill.category,
       capability: skill.capability, tier: skill.tier, ruleIds: skill.ruleIds, entry: skill.entry, files: skill.files,
       enabled: state.mode !== 'off' && !deny.has(skill.id) && (state.mode !== 'manual' || allow!.has(skill.id)) })) } };

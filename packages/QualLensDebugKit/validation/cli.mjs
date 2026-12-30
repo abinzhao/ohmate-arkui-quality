@@ -143,6 +143,35 @@ async function environment(environmentOverrides = {}) {
   } };
 }
 
+test('离线技能清单区分来源路径冲突、普通失效链接和人工规则', async () => {
+  const env = await environment();
+  try {
+    const args = ['skills', 'list', '--project', env.root];
+    const json = await env.command([...args, '--format', 'json']);
+    assert.equal(json.code, 0, json.stderr);
+    const data = json.value.data;
+    assert.ok(data.sourceReview, '发行 CLI 需要给出固定快照的链接处置');
+    assert.equal(data.sourceReview.revision, data.sourceRevision);
+    const rows = Object.entries(data.sourceReview.dispositions);
+    const casing = rows.find(([key]) => key.endsWith(' -> ./mvvm-scenario-development_V2.md'));
+    assert.equal(casing?.[1].conflict, 'path-case');
+    assert.ok(casing[1].replacement.endsWith('/mvvm-scenario-development_v2.md'));
+    const retired = rows.find(([key]) => key.endsWith(' -> {url}'));
+    assert.equal(retired?.[1].status, 'retired');
+    assert.equal(retired[1].conflict, undefined);
+    assert.equal(data.sourceReview.teamRules.countsAsAutomatic, false);
+    const call = env.launch([...args, '--format', 'text']);
+    call.child.stdin.end();
+    const text = await call.done;
+    assert.equal(text.code, 0, text.stderr);
+    assert.match(text.stdout, /来源路径大小写冲突/);
+    assert.match(text.stdout, /mvvm-scenario-development_v2\.md/);
+    assert.match(text.stdout, /退役/);
+    assert.match(text.stdout, /团队规则.*人工/);
+    assert.ok(text.stdout.includes(data.skills.at(-1).id), '完整技能名单仍可查看');
+  } finally { await env.close(); }
+});
+
 test('standalone crash compare keeps rules offline and sends only an explicitly confirmed plan', async () => {
   const env = await environment();
   const requests = [];

@@ -6,7 +6,7 @@ import { contentHash, stableHash, validateRuntimeMessage, MAX_MESSAGE_BYTES, RUN
   SCAN_RESULT_MAX_BYTES, SCAN_RESULT_PART_BYTES,
   type RuntimeMessage, type AgentPhase, type RunStatus, type TextSnapshot, type QualityRun,
   type CrashReviewSendPlan } from '@quallens/contracts';
-import { KnowledgeIndex, LazyKnowledgeIndex, SKILL_CATALOG, redact, appGalleryMarkdown, appGalleryChecklist, appGalleryNotes, queryAppGalleryRules, sarif, verifyAppGalleryInputs,
+import { KnowledgeIndex, LazyKnowledgeIndex, SKILL_CATALOG, SKILL_PROVENANCE, redact, appGalleryMarkdown, appGalleryChecklist, appGalleryNotes, queryAppGalleryRules, sarif, verifyAppGalleryInputs,
   compareArchivedScan, resolveQualityScope, trendReport, previewNativeComponent, stageNativeComponent, readManagedArtifact,
   discoverFiles, executeTask, type DocsData, type AppGalleryCheckInput, type ManagedArtifact, type NativeComponentTemplate } from '@quallens/core';
 import { createAgentModel, configurationRequest, modelSnapshot, probeModel, listProviderModels, validateProvider,
@@ -291,7 +291,7 @@ else {
         if (Object.keys(payload).length !== 1) throw Error('RUNTIME_ARGUMENT');
         const state = await new SkillStore(process.cwd()).read();
         const allow = state.mode === 'manual' ? new Set(state.enabled) : null, deny = new Set(state.disabled);
-        finish(task, { payload: { state, skills: SKILL_CATALOG.map(skill => ({ id: skill.id, name: skill.name,
+        finish(task, { payload: { state, ...SKILL_PROVENANCE, skills: SKILL_CATALOG.map(skill => ({ id: skill.id, name: skill.name,
           category: skill.category, description: skill.description,
           enabled: state.mode !== 'off' && !deny.has(skill.id) && (state.mode !== 'manual' || allow!.has(skill.id)) })) } });
       } else if (payload.operation === 'skills.apply') {

@@ -1,4 +1,4 @@
-import { SKILL_CATALOG, SKILL_SOURCE_REVISION, COMMUNITY_SKILL_REVIEW } from '@quallens/core';
+import { SKILL_CATALOG, SKILL_PROVENANCE } from '@quallens/core';
 import { SkillStore } from '@quallens/agent-runtime';
 import type { Command } from './arguments.js';
 import type { CliHost } from './host.js';
@@ -9,7 +9,7 @@ export async function skillsCommand(command: Command, host: CliHost): Promise<Cl
   const store = new SkillStore(host.root), state = await store.read();
   if (command.name === 'skills list') {
     const allow = state.mode === 'manual' ? new Set(state.enabled) : null, deny = new Set(state.disabled);
-    return outcome({ state, sourceRevision: SKILL_SOURCE_REVISION, communityReview: COMMUNITY_SKILL_REVIEW, skills: SKILL_CATALOG.map(skill => ({ id: skill.id, name: skill.name,
+    return outcome({ state, ...SKILL_PROVENANCE, skills: SKILL_CATALOG.map(skill => ({ id: skill.id, name: skill.name,
       category: skill.category, capability: skill.capability, tier: skill.tier, ruleIds: skill.ruleIds,
       description: skill.description,
       enabled: state.mode !== 'off' && !deny.has(skill.id) && (state.mode !== 'manual' || allow!.has(skill.id)) })) });

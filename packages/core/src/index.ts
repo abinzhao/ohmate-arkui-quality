@@ -69,7 +69,7 @@ export type { NativeMemAnalysis, NativeMemEntry, NativeMemCategory, NativeMemCom
 export { analysisInputName, AnalysisInputs } from './deep/input.js';
 export { KnowledgeIndex, type KnowledgeHit, type KnowledgeAccess } from './knowledge.js';
 export { LazyKnowledgeIndex } from './lazy-knowledge.js';
-export { SKILL_CATALOG, SKILL_SOURCE_REVISION, COMMUNITY_SKILL_REVIEW, skillById, type SkillCatalogEntry, type SkillCapability,
+export { SKILL_CATALOG, SKILL_SOURCE_REVISION, COMMUNITY_SKILL_REVIEW, SKILL_PROVENANCE, skillById, type SkillCatalogEntry, type SkillCapability,
   type SkillCategory, type SkillTier } from './skill-catalog.js';
 export { buildKnowledgeSearch, packKnowledgeSearch, openColumnarSearch, validateColumnarSearch, COLUMNAR_ENCODING,
   RecordPostings, ColumnarPostings, type PostingLookup, type ColumnarKnowledgeSearch } from './knowledge-search.js';

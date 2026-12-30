@@ -21,14 +21,16 @@ const sourceTexts = await Promise.all(sourceFiles.map(file => fs.readFile(file, 
 const errors = [];
 const known = new Set(selection.knownDanglingLinks ?? []);
 const seenDangling = new Set();
+const review = selection.linkReview;
+const { communityReview, ...sourceReview } = review ?? {};
 
 if (catalog.schemaVersion !== 'quallens.skills-catalog/1.0' || sources.schemaVersion !== 'quallens.skills-sources/1.0')
   errors.push('schema 版本不匹配');
 if (catalog.sourceRevision !== sources.revision) errors.push('catalog 与 SOURCES 的 revision 不一致');
 
-if (JSON.stringify(catalog.communityReview) !== JSON.stringify(selection.linkReview?.communityReview))
+if (JSON.stringify(catalog.communityReview) !== JSON.stringify(communityReview))
   errors.push('社区来源对照尚未生成到离线目录');
-for (const item of selection.linkReview?.communityReview?.decisions ?? []) {
+for (const item of communityReview?.decisions ?? []) {
   if (item.localSkill && !catalog.skills.some(skill => skill.id === item.localSkill)) errors.push('社区对照技能不存在');
   if (![item.target, item.decision, item.license, item.positive, item.negative].every(x => typeof x === 'string' && x.trim()))
     errors.push('社区对照缺少适用范围、许可、决策或正反例');
@@ -101,18 +103,26 @@ for (const name of onDisk.filter(file => file.endsWith('.md'))) {
   }
 }
 for (const key of known) if (!seenDangling.has(key)) errors.push(`登记的死链已消失，请更新 selection.json：${key}`);
-const review = selection.linkReview;
+if (JSON.stringify(catalog.sourceReview) !== JSON.stringify(sourceReview)) errors.push('来源链接处置尚未同步到发行目录');
+if (review?.teamRules?.classification !== 'procedure' || review.teamRules.detector !== null || review.teamRules.countsAsAutomatic !== false)
+  errors.push('团队人工规则分类与自动检测边界不符');
 if (review?.revision !== sources.revision || !/^\d{4}-\d\d-\d\d$/.test(review?.reviewedOn ?? '') || !review?.scope)
   errors.push('技能快照已变化或缺少适用范围、复核日期，请复核所有断链处置');
 for (const key of new Set([...known, ...Object.keys(review?.dispositions ?? {})])) {
   const row = review?.dispositions?.[key];
   if (!known.has(key) || !row?.reason || !(row.status === 'retired' && !row.replacement ||
     row.status === 'alternative' && onDisk.includes(row.replacement))) errors.push('断链处置缺失或替代文件不可用：' + key);
+  if (row?.conflict !== undefined) {
+    const [file, reference] = key.split(' -> ');
+    const original = path.posix.join(path.posix.dirname(file), reference ?? '');
+    if (row.conflict !== 'path-case' || row.status !== 'alternative' || original === row.replacement ||
+      original.toLowerCase() !== row.replacement?.toLowerCase()) errors.push('来源路径大小写冲突与实际替代路径不符：' + key);
+  }
 }
 
 if (errors.length) throw Error(`SKILL_CHECK\n${[...new Set(errors)].slice(0, 40).join('\n')}`);
 if (process.argv.includes('--validity')) console.log(JSON.stringify({ reviewedOn: review.reviewedOn, source: sources.source,
   revision: review.revision, scope: review.scope, links: review.dispositions,
-  teamRules: { classification: 'procedure', detector: null, countsAsAutomatic: false, limit: 100 } }, null, 2));
+  teamRules: review.teamRules }, null, 2));
 else console.log(`技能检查通过：${catalogued.size} 个技能，${onDisk.length} 个文件，` +
   `${catalog.skills.reduce((sum, skill) => sum + skill.ruleIds.length, 0)} 条规则绑定，${bound} 条技能依据，${known.size} 条上游已知死链`);

@@ -4,7 +4,7 @@ import { CRASH_COMPARE_SCHEMA, CRASH_REVIEW_REPORT_SCHEMA, CRASH_REVIEW_SEND_SCH
   type CrashComparisonReport, type CrashReviewSendPlan, type Finding } from '@quallens/contracts';
 import type { CliResult } from './io.js';
 import { findRun } from './report.js';
-import type { CrashData, ProjectContext } from '@quallens/core';
+import type { CrashData, ProjectContext, SKILL_PROVENANCE } from '@quallens/core';
 
 function faultGuidance(lines: string[], data?: Pick<CrashData, 'assurance' | 'location' | 'repairPlan'>) {
   if (!data?.location || !data.repairPlan) return;
@@ -35,7 +35,7 @@ const titles: Record<string, string> = {
   environment: '诊断环境', rules: '故障规则', heavy: '重型分析', deep: '深度分析', govern: '质量治理', appgallery: '上架审核',
   'design preview': '设计审阅', 'design generate': 'UI 设计', 'design brief': 'UI 需求评估', 'design component': 'ArkUI 组件生成',
   preflight: '发布前体检',
-  design: '设计审阅', assets: '发布素材', 'skill inspect': 'Skill 审核预检'
+  design: '设计审阅', assets: '发布素材', 'skill inspect': 'Skill 审核预检', 'skills list': '技能目录'
 };
 function titleOf(command: string): string {
   // 子命令未单列时回落到父命令标题，避免终端输出退回原始命令名。
@@ -186,6 +186,26 @@ function doctor(lines: string[], data: unknown): boolean {
   if (Array.isArray(missing) && missing.length) lines.push(`缺失：${missing.join('；')}`);
   return true;
 }
+function skillList(lines: string[], data: unknown): boolean {
+  const list = data as (typeof SKILL_PROVENANCE & { skills: { id: string; enabled: boolean }[] }) | null;
+  if (!list?.sourceReview?.dispositions || !Array.isArray(list.skills)) return false;
+  lines.push(`固定快照：${terminalText(list.sourceRevision)} · 复核日期 ${terminalText(list.sourceReview.reviewedOn)}`);
+  const links = Object.entries(list.sourceReview.dispositions);
+  lines.push(`失效链接：${links.length} 项`);
+  for (const [reference, row] of links) {
+    const label = row.status === 'retired' ? '退役' : '替代';
+    const conflict = 'conflict' in row && row.conflict === 'path-case' ? ' · 来源路径大小写冲突' : '';
+    lines.push(`  [${label}${conflict}] ${terminalText(reference)}`, `    ${terminalText(row.reason)}`);
+    if ('replacement' in row) lines.push(`    可查：${terminalText(row.replacement)}`);
+  }
+  for (const item of list.communityReview.decisions)
+    lines.push(`社区对照：${terminalText(item.capability)} · ${terminalText(item.decision)} · ${terminalText(item.target)}`);
+  if (list.sourceReview.teamRules.countsAsAutomatic === false) lines.push('团队规则：人工核对，不计入自动检测。');
+  lines.push(`技能（${list.skills.length}）：`);
+  for (const skill of list.skills) lines.push(`  ${skill.enabled ? '已启用' : '未启用'} · ${terminalText(skill.id)}`);
+  return true;
+}
+
 function catalog(lines: string[], data: unknown): boolean {
   const items = find(data, 'items');
   if (!Array.isArray(items) || !items.length) return false;
@@ -569,6 +589,8 @@ export function renderText(command: string, result: CliResult, version: string):
     for (const row of context.debugKitSupport ?? []) lines.push(`${row.range}：${row.zh}`);
   } else if (command === 'doctor' && doctor(lines, result.data)) {
     // 环境检查已有分区。
+  } else if (command === 'skills list' && skillList(lines, result.data)) {
+    // 显示离线快照中实际记录的链接处置和技能开关。
   } else if (command.startsWith('docs ') && catalog(lines, result.data)) {
     // 目录/检索结果。
   } else {

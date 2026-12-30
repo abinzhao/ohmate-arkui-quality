@@ -99,13 +99,25 @@ export class DevecoMcpClient {
     if (initialized.result.protocolVersion !== '2024-11-05') throw Error('MCP_PROTOCOL_VERSION');
     this.serverInfo = (initialized.result.serverInfo as Record<string, unknown> | undefined) ?? null;
     this.write({ jsonrpc: '2.0', method: 'notifications/initialized' });
-    const listed = await this.request('tools/list', {}, signal, 15000);
-    const tools = (listed.result?.tools as Array<Record<string, unknown>> | undefined) ?? [];
-    this.tools.splice(0, this.tools.length, ...tools
-      .map(tool => ({ name: String(tool.name ?? ''), description: String(tool.description ?? '') }))
-      .filter(tool => tool.name));
-    if (!this.tools.length) throw Error('MCP_TOOLS_EMPTY');
+    await this.refreshTools(signal);
     this.touchIdle();
+  }
+
+  private async refreshTools(signal: AbortSignal): Promise<void> {
+    const advertised = new Map<string, McpToolDescriptor>(), seen = new Set<string>();
+    let cursor: string | undefined;
+    do {
+      const page = await this.request('tools/list', cursor ? { cursor } : {}, signal, 15000);
+      if (page.error || !Array.isArray(page.result?.tools)) throw Error('MCP_TOOLS_UNAVAILABLE');
+      for (const tool of page.result.tools) if (tool && typeof tool.name === 'string' && tool.name)
+        advertised.set(tool.name, { name: tool.name, description: String(tool.description ?? '') });
+      const next = page.result.nextCursor;
+      if (next === undefined || next === null || next === '') break;
+      if (typeof next !== 'string' || seen.has(next) || seen.size >= 32) throw Error('MCP_TOOLS_CURSOR');
+      seen.add(next); cursor = next;
+    } while (cursor);
+    if (!advertised.size) throw Error('MCP_TOOLS_EMPTY');
+    this.tools.splice(0, this.tools.length, ...advertised.values());
   }
 
   private receive(text: string): void {
@@ -183,6 +195,12 @@ export class DevecoMcpClient {
       return { status: 'unavailable', tool, error: String(error).slice(0, 500), durationMs: performance.now() - started };
     }
     try {
+      // 共享符号服务可能省略重启能力；发起恢复前重新读取本次服务实际登记的目录。
+      if (tool === 'restart') {
+        await this.refreshTools(signal);
+        if (!this.tools.some(entry => entry.name === tool))
+          return { status: 'unavailable', tool, error: 'MCP_TOOL_NOT_REGISTERED: restart', durationMs: performance.now() - started };
+      }
       const response = await this.request('tools/call', { name: tool, arguments: args }, signal, timeoutMs);
       this.touchIdle();
       const durationMs = performance.now() - started;

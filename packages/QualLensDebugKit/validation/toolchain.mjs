@@ -58,12 +58,12 @@ test('符号 MCP 完成握手后列工具，根目录可往返，全切点 UTF-8
   const server = path.join(root, 'symbol.mjs');
   const fixture = [
     "import {createInterface} from 'node:readline'; import {fileURLToPath} from 'node:url';",
-    "let ready=false, roots, uri, listId; const send=(id,result)=>process.stdout.write(JSON.stringify({jsonrpc:'2.0',id,result})+'\\n');",
+    "const paged=false; let ready=false, roots, uri, listId; const send=(id,result)=>process.stdout.write(JSON.stringify({jsonrpc:'2.0',id,result})+'\\n');",
     "createInterface({input:process.stdin}).on('line',line=>{const m=JSON.parse(line);",
     "if(m.method==='initialize'){uri=m.params.rootUri;if(uri!==m.params.workspaceFolders[0].uri)process.exit(2);send(m.id,{protocolVersion:'2024-11-05',serverInfo:{name:'test'}});}",
     "else if(m.method==='notifications/initialized'){ready=m.id===undefined;}",
-    "else if(m.method==='tools/list'){if(!ready)process.exit(3);listId=m.id;process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:900,method:'roots/list'})+'\\n');}",
-    "else if(m.id===900){roots=m.result.roots[0].uri;send(listId,{tools:[{name:'definition'}]});}",
+    "else if(m.method==='tools/list'){if(!ready)process.exit(3);if(m.params.cursor==='optional'){send(m.id,{tools:[{name:'restart'}]});return;}listId=m.id;process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:900,method:'roots/list'})+'\\n');}",
+    "else if(m.id===900){roots=m.result.roots[0].uri;send(listId,{tools:[{name:'definition'}],...(paged?{nextCursor:'optional'}:{})});}",
     "else if(m.method==='tools/call'){const text='é中文😀';const value=JSON.stringify({text,root:fileURLToPath(uri),env:process.env.PROJECT_PATH,roots});",
     "const raw=Buffer.from(JSON.stringify({jsonrpc:'2.0',id:m.id,result:{content:[{type:'text',text:value}]}})+'\\n');",
     "const cut=raw.indexOf(Buffer.from(text))+m.params.arguments.cut; process.stdout.write(raw.subarray(0,cut));setTimeout(()=>process.stdout.write(raw.subarray(cut)),8);}});"
@@ -72,12 +72,19 @@ test('符号 MCP 完成握手后列工具，根目录可往返，全切点 UTF-8
   const make = () => new DevecoMcpClient({environment:()=>({})},{identity:'test',tools:{cli:{realPath:server},node:{realPath:process.execPath}}},root);
   const client=make();
   try {
+    const absent = await client.call('restart', {cut:0}, signal());
+    assert.equal(absent.status, 'unavailable', '不能向只登记了 definition 的服务发送重启请求');
+    assert.equal(absent.error, 'MCP_TOOL_NOT_REGISTERED: restart');
     for (let cut=0;cut<=Buffer.byteLength('é中文😀');cut++) {
       const response=await client.call('definition',{cut},signal());
       assert.equal(response.status,'completed',response.error);
       assert.deepEqual(response.value,{text:'é中文😀',root,env:root,roots:pathToFileURL(root).href});
     }
   } finally {await client.close();}
+  await fs.writeFile(server, fixture.replace('const paged=false', 'const paged=true'));
+  const registered = make();
+  try { assert.equal((await registered.call('restart', {cut:0}, signal())).status, 'completed'); }
+  finally { await registered.close(); }
   await fs.writeFile(server,fixture.replace('2024-11-05','unrecognized'));
   const invalid=make();
   try {assert.match((await invalid.call('definition',{},signal())).error,/MCP_PROTOCOL_VERSION/);}
