@@ -9,7 +9,7 @@ import { inspectMatrix, sha256, CAPABILITIES, readLocal, renderMatrix, inspectIn
 import { auditReview, reviewTruthHash, reviewerMessage, verifyReviewerSignature } from '../../../scripts/independent-review.mjs';
 import * as status from '../../../scripts/acceptance-status.mjs';
 import * as release from '../../../scripts/release-preparation.mjs';
-import { DEMO_BUNDLE, DEVICE_CANDIDATE_SCHEMA, deviceHapIdentity, deviceSwitchSteps } from '../../../scripts/device-evidence.mjs';
+import { DEMO_BUNDLE, DEVICE_CANDIDATE_SCHEMA, deviceHapIdentity, deviceSwitchSteps, sameFixtureOhpmLock } from '../../../scripts/device-evidence.mjs';
 import { zipBuffer } from '../../../scripts/zip-archive.mjs';
 const digest = sha256('product-source'), suiteHash = sha256('suite');
 function manifest() {
@@ -25,6 +25,29 @@ function withRoot(action) {
   try { fs.writeFileSync(path.join(root, 'entry.ts'), 'export const a=1;'); fs.writeFileSync(path.join(root, 'evidence.json'), '{"status":"passed"}'); return action(root); }
   finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
+
+test('候选构建只容许 OHPM 增删本地包的布尔记账字段', () => {
+  const local = { version: '0.8.7-rc.1', resolved: '../debugkit', registryType: 'local', addonSdk: false };
+  const lock = pkg => Buffer.from(JSON.stringify({ lockfileVersion: 3,
+    specifiers: { '@quallens/debug-kit@../debugkit': '@quallens/debug-kit@../debugkit' },
+    packages: { '@quallens/debug-kit@../debugkit': pkg } }, null, 2));
+  const source = lock(local);
+  const synchronized = lock({ ...local, maskedByOverrideDependencyMap: true });
+  assert.equal(sameFixtureOhpmLock(source, synchronized), true);
+  assert.equal(sameFixtureOhpmLock(synchronized, source), true);
+  assert.equal(sameFixtureOhpmLock(source, lock({ ...local, version: '0.8.8', maskedByOverrideDependencyMap: true })), false);
+  assert.equal(sameFixtureOhpmLock(source, lock({ ...local, resolved: '../other', maskedByOverrideDependencyMap: true })), false);
+  assert.equal(sameFixtureOhpmLock(source, lock({ ...local, maskedByOverrideDependencyMap: 'true' })), false);
+});
+
+test('非本地包的记账字段和无效锁文件都不能豁免依赖身份核对', () => {
+  const remote = { registryType: 'ohpm', version: '1.0.0', integrity: '固定校验值' };
+  const lock = pkg => Buffer.from(JSON.stringify({ lockfileVersion: 2, packages: { 'remote@1.0.0': pkg } }));
+  assert.equal(sameFixtureOhpmLock(lock(remote), lock({ ...remote, maskedByOverrideDependencyMap: true })), false);
+  assert.equal(sameFixtureOhpmLock(lock(remote), Buffer.from('{"lockfileVersion":2,"packages":[]}')), false);
+  assert.equal(sameFixtureOhpmLock(lock(remote), Buffer.from('{invalid')), false);
+});
+
 test('matrix validity is distinct from independent or overall acceptance', () => withRoot(root => {
   const report = inspectMatrix(root, manifest(), { sha256: digest, files: 1 });
   assert.equal(report.matrixValid, true); assert.equal(report.exits.capabilityMatrix, 'passed');

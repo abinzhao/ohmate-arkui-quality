@@ -1,5 +1,6 @@
 import { finishHostSoak, hostSoak } from '../../../scripts/host-soak.mjs';
 import { validationEvidence, validationHostLease } from '../../../scripts/validation-evidence.mjs';
+import { sameFixtureOhpmLock } from '../../../scripts/device-evidence.mjs';
 import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
@@ -233,15 +234,6 @@ const dockedExamples = new Map();
 const dockedExampleDir = path.join(project, 'entry/src/main/ets/quallens_examples');
 const fixtureLock = path.join(project, 'entry/oh-package-lock.json5');
 let fixtureLockBefore;
-function lockWithoutLocalBookkeeping(bytes) {
-  const lock = JSON.parse(bytes.toString('utf8'));
-  if (![2, 3].includes(lock.lockfileVersion) || !lock.packages || Array.isArray(lock.packages))
-    throw Error('HOST_REPORT_LOCK_SHAPE');
-  for (const pkg of Object.values(lock.packages))
-    if (pkg.registryType === 'local' && typeof pkg.maskedByOverrideDependencyMap === 'boolean')
-      delete pkg.maskedByOverrideDependencyMap;
-  return JSON.stringify(lock);
-}
 hostRun: try {
   if (pressureReport) await fs.writeFile(path.join(paths.output, 'scan-pressure-input.json'), JSON.stringify(await scanPressure(root, stage)));
   // DevEco 打开工程时就可能刷新锁文件；只走查工作台也须恢复原始字节。
@@ -360,7 +352,7 @@ hostRun: try {
     const restored = !synced.equals(fixtureLockBefore);
     if (restored) {
       // 本地包记账位可被 IDE 增删。只还原已知等价的原字节，真实依赖变化直接阻断采样。
-      if (lockWithoutLocalBookkeeping(synced) !== lockWithoutLocalBookkeeping(fixtureLockBefore))
+      if (!sameFixtureOhpmLock(fixtureLockBefore, synced))
         throw Error('HOST_REPORT_SYNC_CHANGED_DEPENDENCIES');
       await fs.writeFile(fixtureLock, fixtureLockBefore);
     }

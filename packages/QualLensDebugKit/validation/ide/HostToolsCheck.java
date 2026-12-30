@@ -764,7 +764,7 @@ public class HostToolsCheck {
         var loadedModels = ((CompletableFuture<?>) serviceForModels.getClass().getMethod("refreshPreferences").invoke(serviceForModels)).get(20, TimeUnit.SECONDS);
         var modelOptionsClass = loadedModels.getClass();
         var originalModels = modelOptionsClass.getMethod("detached").invoke(loadedModels);
-        int originalModelCount = ((java.util.List<?>) modelOptionsClass.getMethod("getModels").invoke(originalModels)).size();
+        Throwable primaryModelFailure = null;
         try {
         settings();
         ui(() -> { ((JTabbedPane) named(root(), "quallens.settings-tabs", true)).setSelectedIndex(2); return null; });
@@ -862,6 +862,8 @@ public class HostToolsCheck {
         try {
             ui(() -> {
                 var dialog = modelDialog();
+                // 回环 HTTP 夹具走本地协议；远端协议仍要求 HTTPS。
+                ((JComboBox<?>) named(dialog, "quallens.settings-model-protocol", false)).setSelectedItem("local");
                 ((JTextField) named(dialog, "quallens.settings-endpoint", true)).setText(
                     "http://127.0.0.1:" + probeServer.getAddress().getPort() + "/v1");
                 ((JButton) named(dialog, "quallens.settings-model-probe", true)).doClick(0); return null;
@@ -886,7 +888,8 @@ public class HostToolsCheck {
             ui(() -> { ((JButton) named(modelDialog(), "quallens.settings-model-probe", true)).doClick(0); return null; });
             awaitFor("HTTP failure is displayed as failure", 20, () -> {
                 var status = (JTextArea) named(modelDialog(), "quallens.settings-model-probe-status", true);
-                return status != null && status.getText().contains("MODEL_HTTP: 401") &&
+                return status != null && (status.getText().contains("Authentication rejected") ||
+                    status.getText().contains("服务拒绝认证")) &&
                     !status.getText().contains("Connected") && !status.getText().contains("连接成功");
             });
             check(probes.get() == 2, "HTTP failures do not retry");
@@ -911,15 +914,40 @@ public class HostToolsCheck {
         }), "model dialog commits the actual validated model and context window");
         screenshot("model-catalog");
         passed.add("memory/models: convention provenance, source search, candidate page, shared provider dropdown, cancel preserves config, wheel scrolling, single modal probe, saved model capabilities");
+        } catch (Exception | Error failure) {
+            primaryModelFailure = failure;
+            throw failure;
         } finally {
-            var currentModels = ((CompletableFuture<?>) serviceForModels.getClass().getMethod("refreshPreferences").invoke(serviceForModels)).get(20, TimeUnit.SECONDS);
-            modelOptionsClass.getMethod("setRevision", long.class).invoke(originalModels, modelOptionsClass.getMethod("getRevision").invoke(currentModels));
-            modelOptionsClass.getMethod("setShared", com.google.gson.JsonObject.class).invoke(originalModels, modelOptionsClass.getMethod("getShared").invoke(currentModels));
-            ((CompletableFuture<?>) serviceForModels.getClass().getMethod("updatePreferences", modelOptionsClass).invoke(serviceForModels, originalModels)).get(20, TimeUnit.SECONDS);
-            var restoredModels = ((CompletableFuture<?>) serviceForModels.getClass().getMethod("refreshPreferences").invoke(serviceForModels)).get(20, TimeUnit.SECONDS);
-            check(((java.util.List<?>) modelOptionsClass.getMethod("getModels").invoke(restoredModels)).size() == originalModelCount,
-                "model UI fixture restores its baseline count after each round");
+            try {
+                // 先关闭失败时仍打开的模态框，设置刷新才能在宿主线程完成。
+                if (primaryModelFailure != null) ui(() -> {
+                    var dialog = modelDialog();
+                    if (dialog != null) ((JButton) named(dialog, "quallens.settings-dialog-cancel", false)).doClick(0);
+                    return null;
+                });
+                var currentModels = ((CompletableFuture<?>) serviceForModels.getClass().getMethod("refreshPreferences").invoke(serviceForModels)).get(20, TimeUnit.SECONDS);
+                saveFixtureModels(serviceForModels, originalModels, currentModels);
+                var restoredModels = ((CompletableFuture<?>) serviceForModels.getClass().getMethod("refreshPreferences").invoke(serviceForModels)).get(20, TimeUnit.SECONDS);
+                var getModels = modelOptionsClass.getMethod("getModels");
+                var getActive = modelOptionsClass.getMethod("getActiveModelId");
+                check(getModels.invoke(restoredModels).equals(getModels.invoke(originalModels)) &&
+                    getActive.invoke(restoredModels).equals(getActive.invoke(originalModels)),
+                    "model UI fixture restores its baseline entries and default after each round");
+            } catch (Exception | Error cleanup) {
+                if (primaryModelFailure == null) throw cleanup;
+                if (cleanup != primaryModelFailure) primaryModelFailure.addSuppressed(cleanup);
+            }
         }
+    }
+    /** 模型表独立于工程配置；夹具也使用模型事务，并带上当前模型版本。 */
+    private static void saveFixtureModels(Object service, Object draft, Object current) throws Exception {
+        var optionsClass = draft.getClass();
+        var revision = optionsClass.getMethod("getModelRevision").invoke(current);
+        optionsClass.getMethod("setModelRevision", long.class).invoke(draft, revision);
+        var codec = hostClass("io.quallens.service.AgentConfigCodec");
+        var payload = codec.getMethod("modelSettingsSave", optionsClass).invoke(codec.getField("INSTANCE").get(null), draft);
+        ((CompletableFuture<?>) service.getClass().getMethod("modelSettings", com.google.gson.JsonObject.class, char[].class)
+            .invoke(service, payload, null)).get(20, TimeUnit.SECONDS);
     }
     private static void screenshot(String name) throws Exception {
         screenshot(root(), name);
@@ -1209,11 +1237,12 @@ public class HostToolsCheck {
     /** 标题入口、默认首条正文与宿主唯一选项菜单均在当前包的真实宿主验证。 */
     private static void entryPoints() throws Exception {
         knowledgeEntry();
-        awaitFor("documents title action", 30,
-            () -> title(((com.intellij.openapi.wm.ex.ToolWindowEx) window).getDecorator(), "quallens.open-documents") != null);
-        ui(() -> {
+        // 主题恢复后标题栏动作异步刷新；同一次 EDT 操作确认可点击再触发。
+        awaitFor("enabled documents title action", 30, () -> {
             var button = title(((com.intellij.openapi.wm.ex.ToolWindowEx) window).getDecorator(), "quallens.open-documents");
-            mouse(button, new Point(button.getWidth() / 2, button.getHeight() / 2)); return null;
+            if (button == null || !button.isShowing() || !button.isEnabled()) return false;
+            mouse(button, new Point(button.getWidth() / 2, button.getHeight() / 2));
+            return true;
         });
         awaitFor("component usage page", 30, () -> named(root(), "quallens.docs-scroll", true) != null);
         var docsPanel = ui(() -> visiblePage("quallens.docs-scroll"));
@@ -5494,8 +5523,12 @@ public class HostToolsCheck {
         screenshot("appgallery-result");
         for (String format : new String[]{"json", "md", "sarif", "checklist"}) {
             var target = outputPath.resolve("review." + format);
-            service.getClass().getMethod("exportResult", com.google.gson.JsonObject.class, Path.class, String.class)
-                .invoke(service, reviewRun.deepCopy(), target, format);
+            kotlin.jvm.functions.Function1<Path, kotlin.Unit> validateTarget = file -> {
+                check(target.equals(file), "review export must stay in the isolated output: " + format);
+                return kotlin.Unit.INSTANCE;
+            };
+            service.getClass().getMethod("exportResult", com.google.gson.JsonObject.class, Path.class, String.class,
+                kotlin.jvm.functions.Function1.class).invoke(service, reviewRun.deepCopy(), target, format, validateTarget);
             awaitFor("review export " + format, 120, () -> {
                 try { return Files.isRegularFile(target) && Files.size(target) > 100; }
                 catch (java.io.IOException error) { return false; }
@@ -5562,11 +5595,13 @@ public class HostToolsCheck {
             }
         });
         server.start();
+        Throwable primaryReviewFailure = null;
         try {
             var models = (java.util.List<Object>) optionsClass.getMethod("getModels").invoke(local);
             var modelClass = Class.forName("io.quallens.service.QualLensPreferences$ModelOptions", true, root().getClass().getClassLoader());
             var fixture = modelClass.getConstructor(String.class, String.class, String.class, String.class).newInstance(
                 "host-appgallery", "LocalFixture", "http://127.0.0.1:" + server.getAddress().getPort() + "/v1", "fixture");
+            modelClass.getMethod("setType", String.class).invoke(fixture, "local");
             modelClass.getMethod("setTools", Boolean.class).invoke(fixture, false);
             modelClass.getMethod("setReasoningCapability", Boolean.class).invoke(fixture, true);
             modelClass.getMethod("setReasoning", String.class).invoke(fixture, "low");
@@ -5582,7 +5617,9 @@ public class HostToolsCheck {
                 .newInstance("host-memory-rule", "核对工程证据", "先核对鸿蒙工程证据", true, false));
             optionsClass.getMethod("setMemory", String.class).invoke(local, "偏好先给结论、再列证据");
             optionsClass.getMethod("setMemoryEnabled", boolean.class).invoke(local, true);
-            ((CompletableFuture<?>) service.getClass().getMethod("updatePreferences", optionsClass).invoke(service, local)).get(20, TimeUnit.SECONDS);
+            var configured = ((CompletableFuture<?>) service.getClass().getMethod("updatePreferences", optionsClass)
+                .invoke(service, local)).get(20, TimeUnit.SECONDS);
+            saveFixtureModels(service, local, configured);
             ui(() -> {
                 controller.getClass().getMethod("updateSetting", String.class, boolean.class).invoke(controller, "aiAssist", false);
                 controller.getClass().getMethod("newTask").invoke(controller);
@@ -5677,6 +5714,16 @@ public class HostToolsCheck {
             });
             ui(() -> { composerCommand(controller).setText("新的草稿"); return null; });
             click("quallens.execute");
+            awaitFor("background turn leaves an actionable prompt and keeps the draft", 10, () -> {
+                var prompt = (JTextArea) named(root(), "quallens.command-error", true);
+                if (prompt == null) return false;
+                try {
+                    return (prompt.getText().contains("草稿已保留") || prompt.getText().contains("Your draft is retained")) &&
+                        stateTask(state) == reviewTask && composerCommand(controller).getText().equals("新的草稿");
+                } catch (Exception error) { throw new AssertionError(error); }
+            });
+            check(calls.get() == 1, "the background guard must not send an extra model request");
+            click("quallens.background-task");
             await("background agent recovered before new turn", () -> {
                 // 谓词本身已在 EDT 执行，不能再调用 ui() 嵌套等待。
                 try { return state.getClass().getMethod("getSelectedTask").invoke(state) == chat; }
@@ -5783,13 +5830,22 @@ public class HostToolsCheck {
                 .anyMatch(e -> e.has("excerpt") && e.get("excerpt").getAsString().length() <= 1600 && e.has("contentHash")),
                 "AI receives bounded candidate text with input identity");
             passed.add("appgallery-ai: explicit opt-in, real local HTTP, bounded candidate evidence, completed assessments, invalid output preserves local results");
+        } catch (Exception | Error failure) {
+            primaryReviewFailure = failure;
+            throw failure;
         } finally {
             release.countDown(); server.stop(0);
-            var current = ((CompletableFuture<?>) service.getClass().getMethod("refreshPreferences").invoke(service)).get(20, TimeUnit.SECONDS);
-            optionsClass.getMethod("setRevision", long.class).invoke(original, optionsClass.getMethod("getRevision").invoke(current));
-            optionsClass.getMethod("setShared", com.google.gson.JsonObject.class).invoke(original, optionsClass.getMethod("getShared").invoke(current));
-            ((CompletableFuture<?>) service.getClass().getMethod("updatePreferences", optionsClass).invoke(service, original)).get(20, TimeUnit.SECONDS);
-            ui(() -> { controller.getClass().getMethod("updateSetting", String.class, boolean.class).invoke(controller, "aiAssist", previousAi); return null; });
+            try {
+                var current = ((CompletableFuture<?>) service.getClass().getMethod("refreshPreferences").invoke(service)).get(20, TimeUnit.SECONDS);
+                saveFixtureModels(service, original, current);
+                optionsClass.getMethod("setRevision", long.class).invoke(original, optionsClass.getMethod("getRevision").invoke(current));
+                optionsClass.getMethod("setShared", com.google.gson.JsonObject.class).invoke(original, optionsClass.getMethod("getShared").invoke(current));
+                ((CompletableFuture<?>) service.getClass().getMethod("updatePreferences", optionsClass).invoke(service, original)).get(20, TimeUnit.SECONDS);
+                ui(() -> { controller.getClass().getMethod("updateSetting", String.class, boolean.class).invoke(controller, "aiAssist", previousAi); return null; });
+            } catch (Exception | Error cleanup) {
+                if (primaryReviewFailure == null) throw cleanup;
+                if (cleanup != primaryReviewFailure) primaryReviewFailure.addSuppressed(cleanup);
+            }
         }
     }
     private static Component visibleByName(String name) {

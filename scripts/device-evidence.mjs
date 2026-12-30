@@ -8,6 +8,23 @@ export const deviceSwitchSteps = ['installed-hap-identity', 'launch-and-enable',
   'issue-export-picker', 'crash-previous-session-package', 'restore-defaults'];
 export const DEVICE_CANDIDATE_SCHEMA = 'quallens.device-candidate/1';
 
+/** DevEco 同步本地包时会增删记账字段，只允许恢复语义未变的原锁字节。 */
+export function sameFixtureOhpmLock(before, after) {
+  function withoutBookkeeping(bytes) {
+    const lock = JSON.parse(bytes.toString('utf8'));
+    if (![2, 3].includes(lock?.lockfileVersion) || !lock.packages ||
+      typeof lock.packages !== 'object' || Array.isArray(lock.packages)) throw Error('OHPM_LOCK_SHAPE');
+    for (const pkg of Object.values(lock.packages)) {
+      if (!pkg || typeof pkg !== 'object' || Array.isArray(pkg)) throw Error('OHPM_LOCK_PACKAGE');
+      if (pkg.registryType === 'local' && typeof pkg.maskedByOverrideDependencyMap === 'boolean')
+        delete pkg.maskedByOverrideDependencyMap;
+    }
+    return JSON.stringify(lock);
+  }
+  try { return withoutBookkeeping(before) === withoutBookkeeping(after); }
+  catch { return false; }
+}
+
 export function deviceHapIdentity(bytes) {
   const entries = readZipEntries(bytes);
   const module = JSON.parse(entries.find(entry => entry.name === 'module.json').data);

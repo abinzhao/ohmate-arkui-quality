@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { productIdentity, readLocal } from '../../../scripts/acceptance-status.mjs';
-import { DEVICE_CANDIDATE_SCHEMA, deviceHapIdentity } from '../../../scripts/device-evidence.mjs';
+import { DEVICE_CANDIDATE_SCHEMA, deviceHapIdentity, sameFixtureOhpmLock } from '../../../scripts/device-evidence.mjs';
 import { runDeveco } from './cli-path.mjs';
 
 // 先记录源码身份，再执行官方构建；不允许凭一个同版本旧 HAP 补写当前回执。
@@ -20,10 +20,19 @@ const collect = () => names.flatMap(name => {
   } catch (error) { if (error.code === 'ENOENT') return []; throw error; }
 });
 const previous = new Set(collect().map(item => item.hap.buildId)), source = productIdentity(root);
-runDeveco(['build', '--modules', 'entry', '--product', 'default', '--build-mode', 'debug'], {
-  cwd: project, stdio: 'inherit', timeout: 180000,
-  env: { ...process.env, DEVECO_CLI_DISABLE_TELEMETRY: '1', DEVECO_CLI_DISABLE_UPDATE: 'all' }
-});
+const entryLock = 'packages/QualLensDebugKit/entry/oh-package-lock.json5';
+const lockBefore = readLocal(root, entryLock);
+try {
+  runDeveco(['build', '--modules', 'entry', '--product', 'default', '--build-mode', 'debug'], {
+    cwd: project, stdio: 'inherit', timeout: 180000,
+    env: { ...process.env, DEVECO_CLI_DISABLE_TELEMETRY: '1', DEVECO_CLI_DISABLE_UPDATE: 'all' }
+  });
+} finally {
+  const lockAfter = readLocal(root, entryLock);
+  // 保留实质依赖变化供核对，不把它当成已冻结源码。
+  if (!lockBefore.equals(lockAfter) && sameFixtureOhpmLock(lockBefore, lockAfter))
+    fs.writeFileSync(path.join(root, entryLock), lockBefore);
+}
 const candidate = collect().find(item => !previous.has(item.hap.buildId));
 if (!candidate || candidate.hap.version !== JSON.parse(readLocal(root, 'package.json')).version ||
   productIdentity(root).sha256 !== source.sha256) throw Error('DEVICE_CANDIDATE_BUILD_NOT_CURRENT');

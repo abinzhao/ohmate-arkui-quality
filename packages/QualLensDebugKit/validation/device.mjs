@@ -284,6 +284,11 @@ function smoke() {
     if (module === 'plugins') {
       assert.ok(read().some(n => n.text?.includes('demo.')), 'Demo extension must be registered');
     } else locate(expected, true);
+    if (module === 'overview') {
+      const version = JSON.parse(fs.readFileSync(path.join(project, 'debugkit/oh-package.json5'), 'utf8')).version;
+      locateWhere(n => n.text?.startsWith(`QualLens ${version} · `), 'current Debug Kit package version');
+      record('overview-kit-package-version');
+    }
     if (module === 'design') {
       locate('组件快照', true);
       locate('布局溢出', true);
@@ -338,7 +343,9 @@ function smoke() {
     }
     if (operations && module === 'timeline') {
       tap('导出问题包', true);
-      locate('另存', true);
+      awaitNode('导出证据清单');
+      tap('确认');
+      awaitNode('另存');
       record('issue-archive-export');
     }
     if (operations && module === 'plugins') {
