@@ -26,6 +26,13 @@ if (catalog.schemaVersion !== 'quallens.skills-catalog/1.0' || sources.schemaVer
   errors.push('schema 版本不匹配');
 if (catalog.sourceRevision !== sources.revision) errors.push('catalog 与 SOURCES 的 revision 不一致');
 
+if (JSON.stringify(catalog.communityReview) !== JSON.stringify(selection.linkReview?.communityReview))
+  errors.push('社区来源对照尚未生成到离线目录');
+for (const item of selection.linkReview?.communityReview?.decisions ?? []) {
+  if (item.localSkill && !catalog.skills.some(skill => skill.id === item.localSkill)) errors.push('社区对照技能不存在');
+  if (![item.target, item.decision, item.license, item.positive, item.negative].every(x => typeof x === 'string' && x.trim()))
+    errors.push('社区对照缺少适用范围、许可、决策或正反例');
+}
 const selected = new Map(selection.skills.map(skill => [skill.id, skill]));
 const catalogued = new Map(catalog.skills.map(skill => [skill.id, skill]));
 for (const id of selected.keys()) if (!catalogued.has(id)) errors.push(`目录缺少技能：${id}`);

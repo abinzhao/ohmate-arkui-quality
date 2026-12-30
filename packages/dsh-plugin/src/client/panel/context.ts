@@ -13,7 +13,7 @@ export interface PanelApi {
   /** Session whose model should run the dispatched tool. */
   readonly sessionId: string | undefined;
   /** Hand one instruction to the model, or copy it when that is impossible. */
-  readonly send: (text: string) => Promise<DispatchResult>;
+  readonly send: (text: string, localAction?: 'status' | 'scan') => Promise<DispatchResult>;
   /** Open a project-relative artifact in the file preview. */
   readonly openPath: (path: string) => void;
   /** Open a report as rendered: a Browser tab for HTML and images, else the file preview. */

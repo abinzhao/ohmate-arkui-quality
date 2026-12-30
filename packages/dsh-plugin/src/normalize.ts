@@ -23,6 +23,7 @@ export interface CliEnvelope {
 
 export interface FindingView {
   id?: string;
+  semanticAnchor?: string;
   ruleId: string;
   severity: 'high' | 'medium' | 'low';
   confidence?: number;
@@ -310,6 +311,9 @@ function normalizeFindings(values: unknown[], max: number): FindingView[] {
     const plan = capability === 'safe-local' ? fixPlanOf(value.fixPlan, file) : undefined;
     result.push({
       ...(asString(value.id) ? { id: asString(value.id) } : {}),
+      ...(typeof value.semanticAnchor === 'string' && /^[a-f0-9]{32}$/.test(value.semanticAnchor) ? { semanticAnchor: value.semanticAnchor } : {}),
+      ...(Number.isSafeInteger(value.line) && Number(value.line) > 0 ? { line: Number(value.line) } : {}),
+      ...(Number.isSafeInteger(value.column) && Number(value.column) > 0 ? { column: Number(value.column) } : {}),
       ruleId,
       severity,
       ...(asNumber(value.confidence) !== undefined ? { confidence: asNumber(value.confidence) } : {}),
@@ -794,6 +798,7 @@ export function normalizeDesignReview(envelope: CliEnvelope, options: { root: st
   const data = isRecord(payload) ? payload : {};
   const audit = isRecord(data.audit) ? data.audit : {};
   const profile = isRecord(data.profile) ? data.profile : {};
+  const auditSummary = isRecord(audit.summary) ? audit.summary : {};
   const report = isRecord(data.report) ? data.report : undefined;
   const rawFindings = Array.isArray(data.findings) ? data.findings : [];
   const findings = normalizeFindings(rawFindings, options.maxFindings);
@@ -823,7 +828,7 @@ export function normalizeDesignReview(envelope: CliEnvelope, options: { root: st
     code: status === 'incomplete' && envelope.code === 'OK' ? 'INCOMPLETE' : envelope.code,
     summary: truncate(redactText(summary), 2000),
     project: { root: options.root, ...(product ? { product } : {}) },
-    counts: { findings: rawFindings.length, returned: findings.length,
+    counts: { findings: asNumber(auditSummary.rawFindingCount) ?? asNumber(audit.findings) ?? rawFindings.length, returned: findings.length,
       groups: groups.length, recommendations: recommendations.length,
       pages: asNumber(profile.pages) ?? pages.length, components: asNumber(profile.components) ?? components.length,
       checkedFiles: asNumber(audit.checkedFiles) ?? 0, missing: gaps.length },
@@ -834,7 +839,7 @@ export function normalizeDesignReview(envelope: CliEnvelope, options: { root: st
         checkedFiles: asNumber(audit.checkedFiles) ?? 0,
         dimensions: boundedJson(audit.dimensions),
         summary: boundedJson(audit.summary),
-        groups: boundedJson(groups.slice(0, 10)),
+        groups: groups.slice(0, 10).map(group => boundedJson(group)),
         recommendations: boundedJson(recommendations.slice(0, 10)),
         verification: boundedJson(audit.verification),
       },
@@ -1487,7 +1492,7 @@ export function normalizeStatus(input: {
     summary: `QualLens ${version} · project ${projectStatus} · ${products.length} products / ${modules.length} modules`,
     ...(project ? { project } : {}), counts: { products: products.length, modules: modules.length },
     findings: [], coverage: [], gaps, items: [], artifacts: [],
-    details: { cli: { version }, environment: { tools,
+    details: { cli: { version }, debugKitSupport: Array.isArray(projectData?.debugKitSupport) ? projectData.debugKitSupport.slice(0, 8) : [], environment: { tools,
       ...(typeof environmentData?.ready === 'boolean' ? { ready: environmentData.ready } : {}),
       ...(isRecord(environmentData?.cli) && asString(environmentData.cli.version)
         ? { cliVersion: asString(environmentData.cli.version) } : {}) } },

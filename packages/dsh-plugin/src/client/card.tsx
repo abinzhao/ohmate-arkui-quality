@@ -87,6 +87,9 @@ function designExtras(meta: CardMeta, t: (key: LocaleKey) => string): ReactNode 
   const design = meta.design;
   if (!design) return null;
   const rows: ReactNode[] = [];
+  if (design.rawFindingCount !== undefined && design.actionCount !== undefined)
+    rows.push(createElement('div', { key: 'totals', className: 'ql-sub' },
+      `${t('report.rawFindings')} ${design.rawFindingCount} · ${t('report.actionCount')} ${design.actionCount}`));
   if (design.colors.length) {
     rows.push(createElement('div', { key: 'colors', style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
       ...design.colors.slice(0, 8).map((color, index) => createElement('span', {
@@ -104,7 +107,9 @@ function designExtras(meta: CardMeta, t: (key: LocaleKey) => string): ReactNode 
         key: group.id, mark: createElement(Dot, { tone: severityTone(group.severity) }),
       },
       createElement('div', { className: 'ql-meta ql-truncate' }, group.title),
-      createElement('div', { className: 'ql-sub' }, `${group.severity} · ${group.count}`)))));
+      createElement('div', { className: 'ql-sub' }, `${group.severity} · ${t('report.rawFindings')} ${group.count}` +
+        (group.actionCount === undefined ? '' : ` · ${t('report.actionCount')} ${group.actionCount}`)),
+      group.basisText ? createElement('div', { className: 'ql-sub ql-wrap' }, group.basisText) : null))));
   }
   return rows.length ? createElement('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } }, ...rows) : null;
 }

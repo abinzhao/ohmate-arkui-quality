@@ -54,6 +54,26 @@ function missingOf(normalized: SymbolNormalized, response: McpResponse): string[
   return [...new Set(missing)];
 }
 
+/** 上游可能在 # 处截短文件名，保留其余有效位置，避免提供失效跳转。缓存命中也要复核。 */
+async function checkTargets(root: string, value: SymbolNormalized): Promise<SymbolNormalized> {
+  const rejected = new Set<string>();
+  const points = [...value.locations, ...value.nodes, ...value.calls.flatMap(call => [call.from, call.to])];
+  const files = new Set(points.flatMap(point => point?.inProject ? [point.file] : []));
+  for (const file of files) {
+    try {
+      const target = await fs.realpath(path.resolve(root, file));
+      const relative = path.relative(root, target);
+      if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative) ||
+        !(await fs.stat(target)).isFile()) rejected.add(file);
+    } catch { rejected.add(file); }
+  }
+  if (!rejected.size) return value;
+  const keep = (point: SymbolLocation | undefined) => !point?.inProject || !rejected.has(point.file);
+  return { ...value, status: 'incomplete', locations: value.locations.filter(keep), nodes: value.nodes.filter(keep),
+    calls: value.calls.filter(call => keep(call.from) && keep(call.to)),
+    missing: [...value.missing, ...Array.from(rejected, file => '未能核对工程内符号目标：' + file)] };
+}
+
 interface Point { file: string; line: number; character: number }
 interface CallQuery { calls: SymbolCall[]; normalized: SymbolNormalized[]; truncated: boolean; missing: string[] }
 
@@ -72,16 +92,18 @@ async function queryCallHierarchy(client: DevecoMcpClient, cache: SymbolCache, r
       if (text === undefined) { result.missing.push(`无法读取符号所在文件：${point.file}`); continue; }
       const fileHash = contentHash(text);
       const cacheKey = `callHierarchy:${direction}`;
-      const cached = level === 0 ? await cache.read<SymbolNormalized>(cacheKey, point.file, fileHash, point) : undefined;
+      const previous = level === 0 ? await cache.read<SymbolNormalized>(cacheKey, point.file, fileHash, point) : undefined;
+      const cached = previous && await checkTargets(root, previous);
       let normalized: SymbolNormalized;
-      if (cached) normalized = cached;
+      if (cached?.status === 'completed') normalized = cached;
       else {
         const response = await callReady(client, 'callHierarchy', { ...point, direction }, signal, 60000);
-        normalized = normalizeSymbolResult('callHierarchy', response.value, root);
+        normalized = await checkTargets(root, normalizeSymbolResult('callHierarchy', response.value, root));
         if (response.status !== 'completed') result.missing.push(...missingOf(normalized, response));
-        if (response.status === 'completed') await cache.write(cacheKey, point.file, fileHash, point, normalized);
+        if (response.status === 'completed' && normalized.status === 'completed') await cache.write(cacheKey, point.file, fileHash, point, normalized);
         if (response.status === 'cancelled') return result;
       }
+      result.missing.push(...normalized.missing);
       result.calls.push(...normalized.calls);
       result.normalized.push(normalized);
       if (normalized.truncated) result.truncated = true;
@@ -105,10 +127,11 @@ async function queryCallHierarchy(client: DevecoMcpClient, cache: SymbolCache, r
   return result;
 }
 
-export async function prepareSymbolTool(id: string, root: string, client: DevecoMcpClient, snapshot: ToolchainSnapshot,
+export async function prepareSymbolTool(id: string, rootInput: string, client: DevecoMcpClient, snapshot: ToolchainSnapshot,
   revision: number, verify: () => Promise<void>, signal: AbortSignal): Promise<RegisteredTool> {
   const tool = id.slice('symbol.'.length);
   if (!['definition', 'references', 'callHierarchy', 'workspace'].includes(tool)) throw Error('SYMBOL_UNKNOWN');
+  const root = await fs.realpath(rootInput);
   const cache = new SymbolCache(root, snapshot.sdk ?? 'no-sdk', snapshot.tools.cli?.version ?? 'unknown');
   const descriptor: ToolDescriptor = {
     id, version: CORE_VERSION,
@@ -124,7 +147,7 @@ export async function prepareSymbolTool(id: string, root: string, client: Deveco
     outputSchema: {}, effect: 'read', requiredCapabilities: ['serve.mcp'],
     timeoutMs: tool === 'callHierarchy' ? 120000 : 60000, outputLimit: 1024 * 1024, resourceLocks: []
   };
-  return { descriptor, binding: { projectRoot: await fs.realpath(root), targets: [await fs.realpath(root)],
+  return { descriptor, binding: { projectRoot: root, targets: [root],
     executableHash: snapshot.identity, configRevision: revision, verify },
   handler: async (args, runSignal) => {
     await verify();
@@ -133,7 +156,7 @@ export async function prepareSymbolTool(id: string, root: string, client: Deveco
       const query = String(args.query ?? '').trim();
       if (!query || query.length > 200 || /[\u0000-\u001f]/.test(query)) throw Error('SYMBOL_QUERY');
       const response = await callReady(client, 'workspaceSymbol', { query }, runSignal, 60000);
-      const normalized = normalizeSymbolResult('workspaceSymbol', response.value, root);
+      const normalized = await checkTargets(root, normalizeSymbolResult('workspaceSymbol', response.value, root));
       const missing = missingOf(normalized, response);
       return { data: { query, nodes: normalized.nodes, missing, truncated: normalized.truncated,
         source: 'mcp', toolchainIdentity }, status: statusOf(normalized, response.status),
@@ -153,15 +176,17 @@ export async function prepareSymbolTool(id: string, root: string, client: Deveco
       return { data: { tool: 'callHierarchy', file, fileHash, line, character, direction, depth,
         calls: hierarchy.calls, missing: hierarchy.missing, truncated: hierarchy.truncated,
         source: 'mcp', toolchainIdentity },
-      status: runSignal.aborted ? 'cancelled' : failed ? 'incomplete' : hierarchy.truncated ? 'incomplete' : 'completed',
+      status: runSignal.aborted ? 'cancelled' : failed || hierarchy.truncated || hierarchy.missing.length ? 'incomplete' : 'completed',
       missing: hierarchy.missing, truncated: hierarchy.truncated };
     }
     const mcpTool = tool === 'definition' ? 'definition' : 'references';
-    const cached = await cache.read<SymbolNormalized>(mcpTool, file, fileHash, point);
+    const previous = await cache.read<SymbolNormalized>(mcpTool, file, fileHash, point);
+    const checked = previous && await checkTargets(root, previous);
+    const cached = checked?.status === 'completed' ? checked : undefined;
     const response = cached ? { status: 'completed' as const, tool: mcpTool, value: cached, durationMs: 0 } :
       await callReady(client, mcpTool, { file, line, character }, runSignal, 60000);
-    const normalized = cached ?? normalizeSymbolResult(mcpTool, response.value, root);
-    if (!cached && response.status === 'completed')
+    const normalized = cached ?? await checkTargets(root, normalizeSymbolResult(mcpTool, response.value, root));
+    if (!cached && response.status === 'completed' && normalized.status === 'completed')
       await cache.write(mcpTool, file, fileHash, point, normalized);
     const missing = missingOf(normalized, response);
     return { data: { tool: mcpTool, file, fileHash, line, character, locations: normalized.locations, missing,

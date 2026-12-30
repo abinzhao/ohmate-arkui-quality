@@ -11,7 +11,7 @@ import { projectLearnings, type ProjectLearnings } from './learnings.js';
 import { readGlobalPersonalStyle, readProjectTeamLaw, type GlobalPersonalStyle, type ProjectTeamLaw } from './agents-md.js';
 import { DEFAULT_GLOBAL_MEMORY } from './default-global-memory.js';
 import { clipContext, matchContext, queryIdentity, type MemoryQuery } from './relevance.js';
-import { homeDirectory, projectStore, globalStylePath, projectMemoryPath, renderMemoryMarkdown } from './store.js';
+import { homeDirectory, projectStore, globalStylePath, projectMemoryPath, renderGroups } from './store.js';
 import { memoryBudget, type MemoryBudget, type MemoryEntry, type MemoryFileReview } from './types.js';
 
 const TEAM_LAW_LIMIT = 12 * 1024;
@@ -121,10 +121,18 @@ export class ProjectMemory {
     const legacy = useLegacy;
     // 注入正文不含受管文件的标题和说明；空文件视为没有项目知识。
     const projectEntries = useLegacy ? [] : projectDoc.exists ? projectDoc.entries : [];
-    const eligible = projectEntries.filter(e => e.status === 'active' && !privateContext(e.text + '\n' + (e.trigger ?? '')) &&
-      (!e.trigger || matchContext(query, e.trigger, e.source?.files, true).score > 0));
-    const projectText = useLegacy ? config.memory.text : renderMemoryMarkdown(eligible, 'project')
-      .split('\n').filter(line => !/^#\s/.test(line) && !/^>\s?/.test(line)).join('\n').trim();
+    const ranked = new Map<number, typeof projectEntries>();
+    for (const entry of projectEntries) {
+      if (entry.status !== 'active' || privateContext(entry.text + '\n' + (entry.trigger ?? ''))) continue;
+      const score = entry.trigger ? matchContext(query, entry.trigger, entry.source?.files, true).score : 0;
+      if (entry.trigger && !score) continue;
+      const group = ranked.get(score) ?? [];
+      group.push(entry);
+      ranked.set(score, group);
+    }
+    // 先消耗高相关度条目的预算，同分组内保留原有分类与顺序。
+    const projectText = useLegacy ? config.memory.text : [...ranked].sort(([a], [b]) => b - a)
+      .map(([, entries]) => renderGroups(entries)).join('\n\n');
     const emptyLearnings: ProjectLearnings = { schemaVersion: 2, runs: 0, updatedAt: '', rules: [], files: [], sources: [],
       selection: { queryHash: queryIdentity(query), selected: [], skipped: 0, truncated: false } };
     const learned = readMemory ? await projectLearnings(this.root, query, snapshots) : emptyLearnings;

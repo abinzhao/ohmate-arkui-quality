@@ -15,7 +15,7 @@ function hit(text: string, trigger: string): boolean {
 /** 纯本地路由：显式 /skill 强制优先；否则按触发词和领域信号打分，最多注入 2 个技能。 */
 export function routeSkills(prompt: string, state: SkillState, catalog: readonly SkillCatalogEntry[] = SKILL_CATALOG): SkillSelection[] {
   if (state.mode === 'off' || !prompt.trim()) return [];
-  const forced = /\/skill(?::|\s+)([a-z0-9-]{1,128})/i.exec(prompt)?.[1]?.toLowerCase();
+  const forced = /^\s*\/skill(?::|\s+)([a-z0-9-]{1,128})(?=\s|$)/i.exec(prompt)?.[1]?.toLowerCase();
   const allow = state.mode === 'manual' ? new Set(state.enabled) : null;
   const deny = new Set(state.disabled);
   const eligible = catalog.filter(skill => !deny.has(skill.id) && (state.mode !== 'manual' || allow!.has(skill.id)));
@@ -24,10 +24,12 @@ export function routeSkills(prompt: string, state: SkillState, catalog: readonly
     return selected ? [{ id: selected.id, name: selected.name, description: selected.description,
       score: 100, reasons: ['explicit'], entry: selected.entry }] : [];
   }
-  const text = prompt.toLowerCase();
-  const crashSignal = /\b(?:cppcrash|jscrash|appfreeze|fd|heap|oom|sigsegv|sigabrt|error message|stacktrace)\b/i.test(prompt) ||
-    /\b\d{7,10}\b/.test(prompt);
-  const etsSignal = /\.ets\b/i.test(prompt);
+  const text = prompt.toLowerCase().replace(/```[\s\S]*?(?:```|$)|`[^`\n]*`|“[^”]*”|"[^"\n]*"|「[^」]*」/g, ' ')
+    .replace(/\/skill(?::|\s+)[a-z0-9-]+/g, ' ')
+    .split(/[，,。；;！!？?\n]|\.(?=\s|$)/).map(clause => clause.split(/不要|不用|无需|避免|忽略|不必|\b(?:do not|don't|without|skip|ignore)\b/i)[0]).join(' ');
+  const crashSignal = /\b(?:cppcrash|jscrash|appfreeze|fd|heap|oom|sigsegv|sigabrt|error message|stacktrace)\b/i.test(text) ||
+    /(?:错误码|error\s*code)\s*[:：]?\s*\d+/i.test(text);
+  const etsSignal = /\.ets\b/i.test(text);
   // 更长的触发词更具体：'废弃接口' 应压过泛化的 '废弃'，避免具体意图被通用词挤掉。
   const weight = (trigger: string) => 4 + Math.min(4, Math.floor([...trigger.trim()].length / 4));
   const scored = eligible.map(skill => {

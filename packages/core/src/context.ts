@@ -6,9 +6,17 @@ import { contentHash, stableHash, type TextSnapshot } from '@quallens/contracts'
 import { parseApiLevel, parseApiVersion } from './api-version.js';
 import type { QualityReader } from './quality-inputs.js';
 
+export const debugKitSupport = [
+  { range: 'API 9–19', state: 'out-of-scope', zh: '低于 Debug Kit 安装下限；可用桌面静态扫描。', en: 'Below the Debug Kit minimum; desktop static scanning is available.' },
+  { range: 'API 20–22', state: 'limited', zh: '支持内存 Mock；真实传输由宿主显式接入。', en: 'In-memory mocks; real transport requires a host adapter.' },
+  { range: 'API 23+', state: 'conditional', zh: '内置 HTTP 受设备能力、权限与宿主配置约束。', en: 'Bundled HTTP depends on device capability, permission and host configuration.' },
+  { range: 'phone / tablet / 2in1', state: 'declared', zh: '验证工程声明支持；设备 API、SysCap 与实际采样见端侧能力面板。', en: 'Declared by the fixture; inspect API, system capabilities and observations on the device.' },
+  { range: 'TV / wearable / OpenHarmony', state: 'unverified', zh: '未验证对应发行版和安装条件；使用桌面源码检查。', en: 'Distribution and installability unverified; use desktop source inspection.' }
+];
 export interface ProjectContext {
   root: string; projectId: string; inputHash: string; status: 'ready' | 'not-project' | 'incomplete';
   bundleType?: string;
+  debugKitSupport?: typeof debugKitSupport;
   products: { name: string; targetApi?: number; targetSdkVersion?: string; compatibleApi?: number }[];
   modules: { name: string; path: string; type: string; targets: { name: string; products: string[] }[] }[];
   buildModes: string[]; productionProducts: string[];
@@ -130,6 +138,7 @@ async function readProjectContext(root: string, overrides: Record<string, string
       if (!target) result.missing.push(`${product.name}: targetSdkVersion 未知`);
       result.products.push({ name: product.name, targetApi: target?.level, targetSdkVersion: target?.raw, compatibleApi });
     }
+    result.debugKitSupport = debugKitSupport;
     result.buildModes = (profile.app?.buildModeSet ?? []).flatMap(mode => mode.name ? [mode.name] : []);
     for (const module of profile.modules ?? []) {
       if (!module.name || !module.srcPath) { result.errors.push('module 缺少 name/srcPath'); continue; }

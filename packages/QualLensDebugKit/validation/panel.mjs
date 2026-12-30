@@ -15,7 +15,15 @@ import { webPageAuthorized } from '../debugkit/src/main/ets/WebPageScope.ets';
 import { capabilityMatrix, canUseLeakWatcher, normalizeApiLevel } from '../debugkit/src/main/ets/RuntimeCapabilities.ets';
 import { ResourceEventRecorder } from '../debugkit/src/main/ets/ResourceEventRecorder.ets';
 import { delayedFault, faultBatchFits } from '../debugkit/src/main/ets/FaultInbox.ets';
-import { parseRequestHeaders } from '../debugkit/src/main/ets/PanelLogic.ets';
+import { SafeBounds, avoidCrease, parseRequestHeaders } from '../debugkit/src/main/ets/PanelLogic.ets';
+
+test('窗口坐标中的折痕选择可用空间较大的一侧', () => {
+  const b = new SafeBounds(); b.width=800; b.height=600; b.bottom=30;
+  avoidCrease(b,390,0,20,600); assert.equal(b.right,410);
+  avoidCrease(b,900,0,20,600); assert.equal(b.right,410);
+  const half = new SafeBounds(); half.width=500; half.height=900;
+  avoidCrease(half,0,300,500,12); assert.equal(half.top,312);
+});
 
 const kitPackageVersion = JSON.parse(fsSync.readFileSync('packages/QualLensDebugKit/debugkit/oh-package.json5', 'utf8')).version;
 
@@ -93,7 +101,7 @@ const deviceStubs = {
     } };`,
   './ProcessProbe': 'export const sampleProcess = () => [];',
   './PlatformArchive': 'export const SystemArchiveCodec = globalThis.testArchiveCodec;',
-  './RuntimeInfo': 'export class RuntimeInfoSnapshot { fields = []; missing = []; }'
+  './RuntimeInfo': 'export class RuntimeInfoSnapshot { fields = []; missing = []; } export class RuntimeInfo { static windowField(id) { return {label:"当前窗口所在屏", value:String(id), source:"testDisplay"}; } }'
 };
 const bundle = await build({
   stdin: { contents: `export { DebugPanelModel } from './DebugPanelModel';
@@ -828,6 +836,7 @@ test('fault consumer cleans expired, malformed and oversized entries, retries IO
     try {
       await collector.start();
       assert.equal(collector.list().length, 1, 'valid row in mixed batch is still committed');
+      assert.match(collector.delayedDeliveryProbe(), /已投递 .*T/);
       assert.equal(collector.list()[0].timestamp, row.time);
       assert.equal(discard.filter(name => fsSync.lstatSync(name, { throwIfNoEntry: false })).length, 0);
       assert.equal(fsSync.existsSync(mixed), false);
@@ -849,6 +858,7 @@ test('unreadable crash store cannot be overwritten or acknowledge a delayed file
     try {
       await collector.start();
       assert.ok(fsSync.existsSync(name) && !storage.files.has('crashes.json'));
+      assert.equal(collector.delayedDeliveryProbe(), undefined);
       storage.read = read;
       await collector.start();
       assert.equal(collector.list().length, 1);
@@ -2226,8 +2236,9 @@ test('process memory limits reject unrepresentable and nonpositive values withou
 test('Debug Kit capability matrix gates new APIs and shows missing values as —', () => {
   const api20 = capabilityMatrix(20, {});
   const byId = id => api20.find(row => row.id === id);
-  assert.equal(byId('leak-watcher').status, 'available');
-  assert.equal(byId('hidbg-trace').status, 'available');
+  assert.equal(byId('leak-watcher').status, 'unverified');
+  assert.equal(byId('hidbg-trace').status, 'unverified');
+  assert.equal(capabilityMatrix(26, { cpu: true }).find(row => row.id === 'hidbg-cpu').status, 'available');
   assert.equal(byId('faultlog-extension').value, '—');
   assert.match(byId('faultlog-extension').note, /API 21/);
   const api19 = capabilityMatrix(19, {});
@@ -2239,6 +2250,15 @@ test('Debug Kit capability matrix gates new APIs and shows missing values as —
   assert.equal(denied.find(row => row.id === 'hidbg-memory').value, '—');
   assert.match(denied.find(row => row.id === 'hidbg-memory').note, /未接入/);
   assert.equal(capabilityMatrix(0, {}).every(row => row.value === '—' && row.status === 'unavailable'), true);
+});
+
+test('复制失败反馈区分策略、忙碌与服务不可用，并避免暴露待复制内容', () => {
+  const feedback = sandbox.module.exports.clipboardFailureMessage;
+  for (const [code, message, reason] of [[27787278, '', /禁止/], [27787277, '', /忙/],
+    [201, 'sample', /权限/], [0, 'permission denied', /权限/], [0, 'service unavailable', /服务不可用/]]) {
+    assert.match(feedback(code, message, false), reason);
+  }
+  assert.doesNotMatch(feedback(0, 'sample private payload', true), /sample|payload/);
 });
 
 test('Debug Kit resource event recorder stays bounded and keeps verifiable event identity', () => {

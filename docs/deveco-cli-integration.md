@@ -1,6 +1,6 @@
 # DevEco CLI 能力分析与接入边界
 
-分析对象：`https://atomgit.com/openharmony-sig/deveco-cli`，本地检出提交 `edc4361`；本机安装版本 `1.3.12`。本文记录 QualLens 已接入、已验证和暂不接入的能力，避免把“命令存在”写成“能力已验收”。
+分析对象：`https://atomgit.com/openharmony-sig/deveco-cli`，发行标签 `latest/v1.3.12@48dd3361`；本机独立 CLI `1.3.12`，DevEco Code 0.2.6 随包 CLI 为 1.3.4。本文记录 QualLens 已接入、已验证和暂不接入的能力，避免把“命令存在”写成“能力已验收”。
 
 ## 1. 命令面变化
 
@@ -48,9 +48,21 @@
 | `signature` | 可用 | 稳定 | 不接入 |
 | `profiler` / `workflow` / `debug` | 帮助回落为全局帮助 | **不可用** | 只做探测骨架（A6），不写成已交付 |
 
-`serve mcp` 实测工具名（10 个）：`check`、`hover`、`definition`、`declaration`、`references`、`implementation`、`workspaceSymbol`、`documentSymbol`、`callHierarchy`、`restart`。只支持 `.ets` 与 C/C++，工程需处于可解析状态；长驻 stdio 进程必须有超时、取消和重启边界。
+共享 socket 模式的 `serve mcp` 在本机列出 9 项：`check`、`hover`、`definition`、`declaration`、`references`、`implementation`、`workspaceSymbol`、`documentSymbol`、`callHierarchy`。`restart` 只在独立服务且实际注册时可用。只支持 `.ets` 与 C/C++，工程需处于可解析状态；长驻 stdio 进程必须有超时、取消和重启边界。
 
-### 1.2 develop 观察项
+### 1.2 本机三种执行入口
+
+0.8.9 在 macOS / DevEco Studio 261 上用三个入口分别取证：
+
+| 入口 | 实际命令或工具 | 本机结果 |
+| --- | --- | --- |
+| PATH 中的独立 DevEco CLI 1.3.12 | `design2arkts --help`、`d2a --help`、`serve mcp` | 两个别名均命中；符号服务列 9 项。DevEco Testing 和 AppAnalyzer 缺本地依赖。 |
+| DevEco Code 随包 CLI 1.3.4 | 同一组帮助探针和 MCP 握手 | 两个设计转换名均回到根帮助；符号服务列 10 项，包含 `restart`。 |
+| DevEco Code 0.2.6 项目接口 | `deveco debug skill`、`deveco mcp list` | 能发现 CLI 包内 Skill；一次列举读到 QualLens 的 75 个只读工具。Code 用户协议后的会话调用另验。 |
+
+可用 `pnpm probe:cli --cli <实际可执行文件> --output <输出.json>` 逐入口核对。工具台账保存实际路径、版本、帮助结果与服务端工具名。`check scan` 在上述两套 CLI 都回到父级帮助。官方市场上次本区域查询不可达；本地项目 Skill 的发现可单独验证。
+
+### 1.3 上游开发分支
 
 以下能力只存在于 AtomGit `develop`（2026-12-01 `c5c655de`），未进入 `latest 1.3.12`，不作为当前交付依据：
 

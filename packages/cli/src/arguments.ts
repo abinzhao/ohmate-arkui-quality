@@ -3,6 +3,7 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   explain: { about: '解释错误码的含义与下一步动作', min: 1, max: 1, arg: '错误码' },
   doctor: { about: '检查 Node、DevEco CLI 与本地依赖可用性' },
   project: { about: '读取 HarmonyOS 工程上下文（产品、模块、SDK），不执行扫描' },
+  status: { about: '查看当前工程的 Debug Kit 接入范围、设备限制与替代方式' },
   check: { about: '运行官方 DevEco CLI 静态检查（lint/arkts）', values: 'path check-mode' },
   'check compat': { about: '检查 API 兼容性并定位代码位置；quallens check compat versions 列出可用 SDK 版本',
     values: 'source-version target-version', min: 0, max: 1, arg: 'versions' },
@@ -11,7 +12,7 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
   scan: { about: '扫描当前文件或整个工程；--cache 复用未变文件，--batch 分批补扫大工程，--official 合并官方 lint/arkts 检查，--codescanner 合并 CodeScanner 资源泄漏规则，--compat-target 追加官方 API 兼容性维度，--baseline 只保留新增发现',
     values: 'file product batch baseline-file output report-format compat-source compat-target', flags: 'cache baseline archive official codescanner' },
   'baseline write': { about: '把当前工程发现写成问题基线；之后 scan/ci 只对新增发现生效',
-    values: 'file product expires reason' },
+    values: 'file product expires reason', flags: 'dry-run' },
   'fix preview': { about: '预览安全本地修复计划，不写源码', values: 'file rule' },
   'fix apply': { about: '应用一条安全本地修复；--apply 需真实 TTY 批准', values: 'file rule', flags: 'apply' },
   'fix revert': { about: '撤销最近一次 CLI 修复；--apply 需真实 TTY 批准', values: 'file', flags: 'apply' },
@@ -162,7 +163,7 @@ const definitions: Record<string, { about: string; flags?: string; values?: stri
 };
 /** 帮助分组：按工作流排序；新命令未命中规则时自动落入「其他」，不会被漏掉。 */
 const groupRules: [string, (name: string) => boolean][] = [
-  ['入门与环境', name => ['help', 'explain', 'version', 'doctor', 'project', 'environment check', 'config show', 'config update'].includes(name)],
+  ['入门与环境', name => ['help', 'explain', 'version', 'doctor', 'project', 'status', 'environment check', 'config show', 'config update'].includes(name)],
   ['检查与修复', name => ['check', 'check scanner', 'check compat', 'scan', 'diagnose', 'ci', 'baseline write'].includes(name) || name.startsWith('fix ')],
   ['故障与深度分析', name => ['analyze', 'probe'].includes(name) || name.startsWith('crash ') || name.startsWith('deep ') || name.startsWith('heavy ')],
   ['质量治理', name => name.startsWith('govern ')],

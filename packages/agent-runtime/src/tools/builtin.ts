@@ -338,7 +338,7 @@ export function registerBuiltinTools(tools: ToolRegistry, input: PreparedInput, 
     const result = await analyze('context', { projectRoot: input.projectRoot }, signal);
     const data = result.data as Record<string, unknown>;
     return completeness(result, { status: result.status, products: data.products, modules: data.modules,
-      missing: result.missing, errors: result.errors });
+      debugKitSupport: data.debugKitSupport, missing: result.missing, errors: result.errors });
   });
   for (const name of ['scan', 'docs'] as const) add(`quality.${name}`, name === 'scan' ? '扫描源码' : '提取组件和方法',
     { path: stringSchema(1024), ...(name === 'scan' ? { fullReport: { type: 'boolean' as const } } : {}) }, ['path'], async (args, signal) => {

@@ -5,8 +5,8 @@
  * module: the validation harness bundles product sources for Node, where no
  * React copy exists, and hydration must be testable there.
  */
-import { useSyncExternalStore } from 'react';
-import { EMPTY, readCards, subscribe, type SessionCards } from './store.js';
+import { useCallback, useSyncExternalStore } from 'react';
+import { EMPTY, readCards, subscribeScope, type SessionCards } from './store.js';
 
 /**
  * Subscribe one component to a session's recorded results.
@@ -14,5 +14,6 @@ import { EMPTY, readCards, subscribe, type SessionCards } from './store.js';
  * @returns the latest snapshot, re-rendering on every record.
  */
 export function useSessionCards(sessionId: string | undefined, root: string | undefined): SessionCards {
-  return useSyncExternalStore(subscribe, () => readCards(sessionId, root), () => EMPTY);
+  const watch = useCallback((listener: () => void) => subscribeScope(sessionId, root, listener), [sessionId, root]);
+  return useSyncExternalStore(watch, () => readCards(sessionId, root), () => EMPTY);
 }

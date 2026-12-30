@@ -111,7 +111,7 @@ export function renderCrashMarkdown(data: CrashData, run: QualityRun, knowledgeV
     repairPlan.options.map(option => `- 条件：${option.when}\n  改法：${option.action}\n  复验：${option.verify}`).join('\n') +
     `\n\n${repairPlan.missing.join('；')}\n\n# 模型候选复核（修复建议仍由证据规则生成）\n\n状态：${data.ai.status}\n\n诊断范围：${data.diagnosisScope}（完成不表示深层业务根因已证实）\n\n${data.ai.output?.explanation ?? data.ai.reason ?? ''}\n\n` +
     (data.ai.verificationSteps?.map(item => `- ${item.step} · 前提：${item.premise} · 证据：${item.evidenceIds.join(', ')}`).join('\n') ?? '') +
-    (data.diagnosis ? `\n\n责任领域：${data.diagnosis.responsibility}\n\n缺失证据：\n${data.diagnosis.missingEvidence.map(s => `- ${s}`).join('\n') || '- 无'}\n\n验证建议：\n${data.diagnosis.verification.map(s => `- ${s}`).join('\n') || '- 无'}` : '') +
+    (data.diagnosis ? `\n\n责任领域：${data.diagnosis.responsibility}\n\n缺失证据：\n${data.diagnosis.missingEvidence.map(s => `- ${s}`).join('\n') || '- 无'}\n\n验证建议：\n${(Array.isArray(data.diagnosis.verification) ? data.diagnosis.verification : [data.diagnosis.verification]).map(s => `- ${s}`).join('\n') || '- 无'}` : '') +
     `\n\n# 问题资料（仅供参考，非当前故障事实）\n\n` +
     problemReferences.map(r => `- ${r.heading} · ${r.module}\n  ${r.cause ?? r.excerpt.slice(0, 1000)}\n  来源：${r.source} ${r.pointer ?? `L${r.startLine}-L${r.endLine}`} · ${r.sourceHash}` +
       (r.versionScope ? `\n  版本范围：${r.versionScope}` : '')).join('\n') +

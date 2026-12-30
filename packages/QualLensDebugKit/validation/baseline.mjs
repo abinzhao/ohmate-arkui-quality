@@ -6,10 +6,37 @@ import path from 'node:path';
 import { contentHash } from '../../contracts/src/index.ts';
 import { applyBaseline, baselineKey, buildBaseline, readBaseline, writeBaseline, BASELINE_RELATIVE_PATH } from '../../core/src/index.ts';
 import { scanActionSummary } from '../../core/src/quality-actions.ts';
+import { qualityGate } from '../../core/src/quality-gate.ts';
 import { parseArguments } from '../../cli/src/arguments.ts';
 
+test('语义基线保留平移，放行不同语句，旧多实例提示重核', () => {
+  const old = {...finding('a'), semanticAnchor:'a'.repeat(32)};
+  const moved = {...old, id:'m', range:{start:550,end:558}};
+  const next = {...moved, semanticAnchor:'b'.repeat(32)};
+  const base = buildBaseline(run([old]));
+  assert.equal(applyBaseline(run([moved]),base).summary.suppressed,1);
+  assert.equal(applyBaseline(run([next]),base).summary.fresh,1);
+  const legacy = {...buildBaseline(run([finding('a')])), schemaVersion:'quallens.baseline/1'};
+  assert.equal(applyBaseline(run([old,next]), legacy).summary.needsReview,2);
+  assert.equal(applyBaseline(run([old,next]), legacy).summary.suppressed,0);
+});
 const PROJECT = '/tmp/quallens-baseline-project';
 const projectId = contentHash(PROJECT);
+
+test('旧基线迁移不续期，到期的唯一豁免重新阻断 CI', () => {
+  const old = finding('old');
+  const previous = { ...buildBaseline(run([old]), { now: '2026-01-02', expiresAt: '2026-02-01', reason: '限期复验' }),
+    schemaVersion: 'quallens.baseline/1' };
+  const current = run([{ ...old, semanticAnchor: 'c'.repeat(32) }]);
+  const migrated = buildBaseline(current, { previous, now: '2026-01-20' });
+  assert.equal(qualityGate(applyBaseline(current, migrated, undefined, '2026-01-31').run).exitCode, 0);
+  assert.equal(qualityGate(applyBaseline(current, migrated, undefined, '2026-02-01').run).exitCode, 1);
+  const entry = migrated.entries[0];
+  assert.deepEqual([entry.acceptedAt, entry.reason, entry.expiresAt], ['2026-01-02', '限期复验', '2026-02-01']);
+  const ambiguous = run([...current.findings, { ...old, id: 'other', semanticAnchor: 'd'.repeat(32) }]);
+  const rebuilt = buildBaseline(ambiguous, { previous });
+  assert.equal(applyBaseline(ambiguous, rebuilt).summary.suppressed, 0);
+});
 
 function finding(id, { ruleId = 'ARKUI-NESTING-DEPTH', file = 'entry/src/main/ets/pages/Index.ets',
   message = '组件结构嵌套达到 6 层，超过配置 5 层', start = 100 } = {}) {

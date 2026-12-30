@@ -47,7 +47,8 @@ export function DesignSection({ api, form, setForm }: {
         createElement('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
           pageTotal ? createElement(Chip, null, `${t('design.pages')} ${pageTotal}`) : null,
           componentTotal ? createElement(Chip, null, `${t('design.components')} ${componentTotal}`) : null,
-          design?.groups.length ? createElement(Chip, null, `${t('design.groups')} ${design.groups.length}`) : null,
+          design?.rawFindingCount !== undefined ? createElement(Chip, null, `${t('report.rawFindings')} ${design.rawFindingCount}`) : null,
+          design?.actionCount !== undefined ? createElement(Chip, null, `${t('report.actionCount')} ${design.actionCount}`) : null,
           typeof design?.hardcoded === 'number' && design.hardcoded > 0
             ? createElement(Chip, null, `${t('design.hardcoded')} ${design.hardcoded}`) : null,
           design?.missingDark.length
@@ -60,7 +61,7 @@ export function DesignSection({ api, form, setForm }: {
         createElement(CardHead, { title: t('design.colors'), meta: design.colors.length }),
         createElement('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
           ...design.colors.slice(0, 12).map((color, index) => createElement(Swatch, {
-            key: `color-${index}`, role: color.role, value: color.value, dark: color.dark,
+            key: `color-${index}`, role: color.resourceName ? color.role + ' · ' + color.resourceName : color.role, value: color.value, dark: color.dark,
             missing: color.status === 'missing' || color.status === 'partial',
           }))))
       : null,
@@ -73,7 +74,8 @@ export function DesignSection({ api, form, setForm }: {
         },
         createElement('div', { className: 'ql-meta ql-wrap' }, group.title),
         createElement('div', { className: 'ql-sub' },
-          `${group.severity} · ${group.count}${group.dimension ? ` · ${group.dimension}` : ''}`))))
+          `${group.severity} · ${t('report.rawFindings')} ${group.count}${group.actionCount === undefined ? '' : ' · ' + t('report.actionCount') + ' ' + group.actionCount}`),
+        group.basisText ? createElement('div', { className: 'ql-sub ql-wrap' }, group.basisText) : null)))
       : null,
 
     design?.dimensions.length

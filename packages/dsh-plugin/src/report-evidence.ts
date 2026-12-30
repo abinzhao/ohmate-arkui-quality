@@ -134,7 +134,7 @@ export function bindScanActions(facts: ReportFacts, value: unknown, findings: un
     facts.actionCount = actionCount;
 }
 
-/** Without an archive identity, compare only identical inputs with explicit scope and configuration. */
+/** 文件内容可随修改变化；可比范围绑定工程、文件集合、工具链与扫描策略。 */
 export function bindScanScope(facts: ReportFacts, run: Fields, requested?: 'file' | 'project'): void {
   const data = record(run.data), env = record(run.environment);
   const mode = data.scanScope;
@@ -148,7 +148,7 @@ export function bindScanScope(facts: ReportFacts, run: Fields, requested?: 'file
     !Array.isArray(run.missing) || run.missing.length || !Array.isArray(run.errors) || run.errors.length ||
     !Array.isArray(run.scope) || !run.scope.length || !run.scope.every(s => typeof s === 'string' && s.length > 0) ||
     (requested && mode !== (requested === 'file' ? 'current-file' : 'project'))) return;
-  facts.comparisonKey = createHash('sha256').update(JSON.stringify([run.projectId, env.product, mode,
-    [...run.scope].sort(), run.inputHash, env.contextHash, env.moduleScopeHash, env.rulesVersion, run.producer,
+  facts.comparisonKey = createHash('sha256').update(JSON.stringify(['scan-scope/2', run.projectId, env.product, mode,
+    [...run.scope].sort(), env.contextHash, env.moduleScopeHash, env.rulesVersion, env.coreVersion, run.producer,
     env.targetApi, env.sdkDeclarationsHash ?? env.sdkHash, data.excluded])).digest('hex');
 }

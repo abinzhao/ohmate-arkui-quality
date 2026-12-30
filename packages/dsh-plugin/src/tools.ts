@@ -55,7 +55,7 @@ const resultSchema = {
         id: { type: 'string' }, ruleId: { type: 'string', required: true },
         severity: { type: 'string', required: true, enum: ['high', 'medium', 'low'] },
         confidence: { type: 'number' }, file: { type: 'string', required: true },
-        rangeStart: { type: 'integer' }, line: { type: 'integer' }, column: { type: 'integer' },
+        semanticAnchor: { type: 'string' }, rangeStart: { type: 'integer' }, line: { type: 'integer' }, column: { type: 'integer' },
         message: { type: 'string', required: true }, suggestion: { type: 'string' },
         fixCapability: { type: 'string', enum: ['safe-local', 'manual'] },
         fixPlan: {
@@ -127,7 +127,39 @@ const resultOutput = {
   presentationMeta: (_args: unknown, value: unknown) => cardMeta(value as DshResult) as never,
 };
 
+interface LocalInvocation { commandId: string; rawInput: string; signal: AbortSignal; agent: object }
+interface LocalHost {
+  get?(name: 'commands'): { register(definition: { name: string; description: string; input: { hint: string };
+    handler(invocation: LocalInvocation): Promise<{ kind: 'success' | 'error'; text: string }> }): void } | undefined;
+  tools: { execute?(batch: { calls: { type: 'tool-call'; id: string; name: string; arguments: string }[];
+    agent: object; signal: AbortSignal }): Promise<{ results: { result: { isError: boolean; value?: DshResult } }[] }> };
+}
+export function registerLocalCommand(host: LocalHost): void {
+  let commands: ReturnType<NonNullable<LocalHost['get']>>;
+  try { commands = host.get?.('commands'); } catch { return; }
+  if (!commands || typeof host.tools.execute !== 'function') return;
+  commands.register({ name: 'quallens-local', description: 'Run a read-only QualLens check in this session',
+    input: {hint: 'status | scan'}, async handler(invocation) {
+      const action = invocation.rawInput.trim();
+      if (!invocation.agent || !['status', 'scan'].includes(action)) return { kind: 'error', text: 'Expected status or scan' };
+      const batch = await host.tools.execute!({agent: invocation.agent, signal: invocation.signal, calls: [{
+        type: 'tool-call', id: invocation.commandId, name: 'quallens_' + action,
+        arguments: JSON.stringify(action === 'scan' ? {scope: 'project'} : {})
+      }]});
+      const result = batch.results[0]?.result;
+      if (!result || result.isError || result.value?.operation !== action) return {kind:'error', text:'QualLens: ' + action + ' failed'};
+      const card = cardMeta(result.value);
+      const payload = JSON.stringify(card);
+      if (Buffer.byteLength(payload) <= 256 * 1024) return { kind: 'success', text: payload };
+      return { kind: 'success', text: JSON.stringify({ v: card.v, op: card.op, status: card.status,
+        code: card.code, summary: card.summary, project: card.project, facts: card.facts, truncated: true }) };
+    } });
+}
 export function apply(ctx: Context): void {
+  // 命令服务可以在工具插件之后挂载，交给宿主在服务就绪时注册和卸载。
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['commands', 'tools'], scope => registerLocalCommand(scope as unknown as LocalHost));
+  }
   ctx.tools.register(defineTool({
     name: 'quallens_status',
     description: 'Check QualLens CLI and the current HarmonyOS project context (products, modules, SDK). Read-only; use before other QualLens tools.',

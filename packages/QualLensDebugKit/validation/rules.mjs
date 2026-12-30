@@ -434,7 +434,18 @@ test('disappear state writes and lifecycle animations are detected; nonreactive 
 test('interval ownership checks matching handles through local cleanup methods', async () => {
   const id = 'ARKUI-INTERVAL-NOT-CLEARED', field = 'private timer: number = -1; @Local n: number = 0;';
   const start = 'aboutToAppear() { this.timer = setInterval(() => { this.n++; }, 100); }';
+  const alias = 'aboutToAppear() { const t = setInterval(() => { this.n++; }, 100); this.timer = t; }';
+  await has(page('Text(String(this.n))', field, alias + 'aboutToDisappear() { this.stop(); } stop() { clearInterval(this.timer); }'), id, false);
+  await has(page('Text(String(this.n))', field, alias + 'aboutToDisappear() { clearInterval(this.other); }'), id);
   await has(page('Text(String(this.n))', field, start), id);
+  await has(page('Text(String(this.n))', field, 'aboutToAppear() { this.timer = setInterval(() => this.n++, 100); this.timer = setInterval(() => this.n++, 200); } aboutToDisappear(){clearInterval(this.timer);}'), id);
+  for (const clearFirst of [false, true]) {
+    const replace = 'aboutToAppear() { const a = setInterval(() => this.n++, 100); this.timer = a; ' +
+      (clearFirst ? 'clearInterval(this.timer); ' : '') +
+      'const b = setInterval(() => this.n++, 200); this.timer = b; } aboutToDisappear(){clearInterval(this.timer);}';
+    await has(page('Text(String(this.n))', field, replace), id, !clearFirst);
+  }
+  await has(page('Text(String(this.n))', field, start + 'aboutToDisappear(){if(this.n > 3){clearInterval(this.timer);}}'), id);
   await has(page('Text(String(this.n))', field, start +
     'aboutToDisappear() { this.stop(); } stop() { clearInterval(this.timer); }'), id, false);
   await has(page('Text(String(this.n))', field, start +

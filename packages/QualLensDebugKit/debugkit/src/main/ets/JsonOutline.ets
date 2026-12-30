@@ -27,15 +27,15 @@ class ParseState {
     this.maxNodes = Math.max(16, Math.min(10000, maxNodes));
     this.maxDepth = Math.max(1, Math.min(128, maxDepth));
   }
-  take(): boolean {
-    if (this.count >= this.maxNodes) { this.truncated = true; return false; }
-    this.count++;
-    return true;
+  hasRoom(): boolean {
+    if (this.count < this.maxNodes) { return true; }
+    this.truncated = true;
+    return false;
   }
 }
 
 function keyPath(parent: string, key: string): string {
-  return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) ? parent + '.' + key : parent + "['" + key.replace(/'/g, "\\'") + "']";
+  return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) ? parent + '.' + key : parent + "['" + key.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "']";
 }
 function escapePreview(value: string): string {
   const text = value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r');
@@ -49,6 +49,13 @@ export class JsonOutline {
   truncated: boolean = false;
   error: string = '';
 
+  // 用路径索引原始值。容器仅在用户复制时序列化，行预览可以独立裁剪。
+  private values: Map<string, Object | null> = new Map();
+  copyValue(node: JsonNode): string {
+    const value = this.values.get(node.path);
+    if (value === undefined) { throw new Error('JSON_NODE_MISSING'); }
+    return typeof value === 'string' ? value : JSON.stringify(value);
+  }
   static parse(text: string, maxNodes: number = 3000, maxDepth: number = 64): JsonOutline {
     const outline = new JsonOutline();
     const trimmed = text.trim();
@@ -67,7 +74,8 @@ export class JsonOutline {
   private build(path: string, key: string, value: Object | null, depth: number, state: ParseState): JsonNode {
     const node = new JsonNode();
     node.path = path; node.key = key; node.depth = depth;
-    if (!state.take()) { node.kind = 'null'; node.preview = '…'; return node; }
+    state.count++;
+    this.values.set(path, value);
     if (value === null) {
       node.kind = 'null'; node.preview = 'null'; node.valueText = 'null'; return node;
     }
@@ -77,11 +85,12 @@ export class JsonOutline {
       node.childCount = items.length;
       node.preview = jsonNodePreview(node, false);
       node.expandable = items.length > 0 && depth < state.maxDepth;
-      if (depth >= state.maxDepth) { state.truncated = true; return node; }
+      if (depth >= state.maxDepth) { state.truncated = state.truncated || node.childCount > 0; return node; }
       const limit = Math.min(items.length, 300);
-      for (let i = 0; i < limit; i++) {
+      for (let i = 0; i < limit && state.hasRoom(); i++) {
         node.children.push(this.build(path + '[' + i + ']', '[' + i + ']', items[i], depth + 1, state));
       }
+      node.expandable = node.children.length > 0;
       if (items.length > limit) { state.truncated = true; }
       return node;
     }
@@ -92,12 +101,13 @@ export class JsonOutline {
       node.childCount = keys.length;
       node.preview = jsonNodePreview(node, false);
       node.expandable = keys.length > 0 && depth < state.maxDepth;
-      if (depth >= state.maxDepth) { state.truncated = true; return node; }
+      if (depth >= state.maxDepth) { state.truncated = state.truncated || node.childCount > 0; return node; }
       const limit = Math.min(keys.length, 300);
-      for (let i = 0; i < limit; i++) {
+      for (let i = 0; i < limit && state.hasRoom(); i++) {
         const childKey = keys[i];
         node.children.push(this.build(keyPath(path, childKey), childKey, record[childKey], depth + 1, state));
       }
+      node.expandable = node.children.length > 0;
       if (keys.length > limit) { state.truncated = true; }
       return node;
     }
@@ -145,18 +155,16 @@ export class JsonOutline {
       return result;
     }
     const matched: Set<string> = new Set();
-    const collect = (node: JsonNode): void => {
+    const collect = (node: JsonNode): boolean => {
+      let childMatch: boolean = false;
+      for (const child of node.children) { if (collect(child)) { childMatch = true; } }
       if (node.key.toLowerCase().includes(term) || jsonNodePreview(node, english).toLowerCase().includes(term) ||
-        node.valueText.toLowerCase().includes(term)) { matched.add(node.path); }
-      node.children.forEach((child: JsonNode) => collect(child));
+        node.valueText.toLowerCase().includes(term) || childMatch) { matched.add(node.path); return true; }
+      return false;
     };
     collect(this.root);
-    const hasMatch = (node: JsonNode): boolean => {
-      if (matched.has(node.path)) { return true; }
-      return node.children.some((child: JsonNode) => hasMatch(child));
-    };
     const walk = (node: JsonNode): void => {
-      if (!hasMatch(node)) { return; }
+      if (!matched.has(node.path)) { return; }
       result.push(node);
       node.children.forEach((child: JsonNode) => walk(child));
     };

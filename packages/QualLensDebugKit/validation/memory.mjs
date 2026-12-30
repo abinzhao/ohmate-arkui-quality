@@ -596,6 +596,24 @@ test('plain chat applies saved development rules in system context while referen
     } finally { await app.close(); }
   }));
 
+test('窄窗口的两种消息都优先保留精确版本的项目记忆', async () => fixture(async root => {
+  const entry = (text, trigger, kind) => ({ ...sampleEntry(text), kind, trigger,
+    id: runtime.memoryEntryId('project', kind, text, trigger) });
+  const ranges = Array.from({ length: 7 }, (_, i) =>
+    entry('范围' + i + '：' + '资源应于页面退出后释放。'.repeat(16), 'API 20–26', 'convention'));
+  const exact = entry('精确版本处理指引', 'API 26', 'environment');
+  await runtime.projectStore(root).write([...ranges, exact]);
+  const config = runtime.defaultConfig();
+  config.memory.enabled = true;
+  const query = { prompt: 'API 26', contextTokens: 8192 };
+  const view = await new runtime.ProjectMemory(root).resolve([], config, query);
+  assert.ok(view.budget.truncated);
+  for (const build of [initialMessages, nativeMessages]) {
+    const messages = build({ projectRoot: root, ...query, history: [], snapshots: [], userContext: view.userContext }, new runtime.ToolRegistry());
+    assert.ok(messages.some(m => typeof m.content === 'string' && m.content.includes(exact.text)));
+  }
+}));
+
 test('both model transports separate enabled rules from reference memory', async () => {
   const input = { projectRoot: '/unused', prompt: '解释', history: [], snapshots: [],
     userContext: { rules: '回答先列出缺失的版本信息', memory: '只读历史参考' } };

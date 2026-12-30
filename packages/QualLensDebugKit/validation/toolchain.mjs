@@ -9,12 +9,80 @@ import * as runtime from '../../agent-runtime/src/index.ts';
 import { contentHash } from '../../contracts/src/index.ts';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { DevecoMcpClient } from '../../toolchain/src/commands/mcp.ts';
+import { matchesCommandUsage, helpFailureReason } from '../../toolchain/src/discovery/usage.ts';
+import { resolveSymbolFile } from '../../core/src/symbols/index.ts';
+import { prepareSymbolTool } from '../../agent-runtime/src/tools/symbols.ts';
 import * as toolchain from '../../toolchain/src/index.ts';
 import { prepareDeviceTool } from '../../agent-runtime/src/tools/devices.ts';
 import { prepareCrashInspectTool } from '../../agent-runtime/src/tools/crash.ts';
 
 const signal = () => new AbortController().signal;
 const projectRoot = path.resolve('packages/QualLensDebugKit');
+
+test('符号 URI 在盘符和 UNC 路径只解码一次，截断的工程目标不能跳转', async t => {
+  for (const root of ['C:\\中文 工程','\\\\server\\share\\中文 工程']) {
+    const name = '引用#%20.ets';
+    const uri = pathToFileURL(path.win32.join(root,name), {windows:true});
+    assert.deepEqual(resolveSymbolFile(uri.href,root), {file:name,inProject:true});
+  }
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'符号 #%')));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const file='来源#%.ets', valid=pathToFileURL(path.join(root,file)).href;
+  await fs.writeFile(path.join(root,file),'export const 来源: number = 1;\n');
+  const range={start:{line:0,character:13},end:{line:0,character:15}};
+  const cli={call:async()=>({status:'completed',tool:'references',value:[{uri:valid,range},
+    {uri:pathToFileURL(path.join(root,'来源')).href,range}],durationMs:1})};
+  const tool=await prepareSymbolTool('symbol.references',root,cli,{identity:'test',tools:{}},0,async()=>{},signal());
+  const reply=await tool.handler({file,line:0,character:13},signal());
+  assert.equal(reply.status,'incomplete');
+  assert.deepEqual(reply.data.locations.map(row=>row.file),[file]);
+  assert.ok(reply.missing.some(reason=>reason.includes('来源')));
+});
+
+test('命令探针只接受完整命令路径及精确别名', () => {
+  for (const name of ['design2arkts','d2a']) assert.ok(matchesCommandUsage('design2arkts|d2a [options]',[name]));
+  assert.ok(matchesCommandUsage('check lint [options]',['check','lint']));
+  for (const usage of ['[options] [command]', 'check [options] [command]', 'check linting']) {
+    assert.equal(matchesCommandUsage(usage,['check','lint']), false);
+  }
+  assert.equal(helpFailureReason(null, '错误: 未找到 DevEco Testing 安装'), 'DEPENDENCY_MISSING');
+  assert.equal(helpFailureReason(null, 'Error: AppAnalyzer CLI is not available in DevEco Studio.'), 'DEPENDENCY_MISSING');
+  assert.equal(helpFailureReason('check [options]', ''), 'USAGE_MISMATCH');
+  assert.equal(helpFailureReason(null, 'unexpected failure'), 'USAGE_MISSING');
+});
+
+test('符号 MCP 完成握手后列工具，根目录可往返，全切点 UTF-8 不失真', async t => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), '体验 #% ')));
+  t.after(() => fs.rm(root, {recursive:true,force:true}));
+  const server = path.join(root, 'symbol.mjs');
+  const fixture = [
+    "import {createInterface} from 'node:readline'; import {fileURLToPath} from 'node:url';",
+    "let ready=false, roots, uri, listId; const send=(id,result)=>process.stdout.write(JSON.stringify({jsonrpc:'2.0',id,result})+'\\n');",
+    "createInterface({input:process.stdin}).on('line',line=>{const m=JSON.parse(line);",
+    "if(m.method==='initialize'){uri=m.params.rootUri;if(uri!==m.params.workspaceFolders[0].uri)process.exit(2);send(m.id,{protocolVersion:'2024-11-05',serverInfo:{name:'test'}});}",
+    "else if(m.method==='notifications/initialized'){ready=m.id===undefined;}",
+    "else if(m.method==='tools/list'){if(!ready)process.exit(3);listId=m.id;process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:900,method:'roots/list'})+'\\n');}",
+    "else if(m.id===900){roots=m.result.roots[0].uri;send(listId,{tools:[{name:'definition'}]});}",
+    "else if(m.method==='tools/call'){const text='é中文😀';const value=JSON.stringify({text,root:fileURLToPath(uri),env:process.env.PROJECT_PATH,roots});",
+    "const raw=Buffer.from(JSON.stringify({jsonrpc:'2.0',id:m.id,result:{content:[{type:'text',text:value}]}})+'\\n');",
+    "const cut=raw.indexOf(Buffer.from(text))+m.params.arguments.cut; process.stdout.write(raw.subarray(0,cut));setTimeout(()=>process.stdout.write(raw.subarray(cut)),8);}});"
+  ].join('\n');
+  await fs.writeFile(server,fixture);
+  const make = () => new DevecoMcpClient({environment:()=>({})},{identity:'test',tools:{cli:{realPath:server},node:{realPath:process.execPath}}},root);
+  const client=make();
+  try {
+    for (let cut=0;cut<=Buffer.byteLength('é中文😀');cut++) {
+      const response=await client.call('definition',{cut},signal());
+      assert.equal(response.status,'completed',response.error);
+      assert.deepEqual(response.value,{text:'é中文😀',root,env:root,roots:pathToFileURL(root).href});
+    }
+  } finally {await client.close();}
+  await fs.writeFile(server,fixture.replace('2024-11-05','unrecognized'));
+  const invalid=make();
+  try {assert.match((await invalid.call('definition',{},signal())).error,/MCP_PROTOCOL_VERSION/);}
+  finally {await invalid.close();}
+});
 
 test('CodeScanner absolute file URIs preserve Unicode, spaces and literal percent signs', () => {
   const root = path.resolve('中文 Project %20');

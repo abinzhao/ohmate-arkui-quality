@@ -1,4 +1,6 @@
-import { pasteboard } from '@kit.BasicServicesKit';
+import { byteLength } from './RuntimeTypes';
+import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
+import { clipboardFailureMessage } from './PanelLogic';
 import { JsonNode, JsonOutline, jsonNodePreview } from './JsonOutline';
 
 /** JSON/对象的结构化查看器：树形折叠、格式化、原始三态；只读且按节点上限截断。 */
@@ -17,7 +19,8 @@ export struct StructuredValue {
   @Local jsonOutline: JsonOutline = new JsonOutline();
   @Local rows: JsonNode[] = [];
   @Local formatted: string = '';
-  private lastText: string = '';
+  private lastText: string | undefined = undefined;
+  @Local copyFeedback: string = '';
 
   aboutToAppear(): void { this.parse(); }
   @Monitor('sourceText')
@@ -38,7 +41,8 @@ export struct StructuredValue {
     }
     this.expanded = ['$'];
     this.query = '';
-    this.mode = this.defaultMode === 'raw' ? 'raw' :
+    this.copyFeedback = '';
+    this.mode = this.jsonOutline.error || this.defaultMode === 'raw' ? 'raw' :
       this.jsonOutline.root && (this.jsonOutline.root.kind === 'object' || this.jsonOutline.root.kind === 'array') ? 'tree' : 'formatted';
     this.refreshRows();
   }
@@ -63,18 +67,30 @@ export struct StructuredValue {
     if (kind === 'object' || kind === 'array') { return $r('sys.color.font_secondary'); }
     return $r('sys.color.font_primary');
   }
-  private async copy(text: string): Promise<void> {
-    const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
-    await pasteboard.getSystemPasteboard().setData(data);
+  private async copy(text: string, node?: JsonNode): Promise<void> {
+    let message: string;
     try {
-      this.getUIContext().getPromptAction().showToast({ message: this.label('已复制', 'Copied'), duration: 1500 });
-    } catch (_) {}
+      const value = node ? this.jsonOutline.copyValue(node) : text;
+      const bytes = byteLength(value);
+      if (bytes > 1024 * 1024) {
+        message = this.label('复制上限为 1 MiB，所选值大小：', 'Copy limit: 1 MiB. Selected size: ') + bytes + ' B';
+      } else {
+        await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, value));
+        message = this.label('已复制', 'Copied');
+      }
+    } catch (error) {
+      const failure = error as BusinessError;
+      message = clipboardFailureMessage(failure?.code ?? 0, failure?.message ?? '', this.english);
+    }
+    this.copyFeedback = message;
+    try { this.getUIContext().getPromptAction().showToast({ message: message, duration: 1500 }); }
+    catch (_) { /* 行内反馈仍然可读。 */ }
   }
   private rowMenu(node: JsonNode): MenuElement[] {
     const items: MenuElement[] = [
       { value: this.label('复制路径', 'Copy path'), action: () => { this.copy(node.path); } },
       { value: this.label('复制值', 'Copy value'),
-        action: () => { this.copy(node.valueText || jsonNodePreview(node, this.english)); } }
+        action: () => { this.copy('', node); } }
     ];
     if (node.expandable) {
       items.push({ value: this.expanded.includes(node.path) ? this.label('折叠子树', 'Collapse subtree') :
@@ -131,9 +147,9 @@ export struct StructuredValue {
         .onClick(() => this.collapseAll())
     }.width('100%')
     List({ space: 0 }) {
-      ForEach(this.rows, (node: JsonNode) => {
-        ListItem() { this.treeRow(node) }
-      }, (node: JsonNode) => node.path)
+      Repeat(this.rows).each((row: RepeatItem<JsonNode>) => {
+        ListItem() { this.treeRow(row.item) }
+      }).key((node: JsonNode) => node.path).virtualScroll({ totalCount: this.rows.length })
     }.width('100%').height(Math.min(this.maxHeight, Math.max(120, this.rows.length * 44 + 8)))
       .scrollBar(BarState.Auto)
       .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
@@ -164,7 +180,8 @@ export struct StructuredValue {
         }
         this.segment('原始', 'Raw', 'raw')
       }.width('100%').padding(2).backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(8)
-      if (this.jsonOutline.error && this.mode === 'tree') {
+      if (this.copyFeedback) { Text(this.copyFeedback).fontSize(12).width('100%') }
+      if (this.jsonOutline.error && this.sourceText.trim()) {
         Text(this.label('无有效 JSON，显示原始文本', 'No valid JSON. Showing raw text.'))
           .fontSize(12).fontColor($r('sys.color.warning')).width('100%')
         this.raw()

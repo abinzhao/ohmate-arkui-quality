@@ -85,10 +85,13 @@ async function baselineWrite(command: Command, host: CliHost, signal: AbortSigna
   const run = scanRun(result);
   if (!run) throw Error(`BASELINE_TARGET: 工程扫描未返回质量报告${result.missing.length ? `：${result.missing.join('；')}` : ''}`);
   const requested = typeof o.file === 'string' ? o.file : undefined;
-  const previous = (await readBaseline(host.root, requested)).file;
+  const loaded = await readBaseline(host.root, requested);
+  const previous = loaded.file;
   const baseline = buildBaseline(run, { previous,
     ...(typeof o.expires === 'string' ? { expiresAt: String(o.expires) } : {}),
     ...(typeof o.reason === 'string' ? { reason: String(o.reason) } : {}) });
+  if (o['dry-run']) return outcome({ file: loaded.relative, preview: true, entries: baseline.entries.length,
+    findings: run.findings.length, scanStatus: run.status, previous: applyBaseline(run, previous).summary, proposed: baseline.entries });
   const relative = await writeBaseline(host.root, baseline, requested);
   return outcome({ file: relative, entries: baseline.entries.length, findings: run.findings.length,
     scanStatus: run.status, rulesVersion: baseline.source.rulesVersion ?? null, updatedAt: baseline.updatedAt },
@@ -176,7 +179,7 @@ async function deterministic(command: Command, host: CliHost, io: CliIO, termina
       if (o[flag] !== undefined) args[key] = o[flag];
     return call(`heavy.${operation}`, args);
   }
-  if (command.name === 'project') {
+  if (command.name === 'project' || command.name === 'status') {
     const context = await projectContext(host.root);
     const status = context.status === 'ready' ? 'completed' : context.status === 'not-project' ? 'failed' : 'incomplete';
     return outcome(context, status, status === 'completed' ? 'OK' : status === 'failed' ? 'PROJECT_NOT_FOUND' : 'PROJECT_INCOMPLETE',

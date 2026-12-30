@@ -2,7 +2,7 @@ import org.gradle.api.tasks.testing.Test
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins { kotlin("jvm") version "2.2.0" }
-version = "0.8.8"
+version = "0.8.9-rc.1"
 group = "io.quallens"
 repositories { mavenCentral() }
 val devecoHome = providers.environmentVariable("DEVECO_HOME").orElse("/Applications/DevEco-Studio.app/Contents")
@@ -147,5 +147,6 @@ tasks.register<Zip>("pluginZip") {
     isPreserveFileTimestamps = false
     isReproducibleFileOrder = true
     into("quallens/lib") { from(tasks.jar) }
-    into("quallens") { from("../../LICENSE") }
+    into("quallens") { from("../../LICENSE", "../../README.md", "../../README.en.md") }
+    into("quallens/docs/user") { from("../../docs/user/ide-plugin.md") }
 }

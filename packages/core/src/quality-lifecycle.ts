@@ -68,11 +68,17 @@ export function analyzeLifecycleAst(analysis: QualityAnalysis, parser: ArkParser
       if (text(binding.propertyName ?? binding.name) === 'emitter') emitter.add(text(binding.name));
   }
   // Only expand direct this.method() calls in teardown. Presence is not proof that every control path releases.
-  const cleanup = (owner: AstNode): AstNode[] => {
+  const cleanup = (owner: AstNode, timer?: string): AstNode[] => {
     const seen = new Set<AstNode>(), calls: AstNode[] = [];
     const visit = (n: AstNode) => {
       if (!n || seen.has(n) || [k.ArrowFunction, k.FunctionExpression].includes(n.kind)) return;
       seen.add(n);
+      if (timer && n.kind === k.IfStatement) {
+        const cond = n.expression;
+        if (thisField(cond.left) === timer && ['>=', '!==', '!='].includes(text(cond.operatorToken)) &&
+          ['0', '-1', 'undefined'].includes(text(cond.right))) visit(n.thenStatement);
+        return;
+      }
       if (n.kind === k.CallExpression) {
         calls.push(n);
         const name = thisField(n.expression);
@@ -85,6 +91,20 @@ export function analyzeLifecycleAst(analysis: QualityAnalysis, parser: ArkParser
     };
     visit(owner.members.find((m: AstNode) => text(m.name) === 'aboutToDisappear')?.body);
     return calls;
+  };
+  // 仅接受同一块内紧随常量声明的直接转存，条件赋值或转存前退出均需复核。
+  const intervalField = (call: AstNode): string | undefined => {
+    const parent = call.parent;
+    if (parent?.kind === k.BinaryExpression && parent.right === call && parent.operatorToken.kind === k.EqualsToken)
+      return thisField(parent.left);
+    if (parent?.kind === k.PropertyDeclaration) return text(parent.name);
+    if (parent?.kind !== k.VariableDeclaration || parent.initializer !== call || parent.name.kind !== k.Identifier) return;
+    const list = parent.parent, statement = list?.parent, block = statement?.parent;
+    if (!block?.statements || list.declarations?.length !== 1 || !/^const\s/.test(text(list))) return;
+    const next = block.statements[block.statements.indexOf(statement) + 1]?.expression;
+    if (next?.kind === k.BinaryExpression && next.operatorToken.kind === k.EqualsToken &&
+      next.right.kind === k.Identifier && text(next.right) === text(parent.name)) return thisField(next.left);
+    return;
   };
   const teardown = new Map<AstNode, AstNode[]>(), layoutFields = new Map<AstNode, Set<string>>();
   const teardownCalls = (owner: AstNode): AstNode[] => {
@@ -156,9 +176,22 @@ export function analyzeLifecycleAst(analysis: QualityAnalysis, parser: ArkParser
       const callee = n.expression;
       if (callee?.kind === k.Identifier && text(callee) === 'setInterval' && component(owner) &&
         !local.has('setInterval') && !shadowed('setInterval', n) && capturesThis(n.arguments?.[0])) {
-        const handle = n.parent?.kind === k.BinaryExpression ? thisField(n.parent.left) :
-          n.parent?.kind === k.PropertyDeclaration ? text(n.parent.name) : undefined;
-        if (!handle || !teardownCalls(owner).some(call => text(call.expression) === 'clearInterval' &&
+        const handle = intervalField(n);
+        let statement = n;
+        while (statement.parent && !statement.parent.statements) statement = statement.parent;
+        const block = statement.parent?.statements ?? [];
+        let overwritten = false;
+        for (const next of block.slice(block.indexOf(statement) + 1)) {
+          const expr = next.expression;
+          if (text(expr?.expression) === 'clearInterval' && thisField(expr.arguments?.[0]) === handle &&
+            !local.has('clearInterval') && !shadowed('clearInterval', expr)) break;
+          const registration = next.declarationList?.declarations?.[0]?.initializer ?? expr?.right;
+          if (handle && registration?.kind === k.CallExpression && text(registration.expression) === 'setInterval' &&
+            intervalField(registration) === handle) {
+            overwritten = true; break;
+          }
+        }
+        if (!handle || overwritten || !cleanup(owner, handle).some(call => text(call.expression) === 'clearInterval' &&
           !local.has('clearInterval') && !shadowed('clearInterval', call) && thisField(call.arguments?.[0]) === handle))
           report(n, 'ARKUI-INTERVAL-NOT-CLEARED', '周期定时器捕获组件，销毁路径未见同句柄清理',
             'A timer captures the component without matching teardown cleanup',

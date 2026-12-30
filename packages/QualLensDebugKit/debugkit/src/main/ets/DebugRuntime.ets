@@ -255,7 +255,12 @@ export class DebugRuntime {
   }
   async refreshInfo(): Promise<void> {
     if (this.disposed) { throw new Error('RUNTIME_DISPOSED'); }
-    const snapshot = await this.info.capture(this.networkInfoPermission);
+    const latest = this.performance.samples().slice(-1)[0];
+    const sampled = latest ? '已采样 ' + new Date(latest.timestamp).toISOString() : undefined;
+    const snapshot = await this.info.capture(this.networkInfoPermission, { cpu: sampled, memory: sampled,
+      trace: SystemTrace.isActive() || undefined, leakWatcher: LeakWatch.isActive() || undefined,
+      faultLog: this.faults.delayedDeliveryProbe(),
+      resourceEvents: this.resourceEvents.summary().total > 0 || undefined });
     if (this.disposed) { return; }
     this.infoSnapshot = snapshot; this.notify();
   }

@@ -67,6 +67,8 @@ pnpm release:all --apply         # 只执行匹配准备回执的 AtomGit 与公
 
 规则复现最少记录：规则 ID、合成的正例和反例、预期与实际的文件及行列、产品与 SDK API、扫描范围、命令及退出码。环境不齐时保留缺证结果；新增告警和位置准确率分别验收。
 
+平台未渲染表单时，提单正文依次填写：版本／入口与能力／环境和设备／实际与预期／最小复现／脱敏回执。模型或记忆异常还须说明模型开关及 Skill 或规则 ID（如适用）。
+
 例如，共用规则同时改变 CLI 输出、DSH 卡片和 IDE 定位时，在 [PR 模板](.github/PULL_REQUEST_TEMPLATE.md) 勾选三端，并分别填写回执：CLI 的规则与行列、DSH 对同一报告的展示、IDE 的跳转结果。没有宿主或设备就填「未验」及原因，不拿 CLI 结果代替。
 
 报告问题使用已有的[缺陷表单](.github/ISSUE_TEMPLATE/bug_report.yml)，提出改进使用[建议表单](.github/ISSUE_TEMPLATE/feature_request.yml)。是否提交由贡献者决定，只摘录脱敏、可复现的内容，不上传本机原始见证。

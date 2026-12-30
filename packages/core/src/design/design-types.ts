@@ -94,7 +94,9 @@ export interface DesignPage {
   components: string[];
   hdsComponents: string[];
   states: string[];
-  source: 'route' | 'entry' | 'selected';
+  source: 'route' | 'entry' | 'selected' | 'destination' | 'router-map';
+  container?: 'root' | 'destination' | 'form' | 'undeclared';
+  component?: string;
 }
 
 export interface DesignPageSelection {
@@ -150,6 +152,7 @@ export interface DesignStyleBaseline {
 export interface DesignThemeRole {
   role: string;
   token?: string;
+  resourceName?: string;
   value?: string;
   dark?: string;
   status: 'checked' | 'partial' | 'missing';
@@ -189,10 +192,16 @@ export interface DesignIssueGroup {
   sourceLevel: 'official-required' | 'official-recommended' | 'project-default' | 'mixed';
   h7Rules: string[];
   occurrences: DesignIssueOccurrence[];
+  actionCount?: number;
+  actions?: { id: string; findingIds: string[] }[];
+  basis?: DesignRecommendation['basis'];
+  basisText?: string;
 }
 
 export interface DesignRecommendation {
   id: string;
+  basis?: { level: DesignIssueGroup['sourceLevel']; detector: string; reference: string; devices: DesignDevice[];
+    containers: string[]; observed: string; locations: number };
   priority: 'P0' | 'P1' | 'P2';
   title: string;
   detail: string;
@@ -245,6 +254,8 @@ export interface DesignRelationshipCoverageItem {
 }
 
 export interface DesignAuditSummary {
+  rawFindingCount?: number;
+  actionCount?: number;
   high: number;
   medium: number;
   low: number;

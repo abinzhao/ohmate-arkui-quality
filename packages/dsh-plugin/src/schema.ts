@@ -20,8 +20,36 @@ export class ToolArgsError extends Error {
 }
 
 type Spec = Record<string, any>;
+type BoundCheck = (value: unknown) => void;
 
 const JSON_TYPES = new Set(['object', 'array', 'string', 'number', 'integer', 'boolean', 'null']);
+
+// Desktop 描述符只接受结构关键字。编译实际声明的边界，只访问相应字段。
+function bounds(spec: Spec, where: string): BoundCheck | undefined {
+  const checks: BoundCheck[] = [];
+  if (spec.minimum !== undefined) checks.push(v => {
+    if (typeof v === 'number' && v < spec.minimum) throw new ToolArgsError([where + ': minimum']);
+  });
+  if (spec.maxLength !== undefined) checks.push(v => {
+    if (typeof v === 'string' && Array.from(v).length > spec.maxLength) throw new ToolArgsError([where + ': maxLength']);
+  });
+  if (spec.pattern !== undefined) {
+    const pattern = new RegExp(spec.pattern, 'u');
+    checks.push(v => { if (typeof v === 'string' && !pattern.test(v)) throw new ToolArgsError([where + ': pattern']); });
+  }
+  if (spec.maxItems !== undefined) checks.push(v => {
+    if (Array.isArray(v) && v.length > spec.maxItems) throw new ToolArgsError([where + ': maxItems']);
+  });
+  const item = spec.items && bounds(spec.items, where + '[]');
+  if (item) checks.push(v => { if (Array.isArray(v)) v.forEach(item); });
+  for (const [key, child] of Object.entries(spec.properties ?? {}) as [string, Spec][]) {
+    const check = bounds(child, where + '.' + key);
+    if (check) checks.push(v => {
+      if (v && typeof v === 'object' && Object.hasOwn(v, key)) check((v as Spec)[key]);
+    });
+  }
+  return checks.length ? v => { for (const check of checks) check(v); } : undefined;
+}
 
 /** Convert one author schema node; `required` is lifted to the parent object. */
 function convert(spec: unknown): Spec {
@@ -31,8 +59,7 @@ function convert(spec: unknown): Spec {
   const type = value.type;
   if (type === 'json') return {};
   if (typeof type === 'string' && JSON_TYPES.has(type)) result.type = type;
-  for (const key of ['description', 'title', 'default', 'examples', 'enum', 'const', 'pattern',
-    'minimum', 'maximum', 'minLength', 'maxLength', 'minItems', 'maxItems', 'additionalProperties']) {
+  for (const key of ['description', 'title', 'default', 'examples', 'enum', 'const', 'additionalProperties']) {
     if (value[key] !== undefined) result[key] = value[key];
   }
   if (value.properties && typeof value.properties === 'object') {
@@ -68,13 +95,15 @@ function parameterSchema(spec: unknown): Spec {
   return { type: 'object', additionalProperties: false, properties, ...(required.length ? { required } : {}) };
 }
 
-/** Return a registry-ready tool object; argument validation is left to the host. */
+/** 宿主验证结构，调用前后验证宿主描述符无法表达的边界。 */
 export function defineTool(options: {
   name: string; description: string; parameters: unknown;
   output: { schema: unknown; render: (...args: any[]) => unknown; presentationMeta?: (...args: any[]) => unknown };
   timeoutMs?: number; execute: (...args: any[]) => unknown;
   presentCall?: (...args: any[]) => unknown; presentResult?: (...args: any[]) => unknown;
 }): any {
+  const inputBounds = bounds({ properties: options.parameters }, 'arguments');
+  const outputBounds = bounds(options.output.schema as Spec, 'value');
   return {
     name: options.name,
     description: options.description,
@@ -85,7 +114,12 @@ export function defineTool(options: {
       ...(options.output.presentationMeta ? { presentationMeta: options.output.presentationMeta } : {}),
     },
     ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
-    execute: options.execute,
+    execute: async (args: unknown, exec: unknown) => {
+      inputBounds?.(args);
+      const value = await options.execute(args, exec);
+      outputBounds?.(value);
+      return value;
+    },
     ...(options.presentCall ? { presentCall: options.presentCall } : {}),
     ...(options.presentResult ? { presentResult: options.presentResult } : {}),
   };

@@ -1,3 +1,4 @@
+import { PanelTheme } from './PanelTheme';
 import { panelTabLabel } from './PanelLogic';
 
 /** Keep labels and counts together; narrow inline strips scroll rather than clipping either. */
@@ -17,7 +18,7 @@ export struct PanelTabs {
     Button({ type: ButtonType.Normal }) {
       Row({ space: 4 }) {
         Text(this.labels[index]).fontSize(14)
-          .fontColor($r('sys.color.font_primary'))
+          .fontColor(this.values[index] === this.active ? $r('sys.color.font_emphasize') : $r('sys.color.font_primary'))
           .fontWeight(this.values[index] === this.active ? FontWeight.Medium : FontWeight.Normal)
         if (this.counts[index] > 0) {
           Text(String(this.counts[index])).fontSize(12).fontColor($r('sys.color.font_secondary'))
@@ -26,7 +27,7 @@ export struct PanelTabs {
         }
       }
     }.constraintSize({ minWidth: this.target, minHeight: this.target })
-      .padding({ left: 10, right: 10, top: 4, bottom: 4 }).borderRadius(this.wrap ? 8 : 0)
+      .padding({ left: 10, right: 10, top: 4, bottom: 4 }).borderRadius(PanelTheme.buttonRadius)
       .margin({ right: 4, bottom: this.wrap ? 4 : 0 })
       .border({ width: { bottom: this.wrap ? 0 : 2 }, color: this.values[index] === this.active ?
         $r('sys.color.background_emphasize') : Color.Transparent })

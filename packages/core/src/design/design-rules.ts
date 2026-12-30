@@ -58,7 +58,29 @@ export const DESIGN_GEOMETRY_EXCEPTIONS = {
 } as const;
 
 
-export const DESIGN_RULE_VERSION = '1.5.0';
+export const DESIGN_RULE_VERSION = '1.6.0';
+
+const ux = 'doccenter-ux-design/ux-guidelines-general-0000001760708152';
+const material = 'doccenter-capabilities/arkts-immersive-light-sense-constraints';
+const chapters: Record<string, [string, string]> = {
+  'H7-D04': ['通用 UX · 可读字号', ux], 'H7-D05': ['通用 UX · 颜色对比度', ux],
+  'H7-A02': ['通用 UX · 系统栏避让', ux], 'H7-A03': ['通用 UX · 可操作热区', ux],
+  'H7-C02': ['通用 UX · 返回导航', ux],
+  'H7-L02': ['开启沉浸光感 · 版本与生效区域', 'doccenter-capabilities/arkts-immersive-light-sense-enable'],
+  'H7-L03': ['沉浸光感最佳实践 · HDS 组件', 'doccenter-advanced-features/bpta-spatiality-immersive'],
+  'H7-L05': ['光感功耗约束 · 使用面积', material], 'H7-L06': ['光感功耗约束 · 嵌套', material],
+  'H7-L07': ['光感功耗约束 · 动态采样', material],
+  'H7-C03': ['底部页签 · 数量与形态', 'doccenter-ux-design/bottomtab-0000001956787789'],
+  'H7-E03': ['闪控球与闪控窗 · 单任务与关闭', 'doccenter-ux-design/floatview-0000002624640357'],
+  'H7-I02': ['智感握姿 · 操作目标', 'doccenter-ux-design/smart-reachability-0000002556657823']
+};
+
+export function designRuleReference(rule: DesignRule): string {
+  const chapter = rule.h7Rules.map(key => chapters[key]).find(Boolean);
+  if (rule.sourceLevel.startsWith('official-') && chapter)
+    return chapter[0] + ' https://developer.huawei.com/consumer/cn/doc/' + chapter[1];
+  return 'QualLens 项目策略 ' + rule.id;
+}
 
 export const DESIGN_STYLE_BASELINE = {
   version: HARMONY_DESIGN_SYSTEM.version,
@@ -143,7 +165,7 @@ export const DESIGN_RULES: DesignRule[] = [
     suggestion: '标准组件已有文本内容时无需重复 accessibilityText；仅无文本图标、自绘内容或需要补充操作结果时设置。',
     verification: '开启屏幕朗读，确认名称只播报一次且状态、动作仍完整。',
     source: 'hmos-arkui-accessibility-skill/SKILL.md', detector: 'heuristic',
-    sourceLevel: 'official-required', h7Rules: ['H7-I04'], confidence: 0.65 },
+    sourceLevel: 'project-default', h7Rules: ['H7-I04'], confidence: 0.65 },
   { id: 'DESIGN-A11Y-ROLE', title: '自绘可交互节点缺少角色', dimension: 'accessibility', severity: 'medium',
     description: 'Row、Column、Stack、Text 或 SymbolGlyph 等自定义可点击节点未声明 accessibilityRole。',
     impact: '读屏可能把按钮播报为普通文本或容器，用户无法判断可操作性。',

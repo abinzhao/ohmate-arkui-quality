@@ -25,7 +25,8 @@ export function productIdentity(root) {
     let group;
     if (/^(?:CHANGELOG\.md|README(?:\.en)?\.md|LICENSE(?:\.md)?|NOTICE(?:\.md)?|sbom\.json)$/.test(name) ||
       /^packages\/(?:[^/]+\/|QualLensDebugKit\/debugkit\/)(?:readme(?:\.en)?\.md|changelog\.md|license|cordis\.patch\.yml)$/i.test(name) ||
-      /^docs\/releases\/[^/]+\.md$/.test(name)) group = 'packaging';
+      /^docs\/releases\/[^/]+\.md$/.test(name) ||
+      /^docs\/user\/(?:cli|ide-plugin|dsh-plugin)\.md$/.test(name)) group = 'packaging';
     else if (/^packages\/[^/]+\/(?:src|resources)\//.test(name) || name.startsWith('adapters/deveco/src/main/') ||
       /^packages\/QualLensDebugKit\/debugkit\/(?:src\/main\/|Index\.ets$)/.test(name)) group = 'runtime';
     else if (/^(?:AppScope\/|(?:entry|largefixture)\/src\/main\/)/.test(name.slice(platform.length)) &&

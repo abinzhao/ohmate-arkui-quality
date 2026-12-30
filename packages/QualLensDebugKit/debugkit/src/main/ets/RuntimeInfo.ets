@@ -26,7 +26,7 @@ export class RuntimeInfo {
     this.environmentAllowlist = environmentAllowlist.slice();
     this.context = context; this.identity = identity;
   }
-  async capture(networkPermission: boolean = false): Promise<RuntimeInfoSnapshot> {
+  async capture(networkPermission: boolean = false, probes: CapabilityProbes = {}): Promise<RuntimeInfoSnapshot> {
     const info = new RuntimeInfoSnapshot(); info.timestamp = Date.now(); info.missing = [];
     this.add(info, '构建', this.identity.build, '宿主 BuildProfile');
     this.add(info, '会话启动', new Date(this.identity.startedAt).toISOString(), '宿主初始化时间');
@@ -41,8 +41,8 @@ export class RuntimeInfo {
     this.add(info, '字体缩放', String(this.context.config.fontSizeScale ?? 1), 'UIAbilityContext.config');
     try {
       const screen = display.getDefaultDisplaySync();
-      this.add(info, '屏幕', screen.width + ' × ' + screen.height + ' px', 'display');
-      this.add(info, '密度', String(screen.densityPixels), 'display.densityPixels');
+      this.add(info, '系统默认屏', screen.width + ' × ' + screen.height + ' px', 'display');
+      this.add(info, '系统默认屏密度', String(screen.densityPixels), 'display.densityPixels');
     } catch (error) { info.missing.push('屏幕: ' + errorText(error as Error)); }
     try {
       const totalMemKiB = Number(hidebug.getSystemMemInfo().totalMem);
@@ -51,10 +51,21 @@ export class RuntimeInfo {
     } catch (error) { info.missing.push('系统内存: ' + errorText(error as Error)); }
     try {
       const api = deviceInfo.sdkApiVersion;
-      const probes: CapabilityProbes = {
-        cpu: '已接入（ProcessProbe）', memory: '已接入（ProcessProbe）', trace: '按需启用（SystemTrace）',
-        leakWatcher: '按需启用（API 20+）', faultLog: 'API 支持（需宿主声明扩展）', resourceEvents: '缓存记录已接入'
-      };
+      if (!canIUse('SystemCapability.HiviewDFX.HiProfiler.HiDebug')) {
+        probes.cpu = false; probes.memory = false; probes.trace = false;
+      }
+      if (!canIUse('SystemCapability.HiviewDFX.HiChecker')) { probes.leakWatcher = false; }
+      if (api >= 21) {
+        try {
+          const self = await bundleManager.getBundleInfoForSelf(bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_HAP_MODULE |
+            bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_EXTENSION_ABILITY);
+          const declared = self.hapModulesInfo.some((mod: bundleManager.HapModuleInfo) =>
+            mod.extensionAbilitiesInfo?.some((ext: bundleManager.ExtensionAbilityInfo) =>
+              ext.extensionAbilityType === bundleManager.ExtensionAbilityType.FAULT_LOG));
+          if (!declared) { probes.faultLog = false; }
+          else if (!probes.faultLog) { info.missing.push('FaultLog 扩展已声明，实际投递待检测'); }
+        } catch (error) { info.missing.push('FaultLog 声明: ' + errorText(error as Error)); }
+      }
       const capabilities = capabilityMatrix(api, probes);
       capabilities.forEach((row: CapabilityRow) => {
         this.add(info, row.label, row.value, row.source);
@@ -99,6 +110,15 @@ export class RuntimeInfo {
   }
   private add(info: RuntimeInfoSnapshot, label: string, value: string, source: string): void {
     info.fields.push({ label: label, value: redact(value).slice(0, 1024), source: source });
+  }
+  static windowField(displayId: number | undefined): InfoField {
+    let value: string = '—';
+    try {
+      if (displayId === undefined) { throw new Error('DISPLAY_UNKNOWN'); }
+      const screen = display.getDisplayByIdSync(displayId);
+      value = screen.width + ' × ' + screen.height + ' px · ' + screen.densityPixels + ' density · ID ' + displayId;
+    } catch (_) { /* 显示设备已移除时保留未知。 */ }
+    return { label: '当前窗口所在屏', value: value, source: 'display.getDisplayByIdSync' };
   }
   template(info: RuntimeInfoSnapshot): string {
     return 'QualLens 问题信息\n' + info.fields.map((field: InfoField) =>

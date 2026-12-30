@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 
 // MCP symbol responses are LSP-shaped JSON. Normalization keeps 0-based
@@ -30,18 +31,25 @@ export function symbolKindName(kind: number): string { return KINDS[kind] ?? 'un
 /** Accepts `file://` URIs, absolute paths and already-relative paths. */
 export function resolveSymbolFile(uri: unknown, root: string): { file: string; inProject: boolean } | undefined {
   if (typeof uri !== 'string' || !uri.trim() || uri.length > 4096) return undefined;
+  const windows = /^[a-z]:[\\/]|^\\\\/i.test(root);
+  const paths = windows ? path.win32 : path.posix;
   let value = uri;
   if (value.startsWith('file://')) {
-    try { value = decodeURIComponent(new URL(value).pathname); } catch { return undefined; }
+    try {
+      const url = new URL(value);
+      if (url.search || url.hash) return undefined;
+      value = fileURLToPath(url, { windows });
+    } catch { return undefined; }
   }
   if (value.includes('\0')) return undefined;
-  const relative = path.isAbsolute(value) ? path.relative(root, value) : value;
+  const absolute = paths.isAbsolute(value);
+  const relative = absolute ? paths.relative(root, value) : value;
   const normalized = relative.replaceAll('\\', '/');
   if (!normalized) return undefined;
-  const inProject = !normalized.split('/').includes('..') && !path.isAbsolute(normalized);
+  const inProject = !normalized.split('/').includes('..') && !paths.isAbsolute(normalized);
   // Outside-project paths stay absolute/verbatim so a system library is never
   // rendered as a misleading `../..` traversal inside the project.
-  return { file: inProject ? normalized : path.isAbsolute(value) ? value : value.replaceAll('\\', '/'), inProject };
+  return { file: inProject ? normalized : absolute ? value : value.replaceAll('\\', '/'), inProject };
 }
 
 function position(value: unknown): SymbolPosition | undefined {
@@ -124,6 +132,7 @@ export function normalizeSymbolResult(tool: string, value: unknown, root: string
       if (locations.length >= MAX_LOCATIONS) { truncated = true; break; }
       const located = location(entry, root);
       if (located) locations.push(located);
+      else missing.push('MCP 返回的符号位置或文件 URI 无效');
     }
   } else if (typeof value === 'string') {
     // hover and other text tools stay text; they cannot produce a jump target.
@@ -133,7 +142,7 @@ export function normalizeSymbolResult(tool: string, value: unknown, root: string
   }
   const bounded = uniqueLocations(locations);
   if (bounded.length < locations.length) truncated = true;
-  for (const item of [...nodes, ...calls.flatMap(call => [call.from, call.to])]) {
+  for (const item of [...bounded, ...nodes, ...calls.flatMap(call => [call.from, call.to])]) {
     if (item && !item.inProject) missing.push(`工程外符号位置未作为跳转目标：${item.file}`);
   }
   return { tool, status: truncated || missing.length ? 'incomplete' : 'completed',
@@ -164,7 +173,7 @@ export class SymbolCache {
     const target = path.join(this.directory, `${this.key(tool, file, fileHash, position)}.json`);
     try {
       const value = JSON.parse(await fs.readFile(target, 'utf8')) as Record<string, unknown>;
-      if (value.schemaVersion !== 'quallens.symbols-cache/1' || value.tool !== tool || value.file !== file ||
+      if (value.schemaVersion !== 'quallens.symbols-cache/2' || value.tool !== tool || value.file !== file ||
         value.fileHash !== fileHash || value.sdkVersion !== this.sdkVersion || value.mcpVersion !== this.mcpVersion)
         return undefined;
       return value.result as T;
@@ -176,7 +185,7 @@ export class SymbolCache {
       await fs.mkdir(this.directory, { recursive: true });
       const target = path.join(this.directory, `${this.key(tool, file, fileHash, position)}.json`);
       const temporary = `${target}.${process.pid}.${Date.now()}.tmp`;
-      await fs.writeFile(temporary, `${JSON.stringify({ schemaVersion: 'quallens.symbols-cache/1', tool, file,
+      await fs.writeFile(temporary, `${JSON.stringify({ schemaVersion: 'quallens.symbols-cache/2', tool, file,
         fileHash, ...(position ? { position } : {}), sdkVersion: this.sdkVersion, mcpVersion: this.mcpVersion,
         result })}\n`);
       await fs.rename(temporary, target);

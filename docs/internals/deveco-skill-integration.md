@@ -1,57 +1,39 @@
-# DevEco Code / DevEco CLI Skills 接入预研（0.6.0）
+# DevEco Code 与 DevEco CLI 接入
 
-状态：预研完成（接口边界与命令映射）；已在 `devecocli 1.3.12` 核对技能/插件目录，未在 DevEco Code 实机加载 QualLens 技能。
+## DevEco Code 工程接入
 
-## 结论
+解开 QualLens CLI 分发包，将 `package/skills/quallens-harmonyos/SKILL.md` 复制到目标工程的 `.deveco/skills/quallens-harmonyos/SKILL.md`。该文件从 DSH 共用意图生成，只包含 Code 可通过只读 MCP 执行的映射。用户可将以下条目合并到工程的 `deveco.json`，替换三个绝对路径：
 
-- QualLens 不把分析逻辑复制进 Skill，也不在插件内自动写入 DevEco Code 配置。只通过稳定边界暴露能力：
-  - CLI：`quallens scan|diagnose|appgallery|preflight|skill inspect`。
-  - MCP：`quallens serve mcp`，仅暴露 `effect: read` 工具，stdout 为 JSON-RPC 2.0。
-- 外部 Agent 调用必须走宿主审批；QualLens 不提供自批参数，不修改源码。
-- 官方 DevEco Code 的技能安装目录、签名与市场流程未在本机核对，本版不宣称已完成接入。
-
-## 已验证接口
-
-| 能力 | CLI | MCP 工具名（只读，点号会归一为下划线） |
-|---|---|---|
-| 静态检查 | `quallens scan` | `quality.projectScan` → `quality_projectScan` |
-| 统一诊断 | `quallens diagnose` | `diagnosis.run` → `diagnosis_run` |
-| 上架自查 | `quallens appgallery check` | `appgallery.check` → `appgallery_check` |
-| 发布前体检 | `quallens preflight` | 本版未注册 MCP 工具；只走 CLI |
-| 设计审阅 | `quallens design preview` | `design.review` → `design_review` |
-| Skill 材料预检 | `quallens skill inspect <目录>` | 本版不暴露（需要目录输入） |
-
-证据：`packages/QualLensDebugKit/validation/cli.mjs` 的 `serve mcp exposes only read-only tools over stdio JSON-RPC` 用例启动真实 CLI 子进程，验证 `initialize`、`tools/list`、`knowledge_search`、设备写工具拒绝与未知方法错误。该用例只证明 MCP 协议与只读边界，不证明 DevEco Code 实机加载。
-
-## Skill 草案（未安装）
-
-```yaml
-name: quallens-harmonyos-quality
-description: 对 HarmonyOS/ArkUI 工程执行只读质量检查、故障诊断、设计审阅、上架自查与发布前体检，并返回可追溯证据。
-intents:
-  - 检查 ArkUI 性能与规范风险
-  - 分析崩溃、Freeze 与资源泄漏
-  - 检查 HarmonyOS 7 设计适配
-  - 发布前汇总代码、设计、上架与故障证据
+```json
+{
+  "mcp": {
+    "quallens": {
+      "type": "local",
+      "enabled": true,
+      "command": ["<Node路径>", "<解包目录>/package/runtime/quallens.mjs", "serve", "mcp", "--project", "<鸿蒙工程路径>"],
+      "timeout": 20000
+    }
+  }
+}
 ```
 
-草案只描述只读意图；写入、修复、设备启停与发布仍需在真实终端由用户批准。
+在工程目录运行 `deveco debug skill` 核对技能名及来源，运行 `deveco mcp list` 核对连接状态。Code 工具名使用“服务别名 + 下划线 + MCP 原名”，例如 `quallens_quality_projectScan`；以当次目录为准。
 
-## 未验证
+| 意图 | QualLens MCP 原名 | 参数依据 |
+| --- | --- | --- |
+| 工程扫描 | `quality_projectScan` | 选定工程及产品 |
+| 故障诊断 | `diagnosis_run` | 工程中的显式日志或故障输入 |
+| 知识查询 | `knowledge_search`、`knowledge_rules` | 查询文本或具体规则 ID |
+| 设计审阅 | `design_review` | 可选页面与设备 |
 
-- DevEco Code 技能加载、市场签名与审核流程。
-- DevEco CLI 是否直接消费 MCP 配置；本机未找到可核对的入口。
-- 外部 Agent 的真实会话、权限继承与配额。
+## 三个执行入口
 
-## 本机核对结果（2026-12-03）
+| 执行入口 | 本机参考版本 | 实际能力与核验命令 |
+| --- | --- | --- |
+| DevEco Code | `v0.2.6@64c1a6c9` | `debug skill`、`mcp list`。真实会话工具派发与取消另验。 |
+| Code 随包 DevEco CLI | 1.3.4 | 从 Code 的安装目录运行子命令帮助；在本机 `design2arkts --help` 回落到顶层帮助。 |
+| 独立 DevEco CLI | `latest/v1.3.12@48dd3361` | `design2arkts|d2a` 已注册；Testing、AppAnalyzer 的外部工具依赖另验。符号服务清单按当次 `tools/list` 读取。 |
 
-- `devecocli 1.3.12` 提供 `skills list/find/add` 与 `plugin list/install`，但 `skills find quallens` 无结果，`skills list` 与 `plugin list` 均不包含 QualLens。
-- `quallens serve mcp --project packages/QualLensDebugKit` 的真实 JSON-RPC `tools/list` 返回只读工具目录（含 `quality_projectScan`、`diagnosis_run`、`appgallery_check` 等），说明 MCP 边界可用；这不等于 DevEco CLI 已列出或加载。
-- 证据：本地历史验证记录（命令输出与 MCP 请求日志）；旧版本证据不随仓库发行。
-- 结论：技能/插件未发布到 DevEco 市场或白名单前，E3 的“在 DevEco CLI 中可列出并调用”不能通过；不伪造加载结果。
+官方符号 MCP、QualLens 只读 MCP、DSH 工具目录有各自的宿主和权限。官方共享 socket 模式没有 `restart`。项目 Skill 的本地可见性、Code 会话运行、市场可查、区域不可达分别登记。此前本机 `skills find quallens` 的回执为当前区域不可用，市场分发状态待验证。
 
-## 下一步
-
-1. 在官方文档确认 DevEco Code 技能目录与 MCP 配置格式后，再提供安装脚本。
-2. 用真实 DevEco Code 会话验证 `scan`/`diagnose` 的 JSON 消费与取消。
-3. 不把本预研写成已交付能力；未通过前保持“未接入”。
+来源：[DevEco Code](https://atomgit.com/openharmony-sig/deveco-code)、[DevEco CLI](https://atomgit.com/openharmony-sig/deveco-cli)。

@@ -2,6 +2,18 @@ import { HeaderEntry, RuntimeEvent } from './RuntimeTypes';
 
 export interface PanelListRow<T> { key: string; value: T }
 
+export function clipboardFailureMessage(code: number, detail: string, english: boolean): string {
+  if (code === 27787278) { return english ? 'Copying is prohibited by policy.' : '当前策略禁止复制'; }
+  if (code === 201 || /permission denied|not permitted/i.test(detail)) {
+    return english ? 'Clipboard permission was denied.' : '剪贴板权限被拒绝';
+  }
+  if (code === 27787277) { return english ? 'Clipboard is busy. Try again.' : '剪贴板正忙，请重试'; }
+  if (code === 801 || /service unavailable|not supported/i.test(detail)) {
+    return english ? 'Clipboard service unavailable.' : '剪贴板服务不可用';
+  }
+  return english ? 'Copy failed. Try again.' : '复制失败，请重试';
+}
+
 export function panelTouchTarget(xDpi: number, yDpi: number, pxPerVp: number): number {
   if (![xDpi, yDpi, pxPerVp].every((n: number) => Number.isFinite(n) && n > 0)) { return 48; }
   // Size for touch (7 mm) even when a mouse is attached to the same display.
@@ -49,6 +61,18 @@ export class SafeBounds {
   bottom: number = 0;
 }
 export interface Point { x: number; y: number }
+/** 只避让横贯可用窗口的折痕；采用较大的一侧，避免把窗口外的折痕当作内边距。 */
+export function avoidCrease(bounds: SafeBounds, x: number, y: number, width: number, height: number): void {
+  const left = bounds.left, right = bounds.width - bounds.right, top = bounds.top, bottom = bounds.height - bounds.bottom;
+  if (width <= 0 || height <= 0 || x >= right || y >= bottom || x + width <= left || y + height <= top) { return; }
+  if (x <= left && x + width >= right && height < bottom - top) {
+    if (y - top >= bottom - y - height) { bounds.bottom = bounds.height - y; }
+    else { bounds.top = y + height; }
+  } else if (y <= top && y + height >= bottom && width < right - left) {
+    if (x - left >= right - x - width) { bounds.right = bounds.width - x; }
+    else { bounds.left = x + width; }
+  }
+}
 export function localSafeBounds(windowBounds: SafeBounds, x: number, y: number, width: number, height: number): SafeBounds {
   const local = new SafeBounds();
   local.width = width; local.height = height;

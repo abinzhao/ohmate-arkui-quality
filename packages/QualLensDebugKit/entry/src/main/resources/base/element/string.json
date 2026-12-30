@@ -1,5 +1,10 @@
 {
   "string": [
+    { "name": "widget_source", "value": "来源：%s" },
+    { "name": "widget_refresh", "value": "刷新" },
+    { "name": "widget_open", "value": "打开" },
+    { "name": "widget_refresh_label", "value": "刷新 QualLens 卡片" },
+    { "name": "widget_open_label", "value": "打开 QualLens" },
     {
       "name": "module_desc",
       "value": "QualLens Debug Kit 示例与验证模块"

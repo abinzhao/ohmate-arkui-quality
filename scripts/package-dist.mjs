@@ -42,10 +42,26 @@ function unzip(file, args) {
 function contents(file, name) {
   return unzip(file, ['-p', name]);
 }
+/** 两种宿主共享意图示例，Code 仅投影有只读 MCP 等价项的操作。 */
+export async function codeSkill(root) {
+  const source = await fs.readFile(path.join(root, 'packages/dsh-plugin/skills/quallens-harmonyos/SKILL.md'), 'utf8');
+  const mapping = { quallens_scan: 'quality_projectScan', quallens_diagnose: 'diagnosis_run',
+    quallens_query: 'knowledge_search', quallens_design_review: 'design_review' };
+  const rows = source.split('\n').filter(line => line.startsWith('| 「')).flatMap(line => {
+    const cells = line.split('|');
+    const tool = cells[3]?.trim().replace(/^`|`$/g, '');
+    return Object.hasOwn(mapping, tool) ? ['- ' + cells[1].trim() + '：`' + mapping[tool] + '`'] : [];
+  });
+  if (rows.length !== Object.keys(mapping).length) throw Error('CODE_SKILL_INTENTS');
+  return ['---', 'name: quallens-harmonyos', 'description: 对当前鸿蒙工程做离线代码扫描、故障诊断、设计审阅和知识检索。', '---',
+    '', '# QualLens 工程检查', '', '先查当前工作区连接的 MCP 服务与 tools/list。以下使用服务端原名。DevEco Code 会在工具名前加服务别名和下划线，例如别名 quallens 对应 quallens_quality_projectScan。',
+    '', ...rows, '', '读取具体规则可用 knowledge_rules。按所选工具的 inputSchema 提供参数；缺少工具时报告未连接或未注册。返回工程范围、源码位置、回执及待验证项。', ''].join('\n');
+}
+
 export const cliMetadata = version => JSON.stringify({
   name: '@quallens/cli', version, description: 'QualLens local HarmonyOS quality tools',
   license: 'Apache-2.0', type: 'module', engines: { node: '>=22' },
-  bin: { quallens: 'runtime/quallens.mjs' }, files: ['runtime/', 'README.md'],
+  bin: { quallens: 'runtime/quallens.mjs' }, files: ['runtime/', 'skills/', 'README.md', 'docs/'],
   keywords: ['harmonyos', 'arkui', 'arkts', 'code-quality', 'static-analysis', 'cli'],
   homepage: 'https://atomgit.com/qq_44924880/ohmate-arkui-quality',
   repository: { type: 'git', url: 'https://atomgit.com/qq_44924880/ohmate-arkui-quality.git', directory: 'packages/cli' },
@@ -62,8 +78,13 @@ export async function packageCli(root, destination, version) {
     for (const file of [...coreFiles, 'manifest.json'])
       await fs.copyFile(path.join(root, 'build/node', file), path.join(stage, 'runtime', file));
     await fs.chmod(path.join(stage, 'runtime/quallens.mjs'), 0o755);
+    const skillPath = 'skills/quallens-harmonyos/SKILL.md';
+    await fs.mkdir(path.dirname(path.join(stage, skillPath)), { recursive: true });
+    await fs.writeFile(path.join(stage, skillPath), await codeSkill(root));
     await fs.writeFile(path.join(stage, 'package.json'), cliMetadata(version));
     await fs.copyFile(path.join(root, 'packages/cli/README.md'), path.join(stage, 'README.md'));
+    await fs.mkdir(path.join(stage, 'docs'));
+    await fs.copyFile(path.join(root, 'docs/user/cli.md'), path.join(stage, 'docs/cli.md'));
     // `npm pack` may be killed under transient memory pressure (exit 137) and
     // the update notifier can add a network round trip. Keep it offline, quiet
     // and retry the child process; the parent process itself is not restarted.
@@ -86,7 +107,8 @@ export async function packageCli(root, destination, version) {
     assert.equal(packed.length, 1);
     assert.equal(packed[0].filename, name);
     assert.ok(equalNames(packed[0].files.map(file => file.path),
-      ['package.json', 'README.md', ...[...coreFiles, 'manifest.json'].map(file => `runtime/${file}`)]), 'DIST_NPM_FILES');
+      ['package.json', 'README.md', 'docs/cli.md', skillPath, ...[...coreFiles, 'manifest.json'].map(file => `runtime/${file}`)]), 'DIST_NPM_FILES');
+    assert.equal(execFileSync('tar', ['-xOzf', path.join(destination, name), 'package/' + skillPath], { encoding: 'utf8' }), await codeSkill(root));
     for (const file of [...coreFiles, 'manifest.json'])
       assert.deepEqual(execFileSync('tar', ['-xOzf', path.join(destination, name), `package/runtime/${file}`],
         { maxBuffer: 32 * 1024 * 1024, windowsHide: true }), await fs.readFile(path.join(root, 'build/node', file)), `DIST_NPM_HASH: ${file}`);
@@ -261,7 +283,7 @@ export async function packageDistribution(root, offlineArchives) {
   const entries = unzip(plugin, ['-Z1']).toString().trim().split('\n');
   const files = entries.filter(entry => !entry.endsWith('/'));
   if (entries.some(entry => entry.startsWith('/') || entry.split('/').includes('..')) ||
-    !equalNames(files, ['quallens/LICENSE', jarName]))
+    !equalNames(files, ['quallens/LICENSE', 'quallens/README.md', 'quallens/README.en.md', 'quallens/docs/user/ide-plugin.md', jarName]))
     throw Error('DIST_PLUGIN_FILES');
   assert.deepEqual(contents(plugin, 'quallens/LICENSE'), await fs.readFile(path.join(root, 'LICENSE')));
   const kit = JSON.parse(execFileSync('tar', ['-xOzf', path.join(root, 'build/node/quallens-debug-kit.har'), 'package/oh-package.json5'],

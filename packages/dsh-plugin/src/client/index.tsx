@@ -14,6 +14,7 @@ import { activeLocale, bindTranslate, en, zh, type Translate } from './locale.js
 import { setPluginContext } from './runtime.js';
 import { ensureStyles } from './styles.js';
 import { fetchProjectContext } from './results.js';
+import { forgetSession } from './store.js';
 import { workspaceRootOf } from './workspace.js';
 import { openQualLensPanel, QUAL_LENS_TAB_KIND } from './sidebar.js';
 
@@ -140,7 +141,14 @@ export function apply(ctx: any): void {
     try { dispose?.(); } catch { /* already disposed */ }
   };
 
+  let knownSessions = new Set<string>();
   const sync = async (): Promise<void> => {
+    const byId = ctx.sessions?.list?.getSnapshot?.()?.byId;
+    if (byId && typeof byId === 'object') {
+      const next = new Set(Object.keys(byId));
+      for (const session of knownSessions) if (!next.has(session)) forgetSession(session);
+      knownSessions = next;
+    }
     const token = ++generation;
     const sessionId = currentSessionId(ctx);
     const root = workspaceRootOf(ctx, sessionId);

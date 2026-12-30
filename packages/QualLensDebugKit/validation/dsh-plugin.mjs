@@ -41,12 +41,71 @@ import { actionPrompt, appGalleryCapturePrompt, appGalleryPrompt, appGalleryRule
   assetsPosterPrompt, assetsValidatePrompt, designBriefPrompt, designReviewPrompt, devicePrompt } from '../../dsh-plugin/src/client/dispatch.ts';
 import { en, zh } from '../../dsh-plugin/src/client/locale.ts';
 import { defineTool } from '../../dsh-plugin/src/schema.ts';
-import { apply as registerQualLensTools } from '../../dsh-plugin/src/tools.ts';
+import { apply as registerQualLensTools, registerLocalCommand } from '../../dsh-plugin/src/tools.ts';
 import { isSupportedCliVersion, MAX_CLI_VERSION_EXCLUSIVE, MIN_CLI_VERSION } from '../../dsh-plugin/src/version.ts';
 import * as normalization from '../../dsh-plugin/src/normalize.ts';
 import * as instructions from '../../dsh-plugin/src/client/dispatch.ts';
 
 const test = nodeTest;
+
+test('19 个 DSH 工具可使用桌面版注册器的 schema 子集，运行时仍拒绝越界事实', async () => {
+  const allowed = new Set(['type','oneOf','properties','required','additionalProperties','items','enum','const',
+    'description','title','default','examples']);
+  const check = (schema, where) => {
+    for (const key of Object.keys(schema)) assert.ok(allowed.has(key), where + '.' + key);
+    for (const [key, child] of Object.entries(schema.properties ?? {})) check(child, where + '.' + key);
+    if (schema.items) check(schema.items, where + '[]');
+  };
+  const tools = [];
+  registerQualLensTools({ tools: { register: tool => tools.push(tool) } });
+  assert.equal(tools.length, 19);
+  for (const tool of tools) { check(tool.parameters, tool.name); check(tool.output.schema, tool.name); }
+  const device = tools.find(tool => tool.name === 'quallens_device');
+  await assert.rejects(device.execute({action:'capture',labels:Array(9).fill('sample')}, {}),
+    /arguments\.labels: maxItems/);
+  for (const facts of [{total:-1}, {evidenceGaps:Array(9).fill('x')}, {evidenceGaps:['x'.repeat(501)]}, {comparisonKey:'invalid'}]) {
+    const reply = await returnScanThroughHost({summary:'scan'}, value => ({...value, facts:{coverage:'unknown',...facts}}));
+    assert.equal(reply.isError, true);
+  }
+});
+
+test('本地命令只允许状态和扫描，转交原始 Agent 与取消信号', async () => {
+  let command, seen;
+  const exec = {agent:{id:'fixture'},signal:new AbortController().signal,commandId:'fixture',rawInput:'scan'};
+  registerLocalCommand({get:()=>({register:c=>{command=c;}}),tools:{execute:async batch=>{
+    seen=batch;
+    return {results:[{result:{isError:false,value:{operation:'scan',status:'completed',code:'OK',
+      project:{root:'/work'},summary:'已扫描',counts:{},findings:[],coverage:[],gaps:[],artifacts:[],items:[],details:{}}}}]};
+  }}});
+  assert.equal((await command.handler(exec)).kind,'success');
+  assert.equal(seen.agent,exec.agent); assert.equal(seen.signal,exec.signal);
+  assert.deepEqual(seen.calls.map(c=>[c.name,JSON.parse(c.arguments)]),[['quallens_scan',{scope:'project'}]]);
+  seen=undefined;
+  assert.equal((await command.handler({...exec,rawInput:'device'})).kind,'error');
+  assert.equal(seen,undefined);
+});
+
+test('旧工程快照不能移除新操作，最新空集清理恢复项并保留实时卡片', async t => {
+  const root='/race/new', oldFetch=globalThis.fetch, storage=new Map(), pending=Promise.withResolvers();
+  const original=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}});
+  t.after(()=>{globalThis.fetch=oldFetch;if(original) Object.defineProperty(globalThis,'localStorage',original);else delete globalThis.localStorage;});
+  const entry=op=>({op,updatedAt:'2026-12-23T10:00:00Z',card:{v:1,op,status:'completed',summary:op,project:{root}}});
+  const reply=results=>({ok:true,json:async()=>({ok:true,root,results})});
+  globalThis.fetch=()=>pending.promise;
+  const slow=hydrateResults('earlier',root);
+  globalThis.fetch=async()=>reply([entry('scan'),entry('design_review')]);
+  await hydrateResults('later',root);
+  pending.resolve(reply([entry('scan')]));
+  assert.equal(await slow,0); assert.equal(hydrateFromCache('next',root),2);
+  recordResult('next',entry('check').card);
+  globalThis.fetch=async()=>reply([]);
+  await hydrateResults('next',root);
+  assert.deepEqual(readCards('next',root).order,['check']);
+  assert.equal(hydrateFromCache('after-empty',root),0);
+  for(let i=0;i<1000;i++)recordResult('bounded-'+i,entry('scan').card);
+  assert.ok(Array.from({length:1000},(_,i)=>readCards('bounded-'+i,root).order.length).reduce((a,b)=>a+b,0)<=64);
+});
 
 test('crash comparison exposes only bounded aggregates and a valid report ID', () => {
   assert.ok(RESULT_OPERATIONS.includes('crash_compare'));
@@ -720,9 +779,9 @@ test('DSH card payload carries the bounded panel blocks', () => {
     theme: { baseColors: 3, darkColors: 1, missingDark: ['surface'], hardcodedColorCount: 4,
       semanticRoles: [{ role: 'accent', value: '#1A387AF5', status: 'checked' }, { role: 'surface', status: 'missing' }],
       colorFiles: ['a.json'] },
-    audit: { checkedFiles: 2, dimensions: [{ id: 'a11y', label: '无障碍', status: 'partial' }],
+    audit: { checkedFiles: 2, summary: { rawFindingCount: 21, actionCount: 4 }, dimensions: [{ id: 'a11y', label: '无障碍', status: 'partial' }],
       groups: [{ id: 'g1', ruleId: 'DESIGN-FONT-SCALE', title: '固定字号', dimension: 'accessibility',
-        severity: 'high', confidence: 1, count: 18, files: [], pages: [], message: 'm', impact: 'i', suggestion: 's',
+        severity: 'high', confidence: 1, count: 18, actionCount: 2, basisText: '项目策略 DESIGN-FONT-SCALE · phone', files: [], pages: [], message: 'm', impact: 'i', suggestion: 's',
         verification: 'v', source: 'rule', sourceLevel: 'official-required', h7Rules: [], occurrences: [] }],
       recommendations: [], verification: { status: 'not-run' } },
     artifacts: [], exported: [],
@@ -734,6 +793,10 @@ test('DSH card payload carries the bounded panel blocks', () => {
   assert.equal(designCard.design.colors[0].role, 'accent');
   assert.equal(designCard.design.colors[0].value, '#1A387AF5');
   assert.equal(designCard.design.groups[0].count, 18);
+  assert.equal(designCard.design.groups[0].actionCount, 2);
+  assert.match(designCard.design.groups[0].basisText, /DESIGN-FONT-SCALE/);
+  assert.equal(designCard.design.rawFindingCount, 21);
+  assert.equal(designCard.design.actionCount, 4);
   assert.equal(designCard.design.dimensions[0].label, '无障碍');
   assert.equal(designCard.design.hardcoded, 4);
   assert.deepEqual(designCard.design.missingDark, ['surface']);
@@ -1478,6 +1541,18 @@ test('QL-15/17/41 当前 CLI 工程与默认单文件扫描：同范围可比、
     assert.equal(reportView.comparableTrend(list[1], [list[0]]).length, 2);
   }
   assert.equal(diffCards(project[0], single[0]), undefined);
+  // 同一真实输入只前移一行，重新运行 CLI 并经过 DSH 的有界样本投影。
+  const sourceFile = path.join(root, file);
+  await fs.writeFile(sourceFile, '\n' + await fs.readFile(sourceFile, 'utf8'));
+  const shifted = execFileSync(process.execPath, [cli, 'scan', '--project', root, '--file', file, '--format', 'json'],
+    { cwd: root, encoding: 'utf8', maxBuffer: 8 << 20, timeout: 45000,
+      env: { ...process.env, QUALLENS_HOME: path.join(temp, 'home'), QUALLENS_MEMORY_EXTRACTION: 'off' } });
+  const current = cardMeta(normalizeScan(normalization.parseEnvelope(shifted), { root, scope: 'file', maxFindings: 1 }));
+  const delta = diffCards(single[0], current);
+  assert.equal(current.findings[0].line, single[0].findings[0].line + 1);
+  assert.equal(delta?.findings, 0);
+  assert.equal(delta?.sample.moved, 1);
+  assert.equal(delta.sample.added + delta.sample.removed, 0);
 });
 
 test('QL-41 compact diagnosis receives the same CLI reading without manufacturing severity for omitted findings', () => {

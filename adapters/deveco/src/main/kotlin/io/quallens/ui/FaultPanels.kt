@@ -263,9 +263,9 @@ class FaultResultPanel @JvmOverloads constructor(private val openHar: () -> Unit
                     add(WorkbenchKit.description("$selection · $permission").apply { name = "quallens.fault-review-selection" })
                 }
                 if (sentIds.isNotEmpty()) {
-                    val attempted = (model?.get("attempts")?.asInt ?: 0) > 0
-                    val scope = if (attempted) WorkbenchKit.text("请求证据", "Request evidence") else
-                        WorkbenchKit.text("计划证据（未请求）", "Planned evidence (not requested)")
+                    val attempts = model?.get("attempts")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }
+                        ?.asString?.toIntOrNull()
+                    val scope = comparisonEvidenceLabel(attempts, WorkbenchText.isChinese)
                     add(WorkbenchKit.description("$scope：${sentIds.take(8).joinToString(", ")}" +
                         if (sentIds.size > 8) " (+${sentIds.size - 8})" else "").apply { name = "quallens.fault-review-scope" })
                 }

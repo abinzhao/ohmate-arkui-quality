@@ -4,6 +4,8 @@ QualLens 本地 HarmonyOS 质量工具，提供代码检查、故障分析、资
 
 ## 安装
 
+候选版 0.8.9-rc.1 使用本地附件：`npm install --global --ignore-scripts ./quallens-cli-0.8.9-rc.1.tgz`。运行 `quallens status --project .` 查看 Debug Kit 接入范围，完整用法见包内 `docs/cli.md`。
+
 需要 Node.js 22 或更高版本。从 npm 安装正式版：
 
 ```sh
@@ -13,6 +15,10 @@ quallens --help
 ```
 
 离线或固定版本安装见 [CLI 用户指南](https://atomgit.com/qq_44924880/ohmate-arkui-quality/blob/master/docs/user/cli.md)。安装包包含完整运行资源，安装时无需执行生命周期脚本。确保 npm 全局 bin 目录在 `PATH` 中。
+
+## DevEco Code 项目 Skill
+
+本地 CLI 包的 `skills/quallens-harmonyos/SKILL.md` 可复制到项目 `.deveco/skills/quallens-harmonyos/`。在项目 `deveco.json` 配置 stdio 工具后，运行 `deveco debug skill`、`deveco mcp list` 核对状态。配置示例见[接入指南](https://atomgit.com/qq_44924880/ohmate-arkui-quality/blob/master/docs/internals/deveco-skill-integration.md)。
 
 ## 快速开始
 

@@ -35,7 +35,7 @@ export const errorCatalog: ErrorEntry[] = [
   { code: 'FIX_NOT_APPLICABLE', title: '该位置没有可用的安全修复', action: '先执行 fix preview 确认存在计划；跨文件修复不在范围内' },
   { code: 'BASELINE_MISSING', title: '--baseline 指定的基线文件不存在', action: '先运行 quallens baseline write 生成基线，或去掉 --baseline', commands: ['baseline write', 'scan'] },
   { code: 'BASELINE_PROJECT', title: '基线与当前工程不匹配', action: '基线绑定工程身份；切换或复制工程后重新执行 baseline write', commands: ['baseline write'] },
-  { code: 'BASELINE_FORMAT', title: '基线文件内容不合法', action: '确认 schemaVersion 为 quallens.baseline/1；无法修复时删除后重新生成', commands: ['baseline write'] },
+  { code: 'BASELINE_FORMAT', title: '基线文件内容不合法', action: '支持 quallens.baseline/1 和 /2；使用 baseline write --dry-run 预览重建', commands: ['baseline write'] },
   { code: 'BASELINE_INCOMPLETE', title: '扫描未完成，不能写成基线', action: '先按 missing 补齐 SDK、解析器或工程声明，再执行 baseline write' },
   { code: 'THREAD_LIMIT', title: '会话线程数量达到上限', action: '用 threads list 查看，threads prune 清理过期临时线程' },
   { code: 'RESOURCE_BUSY', title: '同一资源正被其他任务占用', action: '等待当前任务结束后重试' },

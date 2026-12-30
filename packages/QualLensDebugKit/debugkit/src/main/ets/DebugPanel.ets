@@ -668,7 +668,7 @@ export struct DebugPanel {
                 .fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_primary'))
                 .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
               if (env.kind) {
-                Text(this.environmentKind(env.kind)).fontSize(8).fontColor($r('sys.color.font_secondary'))
+                Text(this.environmentKind(env.kind)).fontSize(10).fontColor($r('sys.color.font_secondary'))
                   .padding({ left: 4, right: 4, top: 1, bottom: 1 })
                   .backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(4)
               }
@@ -1073,7 +1073,7 @@ export struct DebugPanel {
     Column({ space: 3 }) {
       Row({ space: 6 }) {
         Text(timeText(event.timestamp)).fontSize(10).fontColor($r('sys.color.font_tertiary'))
-        Text(event.level.toUpperCase()).fontSize(9).fontColor(this.levelColor(event.level))
+        Text(event.level.toUpperCase()).fontSize(10).fontColor(this.levelColor(event.level))
           .padding({ left: 5, right: 5, top: 1, bottom: 1 })
           .backgroundColor($r('sys.color.comp_background_tertiary')).borderRadius(4)
         Text(event.module || event.kind).fontSize(10).fontColor($r('sys.color.font_secondary'))

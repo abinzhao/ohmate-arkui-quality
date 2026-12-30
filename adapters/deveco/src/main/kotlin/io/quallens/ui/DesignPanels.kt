@@ -244,6 +244,12 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
                     val hits = byRule[group.get("ruleId")?.asString] ?: return@mapNotNull null
                     group.deepCopy().apply {
                         addProperty("count", hits.size)
+                        val ids = hits.mapNotNull { it.get("id")?.asString }.toSet()
+                        group.getAsJsonArray("actions")?.let { actions ->
+                            addProperty("actionCount", actions.count { action ->
+                                action.asJsonObject.getAsJsonArray("findingIds")?.any { it.asString in ids } == true
+                            })
+                        }
                         if (selectedSeverity != null) addProperty("severity", selectedSeverity)
                         add("files", com.google.gson.JsonArray().apply {
                             hits.mapNotNull { it.get("file")?.asString }.distinct().forEach(::add)
@@ -265,7 +271,9 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
                     "medium" -> WorkbenchKit.text("中", "Medium")
                     else -> WorkbenchKit.text("低", "Low")
                 }
-                val label = "$level · ${group.get("title")?.asString.orEmpty()} · ${group.get("count")?.asInt ?: 0}"
+                val actionCount = group.get("actionCount")?.asInt
+                val label = "$level · ${group.get("title")?.asString.orEmpty()} · ${group.get("count")?.asInt ?: 0}" +
+                    (actionCount?.let { WorkbenchKit.text(" 处 · $it 项整改行动", " findings · $it actions") } ?: "")
                 val details = WorkbenchKit.description(findingsText(array(listOf(group)), null, null, null)).apply {
                     name = "quallens.design-review-group-detail-$index"
                 }
@@ -331,6 +339,7 @@ class DesignReviewPanel(private val export: () -> Unit, private val preview: (Js
             listOfNotNull(
                 "[$severity] ${group.get("title")?.asString.orEmpty()} · ${group.get("count")?.asInt ?: 0} 处",
                 h7.takeIf { it.isNotBlank() },
+                group.get("basisText")?.asString,
                 WorkbenchText.text("影响：", "Impact: ") + group.get("impact")?.asString.orEmpty(),
                 WorkbenchText.text("建议：", "Fix: ") + group.get("suggestion")?.asString.orEmpty(),
                 WorkbenchText.text("复检：", "Verify: ") + group.get("verification")?.asString.orEmpty(),

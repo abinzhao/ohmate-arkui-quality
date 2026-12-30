@@ -7,6 +7,7 @@ import os from 'node:os';
 import { stableHash } from '@quallens/contracts';
 import { ProcessRunner, type ProcessResult, type ProcessCommand } from '../process/runner.js';
 import { EnvironmentInstaller } from '../environment.js';
+import { matchesCommandUsage } from './usage.js';
 import { compareVersions } from '../catalog.js';
 import { defaultStudioHomes, envValue, executableNames, executableSuffix, pathEntries, type HostPlatform } from '../platform.js';
 
@@ -414,7 +415,7 @@ export class ToolchainResolver {
     const result = await this.cli(snapshot, [...spec.command, '--help'], os.tmpdir(), signal);
     const text = result.stdout, flags = [...text.matchAll(/--[\w-]+/g)].map(match => match[0]);
     const available = result.status === 'completed' && !result.truncated &&
-      text.includes(`Usage: devecocli ${spec.command.join(' ')}`) && spec.flags.every(flag => flags.includes(flag));
+      matchesCommandUsage(/^Usage: devecocli (.+)$/m.exec(text)?.[1], spec.command) && spec.flags.every(flag => flags.includes(flag));
     const value = { available, command: spec.command, flags, helpHash: stableHash(text),
       ...(!available ? { reason: 'CAPABILITY_UNVERIFIED' } : {}) };
     if (this.cache.size >= 64) this.cache.delete(this.cache.keys().next().value!);

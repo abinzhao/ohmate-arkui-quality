@@ -151,6 +151,7 @@ export class SystemFaultCollector {
   private delayedDir: string;
   private cases: CrashCase[] = [];
   private casesRevision: number = 0;
+  private lastDelayedDelivery: number = 0;
   private watcher: hiAppEvent.Watcher | undefined = undefined;
   private delayedWatcher: hiAppEvent.Watcher | undefined = undefined;
   private tail: Promise<void> = Promise.resolve();
@@ -308,6 +309,7 @@ export class SystemFaultCollector {
               rejected++; continue;
             }
             await this.receive(params, true);
+            this.lastDelayedDelivery = Date.now();
           }
           await fileIo.unlink(path);
           if (rejected) { this.events.log('warn', 'crash', '已清理无效故障行：' + rejected); }
@@ -396,6 +398,9 @@ export class SystemFaultCollector {
   }
   /** @internal 面板用来判断是否需要重建故障快照。 */
   snapshotRevision(): number { return this.casesRevision; }
+  delayedDeliveryProbe(): string | undefined {
+    return this.lastDelayedDelivery ? '已投递 ' + new Date(this.lastDelayedDelivery).toISOString() : undefined;
+  }
   private removeForegroundWatcher(): boolean {
     const watcher = this.watcher;
     if (!watcher) { return true; }

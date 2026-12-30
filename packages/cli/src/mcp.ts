@@ -179,7 +179,7 @@ export async function serveMcp(host: CliHost, io: CliIO): Promise<CliResult> {
         return reply({});
       case 'tools/list':
         return reply({ tools: exposed.map(tool => ({ name: mcpToolName(tool.id), description: tool.description,
-          inputSchema: tool.inputSchema, outputSchema: tool.outputSchema,
+          inputSchema: tool.inputSchema,
           annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
           requiredCapabilities: tool.requiredCapabilities })) });
       case 'resources/list':

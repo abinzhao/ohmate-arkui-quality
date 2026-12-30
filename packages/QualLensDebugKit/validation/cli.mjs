@@ -497,6 +497,12 @@ test('CLI help, validation and offline documents do not require a HarmonyOS proj
     assert.equal(version.value.data.version, packageVersion);
     const project = await env.command(['project', '--project', env.root, '--format', 'json']);
     assert.equal(project.code, 1); assert.equal(project.value.code, 'PROJECT_NOT_FOUND');
+    const status = await env.command(['status', '--project', path.resolve('packages/QualLensDebugKit'), '--format', 'json']);
+    assert.equal(status.code, 0);
+    assert.deepEqual(status.value.data.debugKitSupport.map(row => row.state),
+      ['out-of-scope', 'limited', 'conditional', 'declared', 'unverified']);
+    const readable = await env.command(['status', '--project', path.resolve('packages/QualLensDebugKit')]);
+    assert.match(readable.stdout, /API 20–22.*内存 Mock/);
     const compact = await env.command(['diagnose', '--compact', '--project', env.root, '--format', 'json']);
     assert.notEqual(compact.value.code, 'CLI_ARGUMENT');
     assert.ok(Buffer.byteLength(compact.stdout) < 1024 * 1024);
@@ -2101,7 +2107,8 @@ test('serve mcp exposes only read-only tools over stdio JSON-RPC', async () => {
     assert.ok(tools.some(tool => tool.name === 'knowledge_search'));
     assert.ok(!tools.some(tool => tool.name === 'device_capture'), 'write tools stay out of the MCP catalog');
     assert.ok(tools.every(tool => tool.inputSchema?.type === 'object'));
-    assert.ok(tools.every(tool => tool.annotations?.readOnlyHint === true && typeof tool.outputSchema === 'object'));
+    assert.ok(tools.every(tool => tool.annotations?.readOnlyHint === true));
+    assert.ok(tools.every(tool => !Object.hasOwn(tool, 'outputSchema')), '只返回文本的工具不声明结构化结果');
     assert.match(byId.get(3).result.content[0].text, /Permission error 201/);
     assert.equal(byId.get(4).error.code, -32602);
     assert.equal(byId.get(5).error.code, -32601);

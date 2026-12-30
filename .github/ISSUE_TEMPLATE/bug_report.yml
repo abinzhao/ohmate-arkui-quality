@@ -31,9 +31,21 @@ body:
         - hvigor 插件 / 构建接入
         - 文档生成与示例编译
         - 规则判断（某条 ARKUI-* 规则的误报或漏报）
+        - DevEco Code / MCP
+        - Agent 工具调度
+        - 模型调用与复核
+        - Skill 选择与来源
+        - 记忆检索与注入
         - 其它
     validations:
       required: true
+
+  - type: input
+    id: diagnostic_context
+    attributes:
+      label: 诊断上下文（可选）
+      description: 填写规则或 Skill ID、模型是否启用、脱敏后的调用或回执 ID。
+      placeholder: 例如 模型关闭；Skill hmos-jscrash-analysis；回执 example-001
 
   - type: input
     id: environment

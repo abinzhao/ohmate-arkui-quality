@@ -44,6 +44,7 @@ export function OverviewSection({ api }: { api: PanelApi }): ReactNode {
   const trend = meta ? comparableTrend(meta, cards.history.get(meta.op) ?? []) : [];
   const peak = Math.max(1, ...trend);
   const safeLocal = previewCount(meta);
+  const support = cards.byOp.get('status')?.details?.debugKitSupport;
   const next = nextStepKey(meta);
   const artifacts: { path: string }[] = [];
   for (const op of cards.order) {
@@ -54,7 +55,7 @@ export function OverviewSection({ api }: { api: PanelApi }): ReactNode {
     if (artifacts.length >= 6) break;
   }
   const send = (action: 'status' | 'scan' | 'diagnose' | 'check') => async () => {
-    api.note(await api.send(actionPrompt(api.lang, action)));
+    api.note(await api.send(actionPrompt(api.lang, action), action === 'scan' || action === 'status' ? action : undefined));
   };
   return createElement('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
     meta
@@ -76,6 +77,11 @@ export function OverviewSection({ api }: { api: PanelApi }): ReactNode {
           value: facts?.verification ? t(`verify.${facts.verification}`) : t('common.unknown') }) : null,
         meta.project?.root ? createElement(KV, { label: t('overview.project'), value: meta.project.root }) : null)
       : createElement(Empty, { text: artifacts.length ? t('overview.noResultButArtifacts') : t('overview.noResult') }),
+
+    Array.isArray(support) && support.length ? createElement('details', null,
+      createElement('summary', null, t('overview.support')), ...support.flatMap(row =>
+        typeof row?.range === 'string' && typeof row[api.lang] === 'string'
+          ? [createElement(KV, { key: row.range, label: row.range, value: row[api.lang] })] : [])) : null,
 
     // The reading path: how this result was reached, with the evidence badges a
     // reader can inspect in the transcript card.
@@ -120,6 +126,8 @@ export function OverviewSection({ api }: { api: PanelApi }): ReactNode {
           diff.high ? createElement(Chip, null, `${t('severity.high')} ${signed(diff.high)}`) : null,
           diff.medium ? createElement(Chip, null, `${t('severity.medium')} ${signed(diff.medium)}`) : null,
           diff.low ? createElement(Chip, null, `${t('severity.low')} ${signed(diff.low)}`) : null,
+          diff.sample.moved ? createElement(Chip, null,
+            `${t(diff.sample.locationOnly ? 'diff.locationOnly' : 'diff.moved')} ${diff.sample.moved}`) : null,
           createElement(Chip, null, `${t('diff.added')} ${diff.sample.added}`),
           createElement(Chip, null, `${t('diff.removed')} ${diff.sample.removed}`)),
         createElement('div', { className: 'ql-sub' },

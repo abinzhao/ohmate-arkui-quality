@@ -19,6 +19,8 @@ function hash(file) {
 fs.rmSync(path.join(root, 'build/dsh'), { recursive: true, force: true });
 fs.mkdirSync(path.join(staging, 'lib'), { recursive: true });
 fs.mkdirSync(path.join(staging, 'runtime'), { recursive: true });
+fs.mkdirSync(path.join(staging, 'docs'), { recursive: true });
+fs.copyFileSync(path.join(root, 'docs/user/dsh-plugin.md'), path.join(staging, 'docs/dsh-plugin.md'));
 fs.mkdirSync(destination, { recursive: true });
 
 for (const name of ['index', 'service', 'tools', 'skill']) {

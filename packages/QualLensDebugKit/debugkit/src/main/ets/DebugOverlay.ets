@@ -5,7 +5,7 @@ import { ComponentRecord } from './ComponentInspector';
 import { DebugPanelModel } from './DebugPanelModel';
 import { resolveContextWindow } from './DesignProbe';
 import lazy { DebugPanel } from './DebugPanel';
-import { SafeBounds, constrainEntry, localSafeBounds, panelTouchTarget } from './PanelLogic';
+import { SafeBounds, avoidCrease, constrainEntry, localSafeBounds, panelTouchTarget } from './PanelLogic';
 
 export interface OverlayOptions {
   windowId: string;
@@ -141,6 +141,13 @@ export class DebugOverlay implements RuntimeSurface {
   private avoidListener: (area: window.AvoidAreaOptions) => void;
   private appContext: common.ApplicationContext;
   private environmentListener: number = -1;
+  private displayListening: boolean = false;
+  private foldListening: boolean = false;
+  private foldListener: (status: display.FoldStatus) => void = () => this.resize();
+  private lastAreas: Map<window.AvoidAreaType, window.AvoidArea> = new Map();
+  private missingAreas: Set<number> = new Set();
+  private displayListener: (id: number) => void = () => this.resize();
+  private geometryRevision: number = 0;
   private constructor(runtime: DebugRuntime, ui: UIContext, context: common.UIAbilityContext,
     hostWindow: window.Window, options: OverlayOptions) {
     this.ui = ui; this.hostWindow = hostWindow;
@@ -157,6 +164,11 @@ export class DebugOverlay implements RuntimeSurface {
     try {
       hostWindow.on('windowSizeChange', overlay.sizeListener);
       hostWindow.on('avoidAreaChange', overlay.avoidListener);
+      try { hostWindow.on('displayIdChange', overlay.displayListener); overlay.displayListening = true; }
+      catch (_) { /* 旧窗口类型仍可通过尺寸事件刷新。 */ }
+      try {
+        if (display.isFoldable()) { display.on('foldStatusChange', overlay.foldListener); overlay.foldListening = true; }
+      } catch (_) { /* 当前设备未提供折展事件。 */ }
       overlay.environmentListener = overlay.appContext.on('environment', {
         onConfigurationUpdated: config => overlay.updateEnvironment(config.fontSizeScale),
         onMemoryLevel: (level: AbilityConstant.MemoryLevel) => runtime.recordMemoryLevel(level)
@@ -174,7 +186,11 @@ export class DebugOverlay implements RuntimeSurface {
   private resize(): void {
     if (this.disposed) { return; }
     const bounds = new SafeBounds();
-    const properties = this.hostWindow.getWindowProperties();
+    const revision = ++this.geometryRevision;
+    let properties: window.WindowProperties;
+    try { properties = this.hostWindow.getWindowProperties(); this.missingAreas.delete(-1); }
+    catch (error) { this.reportGeometry(-1, error as Error); return; }
+    if (properties.windowRect.width <= 0 || properties.windowRect.height <= 0) { return; }
     const rect = properties.windowRect;
     let target: number = 48;
     try {
@@ -184,16 +200,34 @@ export class DebugOverlay implements RuntimeSurface {
     bounds.width = this.ui.px2vp(rect.width); bounds.height = this.ui.px2vp(rect.height);
     for (const type of [window.AvoidAreaType.TYPE_SYSTEM, window.AvoidAreaType.TYPE_CUTOUT,
       window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR, window.AvoidAreaType.TYPE_KEYBOARD]) {
-      const area = this.hostWindow.getWindowAvoidArea(type);
+      let area = this.lastAreas.get(type);
+      try { area = this.hostWindow.getWindowAvoidArea(type); this.lastAreas.set(type, area); this.missingAreas.delete(type); }
+      catch (error) { this.reportGeometry(type, error as Error); if (!area) { return; } }
       bounds.left = Math.max(bounds.left, this.ui.px2vp(area.leftRect.width));
       bounds.right = Math.max(bounds.right, this.ui.px2vp(area.rightRect.width));
       bounds.top = Math.max(bounds.top, this.ui.px2vp(area.topRect.height));
       bounds.bottom = Math.max(bounds.bottom, this.ui.px2vp(area.bottomRect.height));
     }
+    if (this.foldListening) {
+      try {
+        const region = display.getCurrentFoldCreaseRegion();
+        if (properties.displayId === region.displayId && display.getFoldStatus() !== display.FoldStatus.FOLD_STATUS_FOLDED) {
+          for (const crease of region.creaseRects) {
+            avoidCrease(bounds, this.ui.px2vp(crease.left - rect.left), this.ui.px2vp(crease.top - rect.top),
+              this.ui.px2vp(crease.width), this.ui.px2vp(crease.height));
+          }
+        }
+      } catch (error) { this.reportGeometry(-2, error as Error); }
+    }
     this.ui.runScopedTask(() => {
+      if (this.disposed || revision !== this.geometryRevision) { return; }
+      this.panel.setWindowDisplay(properties.displayId);
       this.panel.touchTarget = target;
       this.state.resize(bounds);
     });
+  }
+  private reportGeometry(key: number, error: Error): void {
+    if (!this.missingAreas.has(key)) { this.missingAreas.add(key); this.panel.runtime.report(error); }
   }
   private updateEnvironment(scale?: number): void {
     if (this.disposed) { return; }
@@ -235,6 +269,8 @@ export class DebugOverlay implements RuntimeSurface {
     }
     const unregister = this.unregister; this.unregister = undefined; unregister?.();
     this.panel.dispose();
+    if (this.displayListening) { try { this.hostWindow.off('displayIdChange', this.displayListener); } catch (_) {} }
+    if (this.foldListening) { try { display.off('foldStatusChange', this.foldListener); } catch (_) {} }
     try { this.hostWindow.off('windowSizeChange', this.sizeListener); } catch (error) { this.panel.runtime.report(error as Error); }
     try { this.hostWindow.off('avoidAreaChange', this.avoidListener); } catch (error) { this.panel.runtime.report(error as Error); }
     if (this.content) {

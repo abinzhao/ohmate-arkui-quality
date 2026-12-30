@@ -1,0 +1,12 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "QualLens Debug Kit demo and validation module" },
+    { "name": "EntryAbility_desc", "value": "QualLens Debug Kit panel demo" },
+    { "name": "EntryAbility_label", "value": "QualLens Debug Panel" },
+    { "name": "widget_source", "value": "Source: %s" },
+    { "name": "widget_refresh", "value": "Refresh" },
+    { "name": "widget_open", "value": "Open" },
+    { "name": "widget_refresh_label", "value": "Refresh QualLens widget" },
+    { "name": "widget_open_label", "value": "Open QualLens" }
+  ]
+}

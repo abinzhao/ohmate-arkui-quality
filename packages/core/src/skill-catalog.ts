@@ -49,6 +49,7 @@ export const SKILL_CATALOG: readonly SkillCatalogEntry[] = Object.freeze(raw.ski
 })));
 
 /** 生成目录所依据的知识快照 hash；用于把报告与技能版本绑定。 */
+export const COMMUNITY_SKILL_REVIEW = catalog.communityReview;
 export const SKILL_SOURCE_REVISION: string = raw.sourceRevision;
 
 export function skillById(id: string): SkillCatalogEntry | undefined {

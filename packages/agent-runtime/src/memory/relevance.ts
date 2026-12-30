@@ -20,7 +20,16 @@ function terms(text: string): Set<string> {
 }
 export function matchContext(query: MemoryQuery | undefined, text: string, files: string[] = [], requireApplicable = false): ContextMatch {
   if (!query) return { score: requireApplicable ? 0 : 1, terms: [] };
-  const requested = terms((query.prompt ?? '').slice(0, 16000)), available = terms(text.slice(0, 16000));
+  const prompt = (query.prompt ?? '').slice(0, 16000), rule = text.slice(0, 16000);
+  const codes = (s: string) => [...s.matchAll(/(?:错误码|error\s*code)\s*[:：=#]?\s*(-?\d+)\b/gi)].map(m => m[1]);
+  const requestedCodes = codes(prompt), ruleCodes = codes(rule);
+  if (requestedCodes.length && ruleCodes.length && !requestedCodes.some(code => ruleCodes.includes(code)))
+    return { score: 0, terms: [] };
+  const ranges = (s: string) => [...s.matchAll(/\bapi\s*(\d+)(?:(\s*\+)|\s*[-–至]\s*(?:api\s*)?(\d+))?/gi)]
+    .map(m => ({ min: Number(m[1]), max: m[2] ? Infinity : Number(m[3] ?? m[1]) }));
+  const api = ranges(prompt), limits = ranges(rule);
+  const apiMatch = api.some(a => limits.some(b => a.min <= b.max && b.min <= a.max));
+  const requested = terms(prompt), available = terms(rule);
   const matched = [...requested].filter(term => available.has(term)).sort().slice(0, 24);
   const bound = (query.files ?? []).filter(file => files.includes(file)).slice(0, 64);
   const agrees = (prefix: string) => {
@@ -31,10 +40,13 @@ export function matchContext(query: MemoryQuery | undefined, text: string, files
     requested.has('openharmony') && !requested.has('harmonyos') && available.has('harmonyos') && !available.has('openharmony');
   const systems = ['harmonyos', 'openharmony'].filter(name => available.has(name));
   const systemKnown = !requireApplicable || !systems.length || systems.some(name => requested.has(name));
-  const compatible = systemKnown && !systemMismatch && ['api:', 'harmonyos:', 'openharmony:'].every(agrees);
+  const compatible = systemKnown && !systemMismatch && (!limits.length || !api.length && !requireApplicable || apiMatch) &&
+    ['harmonyos:', 'openharmony:'].every(agrees);
   if (requireApplicable && !compatible) return { score: 0, terms: [] };
+  if (apiMatch && !matched.some(term => term.startsWith('api:'))) matched.push('api:range');
   const relevant = compatible ? matched : [];
-  return { score: relevant.length + bound.length * 12, terms: [...bound.map(file => `file:${file}`), ...relevant] };
+  const exactApi = compatible && api.some(a => a.min === a.max && limits.some(b => b.min === a.min && b.max === a.max));
+  return { score: relevant.length + (exactApi ? 1 : 0) + bound.length * 12, terms: [...bound.map(file => `file:${file}`), ...relevant] };
 }
 export function queryIdentity(query: MemoryQuery | undefined): string {
   return stableHash({ prompt: query?.prompt ?? '', files: [...new Set(query?.files ?? [])].sort() });

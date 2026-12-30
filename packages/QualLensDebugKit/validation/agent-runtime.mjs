@@ -15,6 +15,14 @@ import { SourceReader } from '../../agent-runtime/src/tools/source.ts';
 
 const projectRoot = path.resolve('packages/QualLensDebugKit');
 const dagNode = (id, options = {}) => ({ id, toolId: id, effect: 'read', args: {}, ...options });
+test('相同读取经过写入和间接依赖后重新执行，同代读取仍共享', async () => {
+  let revision = 0;
+  const dag = await runtime.executeToolDag([dagNode('first', {toolId:'read'}), dagNode('edit', {effect:'edit',dependsOn:['first']}),
+    dagNode('step', {dependsOn:['edit']}), dagNode('second', {toolId:'read',dependsOn:['step']}),
+    dagNode('third', {toolId:'read',dependsOn:['step']})], async node => node.id === 'edit' ? ++revision : revision);
+  assert.deepEqual(['first','second','third'].map(id => dag.outcomes[id].result), [0,1,1]);
+  assert.equal(dag.outcomes.third.duplicateOf,'second');
+});
 
 test('工具 DAG 等待读节点排空，独占期间不启动其它节点', async () => {
   const active = new Set(), exclusive = 'writer', overlaps = [];

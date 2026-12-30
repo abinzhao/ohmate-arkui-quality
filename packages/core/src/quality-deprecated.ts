@@ -86,6 +86,28 @@ export async function loadApiDeprecations(parser: ArkParser, sources: AstNode[],
   return loadApiDeprecationsForImports(parser, importSummaries(parser, sources), signal);
 }
 
+interface DeclarationProjection {
+  bindings?: Map<string, string>;
+  symbols?: Map<string, DeprecatedSymbol>;
+  callbacks?: { name: string; methods: Set<string> };
+  invalid?: boolean;
+}
+// 仅缓存从声明提取的小型索引；文件仍通过有界读取器核验内容，避免驻留 SDK AST。
+const projectionsByParser = new WeakMap<object, Map<string, DeclarationProjection>>();
+function projectDeclaration(root: string, parser: ArkParser, source: TextSnapshot,
+  compute: (ast: AstNode) => DeclarationProjection): DeclarationProjection {
+  const key = JSON.stringify([root, parser.sdkVersion, parser.version, source.file, source.contentHash]);
+  let projections = projectionsByParser.get(parser.SyntaxKind);
+  if (!projections) { projections = new Map(); projectionsByParser.set(parser.SyntaxKind, projections); }
+  const prior = projections.get(key);
+  if (prior) { projections.delete(key); projections.set(key, prior); return prior; }
+  const ast = parser.parse(source.file, source.text);
+  const value: DeclarationProjection = ast.parseDiagnostics.length ? { invalid: true } : compute(ast);
+  if (projections.size >= 128) projections.delete(projections.keys().next().value!);
+  projections.set(key, value);
+  return value;
+}
+
 /** Same catalog semantics as `loadApiDeprecations`, sourced from cached or freshly parsed imports. */
 export async function loadApiDeprecationsForImports(parser: ArkParser, imports: ImportSummary[], signal?: AbortSignal,
   observed?: { api?: ScanSdkFile[] }): Promise<ApiDeprecationCatalog> {
@@ -112,17 +134,18 @@ export async function loadApiDeprecationsForImports(parser: ArkParser, imports: 
   for (const kit of [...kits].sort()) {
     const snapshot = await read(`kits/${kit}.d.ts`);
     if (!snapshot) { catalog.unresolved.push(kit); continue; }
-    const ast = parser.parse(snapshot.file, snapshot.text);
-    if (ast.parseDiagnostics.length) { catalog.unresolved.push(`${snapshot.file} 无法解析`); continue; }
-    const bindings = new Map<string, string>();
-    for (const statement of ast.statements ?? []) {
-      if (statement.kind !== parser.SyntaxKind.ImportDeclaration) continue;
-      const module = statement.moduleSpecifier?.text, clause = statement.importClause;
-      if (!module || !moduleOf(module)) continue;
-      if (clause?.name) bindings.set(clause.name.text, module);
-      for (const binding of clause?.namedBindings?.elements ?? [])
-        bindings.set(binding.name.text, module);
-    }
+    const { bindings } = projectDeclaration(root, parser, snapshot, ast => {
+      const bindings = new Map<string, string>();
+      for (const statement of ast.statements ?? []) {
+        if (statement.kind !== parser.SyntaxKind.ImportDeclaration) continue;
+        const module = statement.moduleSpecifier?.text, clause = statement.importClause;
+        if (!module || !moduleOf(module)) continue;
+        if (clause?.name) bindings.set(clause.name.text, module);
+        for (const binding of clause?.namedBindings?.elements ?? []) bindings.set(binding.name.text, module);
+      }
+      return { bindings };
+    });
+    if (!bindings) { catalog.unresolved.push(snapshot.file + ' 无法解析'); continue; }
     catalog.kitBindings.set(kit, bindings);
     const used = kitUses.get(kit) ?? new Set<string>();
     for (const [binding, module] of bindings) if (used.has(binding)) wanted.add(module);
@@ -131,11 +154,17 @@ export async function loadApiDeprecationsForImports(parser: ArkParser, imports: 
     if (catalog.modules.has(module)) continue;
     const snapshot = await read(`api/${module}.d.ts`) ?? await read(`api/${module}.d.ets`);
     if (!snapshot) { catalog.missing.push(`SDK 缺少 ${module} 声明`); continue; }
-    const ast = parser.parse(snapshot.file, snapshot.text);
-    if (ast.parseDiagnostics.length) { catalog.unresolved.push(`${snapshot.file} 无法解析`); continue; }
-    const symbols = collect(parser, ast, snapshot.file);
-    if (symbols.size) catalog.modules.set(module, symbols);
-    const k = parser.SyntaxKind;
+    const projection = projectDeclaration(root, parser, snapshot, ast => moduleProjection(parser, ast, snapshot.file));
+    if (projection.invalid) { catalog.unresolved.push(snapshot.file + ' 无法解析'); continue; }
+    if (projection.symbols?.size) catalog.modules.set(module, projection.symbols);
+    if (projection.callbacks) catalog.defaultVoidCallbacks.set(module, projection.callbacks);
+  }
+  if (observed && !reader.missing.length) observed.api = observedSdkFiles(reader);
+  return catalog;
+}
+
+function moduleProjection(parser: ArkParser, ast: AstNode, file: string): DeclarationProjection {
+    const symbols = collect(parser, ast, file), k = parser.SyntaxKind;
     const exported = ast.statements.find((s: AstNode) => s.kind === k.ExportAssignment && !s.isExportEquals)?.expression;
     const base = ast.statements.find((s: AstNode) => s.kind === k.ClassDeclaration && s.name &&
       (exported?.kind === k.Identifier && exported.text === s.name.text || s.modifiers?.some((m: AstNode) => m.kind === k.DefaultKeyword)));
@@ -146,11 +175,9 @@ export async function loadApiDeprecationsForImports(parser: ArkParser, imports: 
         (member.type?.kind === k.VoidKeyword ? methods : other).add(member.name.text);
       }
       for (const name of other) methods.delete(name);
-      if (methods.size) catalog.defaultVoidCallbacks.set(module, { name: base.name.text, methods });
+      if (methods.size) return { symbols, callbacks: { name: base.name.text, methods } };
     }
-  }
-  if (observed && !reader.missing.length) observed.api = observedSdkFiles(reader);
-  return catalog;
+    return { symbols };
 }
 
 interface Binding { module: string; imported?: string; namespace: boolean; }

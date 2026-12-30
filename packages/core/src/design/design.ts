@@ -7,13 +7,14 @@ import { CORE_VERSION, SCHEMA_VERSION, contentHash, stableHash,
 import { projectContext } from '../context.js';
 import { readManagedArtifact, writeManagedArtifacts } from '../artifacts.js';
 import { discoverParser, type ArkParser, type AstNode } from '../parser.js';
-import { readQualityProject } from '../quality-project.js';
+import { readQualityProject, type QualityForm } from '../quality-project.js';
+import { navigationPages } from './navigation-pages.js';
 import { qualityLimits, checkCancelled } from '../quality-inputs.js';
 import { resolveQualityScope } from '../module-scope.js';
 import { isTestPath } from '../test-files.js';
 import { escapeHtml } from '../reports.js';
 import { applyBaseline, baselineKey, readBaseline } from '../baseline.js';
-import { DESIGN_GEOMETRY_EXCEPTIONS, DESIGN_RULES, DESIGN_RULE_VERSION, DESIGN_STYLE_BASELINE, DESIGN_VERIFICATION_MATRIX, designRule } from './design-rules.js';
+import { DESIGN_GEOMETRY_EXCEPTIONS, DESIGN_RULES, DESIGN_RULE_VERSION, DESIGN_STYLE_BASELINE, DESIGN_VERIFICATION_MATRIX, designRule, designRuleReference } from './design-rules.js';
 import { HARMONY_DESIGN_SYSTEM } from '../design-system/index.js';
 import { DESIGN_EVIDENCE_RELATIVE_PATH } from './device.js';
 import { MAX_EVIDENCE_BYTES, mergeDesignEvidence, normalizeDesignEvidence } from './evidence.js';
@@ -50,7 +51,7 @@ const HDS_MATERIAL_HOSTS = new Set(['HdsNavigation', 'HdsTabs']);
 const GRADED_MATERIAL_LEVELS = new Set(['EXQUISITE', 'GENTLE', 'SMOOTH', '0', '1', '2']);
 const APPEARANCE_TOKEN = /(?:^|_)(red|blue|green|gray|grey|black|white|orange|purple|pink|yellow)(?:_|$)/i;
 
-interface ModuleConfig { module: string; deviceTypes: string[]; pages: string[] }
+interface ModuleConfig { module: string; deviceTypes: string[]; pages: string[]; destinations: PageCandidate[] }
 
 function validDevices(value: unknown): DesignDevice[] {
   if (value === undefined) return DEFAULT_DEVICES;
@@ -171,7 +172,7 @@ function detectPageStates(value: string): string[] {
   return states.length === 1 ? ['正常', '待确认'] : states;
 }
 
-async function readModules(files: TextSnapshot[], reader: { read(relative: string, required?: boolean): Promise<Buffer | undefined> }) {
+async function readModules(files: TextSnapshot[], reader: { missing: string[]; read(relative: string, required?: boolean): Promise<Buffer | undefined> }) {
   const modules: ModuleConfig[] = [];
   for (const snapshot of files.filter(file => /\/src\/main\/module\.json5$/.test(file.file))) {
     const value = record(JSON5.parse(snapshot.text));
@@ -191,17 +192,46 @@ async function readModules(files: TextSnapshot[], reader: { read(relative: strin
         if (Array.isArray(value?.src)) pages.push(...value.src.filter((item): item is string => typeof item === 'string'));
       } catch { /* The design review reports unreadable route declarations through the missing list. */ }
     }
-    modules.push({ module: modulePath, deviceTypes, pages });
+    const destinations: PageCandidate[] = [];
+    const router = typeof module.routerMap === 'string' ? /^\$profile:([\w-]+)$/.exec(module.routerMap)?.[1] : undefined;
+    if (router) {
+      const bytes = await reader.read(modulePath + '/src/main/resources/base/profile/' + router + '.json', true);
+      if (bytes) {
+        let routes: unknown;
+        try { routes = record(JSON5.parse(bytes.toString('utf8')))?.routerMap; }
+        catch { reader.missing.push(modulePath + ': routerMap 解析失败'); }
+        if (!Array.isArray(routes)) reader.missing.push(modulePath + ': 未取得 routerMap 路由数组');
+        for (const row of Array.isArray(routes) ? routes : []) {
+          if (typeof row?.name !== 'string' || typeof row.pageSourceFile !== 'string') continue;
+          const file = path.posix.join(modulePath, row.pageSourceFile);
+          if (file.startsWith(modulePath + '/src/main/ets/')) destinations.push({ module: modulePath, file, route: row.name,
+            source: 'router-map', container: 'destination', component: typeof row.buildFunction === 'string' ? row.buildFunction : undefined });
+        }
+      }
+    }
+    modules.push({ module: modulePath, deviceTypes, pages, destinations });
   }
   return modules;
 }
 
-function collectPages(files: TextSnapshot[], modules: ModuleConfig[], selectors: string[] | undefined, parser: ArkParser) {
+function collectPages(files: TextSnapshot[], modules: ModuleConfig[], forms: QualityForm[], selectors: string[] | undefined, parser: ArkParser) {
   const byFile = new Map(files.map(snapshot => [snapshot.file, snapshot]));
   const candidates: PageCandidate[] = [];
+  const routingGaps: string[] = [];
+  const cards = new Set<string>();
+  for (const form of forms) {
+    if (!form.config) continue;
+    try {
+      const rows = JSON.parse(form.config.text)?.forms;
+      for (const row of Array.isArray(rows) ? rows : []) if (typeof row?.src === 'string')
+        cards.add(path.posix.join(form.module, 'src/main', row.src));
+    } catch { /* 无效配置由卡片检查报告。 */ }
+  }
+  for (const mod of modules) candidates.push(...mod.destinations.filter(d => byFile.has(d.file)));
   for (const module of modules) for (const route of module.pages) {
     const file = pageFile(module.module, route);
-    if (byFile.has(file)) candidates.push({ module: module.module, route, file, source: 'route' });
+    if (byFile.has(file)) candidates.push({ module: module.module, route, file, source: 'route',
+      container: route === module.pages[0] ? 'root' : 'destination' });
   }
   for (const snapshot of files.filter(file => file.file.endsWith('.ets') && /@Entry\b/.test(file.text))) {
     const parsed = parser.parse(snapshot.file, snapshot.text);
@@ -212,14 +242,21 @@ function collectPages(files: TextSnapshot[], modules: ModuleConfig[], selectors:
     });
     if (!entryName) continue;
     const module = snapshot.file.split('/src/')[0]!;
-    candidates.push({ module, route: entryName, file: snapshot.file, source: 'entry' });
+    candidates.push({ module, route: entryName, file: snapshot.file, source: 'entry',
+      container: cards.has(snapshot.file) ? 'form' : 'undeclared' });
+    if (snapshot.text.includes('navDestination')) {
+      const navigation = navigationPages(parser, parsed, snapshot.file, module, byFile);
+      candidates.push(...navigation.pages);
+      routingGaps.push(...navigation.missing);
+    }
   }
   const { selected, selection } = selectDesignPages(candidates, selectors);
   const pages: DesignPage[] = selected.map(candidate => {
     const snapshot = byFile.get(candidate.file)!;
     const ast = parser.parse(snapshot.file, snapshot.text);
     const names = new Set<string>();
-    if (!ast.parseDiagnostics.length) walk(parser, ast, node => {
+    const component = candidate.component && ast.statements.find((s: AstNode) => s.name && astText(s.name, ast) === candidate.component);
+    if (!ast.parseDiagnostics.length) walk(parser, component || ast, node => {
       const name = componentName(parser, node, ast);
       if (name && COMPONENT_NAMES.has(name)) names.add(name);
     });
@@ -228,9 +265,9 @@ function collectPages(files: TextSnapshot[], modules: ModuleConfig[], selectors:
     const states = detectPageStates(snapshot.text);
     return { id: stableHash([candidate.module, candidate.route, candidate.file]).slice(0, 16),
       title: titleOfRoute(candidate.route), route: candidate.route, module: candidate.module, file: candidate.file,
-      components, hdsComponents, states, source: candidate.source };
+      components, hdsComponents, states, source: candidate.source, container: candidate.container, component: candidate.component };
   });
-  return { pages, selection };
+  return { pages, selection, routingGaps: !selectors || selection.unmatched.length ? routingGaps : [] };
 }
 
 /** A bare design id resolves to that UI design's contract artifact. */
@@ -352,7 +389,9 @@ function analyzeTheme(files: TextSnapshot[], profile: DesignProfile, audit: Desi
   const missingDark = colors.filter(color => !color.dark).map(color => color.name).slice(0, 80);
   const roles: DesignThemeRole[] = DESIGN_STYLE_BASELINE.semanticColorRoles.map(role => {
     const token = colors.find(color => new RegExp(role.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(color.name));
-    return { role, ...(token ? { token: token.name, value: token.value, ...(token.dark ? { dark: token.dark } : {}) } : {}),
+    return { role, ...(token ? { token: token.name, value: token.value,
+      ...(/^[a-zA-Z][a-zA-Z0-9_]{0,127}$/.test(token.name) ? { resourceName: token.name } : {}),
+      ...(token.dark ? { dark: token.dark } : {}) } : {}),
       status: token ? token.dark ? 'checked' : 'partial' : 'missing' };
   });
   return { baseColors: colors.length, darkColors: colors.filter(color => !!color.dark).length, missingDark,
@@ -444,6 +483,7 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
     if (value.ruleIds && !value.ruleIds.includes(rule.id)) value.ruleIds.push(rule.id);
   }
   const checked = new Set<string>();
+  const componentRanges = new Map<string, { name: string; start: number; end: number }[]>();
   const evaluatedRules = new Map<string, Set<string>>();
   const rtlDeclared = profile.locales.some(locale => /^(?:ar|fa|he|iw|ur|ps|yi|ug|sd|dv|ckb)(?:[-_]|$)/i.test(locale));
   let rtlCandidates = 0;
@@ -715,6 +755,9 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
         add('DESIGN-TEXT-OVERFLOW', snapshot, match.index!, match.index! + match[0].length,
           '较长文本未声明 maxLines 或 textOverflow', '为列表标题/描述设置行数与省略策略，并用最长语言和大字体验证。', 0.4);
     const ast = parser.parse(snapshot.file, source);
+    if (!ast.parseDiagnostics.length) componentRanges.set(snapshot.file, ast.statements
+      .filter((node: AstNode) => node.kind === parser.SyntaxKind.StructDeclaration)
+      .map((node: AstNode) => ({ name: astText(node.name, ast), start: node.getStart(ast), end: node.getEnd() })));
     const accessibleRanges: { start: number; end: number }[] = [];
     if (!ast.parseDiagnostics.length) walk(parser, ast, node => {
       const name = componentName(parser, node, ast);
@@ -877,14 +920,14 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
     const snapshot = files.find(file => file.file === page.file);
     if (!snapshot) continue;
     applicable('DESIGN-STATE-COVERAGE', page.file);
-    if (!/(?:^|\/)Index$/.test(page.route)) applicable('DESIGN-NAVIGATION-BACK', page.file);
+    if (page.container === 'destination') applicable('DESIGN-NAVIGATION-BACK', page.file);
     if (devices.some(device => ['tablet', 'pc', 'foldable'].includes(device)) &&
       page.components.some(name => ['Tabs', 'Navigation'].includes(name))) applicable('DESIGN-HDS-ADAPTIVE', page.file);
     const pageStates = snapshot ? detectPageStates(snapshot.text) : [];
     if (snapshot && pageStates.length === 2 && pageStates[1] === '待确认')
       add('DESIGN-STATE-COVERAGE', snapshot, 0, Math.min(snapshot.text.length, 1),
         `${page.title} 页面未出现加载、空态、错误或权限状态线索`, '按主任务核对正常、加载、空态、错误、取消、权限拒绝和能力不支持状态。', 0.45);
-    if (snapshot && !/(?:^|\/)Index$/.test(page.route) && !/Navigation|NavDestination|onBackPress|router\.back|\.pop\s*\(/.test(snapshot.text))
+    if (page.container === 'destination' && page.source !== 'destination' && !/Navigation|NavDestination|onBackPress|router\.back|\.pop\s*\(/.test(snapshot.text))
       add('DESIGN-NAVIGATION-BACK', snapshot, 0, Math.min(snapshot.text.length, 1),
         `${page.title} 非入口页未发现系统返回或导航线索`, '保留 Navigation/NavDestination 的系统返回，或提供返回、关闭、取消入口。', 0.35);
     if (snapshot && devices.some(device => ['tablet', 'pc', 'foldable'].includes(device)) &&
@@ -996,15 +1039,26 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
   const severityRank = { high: 0, medium: 1, low: 2 } as const;
   const fileTexts = new Map(files.map(file => [file.file, file.text]));
   const grouped = new Map<string, DesignIssueGroup>();
+  const actions = new Map<string, { id: string; findingIds: string[] }>();
   for (const finding of run.findings) {
     const rule = designRule(finding.ruleId);
-    const existing = grouped.get(rule.id) ?? {
+    const existing: DesignIssueGroup = grouped.get(rule.id) ?? {
       id: stableHash(['design-issue', rule.id]).slice(0, 16), ruleId: rule.id, title: rule.title,
       dimension: rule.dimension, severity: rule.severity, confidence: finding.confidence, count: 0,
       files: [], pages: [], message: rule.description, impact: rule.impact, suggestion: rule.suggestion,
       verification: rule.verification, source: rule.source, sourceLevel: rule.sourceLevel, h7Rules: rule.h7Rules,
-      occurrences: []
+      occurrences: [], actions: []
     };
+    const owner = componentRanges.get(finding.file)?.find(span => span.start <= finding.range.start && span.end >= finding.range.end);
+    // 同一组件中同一条规则、相同问题与改法可合并处理；不能定位到组件时保留独立行动。
+    const id = owner ? stableHash([rule.id, finding.file, owner.name, finding.message, finding.suggestion]).slice(0, 24) : finding.id;
+    let action = actions.get(id);
+    if (!action) {
+      action = { id, findingIds: [] };
+      actions.set(id, action);
+      existing.actions!.push(action);
+    }
+    action.findingIds.push(finding.id);
     existing.count += 1;
     existing.confidence = Math.max(existing.confidence, finding.confidence);
     if (severityRank[finding.severity] < severityRank[existing.severity]) existing.severity = finding.severity;
@@ -1036,13 +1090,28 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
     value.groupCount = groups.filter(group => group.dimension === value.id).length;
     value.missing = applicable.filter(item => item.status === 'unverified').map(item => item.title).slice(0, 8);
   }
+  const sourceHash = options.sourceHash;
+  const contractHash = options.contract ? stableHash(options.contract) : undefined;
+  const findEvidence = matchDeviceEvidence(files.length ? options.evidence?.entries ?? [] : [], devices, sourceHash, contractHash);
+  for (const group of groups) {
+    const rule = designRule(group.ruleId);
+    const containers = [...new Set(pages.filter(page => group.files.includes(page.file)).map(page => page.container ?? 'undeclared'))];
+    const observed = findEvidence(group.ruleId).evidence?.conclusion ?? 'unverified';
+    group.actionCount = group.actions!.length;
+    group.basis = { level: group.sourceLevel, detector: rule.detector, reference: designRuleReference(rule),
+      devices, containers, observed, locations: group.count };
+    const level = { 'official-required': '官方要求', 'official-recommended': '官方建议', 'project-default': '项目策略', mixed: '混合依据' }[group.sourceLevel];
+    group.basisText = `${level} · ${rule.detector} · 目标设备 ${devices.join('/')} · 容器 ${containers.join('/') || '未确定'} · 实测 ${observed} · ${group.basis.reference}`;
+  }
   const recommendations: DesignRecommendation[] = groups.slice(0, 16).map(group => ({
     id: stableHash(['design-recommendation', group.ruleId]).slice(0, 16),
+    basis: group.basis,
     priority: group.severity === 'high' ? 'P0' : group.severity === 'medium' ? 'P1' : 'P2',
-    title: `${group.title} · ${group.count} 处`, detail: `${group.message} 影响：${group.impact}`,
+    title: `${group.title} · ${group.count} 处 · ${group.actionCount} 项整改行动`, detail: `${group.suggestion} 依据：${group.basisText}。影响：${group.impact}`,
     ruleIds: [group.ruleId], h7Rules: group.h7Rules, affectedPages: group.pages, verification: group.verification
   }));
   const summary = {
+    rawFindingCount: run.findings.length, actionCount: actions.size,
     high: run.findings.filter(finding => finding.severity === 'high').length,
     medium: run.findings.filter(finding => finding.severity === 'medium').length,
     low: run.findings.filter(finding => finding.severity === 'low').length,
@@ -1054,9 +1123,6 @@ function auditProject(run: QualityRun, files: TextSnapshot[], pages: DesignPage[
     verifiedChecks: 0,
     failedChecks: 0
   };
-  const sourceHash = options.sourceHash;
-  const contractHash = options.contract ? stableHash(options.contract) : undefined;
-  const findEvidence = matchDeviceEvidence(files.length ? options.evidence?.entries ?? [] : [], devices, sourceHash, contractHash);
   for (const item of coverage) {
     const hit = findEvidence(item.id).evidence;
     if (hit) item.evidence = { level: hit.level, conclusion: hit.conclusion };
@@ -1194,7 +1260,7 @@ function renderReviewMarkdownReport(profile: DesignProfile, audit: DesignAudit, 
     ...reviewScopeLines(profile).map(line => `- ${line}`),
     `- 页面：${profile.pages.length} 个`,
     `- 颜色 Token：${theme.baseColors} 个，其中深色覆盖 ${theme.darkColors} 个`,
-    `- 问题组：${audit.groups.length} 组，原始发现 ${audit.findings.length} 项`,
+    `- 问题组：${audit.groups.length} 组，原始发现 ${audit.findings.length} 项，整改行动 ${audit.summary.actionCount ?? '未知'} 项`,
     `- 高危：${audit.summary.high}，中危：${audit.summary.medium}，低危：${audit.summary.low}`,
     `- 已检查规则：${audit.summary.checkedRules}，启发式规则：${audit.summary.partialRules}，待运行验证：${audit.summary.unverifiedRules}`,
     `- 运行验证：已通过 ${audit.summary.verifiedChecks ?? 0}，失败 ${audit.summary.failedChecks ?? 0}`, '',
@@ -1217,7 +1283,8 @@ function renderReviewMarkdownReport(profile: DesignProfile, audit: DesignAudit, 
   lines.push('', '## 问题分组', '');
   if (!audit.groups.length) lines.push('静态规则未发现可确定问题；这不代表运行体验通过。');
   else for (const group of audit.groups) lines.push(
-    `### ${group.title} · ${group.count} 处`, '',
+    `### ${group.title} · ${group.count} 处 · ${group.actionCount ?? '未知'} 项整改行动`, '',
+    `- 依据：${group.basisText ?? group.source}`,
     `- 级别：${group.severity.toUpperCase()}；维度：${group.dimension}；置信度：${group.confidence.toFixed(2)}`,
     `- H7：${group.h7Rules.join('、') || '项目基线'}`,
     `- 文件：${group.files.join('、')}`,
@@ -1285,7 +1352,7 @@ function renderReviewHtmlReport(profile: DesignProfile, audit: DesignAudit, them
   const relationshipLabel: Record<string, string> = { checked: '已检查', partial: '启发式', 'not-checked': '未检查' };
   const relationships = audit.relationshipCoverage.map(item =>
     `<article class="coverage-item ${item.status === 'not-checked' ? 'unverified' : item.status === 'partial' ? 'partial' : 'checked'}"><div><b>${escapeHtml(item.title)}</b><small>${escapeHtml(item.page)} · ${escapeHtml(item.evidence)}</small></div><span>${escapeHtml(relationshipLabel[item.status] ?? item.status)}</span><em>${item.findingCount} 项</em></article>`).join('');
-  const groups = audit.groups.length ? audit.groups.map(group => `<article class="issue ${group.severity}"><div class="issue-head"><div><span class="severity ${group.severity}">${escapeHtml(group.severity)}</span><h3>${escapeHtml(group.title)}</h3></div><b>${group.count} 处</b></div><div class="tags"><span>${escapeHtml(group.ruleId)}</span>${group.h7Rules.map(item => `<span>${escapeHtml(item)}</span>`).join('')}<span>置信度 ${group.confidence.toFixed(2)}</span></div><p>${escapeHtml(group.message)}</p><dl><dt>影响</dt><dd>${escapeHtml(group.impact)}</dd><dt>建议</dt><dd>${escapeHtml(group.suggestion)}</dd><dt>复检</dt><dd>${escapeHtml(group.verification)}</dd><dt>范围</dt><dd>${escapeHtml(group.files.join('、'))}${group.pages.length ? ` · ${escapeHtml(group.pages.join('、'))}` : ''}</dd></dl><div class="occurrences">${group.occurrences.slice(0, 6).map(item => `<code>${escapeHtml(item.file)}:${item.line}</code><span>${escapeHtml(item.message)}</span>`).join('')}</div></article>`).join('') : '<p class="muted">静态规则未发现可确定问题；这不代表运行体验通过。</p>';
+  const groups = audit.groups.length ? audit.groups.map(group => `<article class="issue ${group.severity}"><div class="issue-head"><div><span class="severity ${group.severity}">${escapeHtml(group.severity)}</span><h3>${escapeHtml(group.title)}</h3></div><b>${group.count} 处 · ${group.actionCount ?? '未知'} 项整改行动</b></div><div class="tags"><span>${escapeHtml(group.ruleId)}</span>${group.h7Rules.map(item => `<span>${escapeHtml(item)}</span>`).join('')}<span>置信度 ${group.confidence.toFixed(2)}</span></div><p>${escapeHtml(group.message)}</p><dl><dt>依据</dt><dd>${escapeHtml(group.basisText ?? group.source)}</dd><dt>影响</dt><dd>${escapeHtml(group.impact)}</dd><dt>建议</dt><dd>${escapeHtml(group.suggestion)}</dd><dt>复检</dt><dd>${escapeHtml(group.verification)}</dd><dt>范围</dt><dd>${escapeHtml(group.files.join('、'))}${group.pages.length ? ` · ${escapeHtml(group.pages.join('、'))}` : ''}</dd></dl><div class="occurrences">${group.occurrences.slice(0, 6).map(item => `<code>${escapeHtml(item.file)}:${item.line}</code><span>${escapeHtml(item.message)}</span>`).join('')}</div></article>`).join('') : '<p class="muted">静态规则未发现可确定问题；这不代表运行体验通过。</p>';
   const verification = audit.verification.map(item => `<li class="${item.status}"><b>${escapeHtml(item.title)}</b><span>${escapeHtml(item.reason)}</span><small>${escapeHtml(item.method)}</small>${item.evidence ? `<em>${escapeHtml([item.evidence.level, item.evidence.device, item.evidence.command].filter(Boolean).join(' · '))}</em>` : ''}${item.evidenceGap ? `<em>${escapeHtml(item.evidenceGap)}</em>` : ''}</li>`).join('');
   const contractPanel = audit.contract ? `<section class="panel"><h2>设计合同比对</h2><dl class="issue"><dt>命中页面</dt><dd>${escapeHtml(audit.contract.matchedPages.join('、') || '无')}</dd><dt>合同未实现</dt><dd>${escapeHtml(audit.contract.missingPages.join('、') || '无')}</dd>${audit.contract.uncheckedPages?.length ? `<dt>本轮未审阅</dt><dd>${escapeHtml(audit.contract.uncheckedPages.join('、'))}</dd>` : ''}<dt>代码多出页面</dt><dd>${escapeHtml(audit.contract.extraPages.join('、') || '无')}</dd>${audit.contract.missingStates.map(item => `<dt>${escapeHtml(item.page)}</dt><dd>缺少状态：${escapeHtml(item.states.join('、'))}</dd>`).join('')}${audit.contract.missingComponents.map(item => `<dt>${escapeHtml(item.page)}</dt><dd>未使用组件：${escapeHtml(item.components.join('、'))}</dd>`).join('')}</dl></section>` : '';
   const baselinePanel = (audit.baseline ? `<section class="panel"><h2>基线</h2><dl class="issue"><dt>基线文件</dt><dd>${escapeHtml(audit.baseline.file)}（${audit.baseline.present ? `${audit.baseline.entries} 条` : '未找到'}）</dd><dt>已接受抑制</dt><dd>${audit.baseline.suppressed}</dd><dt>新增发现</dt><dd>${audit.baseline.fresh}</dd><dt>过期/未命中</dt><dd>${audit.baseline.expired} / ${audit.baseline.stale}</dd></dl></section>` : '') +
@@ -1295,7 +1362,7 @@ function renderReviewHtmlReport(profile: DesignProfile, audit: DesignAudit, them
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(profile.product)} · 设计审阅报告</title><style>${REVIEW_READABILITY}
   :root{--accent:${escapeHtml(accent)};--text:#172033;--muted:#667085;--line:#e1e7f0;--surface:#fff;--bg:#f4f6fa;--danger:#b42318;--warning:#9a5b00;--success:#26734d;--info:#2457a6}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:"HarmonyOS Sans","HarmonyOS Sans SC",system-ui,sans-serif;line-height:1.55}main{max-width:1180px;margin:0 auto;padding:36px 22px 70px}.hero{padding:30px 32px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 36px rgba(25,40,70,.07)}.eyebrow{font-size:11px;letter-spacing:.12em;color:var(--accent);font-weight:750;text-transform:uppercase}.hero h1{font-size:30px;line-height:1.2;margin:8px 0}.hero p,.muted{color:var(--muted);margin:0}.hero-meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.pill{border:1px solid var(--line);border-radius:999px;padding:4px 9px;font-size:10px;color:var(--muted)}.metrics{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin:16px 0}.metric,.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px}.metric{padding:14px}.metric b{font-size:23px;display:block}.metric span{font-size:10px;color:var(--muted)}.panel{padding:20px;margin-top:16px}.panel h2{font-size:17px;margin:0 0 14px}.recommendations{display:grid;gap:9px}.recommendation{border:1px solid var(--line);border-left:4px solid var(--info);border-radius:8px;padding:13px 15px}.recommendation.p0{border-left-color:var(--danger)}.recommendation.p1{border-left-color:var(--warning)}.recommendation.p2{border-left-color:var(--success)}.recommendation-head{display:flex;align-items:center;gap:8px}.recommendation h3{font-size:13px;margin:0}.priority{font-size:9px;font-weight:800;color:var(--muted)}.recommendation p{font-size:11px;color:var(--muted);margin:5px 0}.recommendation small{font-size:10px;color:var(--muted)}.coverage{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:7px}.coverage-item{display:grid;grid-template-columns:1fr auto;gap:2px 8px;border:1px solid var(--line);border-radius:8px;padding:9px 10px}.coverage-item b{font-size:11px;display:block}.coverage-item small{font-size:9px;color:var(--muted)}.coverage-item>span{font-size:9px;font-weight:750;color:var(--info)}.coverage-item em{font-size:9px;color:var(--muted);font-style:normal;grid-column:1/-1}.coverage-item.unverified>span{color:var(--warning)}.coverage-item.not-applicable{opacity:.72}.issues{display:grid;gap:10px}.issue{border:1px solid var(--line);border-left:4px solid var(--success);border-radius:8px;padding:14px 16px}.issue.high{border-left-color:var(--danger)}.issue.medium{border-left-color:var(--warning)}.issue-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.issue h3{font-size:14px;margin:3px 0 0}.issue-head>b{font-size:11px;color:var(--muted)}.severity{text-transform:uppercase;font-size:9px;font-weight:800}.severity.high{color:var(--danger)}.severity.medium{color:var(--warning)}.severity.low{color:var(--success)}.tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:7px}.tags span{font-size:9px;color:var(--muted);background:#f2f5f9;border-radius:999px;padding:2px 6px}.issue p{font-size:11px;color:var(--muted);margin:8px 0}.issue dl{display:grid;grid-template-columns:52px 1fr;gap:3px 8px;margin:0;font-size:10px}.issue dt{color:var(--muted);font-weight:700}.issue dd{margin:0}.occurrences{display:grid;gap:3px;margin-top:8px}.occurrences code{font-size:9px;color:var(--accent)}.occurrences span{font-size:10px;color:var(--muted)}.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}.swatch{display:flex;gap:8px;align-items:center;padding:7px;border:1px solid var(--line);border-radius:8px}.swatch>span{width:34px;height:34px;border-radius:7px;flex:none;border:1px solid rgba(0,0,0,.08)}.swatch b,.swatch small{display:block;font-size:10px}.swatch small{font-size:9px;color:var(--muted)}.roles{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:7px;margin-top:14px}.role{padding:9px;border:1px solid var(--line);border-radius:8px}.role b,.role span,.role small{display:block}.role b{font-size:10px}.role span{font-size:10px;color:var(--accent);overflow:hidden;text-overflow:ellipsis}.role small{font-size:9px;color:var(--muted)}.role.missing{border-color:#f0c8c5}.role.partial{border-color:#ecd3a4}.pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}.page{padding:12px;border:1px solid var(--line);border-radius:8px}.page-head{display:flex;justify-content:space-between;gap:8px}.page h3{font-size:13px;margin:0}.page-head span{font-size:9px;color:var(--muted);max-width:50%;overflow:hidden;text-overflow:ellipsis}.page p{font-size:9px;color:var(--muted);margin:4px 0 8px}.chips{display:flex;flex-wrap:wrap;gap:4px}.chips i{font-style:normal;font-size:9px;padding:2px 6px;border-radius:999px;background:#eef2f8;color:#45536a}.chips i.hds{background:#e8f0ff;color:var(--info)}.page>small{display:block;margin-top:8px;font-size:9px;color:var(--muted)}.verification{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:7px;padding:0;margin:0;list-style:none}.verification li{border:1px solid var(--line);border-radius:8px;padding:10px}.verification b,.verification span,.verification small{display:block}.verification b{font-size:11px}.verification span{font-size:10px;color:var(--muted);margin-top:3px}.verification small{font-size:9px;color:var(--muted);margin-top:5px}.verification em{display:block;font-size:9px;color:var(--info);font-style:normal;margin-top:4px}.verification li.passed{border-color:#b7e0c7}.verification li.failed{border-color:#f0c8c5}.boundary{margin-top:16px;padding:12px 14px;border:1px solid #ecd3a4;border-radius:8px;background:#fff9ed;color:#755c20;font-size:10px}@media(max-width:760px){main{padding:18px 12px 40px}.hero{padding:22px}.hero h1{font-size:25px}.metrics{grid-template-columns:repeat(2,1fr)}.panel{padding:15px}.issue dl{grid-template-columns:44px 1fr}}
 @media (prefers-color-scheme: dark){:root{--text:#e6e9f0;--muted:#98a2b3;--line:#2a3040;--surface:#141a24;--bg:#0d1117;--danger:#ff8a80;--warning:#ffb74d;--success:#6fcf97}.chips i{background:#1d2432;color:#c8d0de}.chips i.hds{background:#1b2b45}.tags span{background:#1a2130;border-color:#2a3040}.boundary{background:#231d12;border-color:#5c4a22}.role.missing{border-color:#5c2b28}.role.partial{border-color:#5c4a22}}
-  </style></head><body><main><section class="hero"><div class="eyebrow">QualLens · Design Review</div><h1>${escapeHtml(profile.product)} 设计审阅</h1><p>${escapeHtml(profile.modules.join(' · ') || '当前产品')}</p><div class="hero-meta"><span class="pill">${escapeHtml(profile.devices.join(' · '))}</span><span class="pill">${profile.pages.length} 个页面</span><span class="pill">${theme.baseColors} 个颜色 Token</span><span class="pill">规则 ${DESIGN_RULE_VERSION}</span></div></section><section class="metrics"><div class="metric"><b>${summary.groups}</b><span>问题组</span></div><div class="metric"><b>${summary.high}</b><span>高危发现</span></div><div class="metric"><b>${summary.medium}</b><span>中危发现</span></div><div class="metric"><b>${summary.low}</b><span>低危发现</span></div><div class="metric"><b>${summary.checkedRules}</b><span>已检查规则</span></div><div class="metric"><b>${summary.unverifiedRules}</b><span>待运行验证</span></div></section><section class="panel"><h2>关系覆盖矩阵</h2><div class="coverage">${relationships || '<p class="muted">未识别页面，关系覆盖未检查。</p>'}</div><p class="muted">未检查页不进入通过计数；设备证据与静态结论分栏。</p></section><section class="panel"><h2>优先整改</h2><div class="recommendations">${recommendations}</div></section><section class="panel"><h2>审阅覆盖</h2><div class="coverage">${coverage}</div></section><section class="panel"><h2>问题分组</h2><div class="issues">${groups}</div></section><section class="panel"><h2>运行验证清单</h2><ul class="verification">${verification}</ul></section>${contractPanel}${baselinePanel}<section class="panel"><h2>配色与主题</h2><div class="swatches">${swatches || '<p class="muted">未读取到颜色资源。</p>'}</div><div class="roles">${roles}</div></section><section class="panel"><h2>页面与组件</h2><div class="pages">${pages || '<p class="muted">未读取到页面路由。</p>'}</div></section><div class="boundary">本报告只描述当前工程源码、资源与声明中可复核的事实和启发式候选；静态审阅不能替代真机、读屏、焦点、对比度、字体缩放、RTL、性能或 ATS 验收。请按“运行验证清单”完成最终确认。</div></main></body></html>`;
+  </style></head><body><main><section class="hero"><div class="eyebrow">QualLens · Design Review</div><h1>${escapeHtml(profile.product)} 设计审阅</h1><p>${escapeHtml(profile.modules.join(' · ') || '当前产品')}</p><div class="hero-meta"><span class="pill">${escapeHtml(profile.devices.join(' · '))}</span><span class="pill">${profile.pages.length} 个页面</span><span class="pill">${theme.baseColors} 个颜色 Token</span><span class="pill">规则 ${DESIGN_RULE_VERSION}</span></div></section><section class="metrics"><div class="metric"><b>${audit.findings.length} / ${summary.actionCount ?? '未知'}</b><span>原始发现 / 整改行动</span></div><div class="metric"><b>${summary.high}</b><span>高危发现</span></div><div class="metric"><b>${summary.medium}</b><span>中危发现</span></div><div class="metric"><b>${summary.low}</b><span>低危发现</span></div><div class="metric"><b>${summary.checkedRules}</b><span>已检查规则</span></div><div class="metric"><b>${summary.unverifiedRules}</b><span>待运行验证</span></div></section><section class="panel"><h2>关系覆盖矩阵</h2><div class="coverage">${relationships || '<p class="muted">未识别页面，关系覆盖未检查。</p>'}</div><p class="muted">未检查页不进入通过计数；设备证据与静态结论分栏。</p></section><section class="panel"><h2>优先整改</h2><div class="recommendations">${recommendations}</div></section><section class="panel"><h2>审阅覆盖</h2><div class="coverage">${coverage}</div></section><section class="panel"><h2>问题分组</h2><div class="issues">${groups}</div></section><section class="panel"><h2>运行验证清单</h2><ul class="verification">${verification}</ul></section>${contractPanel}${baselinePanel}<section class="panel"><h2>配色与主题</h2><div class="swatches">${swatches || '<p class="muted">未读取到颜色资源。</p>'}</div><div class="roles">${roles}</div></section><section class="panel"><h2>页面与组件</h2><div class="pages">${pages || '<p class="muted">未读取到页面路由。</p>'}</div></section><div class="boundary">本报告只描述当前工程源码、资源与声明中可复核的事实和启发式候选；静态审阅不能替代真机、读屏、焦点、对比度、字体缩放、RTL、性能或 ATS 验收。请按“运行验证清单”完成最终确认。</div></main></body></html>`;
 }
 
 /** Review-only task: reads the current product and emits an evidence-bounded report. */
@@ -1337,7 +1404,7 @@ export async function designReview(input: DesignReviewInput): Promise<QualityRun
   const productFiles = project.reader.files.filter(snapshot => inSourceScope(snapshot.file));
   // Page selectors narrow static findings, not the source identity of the running build.
   const sourceHash = stableHash(productFiles.map(file => [file.file, file.contentHash]).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
-  const { pages, selection } = collectPages(productFiles, modules, input.pages, parser);
+  const { pages, selection, routingGaps } = collectPages(productFiles, modules, project.forms, input.pages, parser);
   const pageFiles = input.pages === undefined ? undefined : new Set(selection.matched);
   const files = pageFiles ? productFiles.filter(item => pageFiles.has(item.file)) : productFiles;
   const identities = project.reader.identities.filter(item => inSourceScope(item.file) && (!pageFiles || pageFiles.has(item.file)));
@@ -1376,7 +1443,7 @@ export async function designReview(input: DesignReviewInput): Promise<QualityRun
     environment: { coreVersion: CORE_VERSION, rulesVersion: DESIGN_RULE_VERSION, product: product?.name ?? null,
       targetApi: product?.targetApi ?? null, compatibleApi: product?.compatibleApi ?? null, parserVersion: parser.sdkVersion,
       devices: resolvedDevices }, status: 'completed', startedAt, finishedAt: '', findings: [], evidence: [],
-    missing: [...selectionGaps, ...project.reader.missing, ...scope.missing, ...scope.errors, ...parser.configWarnings], errors: [] };
+    missing: [...selectionGaps, ...routingGaps, ...project.reader.missing, ...scope.missing, ...scope.errors, ...parser.configWarnings], errors: [] };
   const evidencePath = input.evidence ??
     ((await fs.stat(path.join(root, DESIGN_EVIDENCE_RELATIVE_PATH)).catch(() => undefined))?.isFile()
       ? DESIGN_EVIDENCE_RELATIVE_PATH : undefined);
@@ -1414,7 +1481,7 @@ export async function designReview(input: DesignReviewInput): Promise<QualityRun
   const markdown = renderReviewMarkdownReport(profile, audit, theme);
   const json = JSON.stringify({ schema: 'quallens.design-review/1.0', runId: run.runId, comparisonKey,
     comparisonEligible, reviewOptions, generatedAt: startedAt, profile, audit, theme }, null, 2);
-  const summary = `设计审阅${selectionGaps.length ? '（范围不完整）' : ''} · ${pages.length} 个页面 · ${theme.baseColors} 个颜色 Token · ${audit.groups.length} 组问题 · 高危 ${audit.summary.high}`;
+  const summary = `设计审阅${run.missing.length ? '（范围不完整）' : ''} · ${pages.length} 个页面 · ${theme.baseColors} 个颜色 Token · ${audit.groups.length} 组问题 · 原始发现 ${audit.findings.length} 处 · 整改行动 ${audit.summary.actionCount} 项 · 高危 ${audit.summary.high}`;
   const inputHash = stableHash({ profile, sourceHash, audit: audit.rules, theme, files: identities, rules: DESIGN_RULE_VERSION,
     contract: audit.contractHash ?? null, evidence: evidence ?? null, baseline: baseline ?? null, comparison: audit.comparison ?? null });
   run.inputHash = inputHash;

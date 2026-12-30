@@ -22,7 +22,9 @@ export interface DesignBlock {
   componentCount?: number;
   unmatchedPages?: string[];
   colors: { role: string; value?: string; dark?: string; status?: string }[];
-  groups: { id: string; title: string; severity: string; count: number; dimension?: string }[];
+  rawFindingCount?: number;
+  actionCount?: number;
+  groups: { id: string; title: string; severity: string; count: number; dimension?: string; actionCount?: number; basisText?: string }[];
   dimensions: { id: string; label: string; status: string }[];
   hardcoded?: number;
   missingDark: string[];
@@ -101,7 +103,7 @@ export interface CardMeta {
   counts: Record<string, number>;
   coverage: { id: string; label: string; status: string; checked?: number; total?: number; missing?: number }[];
   findings: {
-    ruleId: string; severity: string; file: string; line?: number;
+    ruleId: string; severity: string; file: string; line?: number; semanticAnchor?: string;
     message: string; fixCapability?: string; diffFragment?: string;
   }[];
   gaps: string[];
@@ -137,6 +139,7 @@ function designBlock(details: Record<string, unknown>): DesignBlock | undefined 
   const profile = at(details, 'profile');
   const theme = at(details, 'theme');
   const audit = at(details, 'audit');
+  const summary = rec(audit?.summary);
   if (!profile && !theme && !audit) return undefined;
   const pages = arr(profile?.pages).flatMap(value => {
     const item = rec(value);
@@ -163,7 +166,7 @@ function designBlock(details: Record<string, unknown>): DesignBlock | undefined 
     const dark = str(item?.dark);
     const status = str(item?.status);
     return [{
-      role: text(role, 40),
+      role: text(role, 40), ...(typeof item?.resourceName === 'string' && /^[a-zA-Z][a-zA-Z0-9_]{0,127}$/.test(item.resourceName) ? { resourceName: item.resourceName } : {}),
       ...(color ? { value: text(color, 40) } : {}),
       ...(dark ? { dark: text(dark, 40) } : {}),
       ...(status ? { status } : {}),
@@ -179,6 +182,8 @@ function designBlock(details: Record<string, unknown>): DesignBlock | undefined 
       id: text(id, 60), title: text(title, 120),
       severity: str(item?.severity) ?? 'medium',
       count: num(item?.count) ?? 1,
+      ...(typeof item?.actionCount === 'number' ? { actionCount: item.actionCount } : {}),
+      ...(typeof item?.basisText === 'string' ? { basisText: text(item.basisText, 480) } : {}),
       ...(dimension ? { dimension: text(dimension, 40) } : {}),
     }];
   }).slice(0, 6);
@@ -196,6 +201,8 @@ function designBlock(details: Record<string, unknown>): DesignBlock | undefined 
   }
   return {
     pages, components, colors, groups, dimensions, missingDark,
+    ...(typeof summary?.rawFindingCount === 'number' ? { rawFindingCount: summary.rawFindingCount } : {}),
+    ...(typeof summary?.actionCount === 'number' ? { actionCount: summary.actionCount } : {}),
     ...(pageCount !== undefined ? { pageCount } : {}),
     ...(componentCount !== undefined ? { componentCount } : {}),
     ...(unmatchedPages.length ? { unmatchedPages } : {}),
@@ -345,7 +352,7 @@ function cardRows(result: DshResult): CardRow[] {
 export function cardMeta(result: DshResult, resultId = result.artifacts[0]?.contentHash): CardMeta {
   const facts = readReportFacts(result.facts);
   const details: Record<string, unknown> = {};
-  for (const key of ['action', 'operation', 'statusAfter', 'faultlog', 'logType', 'preview', 'limitation', 'review', 'ai', 'lint', 'arkts']) {
+  for (const key of ['action', 'operation', 'statusAfter', 'faultlog', 'logType', 'preview', 'limitation', 'review', 'ai', 'lint', 'arkts', 'debugKitSupport']) {
     const value = result.details?.[key];
     if (value !== undefined && value !== null) details[key] = value;
   }
@@ -384,6 +391,7 @@ export function cardMeta(result: DshResult, resultId = result.artifacts[0]?.cont
     findings: result.findings.slice(0, 5).map(finding => ({
       ruleId: finding.ruleId, severity: finding.severity, file: finding.file,
       ...(finding.line !== undefined ? { line: finding.line } : {}),
+      ...(finding.semanticAnchor ? { semanticAnchor: finding.semanticAnchor } : {}),
       message: text(finding.message, 180),
       ...(finding.fixCapability ? { fixCapability: finding.fixCapability } : {}),
       ...(finding.fixPlan?.diffFragment ? { diffFragment: finding.fixPlan.diffFragment } : {}),

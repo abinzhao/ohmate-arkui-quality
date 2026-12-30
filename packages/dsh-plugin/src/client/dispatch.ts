@@ -335,7 +335,7 @@ export function appGalleryRulesPrompt(lang: Lang): string {
 }
 
 /** Where a dispatch ended up, so the button can say so. */
-export type DispatchOutcome = 'sent' | 'copied' | 'failed';
+export type DispatchOutcome = 'sent' | 'copied' | 'completed' | 'failed';
 
 /** A dispatch result with the short reason a failure shows beside the label. */
 export interface DispatchResult {

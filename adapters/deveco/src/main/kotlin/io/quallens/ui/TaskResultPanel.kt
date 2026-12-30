@@ -717,6 +717,9 @@ class TaskResultPanel(private val navigate: (FindingRow) -> Unit, retry: () -> U
                         "${QualityPresentation.tag(QualityPresentation.value(module, "type"))}</p>" +
                         QualityPresentation.paragraph(QualityPresentation.value(module, "path"))
                 }) +
+                QualityPresentation.section(WorkbenchText.text("Debug Kit 适用范围", "Debug Kit compatibility"), items("debugKitSupport").joinToString("") { row ->
+                    field(QualityPresentation.value(row, "range"), QualityPresentation.value(row, WorkbenchText.text("zh", "en")))
+                }) +
                 QualityPresentation.section(WorkbenchText.text("检查配置", "Check configuration"),
                     data?.get("configuration")?.takeIf { it.isJsonObject }?.asJsonObject?.let { config ->
                         listOf("maxDepth" to WorkbenchText.text("最大嵌套", "Maximum nesting"),

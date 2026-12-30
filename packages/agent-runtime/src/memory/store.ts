@@ -174,7 +174,7 @@ export function splitMemoryText(text: string): string[] {
   return chunks;
 }
 
-function renderGroups(entries: MemoryEntry[]): string {
+export function renderGroups(entries: MemoryEntry[]): string {
   const groups = new Map<MemoryKind, MemoryEntry[]>();
   for (const entry of entries) {
     const list = groups.get(entry.kind) ?? [];

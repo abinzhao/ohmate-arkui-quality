@@ -88,10 +88,17 @@ export async function executeToolDag<T>(nodes: ToolDagNode[], execute: (node: To
   const signatures = new Map<string, string>();
   const duplicates: string[] = [];
   const duplicateOf = new Map<string, string>();
+  const writesBefore = new Map<string, Set<string>>();
   // 加入的每条边只指向拓扑序中已处理的节点，因此不会制造依赖环。
   for (const node of topological) {
+    const writes = new Set<string>();
+    for (const id of node.dependsOn ?? []) {
+      for (const prior of writesBefore.get(id)!) writes.add(prior);
+      if (!isRead(byId.get(id)!)) writes.add(id);
+    }
+    writesBefore.set(node.id, writes);
     if (node.resolveArgs || isExclusive(node) && node.idempotent !== true) continue;
-    const key = stableHash([node.toolId, node.args, node.effect, [...(node.resourceLocks ?? [])].sort()]);
+    const key = stableHash([node.toolId, node.args, node.effect, [...(node.resourceLocks ?? [])].sort(), [...writes].sort()]);
     const existing = signatures.get(key);
     if (existing && (isRead(node) || node.idempotent === true)) {
       duplicates.push(node.id); duplicateOf.set(node.id, existing); continue;

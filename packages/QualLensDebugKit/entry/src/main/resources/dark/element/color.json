@@ -1,5 +1,8 @@
 {
   "color": [
+    { "name": "widget_surface", "value": "#1B2028" },
+    { "name": "widget_foreground", "value": "#F7F9FB" },
+    { "name": "widget_secondary", "value": "#CBDAE6" },
     {
       "name": "start_window_background",
       "value": "#000000"

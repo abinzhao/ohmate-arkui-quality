@@ -1,3 +1,4 @@
+import { LengthMetrics } from '@kit.ArkUI';
 import { DebugPanelModel } from './DebugPanelModel';
 import { CaptureRecord, PerformanceSample } from './Performance';
 import { RuntimeEvent } from './RuntimeTypes';
@@ -46,10 +47,10 @@ export struct MemoryPanel {
     Row({ space: 8 }) {
       Text(label).fontSize(11).fontColor($r('sys.color.font_secondary')).width(112).maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-      Text(value || '—').fontSize(11).fontColor($r('sys.color.font_primary')).layoutWeight(1).maxLines(1)
+      Text(value || '—').accessibilityText(value && value !== '—' ? value : this.model.label('未取得', 'Unavailable')).fontSize(11).fontColor($r('sys.color.font_primary')).layoutWeight(1).maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
       if (source) {
-        Text(source).fontSize(9).fontColor($r('sys.color.font_tertiary')).maxLines(1)
+        Text(source).fontSize(10).fontColor($r('sys.color.font_tertiary')).maxLines(1)
       }
     }.width('100%').constraintSize({ minHeight: 44 }).padding({ left: 6, right: 6 })
   }
@@ -71,12 +72,12 @@ export struct MemoryPanel {
         Row().height(12).layoutWeight(this.partWeight(this.otherBytes(latest)))
           .backgroundColor($r('sys.color.comp_background_tertiary'))
       }.width('100%').borderRadius(4).clip(true)
-      Row({ space: 10 }) {
-        Text(this.model.label('VM堆 ', 'VM heap ') + this.text(latest.heapBytes)).fontSize(9).fontColor($r('sys.color.font_secondary'))
-        Text('Native ' + this.text(latest.nativeHeapAllocatedBytes)).fontSize(9)
+      Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(10), cross: LengthMetrics.vp(4) } }) {
+        Text(this.model.label('VM堆 ', 'VM heap ') + this.text(latest.heapBytes)).fontSize(10).fontColor($r('sys.color.font_secondary'))
+        Text('Native ' + this.text(latest.nativeHeapAllocatedBytes)).fontSize(10)
           .fontColor($r('sys.color.font_secondary'))
-        Text(this.model.label('图形 ', 'Graphics ') + this.text(latest.graphicsBytes)).fontSize(9).fontColor($r('sys.color.font_secondary'))
-        Text(this.model.label('其它 ', 'Other ') + this.text(this.otherBytes(latest))).fontSize(9).fontColor($r('sys.color.font_tertiary'))
+        Text(this.model.label('图形 ', 'Graphics ') + this.text(latest.graphicsBytes)).fontSize(10).fontColor($r('sys.color.font_secondary'))
+        Text(this.model.label('其它 ', 'Other ') + this.text(this.otherBytes(latest))).fontSize(10).fontColor($r('sys.color.font_tertiary'))
       }.width('100%')
     }.width('100%').padding(10).backgroundColor($r('sys.color.comp_background_primary')).borderRadius(12)
   }
@@ -104,7 +105,7 @@ export struct MemoryPanel {
     Column({ space: 4 }) {
       Text(this.model.label('GC 统计', 'GC statistics')).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_primary'))
         .width('100%')
-      Text(this.model.label('系统 VM 统计，非泄漏结论。', 'System VM statistics do not establish a leak.')).fontSize(9).fontColor($r('sys.color.font_tertiary')).width('100%')
+      Text(this.model.label('系统 VM 统计，非泄漏结论。', 'System VM statistics do not establish a leak.')).fontSize(10).fontColor($r('sys.color.font_tertiary')).width('100%')
       if (latest.gcCount < 0 && latest.gcTimeMs < 0) {
         Text(this.model.label('当前系统未返回 GC 指标', 'The system returned no GC metrics')).fontSize(11).fontColor($r('sys.color.font_secondary')).width('100%')
       } else {
@@ -126,11 +127,13 @@ export struct MemoryPanel {
           Column({ space: 1 }) {
             Text(timeText(capture.timestamp) + ' · ' + (capture.error ? this.model.label('失败', 'Failed') : capture.format)).fontSize(11)
               .fontColor($r('sys.color.font_primary')).maxLines(1)
-            Text(capture.reason + ' · ' + capture.durationMs + 'ms').fontSize(9)
+            Text(capture.reason + ' · ' + capture.durationMs + 'ms').fontSize(10)
               .fontColor($r('sys.color.font_secondary')).maxLines(1)
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
           if (!capture.error) {
-            Text(this.model.label('对比上一份', 'Compare with previous')).fontSize(10).fontColor($r('sys.color.font_emphasize'))
+            Button(this.model.label('对比上一份', 'Compare with previous')).fontSize(12)
+              .constraintSize({ minWidth: this.model.touchTarget, minHeight: this.model.touchTarget }).borderRadius(8)
+              .accessibilityText(this.model.label('对比上一份快照 ', 'Compare with previous snapshot ') + timeText(capture.timestamp))
               .onClick(() => this.compare(capture))
           }
         }.width('100%').constraintSize({ minHeight: 44 }).padding({ left: 4, right: 4 })
@@ -174,7 +177,8 @@ export struct MemoryPanel {
           .accessibilityText(this.model.label('电池指标', 'Battery metrics'))
           .onChange((value: boolean) => { this.model.perfBatteryMetrics = value; this.model.setPerformanceOptions(); })
       }.width('100%').constraintSize({ minHeight: 40 })
-      Text(this.model.label('导出指标', 'Export metrics')).fontSize(11).fontColor($r('sys.color.font_emphasize')).height(44)
+      Button(this.model.label('导出指标', 'Export metrics')).fontSize(12).borderRadius(8)
+        .constraintSize({ minWidth: this.model.touchTarget, minHeight: this.model.touchTarget })
         .onClick(() => this.model.run(() => this.model.exportText('performance')))
     }.width('100%').padding(10).backgroundColor($r('sys.color.comp_background_primary')).borderRadius(12)
   }

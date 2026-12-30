@@ -96,7 +96,7 @@ export function analyzeScanArkUi(quality: QualityAnalysis, parser: ArkParser, fi
       snapshot.file)) return;
     const { severity, confidence } = qualityRuleMetadata(ruleId);
     const f: Finding = { id: stableHash([ruleId, snapshot.file, start, end]).slice(0, 24), ruleId, category,
-      severity, confidence, file: snapshot.file,
+      severity, confidence, file: snapshot.file, semanticAnchor: quality.semanticAnchor(n, file),
       range: { start, end }, ...(lines ??= new LineIndex(snapshot.text)).at(start), message, messageEn: englishRules[ruleId]?.[0], evidence: [evidenceId],
       applicableVersions: category === 'state' ? 'ArkUI V1/V2; static state update risk' : 'ArkUI ETS AST; internal static review policy',
       suggestion, suggestionEn: englishRules[ruleId]?.[1], fixCapability: 'manual', status: 'open' };

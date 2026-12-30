@@ -31,6 +31,8 @@ Debug Kit 声明最低兼容 HarmonyOS 6.0.0（API20），推荐使用 API26 工
 
 ## 1. 产物说明
 
+0.8.9-rc.1 使用离线附件 `quallens-debug-kit-0.8.9-rc.1.har`。FaultLog 扩展在成功消费系统延迟故障后显示投递时间。
+
 Debug Kit 的发行文件是 HarmonyOS byteCodeHar，包含：
 
 - 应用内调试面板与悬浮入口；

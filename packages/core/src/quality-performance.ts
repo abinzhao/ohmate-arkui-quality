@@ -267,20 +267,69 @@ export function analyzePerformanceAst(analysis: QualityAnalysis, parser: ArkPars
       `Check whether ${module} is required for the first frame; if not, evaluate lazy import or dynamic import on interaction and verify with a startup trace. A static rule is not measured latency.`,
       'bpta-application-cold-start-optimization');
   }
-  let webNode: AstNode;
   const web = sdk.declarations.has('WebAttribute');
-  const preloadMethod = new Set(['prepareForPageLoad', 'prefetchPage', 'prefetchResource', 'preconnect', 'initializeWebEngine']);
-  let preloadSeen = false;
+  if (!entryPage || !web || !snapshot.text.includes('Web')) return;
+  const reachable = new Set<AstNode>(), localComponents = new Map<string, AstNode>();
+  for (const s of source.statements) if (s.kind === k.StructDeclaration) localComponents.set(text(s.name), s);
+  const visitMethod = (method: AstNode, owner: AstNode): void => {
+    if (!method || reachable.has(method)) return;
+    reachable.add(method);
+    const visit = (node: AstNode): void => {
+      if (!node || [k.ArrowFunction, k.FunctionExpression].includes(node.kind)) return;
+      if ([k.EtsComponentExpression, k.CallExpression].includes(node.kind)) {
+        const expr = node.expression, child = localComponents.get(text(expr));
+        if (child) visitMethod(child.members.find((m: AstNode) => text(m.name) === 'build'), child);
+        if (expr?.expression?.kind === k.ThisKeyword)
+          visitMethod(owner.members.find((m: AstNode) => text(m.name) === text(expr.name) && decorators(m).includes('Builder')), owner);
+      }
+      parser.forEachChild(node, visit);
+    };
+    visit(method.body);
+  };
+  for (const owner of localComponents.values()) if (decorators(owner).includes('Entry'))
+    visitMethod(owner.members.find((m: AstNode) => text(m.name) === 'build'), owner);
+  const renderMethod = (n: AstNode): AstNode => {
+    for (let p = n.parent; p; p = p.parent) {
+      if ([k.ArrowFunction, k.FunctionExpression].includes(p.kind)) return;
+      if (p.kind === k.MethodDeclaration) return p;
+    }
+  };
+  const controllers = new Set<string>();
+  for (const statement of source.statements) {
+    if (statement.kind !== k.ImportDeclaration) continue;
+    const clause = statement.importClause;
+    if (statement.moduleSpecifier?.text === '@ohos.web.webview' && clause?.name)
+      controllers.add(text(clause.name) + '.WebviewController');
+    if (statement.moduleSpecifier?.text === '@kit.ArkWeb') for (const binding of clause?.namedBindings?.elements ?? [])
+      if (text(binding.propertyName ?? binding.name) === 'webview') controllers.add(text(binding.name) + '.WebviewController');
+  }
+  const staticPreload = new Set(['prepareForPageLoad', 'prefetchResource', 'initializeWebEngine']);
+  const preloaded = new Map<AstNode, Set<string>>(), webNodes: AstNode[] = [];
   preorder.forEach(node => {
-    if (web && !webNode && (node.kind === k.EtsComponentExpression && text(node.expression) === 'Web' ||
-      node.kind === k.CallExpression && text(node.expression) === 'Web' && uiRoot(node) === node)) webNode = node;
-    if (node.kind === k.CallExpression && node.expression?.kind === k.PropertyAccessExpression &&
-      preloadMethod.has(text(node.expression.name))) preloadSeen = true;
+    if (node.kind !== k.EtsComponentExpression && node.kind !== k.CallExpression) return;
+    const method = renderMethod(node), owner = structOf(node);
+    if (reachable.has(method) && text(node.expression) === 'Web' && (node.kind === k.EtsComponentExpression || uiRoot(node) === node)) {
+      webNodes.push(node); return;
+    }
+    if (node.expression?.kind !== k.PropertyAccessExpression || (!reachable.has(method) &&
+      !['aboutToAppear', 'onPageShow'].includes(text(method?.name)))) return;
+    const name = text(node.expression.name), receiver = node.expression.expression;
+    let target: string;
+    if (staticPreload.has(name) && controllers.has(text(receiver))) target = '*';
+    else if (['prefetchPage', 'prepareForPageLoad'].includes(name) &&
+      [...controllers].some(type => fieldCreatedWith(node, receiver, type))) target = text(receiver);
+    else return;
+    const targets = preloaded.get(owner) ?? new Set<string>();
+    targets.add(target); preloaded.set(owner, targets);
   });
-  if (entryPage && webNode && !preloadSeen)
+  for (const webNode of webNodes) {
+    const config = webNode.arguments?.[0], binding = config?.properties?.find((p: AstNode) => text(p.name) === 'controller');
+    const targets = preloaded.get(structOf(webNode));
+    if (targets?.has('*') || targets?.has(text(binding?.initializer ?? binding?.name))) continue;
     report(webNode, 'ARKUI-STARTUP-WEB-PRELOAD', '首页 Web 未见预连接/预加载调用',
       'An entry page uses Web without a preconnect or preload call',
       '高命中率页面可评估 WebviewController.prepareForPageLoad 预连接、prefetchPage 预下载或预渲染；在首帧后执行并用启动/跳转 Trace 验证，未使用 Web 的页面可忽略。',
       'For high-hit pages, evaluate prepareForPageLoad preconnect, prefetchPage preload or prerender after the first frame, and verify with a startup/navigation trace; ignore pages that do not use Web.',
       'bpta-preloading-resources');
+  }
 }

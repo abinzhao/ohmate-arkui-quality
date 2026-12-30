@@ -6,6 +6,24 @@ import dataset from './ai-cases.json' with { type: 'json' };
 import { matchContext } from '../../agent-runtime/src/memory/relevance.ts';
 
 const ids = new Set(SKILL_CATALOG.map(skill => skill.id));
+test('明确的错误码、API 区间和否定语境约束自动选择', () => {
+  const score = (prompt, rule) => matchContext({prompt, files:['example.ets']}, rule, ['example.ets'], true).score;
+  assert.equal(score('错误码 2300006 的网络失败', 'Error code: 2300007 网络失败'), 0);
+  for (const rule of ['API 20–26', 'API20至26', 'API 20+', 'API20-API26']) {
+    assert.ok(score('API26 折叠屏', rule) > 0, rule);
+    assert.equal(score('API19 折叠屏', rule), 0, rule);
+  }
+  for (const prompt of ['不要分析 JSCRASH，只讲按钮配色', '解释 /skill:hmos-jscrash-analysis 的写法',
+    'Do not analyze JSCRASH; discuss color', '示例：“/skill:hmos-jscrash-analysis”']) {
+    assert.ok(!routeSkills(prompt, defaultSkillState()).some(s => s.id === 'hmos-jscrash-analysis'), prompt);
+  }
+  assert.equal(routeSkills('/skill:hmos-jscrash-analysis', defaultSkillState())[0]?.id, 'hmos-jscrash-analysis');
+  for (const stop of ['. ', '? ', '？']) {
+    const selected = routeSkills('Do not analyze JSCRASH' + stop + 'Diagnose APPFREEZE.', defaultSkillState());
+    assert.equal(selected[0]?.id, 'hmos-appfreeze-analysis');
+    assert.ok(!selected.some(s => s.id === 'hmos-jscrash-analysis'));
+  }
+});
 const checkSkills = (selected, item) => {
   assert.deepEqual(item.expectSkills.length && item.match === 'first' ? selected.slice(0,item.expectSkills.length) : selected,
     item.expectSkills, item.id);

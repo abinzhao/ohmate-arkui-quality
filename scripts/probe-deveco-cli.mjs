@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { matchesCommandUsage, helpFailureReason } from '../packages/toolchain/src/discovery/usage.ts';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 
@@ -14,7 +16,7 @@ const option = name => {
 };
 const asJson = args.includes('--json');
 const output = path.resolve(root, option('--output') ?? 'build/deveco-cli-probe.json');
-const project = path.resolve(root, option('--project') ?? 'packages/QualLensDebugKit');
+const project = fs.realpathSync(path.resolve(root, option('--project') ?? 'packages/QualLensDebugKit'));
 const explicitCli = option('--cli') ?? process.env.QUALLENS_DEVECO_CLI;
 const platform = process.platform;
 const executableNames = platform === 'win32' ? ['devecocli.cmd', 'devecocli.exe', 'devecocli'] : ['devecocli'];
@@ -95,10 +97,10 @@ function subcommandsOf(text) {
 }
 
 async function probeCommand(command) {
-  const result = await run([command, '--help']);
+  const parts = command.split(' ');
+  const result = await run([...parts, '--help']);
   const usage = usageLine(result.stdout);
-  const expected = new RegExp(`^${command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s|\\[|$)`);
-  const available = result.status === 'completed' && !!usage && expected.test(usage);
+  const available = result.status === 'completed' && !result.truncated && matchesCommandUsage(usage, parts);
   return {
     available,
     exitCode: result.exitCode,
@@ -108,7 +110,7 @@ async function probeCommand(command) {
     subcommands: subcommandsOf(result.stdout),
     helpHash: helpHash(result.stdout),
     truncated: result.truncated,
-    ...(!available ? { reason: usage ? 'USAGE_MISMATCH' : 'USAGE_MISSING' } : {})
+    ...(!available ? { reason: helpFailureReason(usage, result.stdout + '\n' + result.stderr) } : {})
   };
 }
 
@@ -116,7 +118,7 @@ function probeMcp(timeoutMs = 30000) {
   return new Promise(resolve => {
     const child = spawn(cli, ['serve', 'mcp'], {
       cwd: project,
-      env: { ...process.env, DEVECO_CLI_DISABLE_TELEMETRY: '1', DEVECO_CLI_DISABLE_UPDATE: 'all' },
+      env: { ...process.env, PROJECT_PATH: project, DEVECO_CLI_DISABLE_TELEMETRY: '1', DEVECO_CLI_DISABLE_UPDATE: 'all' },
       shell: false,
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe']
@@ -132,8 +134,8 @@ function probeMcp(timeoutMs = 30000) {
     };
     const timer = setTimeout(() => finish({ available: false, error: 'MCP_TIMEOUT' }), timeoutMs);
     const send = message => child.stdin.write(`${JSON.stringify(message)}\n`);
-    child.stdout.on('data', chunk => {
-      buffer += chunk.toString('utf8');
+    child.stdout.setEncoding('utf8').on('data', chunk => {
+      buffer += chunk;
       const lines = buffer.split('\n');
       buffer = lines.pop() ?? '';
       for (const line of lines) {
@@ -141,13 +143,15 @@ function probeMcp(timeoutMs = 30000) {
         let message;
         try { message = JSON.parse(line); } catch { continue; }
         if (message.method === 'roots/list' && message.id !== undefined) {
-          send({ jsonrpc: '2.0', id: message.id, result: { roots: [] } });
+          send({ jsonrpc: '2.0', id: message.id, result: { roots: [{ uri: pathToFileURL(project).href, name: path.basename(project) }] } });
           continue;
         }
         if (message.id === 1) {
           if (!message.result) return finish({ available: false, error: 'MCP_INITIALIZE_FAILED' });
           serverInfo = message.result.serverInfo ?? null;
           protocolVersion = message.result.protocolVersion ?? null;
+          if (protocolVersion !== '2024-11-05') return finish({ available: false, error: 'MCP_PROTOCOL_VERSION' });
+          send({ jsonrpc: '2.0', method: 'notifications/initialized' });
           send({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
         }
         if (message.id === 2) {
@@ -165,7 +169,8 @@ function probeMcp(timeoutMs = 30000) {
     child.once('error', error => finish({ available: false, error: `MCP_SPAWN:${error.message}` }));
     child.once('close', code => { if (!settled) finish({ available: false, error: `MCP_CLOSED:${code}` }); });
     send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {
-      protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'quallens-probe', version: '0.3.0' } } });
+      protocolVersion: '2024-11-05', rootUri: pathToFileURL(project).href, capabilities: { roots: { listChanged: false } },
+      clientInfo: { name: 'quallens-probe', version: JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version } } });
   });
 }
 
@@ -175,23 +180,8 @@ const rootHelp = await run(['--help'], 10000);
 const commandNames = subcommandsOf(rootHelp.stdout);
 const extra = ['profiler', 'workflow', 'debug'];
 const commands = {};
-for (const name of [...new Set([...commandNames, ...extra])]) commands[name] = await probeCommand(name);
-for (const name of ['serve mcp', 'serve lsp']) {
-  const [group, sub] = name.split(' ');
-  const result = await run([group, sub, '--help'], 15000);
-  const usage = usageLine(result.stdout);
-  commands[name] = {
-    available: result.status === 'completed' && !!usage && new RegExp(`^${group} ${sub}(?:\\s|\\[|$)`).test(usage),
-    exitCode: result.exitCode,
-    status: result.status,
-    usage,
-    flags: flagsOf(result.stdout),
-    subcommands: subcommandsOf(result.stdout),
-    helpHash: helpHash(result.stdout),
-    truncated: result.truncated,
-    ...(!usage ? { reason: 'USAGE_MISSING' } : {})
-  };
-}
+for (const name of new Set([...commandNames, ...extra, 'serve mcp', 'serve lsp', 'design2arkts', 'd2a', 'check scan', 'verify appanalyzer']))
+  commands[name] = await probeCommand(name);
 const mcp = await probeMcp();
 
 const report = {
@@ -200,6 +190,8 @@ const report = {
   project: path.relative(root, project).split(path.sep).join('/'),
   cli: {
     resolved: cli,
+    realPath: fs.existsSync(cli) ? fs.realpathSync(cli) : null,
+    entry: explicitCli ? 'explicit' : 'PATH',
     version,
     versionValid: /^v?\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version),
     versionStatus: versionResult.status,

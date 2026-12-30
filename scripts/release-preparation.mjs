@@ -5,6 +5,12 @@ import { productIdentity, readLocal, sha256 } from './acceptance-status.mjs';
 
 export const PREPARATION_SCHEMA = 'quallens.release-preparation/1';
 export const releaseNotes = version => `docs/releases/${version}.md`;
+export function releaseScope(version) {
+  if (!/^\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?$/.test(version)) throw Error('RELEASE_VERSION');
+  const candidate = version.includes('-rc.');
+  return { stage: candidate ? 'candidate' : 'stable', tag: `v${version}`,
+    channels: candidate ? ['atomgit', 'gitee', 'github'] : ['atomgit', 'gitee', 'github', 'npm', 'ohpm', 'ide', 'dsh-index'] };
+}
 export function preparationFile(root, version) {
   if (!/^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(version)) throw Error('RELEASE_VERSION');
   return path.join(root, 'build', `release-prepared-${version}.json`);
@@ -20,7 +26,7 @@ export function releaseCandidate(root, version) {
     ...[`quallens-deveco-plugin-${version}.zip`, `quallens-debug-kit-${version}.har`,
       `quallens-cli-${version}.tgz`, `quallens-dsh-plugin-${version}.tgz`, 'SHA256SUMS',
       'dsh-market-index.json'].map(name => `${dir}/${name}`)];
-  return { version, commit: git('rev-parse', 'HEAD'), productSourceHash: source.sha256, packagingHash: source.packaging.sha256,
+  return { version, ...releaseScope(version), commit: git('rev-parse', 'HEAD'), productSourceHash: source.sha256, packagingHash: source.packaging.sha256,
     files: Object.fromEntries(paths.map(name => [name, sha256(readLocal(root, name))])) };
 }
 

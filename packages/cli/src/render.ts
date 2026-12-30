@@ -4,7 +4,7 @@ import { CRASH_COMPARE_SCHEMA, CRASH_REVIEW_REPORT_SCHEMA, CRASH_REVIEW_SEND_SCH
   type CrashComparisonReport, type CrashReviewSendPlan, type Finding } from '@quallens/contracts';
 import type { CliResult } from './io.js';
 import { findRun } from './report.js';
-import type { CrashData } from '@quallens/core';
+import type { CrashData, ProjectContext } from '@quallens/core';
 
 function faultGuidance(lines: string[], data?: Pick<CrashData, 'assurance' | 'location' | 'repairPlan'>) {
   if (!data?.location || !data.repairPlan) return;
@@ -24,6 +24,7 @@ function faultGuidance(lines: string[], data?: Pick<CrashData, 'assurance' | 'lo
 }
 
 const titles: Record<string, string> = {
+  status: 'Debug Kit 接入状态',
   doctor: '环境检查', project: '工程上下文', check: '官方静态检查', 'check compat': 'API 兼容性定位', scan: '检查代码', 'fix preview': '修复预览', 'fix apply': '应用修复', 'fix revert': '撤销修复',
   init: '工程接入', ci: 'CI 质量门禁', 'baseline write': '问题基线', baseline: '问题基线', diagnose: '统一诊断', analyze: '分析故障',
   'crash analyze': '崩溃定位', 'crash compare': '崩溃分析对照', 'device capture': '设备抓图', 'design verify': '真机设计校验', 'verify run': '功能验证', 'docs catalog': '组件文档目录', 'docs search': '文档检索', 'docs read': '文档正文', docs: '组件文档',
@@ -100,7 +101,7 @@ function scanResult(lines: string[], data: unknown): boolean {
   const detail = payload?.data && typeof payload.data === 'object' ? payload.data as Record<string, unknown> : payload;
   const baseline = detail?.baseline as BaselineSummary | undefined;
   if (baseline?.present)
-    lines.push(`基线：抑制 ${baseline.suppressed} 条已确认 · 新增 ${baseline.fresh} 条 · 过期 ${baseline.expired} · 失效 ${baseline.stale}`);
+    lines.push(`基线：抑制 ${baseline.suppressed} 条已确认 · 新增 ${baseline.fresh} 条 · 过期 ${baseline.expired} · 失效 ${baseline.stale} · 待重核 ${baseline.needsReview ?? 0}`);
   const excluded = detail?.excluded as { test?: number; configured?: number } | undefined;
   if (excluded && (excluded.test || excluded.configured))
     lines.push(`已排除：测试/夹具 ${excluded.test ?? 0} 条 · 配置 ${excluded.configured ?? 0} 条`);
@@ -131,7 +132,7 @@ function governanceResult(lines: string[], data: unknown): boolean {
 function baselineWriteResult(lines: string[], data: unknown): boolean {
   const payload = toolPayload(data);
   if (!payload || typeof payload.file !== 'string' || typeof payload.entries !== 'number') return false;
-  lines.push(`基线文件：${payload.file}`);
+  lines.push(`${payload.preview ? '预览基线' : '基线文件'}：${payload.file}`);
   lines.push(`条目：${payload.entries} · 本轮发现：${String(payload.findings ?? 0)} · 扫描状态：${String(payload.scanStatus ?? '未知')}`);
   return true;
 }
@@ -141,7 +142,7 @@ function ciResult(lines: string[], data: unknown): boolean {
   lines.push(`门禁：${payload.gate ? '通过' : '未通过'} · 发现 ${String(payload.findings ?? 0)} 项（严重 ${String(payload.high ?? 0)}）`);
   const baseline = payload.baseline as BaselineSummary | undefined;
   if (baseline?.present)
-    lines.push(`基线：抑制 ${baseline.suppressed} 条已确认 · 新增 ${baseline.fresh} 条 · 过期 ${baseline.expired} · 失效 ${baseline.stale}`);
+    lines.push(`基线：抑制 ${baseline.suppressed} 条已确认 · 新增 ${baseline.fresh} 条 · 过期 ${baseline.expired} · 失效 ${baseline.stale} · 待重核 ${baseline.needsReview ?? 0}`);
   if (typeof payload.output === 'string') lines.push(`报告目录：${payload.output}`);
   return true;
 }
@@ -475,7 +476,7 @@ export function renderText(command: string, result: CliResult, version: string):
     }
     const baseline = data?.baseline as BaselineSummary | undefined;
     if (baseline?.present)
-      lines.push(`基线：抑制 ${baseline.suppressed} 条已确认 · 新增 ${baseline.fresh} 条 · 过期 ${baseline.expired} · 失效 ${baseline.stale}`);
+      lines.push(`基线：抑制 ${baseline.suppressed} 条已确认 · 新增 ${baseline.fresh} 条 · 过期 ${baseline.expired} · 失效 ${baseline.stale} · 待重核 ${baseline.needsReview ?? 0}`);
     const reading = result.report.reading;
     if (reading) {
       const scope = { 'current-file': '当前文件', project: '工程', changed: '变更文件', unknown: '未知' };
@@ -534,6 +535,11 @@ export function renderText(command: string, result: CliResult, version: string):
   } else if (command === 'design preview' && toolPayload(result.data)?.taskType === 'design-review') {
     const payload = toolPayload(result.data)!;
     lines.push(`任务 ID：${String(payload.runId)} · ${String(payload.summary)}`);
+    const groups = find(payload.audit, 'groups');
+    if (Array.isArray(groups)) for (const group of groups.slice(0, 6)) {
+      if (typeof group?.basisText === 'string') lines.push(`  ${terminalText(group.title)}：原始发现 ${group.count} 处 · 整改行动 ${group.actionCount} 项`,
+        `    ${terminalText(group.basisText)}`);
+    }
     const comparison = find(payload.audit, 'comparison');
     if (comparison && typeof comparison === 'object') reportComparison(lines, { ...comparison, runId: payload.runId });
   } else if (command === 'scan' && scanResult(lines, result.data)) {
@@ -557,6 +563,10 @@ export function renderText(command: string, result: CliResult, version: string):
     // 错误码解释已展开。
   } else if (command === 'check' && checkResult(lines, result.data)) {
     // 官方静态检查已按 Finding 渲染。
+  } else if (command === 'status') {
+    const context = result.data as ProjectContext;
+    for (const product of context.products) lines.push(`${product.name} · target API ${product.targetApi ?? '未知'} · compatible API ${product.compatibleApi ?? '未知'}`);
+    for (const row of context.debugKitSupport ?? []) lines.push(`${row.range}：${row.zh}`);
   } else if (command === 'doctor' && doctor(lines, result.data)) {
     // 环境检查已有分区。
   } else if (command.startsWith('docs ') && catalog(lines, result.data)) {

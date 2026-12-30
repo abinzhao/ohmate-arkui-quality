@@ -107,4 +107,15 @@ struct Index {
   const preconnectedIds = ids(preconnected);
   assert.ok(!preconnectedIds.includes('ARKUI-STARTUP-WEB-PRELOAD'), preconnectedIds.join(','));
   assert.ok(preconnectedIds.includes('ARKUI-STARTUP-HEAVY-IMPORT'), 'ArkWeb 静态导入仍按重模块提示');
+  for (const prepare of ['LocalCache.preconnect()', 'this.other.prepareForPageLoad("https://example.com", true, 2)']) {
+    const result = await analyze('entry/src/main/ets/pages/Index.ets', `import { webview } from '@kit.ArkWeb';
+      class LocalCache { static preconnect() {} }
+      @Entry @ComponentV2 struct Index {
+        private controller = new webview.WebviewController();
+        private other = new webview.WebviewController();
+        aboutToAppear() { ${prepare}; }
+        build() { Web({ src: 'https://example.com', controller: this.controller }) }
+      }`);
+    assert.ok(ids(result).includes('ARKUI-STARTUP-WEB-PRELOAD'), prepare);
+  }
 });

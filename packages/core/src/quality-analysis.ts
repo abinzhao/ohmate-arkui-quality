@@ -48,6 +48,18 @@ const titles: [QualityDimensionId, string, string][] = [
   ['leak-lifecycle', '资源生命周期泄漏线索', 'Resource Lifecycle Leak Leads']
 ];
 export class QualityAnalysis {
+  /** 跳过格式空白，保留字面量内容与词法分界；方法和组件改名后需重新确认。 */
+  semanticAnchor(node: AstNode, source: AstNode): string {
+    const owners: string[] = [];
+    let expr = node;
+    while (expr.parent && expr.parent.expression === expr && expr.parent.kind !== source.kind) expr = expr.parent;
+    for (let p = node.parent; p && p !== source; p = p.parent) {
+      if (p.name && (p.members || p.parameters || p.declarationList)) owners.push(p.name.getText(source));
+    }
+    const code: string = expr.getText(source);
+    const tokens = code.match(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\x60(?:\\.|[^\x60\\])*\x60|[\w$]+|[^\s]/gu) ?? [];
+    return stableHash([owners, tokens]).slice(0, 32);
+  }
   readonly data: ScanQualityData;
   private lineSnapshot?: TextSnapshot;
   private lineIndex?: LineIndex;
@@ -133,6 +145,8 @@ export class QualityAnalysis {
       ruleId, category, severity, confidence, file: snapshot.file, range, ...this.position(snapshot, range.start),
       message, messageEn, suggestion, suggestionEn, applicableVersions, evidence: [`source:${snapshot.file}:${snapshot.contentHash.slice(0, 12)}`],
       fixCapability: 'manual', status: 'open', ...(source ? { ruleSource: source } : {}) };
+    const expression = snapshot.text.slice(range.start, range.end).trim();
+    if (expression) f.semanticAnchor = stableHash([expression]).slice(0, 32);
     this.run.findings.push(f);
     this.dimension(id).findingIds.push(f.id);
     return f;
@@ -141,8 +155,10 @@ export class QualityAnalysis {
     category: Finding['category'], message: string, messageEn: string, suggestion: string, suggestionEn: string,
     applicableVersions: string, confidence = 1) {
     if (!this.capacity(id, snapshot.file)) return;
-    return this.add(id, snapshot, { start: node.getStart(file), end: node.getEnd() },
+    const finding = this.add(id, snapshot, { start: node.getStart(file), end: node.getEnd() },
       ruleId, category, message, messageEn, suggestion, suggestionEn, applicableVersions, confidence);
+    if (finding) finding.semanticAnchor = this.semanticAnchor(node, file);
+    return finding;
   }
   finish() {
     if (this.data.scanScope === 'project') this.data.excluded = this.excludedSummary();

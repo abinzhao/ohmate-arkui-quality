@@ -51,22 +51,29 @@ export interface ResultDiff {
   high?: number;
   medium?: number;
   low?: number;
-  sample: { before: number; after: number; added: number; removed: number };
+  sample: { before: number; after: number; added: number; removed: number; moved?: number; locationOnly?: boolean };
 }
 
 export function diffCards(previous: CardMeta | undefined, current: CardMeta): ResultDiff | undefined {
   if (!previous || !sameScope(previous, current)) return undefined;
   const before = previous.findings ?? [], after = current.findings ?? [];
-  const key = (f: typeof before[number]) => JSON.stringify([f.ruleId, f.file, f.line, f.message]);
-  const remaining = new Map<string, number>();
-  for (const row of before) remaining.set(key(row), (remaining.get(key(row)) ?? 0) + 1);
-  let matched = 0;
+  const anchored = [...before, ...after].every(row => !!row.semanticAnchor);
+  const key = (f: typeof before[number]) => JSON.stringify([f.ruleId, f.file, anchored ? f.semanticAnchor : f.message]);
+  const remaining = before.slice();
+  const unmatched: typeof after = [];
+  let matched = 0, moved = 0;
   for (const row of after) {
-    const id = key(row), count = remaining.get(id) ?? 0;
-    if (count > 0) { remaining.set(id, count - 1); matched++; }
+    const i = remaining.findIndex(f => key(f) === key(row) && f.line === row.line);
+    if (i < 0) unmatched.push(row);
+    else { remaining.splice(i, 1); matched++; }
+  }
+  for (const row of unmatched) {
+    const i = remaining.findIndex(f => key(f) === key(row));
+    if (i >= 0) { remaining.splice(i, 1); matched++; moved++; }
   }
   const diff: ResultDiff = { findings: current.facts!.total! - previous.facts!.total!,
-    sample: { before: before.length, after: after.length, added: after.length - matched, removed: before.length - matched } };
+    sample: { before: before.length, after: after.length, added: after.length - matched, removed: before.length - matched,
+      ...(moved ? { moved, ...(!anchored ? { locationOnly: true } : {}) } : {}) } };
   for (const level of ['high', 'medium', 'low'] as const) {
     const a = previous.facts![level], b = current.facts![level];
     if (a !== undefined && b !== undefined) diff[level] = b - a;

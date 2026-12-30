@@ -1,0 +1,115 @@
+{
+  "schemaVersion": "quallens.release-performance/1",
+  "baseline": {
+    "version": "0.8.8",
+    "sourceSha256": "3825b726bf83d55ec7faa728919456c4a8a388af58427e87dfeda3afaea54408",
+    "artifacts": {
+      "plugin": {
+        "path": "../../build/validation-0.8.9/perf/subjects/baseline/quallens-deveco-plugin-0.8.8.zip",
+        "sha256": "e90571b603080b15bb299b45ceabc08b77815de638de6ffc6ae31e38d8d363a2"
+      },
+      "core": {
+        "path": "../../build/validation-0.8.9/perf/subjects/baseline/core.mjs",
+        "sha256": "24d34a0ef93284cf8fc6cb13fe55f3a17ad7e78711474c0c98aaf8d376130c97"
+      },
+      "nodeBenchmark": {
+        "path": "../../build/validation-0.8.9/perf/subjects/baseline/node.mjs",
+        "sha256": "c3fe73055e1e29d858c9f3ee6a829f1c78acf4166ab6bbeeb40467e8222f210e"
+      },
+      "knowledge": {
+        "path": "../../build/validation-0.8.9/perf/subjects/baseline/knowledge.json.gz",
+        "sha256": "4dbf903cb42d378d89c4581eaa1c47f5ee07abfb880763fb7d278ce6a7f6045c"
+      },
+      "hvigor": {
+        "path": "../../build/validation-0.8.9/perf/subjects/baseline/hvigor-plugin.cjs",
+        "sha256": "2e77e126f7d683408e931e6f37b1e531fe3a9a49685f28b71ea364d6e111eac6"
+      }
+    }
+  },
+  "candidate": {
+    "version": "0.8.9",
+    "sourceSha256": "58c9f3124b206f7039ab29cd82fbba2c89ff05150b479413a60dce1a138e8030",
+    "artifacts": {
+      "plugin": {
+        "path": "../../build/validation-0.8.9/perf/subjects/candidate/quallens-deveco-plugin-0.8.9.zip",
+        "sha256": "e6ae82b9e86d9d67b6024adb435bb54932906c8f4f8786a769bda33f002096a2"
+      },
+      "core": {
+        "path": "../../build/validation-0.8.9/perf/subjects/candidate/core.mjs",
+        "sha256": "af6de61c569b405717ead6452e528edba17a19a73e10816aa496bce1b17e68d5"
+      },
+      "nodeBenchmark": {
+        "path": "../../build/validation-0.8.9/perf/subjects/candidate/node.mjs",
+        "sha256": "61a197cf90e1b4b2282529def08277e7b081a3ad4414cdd229afd4cde2dc4af0"
+      },
+      "knowledge": {
+        "path": "../../build/validation-0.8.9/perf/subjects/candidate/knowledge.json.gz",
+        "sha256": "4dbf903cb42d378d89c4581eaa1c47f5ee07abfb880763fb7d278ce6a7f6045c"
+      },
+      "hvigor": {
+        "path": "../../build/validation-0.8.9/perf/subjects/candidate/hvigor-plugin.cjs",
+        "sha256": "bdff166d22a8cd0f9c301c833d63ccbc404bc55b00e1a24e274d9e00c9897aad"
+      }
+    }
+  },
+  "machineSha256": "bb4a71a40ae0169ac94d63933e32cd07fc56c4c7ddddd4ad681b0bff438852ac",
+  "sdkSha256": "08e8eb5729a5def2f4823dba4354acff672e0e81f518b23cf7f734482055d73f",
+  "hostBuild": "261.23567.138.36.2601450",
+  "order": "forward",
+  "physicalOrder": [
+    "baseline",
+    "candidate"
+  ],
+  "reports": {
+    "startup": {
+      "path": "../../build/validation-0.8.9/perf/canonical/startup.json",
+      "sha256": "96bdd6d837cb89be31d2964a39c6e88188c2dcac3f62c36c6ce904e12a1a0b7e"
+    },
+    "knowledge": {
+      "path": "../../build/validation-0.8.9/perf/canonical/knowledge.json",
+      "sha256": "e12cda1292a580ed1455f1e71ef60225925aafd301ed2660025b7ced205e9125"
+    },
+    "scan-pressure": {
+      "path": "../../build/validation-0.8.9/perf/canonical/scan-pressure.json",
+      "sha256": "1cd05aaf2693496c2923b1627396249b42830957a01274f130ec7016b39cb2ae"
+    },
+    "singleCold": {
+      "path": "../../build/validation-0.8.9/perf/canonical/singleCold.json",
+      "sha256": "3b9b63c28cc94b09609367518b99e4049cd57f739348fa0d24e48335fa4fb602"
+    },
+    "singleWarm": {
+      "path": "../../build/validation-0.8.9/perf/canonical/singleWarm.json",
+      "sha256": "af6cc91cf1d7f437514b9b74f343fe0a46fc9e8da958b58c461cbbb6e7fe99b7"
+    },
+    "incremental": {
+      "path": "../../build/validation-0.8.9/perf/canonical/incremental.json",
+      "sha256": "8961e81d805098538f144e35268204ddc5dfd7dda96c9cc5b0c9d5971fdaa0d5"
+    },
+    "fullCoverage": {
+      "path": "../../build/validation-0.8.9/perf/canonical/fullCoverage.json",
+      "sha256": "539a05bf10d0bbb249f58641bb9f77af8cf1dc7f4069d2eb66e28ff2760a3ff2"
+    },
+    "snapshot": {
+      "path": "../../build/validation-0.8.9/perf/canonical/snapshot.json",
+      "sha256": "b44f20b9269936eda676549b634be6a0e8aa88c03bf1901f653bb9e3df1fb07d"
+    },
+    "sourceLimits": {
+      "path": "../../build/validation-0.8.9/perf/canonical/sourceLimits.json",
+      "sha256": "bd53e7f0f2dbd866f9eb90b533d17bd78bbfbaed89edaf7168bb7b46e996ab7d"
+    },
+    "agent": {
+      "path": "../../build/validation-0.8.9/perf/canonical/agent.json",
+      "sha256": "d37ff6cc451dbfb4a0fd677e306d56c0397cdb817e303afa274a377a19ab50ec"
+    },
+    "hvigor": {
+      "path": "../../build/validation-0.8.9/perf/canonical/hvigor.json",
+      "sha256": "6a302289a391efc3c6d5f7ba45371b743526f488ed99f7a1150e9121828f8555"
+    },
+    "hostReport": {
+      "path": "../../build/validation-0.8.9/perf/canonical/hostReport.json",
+      "sha256": "a6f52cfc8833e13c4c5b44168470cb557b015036b87590a97ad8933dc97622c8"
+    }
+  },
+  "companionOrder": "../../build/validation-0.8.9/perf/reverse/manifest.json",
+  "scope": "本机开发候选实测；双序判定以各自原件为准。"
+}

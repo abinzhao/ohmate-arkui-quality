@@ -25,7 +25,7 @@ export struct ExtensionPanel {
   aboutToAppear(): void {
     this.descriptorChanged();
   }
-  aboutToDisappear(): void { this.revision++; this.busy = false; }
+  aboutToDisappear(): void { this.revision++; }
   @Monitor('extensionId')
   descriptorChanged(): void {
     this.revision++;

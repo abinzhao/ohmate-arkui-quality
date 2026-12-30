@@ -83,7 +83,7 @@ for (const entry of [...selection.skills].sort((a, b) => a.id.localeCompare(b.id
   });
 }
 
-const catalog = { schemaVersion: 'quallens.skills-catalog/1.0', sourceRevision: sources.revision, skills };
+const catalog = { schemaVersion: 'quallens.skills-catalog/1.0', sourceRevision: sources.revision, communityReview: selection.linkReview.communityReview, skills };
 const next = `${JSON.stringify(catalog, null, 2)}\n`;
 if (check) {
   const current = await fs.readFile(catalogFile, 'utf8').catch(() => '');

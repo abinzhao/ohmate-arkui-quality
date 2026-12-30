@@ -121,10 +121,14 @@ export struct ComponentTreeView {
         Text(this.model.label('尚未读取组件结构', 'Component tree not loaded yet')).fontSize(12).fontColor($r('sys.color.font_secondary'))
           .width('100%').padding({ top: 24, bottom: 24 }).textAlign(TextAlign.Center)
       } else {
-        Column() {
-          Repeat(this.model.componentRows()).each((row: RepeatItem<ComponentRecord>) => { this.treeRow(row) })
-            .key((node: ComponentRecord) => String(node.instanceId))
-        }.width('100%').backgroundColor($r('sys.color.comp_background_primary')).borderRadius(12).clip(true)
+        List() {
+          Repeat(this.model.componentRows()).each((row: RepeatItem<ComponentRecord>) => {
+            ListItem() { this.treeRow(row) }
+          }).key((node: ComponentRecord) => String(node.instanceId))
+            .virtualScroll({ totalCount: this.model.componentRows().length })
+        }.width('100%').height(Math.min(360, this.model.componentRows().length * this.model.touchTarget))
+          .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
+          .backgroundColor($r('sys.color.comp_background_primary')).borderRadius(12).clip(true)
         Text(this.model.tree.nodes.length + ' / ' + (this.model.componentProfile === 'full' ? 2000 : 256) +
           this.model.label(' 节点 · ', ' nodes · ') + this.model.tree.profile + this.model.label(' 模式', ' mode') +
           (this.model.tree.truncated ? this.model.label(' · 已截断', ' · Truncated') : '')).fontSize(10)

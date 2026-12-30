@@ -291,6 +291,11 @@ test('apply needs a passed preparation for the same commit, exact bytes and clea
     'quallens-dsh-plugin-1.2.3.tgz', 'dsh-market-index.json', 'SHA256SUMS']) fs.writeFileSync(path.join(dir, name), name);
   assert.throws(() => release.assertPreparedRelease(root, '1.2.3'), /PREPARATION_REQUIRED/);
   const candidate = release.releaseCandidate(root, '1.2.3');
+  assert.equal(candidate.stage, 'stable');
+  assert.equal(candidate.tag, 'v1.2.3');
+  assert.deepEqual(release.releaseScope('1.2.3-rc.1'), { stage: 'candidate', tag: 'v1.2.3-rc.1',
+    channels: ['atomgit', 'gitee', 'github'] });
+  assert.throws(() => release.releaseScope('1.2.3-rc.0'), /RELEASE_VERSION/);
   const receipts = path.join(root, 'build');
   fs.mkdirSync(receipts);
   const file = path.join(receipts, 'release-prepared-1.2.3.json');

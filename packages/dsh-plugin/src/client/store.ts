@@ -9,8 +9,10 @@ export interface DesignBlock {
   pageCount?: number;
   componentCount?: number;
   unmatchedPages?: string[];
-  colors: { role: string; value?: string; dark?: string; status?: string }[];
-  groups: { id: string; title: string; severity: string; count: number; dimension?: string }[];
+  colors: { role: string; resourceName?: string; value?: string; dark?: string; status?: string }[];
+  rawFindingCount?: number;
+  actionCount?: number;
+  groups: { id: string; title: string; severity: string; count: number; dimension?: string; actionCount?: number; basisText?: string }[];
   dimensions: { id: string; label: string; status: string }[];
   hardcoded?: number;
   missingDark: string[];
@@ -82,7 +84,7 @@ export interface CardMeta {
   facts?: ReportFacts;
   counts?: Record<string, number>;
   coverage?: { id: string; label: string; status: string; checked?: number; total?: number; missing?: number }[];
-  findings?: { ruleId: string; severity: string; file: string; line?: number; message: string; fixCapability?: string; diffFragment?: string }[];
+  findings?: { ruleId: string; severity: string; file: string; line?: number; semanticAnchor?: string; message: string; fixCapability?: string; diffFragment?: string }[];
   gaps?: string[];
   artifacts?: { path: string; role: string }[];
   details?: Record<string, unknown>;
@@ -125,6 +127,8 @@ export const EMPTY: SessionCards = { byOp: new Map(), previous: new Map(), histo
 
 /** Operations kept per session; older results beyond this are dropped. */
 const MAX_OPS = 12;
+const MAX_INACTIVE_SCOPES = 64;
+const pinned = new Map<string, number>();
 
 const records = new Map<string, SessionRecord>();
 const listeners = new Set<() => void>();
@@ -171,6 +175,43 @@ function publish(sessionId: string): void {
   scheduleNotify();
 }
 
+function trimScopes(): void {
+  let inactive = records.size - [...pinned.keys()].filter(key => records.has(key)).length;
+  for (const key of records.keys()) {
+    if (inactive <= MAX_INACTIVE_SCOPES) break;
+    if (pinned.has(key)) continue;
+    records.delete(key); snapshots.delete(key); inactive--;
+  }
+}
+export function subscribeScope(session: string | undefined, root: string | undefined, listener: () => void): () => void {
+  const key = scopeKey(session ?? '', root);
+  pinned.set(key, (pinned.get(key) ?? 0) + 1);
+  const off = subscribe(listener);
+  return () => {
+    off();
+    const count = (pinned.get(key) ?? 1) - 1;
+    if (count) pinned.set(key, count); else pinned.delete(key);
+    trimScopes();
+  };
+}
+export function forgetSession(session: string): void {
+  for (const key of records.keys()) if (JSON.parse(key)[0] === session) {
+    records.delete(key); snapshots.delete(key);
+  }
+  scheduleNotify();
+}
+export function reconcileRestored(session: string, root: string | undefined, incoming: ReadonlySet<string>): void {
+  const key = scopeKey(session, root), record = records.get(key);
+  if (!record) return;
+  const removed = [...record.restoredAt.keys()].filter(op => !incoming.has(op));
+  if (!removed.length) return;
+  for (const op of removed) {
+    record.byOp.delete(op); record.restoredAt.delete(op); record.history.delete(op); record.previous.delete(op);
+  }
+  record.order = record.order.filter(op => record.byOp.has(op));
+  record.version++; publish(key);
+}
+
 /**
  * Record one settled result for a session.
  * @param sessionId - owning session; `undefined` records nothing.
@@ -209,8 +250,8 @@ export function recordResult(sessionId: string | undefined, meta: CardMeta,
     record.history.delete(op);
   }
   record.version += 1;
-  records.set(scope, record);
-  publish(scope);
+  records.delete(scope); records.set(scope, record);
+  publish(scope); trimScopes();
   return record.byOp.has(meta.op);
 }
 
@@ -221,7 +262,9 @@ export function recordResult(sessionId: string | undefined, meta: CardMeta,
  */
 export function readCards(sessionId: string | undefined, root?: string): SessionCards {
   if (!sessionId) return EMPTY;
-  return snapshots.get(scopeKey(sessionId, root)) ?? EMPTY;
+  const key = scopeKey(sessionId, root), record = records.get(key);
+  if (record) { records.delete(key); records.set(key, record); }
+  return snapshots.get(key) ?? EMPTY;
 }
 
 export function subscribe(listener: () => void): () => void {

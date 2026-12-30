@@ -1,10 +1,7 @@
 /**
  * The QualLens right-sidebar panel: a header, a tab strip, and one pane per tab.
  *
- * The panel is a dashboard over results the model already produced plus a set of
- * one-click instructions; it is deliberately not a second chat. Every action
- * leaves through `dispatch`, so the conversation stays the only place work
- * happens and DSH stays the only model host and approval gate.
+ * 概览中的只读状态与扫描使用当前会话的宿主命令，其余指令沿用会话调度。
  *
  * Tabs, not one long scroll: six destinations is more than a narrow column can
  * carry at once, and a tab keeps each pane's form state alive without the reader
@@ -28,7 +25,7 @@ import { AppGallerySection } from './appgallery.js';
 import { DesktopReport } from './report.js';
 import type { PanelApi } from './context.js';
 import { copyText } from '../receipt.js';
-import { EMPTY } from '../store.js';
+import { EMPTY, recordResult, type CardMeta } from '../store.js';
 
 const DEFAULT_ASSETS: AssetsForm = {
   title: '', subtitle: '', cta: '', theme: 'both', devices: ['phone', 'tablet', 'pc'], locale: '',
@@ -136,12 +133,37 @@ export function QualLensPanel(props: any): ReactNode {
 
   const api: PanelApi = {
     cards, t, lang, sessionId,
-    send: async text => {
+    send: async (text, localAction) => {
       if (!context?.harmony || currentKey.current !== key || dispatching.current.has(key)) {
         return { outcome: 'failed', reason: t('app.actionUnavailable') };
       }
       dispatching.current.add(key);
-      try { return await dispatch(ctx, sessionId, text, t); }
+      try {
+        const commands = localAction && sessionId ? ctx.get?.('remote:commands') : undefined;
+        if (commands && typeof commands.execute === 'function') {
+          const reply = await commands.execute(sessionId, '/quallens-local ' + localAction, []);
+          // 命令已经执行时，不能再次通过模型派发。
+          if (reply?.ok === false) return { outcome: 'failed', reason: String(reply.error?.code ?? t('common.promptRefused')).slice(0, 100) };
+          if (reply?.value) {
+            const result = reply.value.result;
+            if (result?.kind !== 'success') return { outcome: 'failed', reason: String(result?.text ?? t('app.actionUnavailable')).slice(0, 200) };
+            if (typeof result.text !== 'string' || result.text.length > 256 * 1024)
+              return { outcome: 'failed', reason: t('common.promptRefused') };
+            const card: CardMeta = JSON.parse(result.text);
+            if (card?.v !== 2 || card.op !== localAction || !confirmedRoot || card.project?.root !== confirmedRoot ||
+              typeof card.summary !== 'string' || typeof card.status !== 'string')
+              return { outcome: 'failed', reason: t('common.resultMismatch') };
+            if (currentKey.current === key) recordResult(sessionId, card);
+            return { outcome: card.status === 'completed' ? 'completed' : 'failed', reason: card.summary };
+          }
+        }
+        if (localAction) {
+          const copied = await copyText(text);
+          return copied === 'common.copied' ? { outcome: 'copied', reason: t('common.pasteInSession') }
+            : { outcome: 'failed', reason: t(copied), manualText: text };
+        }
+        return await dispatch(ctx, sessionId, text, t);
+      } catch { return { outcome: 'failed', reason: t('common.promptRefused') }; }
       finally { dispatching.current.delete(key); }
     },
     thumb: path => reportUrl(context?.origin, context?.root, path),
@@ -191,7 +213,7 @@ export function QualLensPanel(props: any): ReactNode {
       if (currentKey.current === key) await api.openPath(path);
     },
     note: result => {
-      const label = result.outcome === 'sent' ? t('common.dispatched')
+      const label = result.outcome === 'completed' ? t('status.completed') : result.outcome === 'sent' ? t('common.dispatched')
         : result.outcome === 'copied' ? t('common.copied') : t('common.notRun');
       say(result.reason ? `${label} · ${result.reason}` : label, result.manualText);
     },

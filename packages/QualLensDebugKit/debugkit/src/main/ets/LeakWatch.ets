@@ -20,6 +20,7 @@ export class LeakWatch {
       return 'unavailable: ' + errorText(error as Error);
     }
   }
+  static isActive(): boolean { return LeakWatch.active; }
   static stop(): void {
     if (!LeakWatch.active) { return; }
     try { jsLeakWatcher.enableLeakWatcher(false, [], () => {}); } catch (_) { /* best effort */ }

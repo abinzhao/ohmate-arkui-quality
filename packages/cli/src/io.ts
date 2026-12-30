@@ -68,6 +68,7 @@ function inputCode(command?: string): string {
   return INPUT_CODES[command] ?? 'CLI_INPUT';
 }
 function inputHint(command?: string): string {
+  if (command === 'analyze') return '主输入 --input 相对于命令工作目录解析；可使用 quallens analyze --input /absolute/path/fault.log。工程附件按各参数的路径规则解析。';
   if (command === 'scan') return '检查--file路径是否在工程内且可读';
   if (command === 'runtime install') return '检查安装目录是否存在且包含完整发行文件';
   return `检查--input路径是否在工程内且可读（命令：${command ?? '未知'}）`;

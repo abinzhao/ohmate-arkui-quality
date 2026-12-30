@@ -1,47 +1,47 @@
 {
   "schemaVersion": "quallens.acceptance-remediation/1",
-  "version": "0.8.2",
-  "baselineCommit": "8949748414d79f59cac55fce8da6181956211c6a",
-  "assessedAt": "2026-12-23T10:59:13.045Z",
+  "version": "0.8.9",
+  "baselineCommit": "5664e5e547c8d3437eb4e100c297628ff8d5dac2",
+  "assessedAt": "2026-12-30T13:43:11.166Z",
   "productSource": {
-    "sha256": "44ec29940a91635e2ea0db04982260334a6c867e2edd3970a265f152da9ef1b5",
-    "files": 2631,
+    "sha256": "58c9f3124b206f7039ab29cd82fbba2c89ff05150b479413a60dce1a138e8030",
+    "files": 2667,
     "runtime": {
-      "sha256": "2117dd97a08d14dd1632cc378cdf37de27bf2ef84fbc119893d79b970fc40d34",
-      "files": 1540
+      "sha256": "5dc705c887c4f58b67ad6aff43ceefe176e5f5ba8e16e4933c146eca312cf391",
+      "files": 1575
     },
     "demo": {
-      "sha256": "91e7be489fd822a7900b4364283ab5d0aaffaa6e62285ae7ba2c2caa1e3f618b",
-      "files": 1046
+      "sha256": "a8a5e1a1137271b9340e6a65f7a999c3f4618c65db6096366e74c8f2b354e6d2",
+      "files": 1047
     },
     "build": {
-      "sha256": "bfdeb9ba6a7de44540b156788411506f492072cbef7bbbbfca6fafd9cb457e74",
+      "sha256": "fc035d4947afcd5cef3368e852bd9f56a86cc0bf9826541ebb873cd75b8537f7",
       "files": 45
     },
     "packaging": {
-      "sha256": "12e628c9562bfae99a4c7146f1cdf66485eeb22c5498980e823eb7e18aa488f3",
-      "files": 21
+      "sha256": "50f44e0d62f79cc0b9094b248948335e3b65f23eb30c3cc7a435301eb177be9e",
+      "files": 33
     }
   },
   "node": {
     "version": "v22.22.0",
     "full": {
-      "passEntries": 60,
+      "passEntries": 61,
       "skipEntries": 0,
       "failEntries": 0,
-      "tests": 1081,
-      "pass": 1073,
+      "tests": 1315,
+      "pass": 1308,
       "fail": 0,
-      "skipped": 8,
-      "logPath": "build/release-evidence-0.8.2-8949748/rerun-CyLBaZFq/full-node.log",
-      "logHash": "bc5545cac7f0e6cacbe77c46a105d7463f52aae485e79fc9e1ff9b9f7a92f5d2"
+      "skipped": 7,
+      "logPath": "build/validation-0.8.9/full-final.log",
+      "logHash": "b3617a3e55d1bc9179f921181ea7b1504a1c784e354095e9b2a868510cec3206"
     },
     "portable": {
-      "passEntries": 40,
+      "passEntries": 41,
       "skipEntries": 20,
       "failEntries": 0,
-      "logPath": "build/release-evidence-0.8.2-8949748/rerun-CyLBaZFq/portable-node.log",
-      "logHash": "e2646bb9a6636842918b08950efaf16ca0ea2e42b73eb9fee84b8e63760dab37"
+      "logPath": "build/validation-0.8.9/portable-final.log",
+      "logHash": "207a954ab7d54325d96729f71e813feb2013db25f8806f9237e2e4b4e9f2fea7"
     }
   },
   "docs": {
@@ -55,11 +55,11 @@
           "failed": 0,
           "unverified": 0
         },
-        "publicComponents": 10,
-        "publicComponentsWithExample": 10
+        "publicComponents": 12,
+        "publicComponentsWithExample": 12
       },
-      "manifestPath": "build/release-evidence-0.8.2-8949748/unique-docs/component-docs.json",
-      "logPath": "build/release-evidence-0.8.2-8949748/unique-docs.log"
+      "manifestPath": "build/validation-0.8.9/unique-docs/component-docs.json",
+      "logPath": "build/validation-0.8.9/unique-docs.log"
     },
     "real": {
       "compilation": {
@@ -74,45 +74,45 @@
         "publicComponents": 109,
         "publicComponentsWithExample": 109
       },
-      "manifestPath": "build/release-evidence-0.8.2-8949748/real-docs/component-docs.json",
-      "logPath": "build/release-evidence-0.8.2-8949748/real-docs.log"
+      "manifestPath": "build/validation-0.8.9/real-docs/component-docs.json",
+      "logPath": "build/validation-0.8.9/real-docs.log"
     }
   },
   "faultLibrary": {
-    "sourceHash": "1f4f927cd2bdef18d0e8cc0058cbd4c6e9f7f3d30f804086937dce9755e610cf",
-    "uniqueIds": 160,
-    "categoryTotal": 160,
+    "sourceHash": "ca124aa3304903894f869667fdb25d8aec35fa3a59031b859b8d54b151e4ad79",
+    "uniqueIds": 174,
+    "categoryTotal": 174,
     "counts": {
-      "total": 160,
-      "mechanisms": 62,
+      "total": 174,
+      "mechanisms": 76,
       "signals": 30,
       "faultClassifications": 2,
       "staticRisks": 35,
       "procedures": 31,
       "team": 0
     },
-    "runtimeSha256": "5033572dbde75d6706a533c046e1544de0d540438bb7ab932bac3469a1f22f0a"
+    "runtimeSha256": "8242579a07eb40402f4c408d1d748c6e474dae1f50a3597d5660ebba5c9e3e6f"
   },
   "realProjects": {
-    "summaryPath": "build/release-evidence-0.8.2-8949748/real-projects/summary.json",
+    "summaryPath": "build/validation-0.8.9/final-observation/summary.json",
     "productSource": {
-      "sha256": "44ec29940a91635e2ea0db04982260334a6c867e2edd3970a265f152da9ef1b5",
-      "files": 2631,
+      "sha256": "58c9f3124b206f7039ab29cd82fbba2c89ff05150b479413a60dce1a138e8030",
+      "files": 2667,
       "runtime": {
-        "sha256": "2117dd97a08d14dd1632cc378cdf37de27bf2ef84fbc119893d79b970fc40d34",
-        "files": 1540
+        "sha256": "5dc705c887c4f58b67ad6aff43ceefe176e5f5ba8e16e4933c146eca312cf391",
+        "files": 1575
       },
       "demo": {
-        "sha256": "91e7be489fd822a7900b4364283ab5d0aaffaa6e62285ae7ba2c2caa1e3f618b",
-        "files": 1046
+        "sha256": "a8a5e1a1137271b9340e6a65f7a999c3f4618c65db6096366e74c8f2b354e6d2",
+        "files": 1047
       },
       "build": {
-        "sha256": "bfdeb9ba6a7de44540b156788411506f492072cbef7bbbbfca6fafd9cb457e74",
+        "sha256": "fc035d4947afcd5cef3368e852bd9f56a86cc0bf9826541ebb873cd75b8537f7",
         "files": 45
       },
       "packaging": {
-        "sha256": "12e628c9562bfae99a4c7146f1cdf66485eeb22c5498980e823eb7e18aa488f3",
-        "files": 21
+        "sha256": "50f44e0d62f79cc0b9094b248948335e3b65f23eb30c3cc7a435301eb177be9e",
+        "files": 33
       }
     },
     "count": 2,
@@ -138,5 +138,5 @@
       "productSource": null
     }
   },
-  "boundary": "Node/docs/real-project evidence re-executed on 0.8.2; device runs: API26=not-run, API20=not-run. Device evidence only covers the executed steps on the recorded device."
+  "boundary": "Node/docs/real-project evidence re-executed on 0.8.9; device runs: API26=not-run, API20=not-run. Device evidence only covers the executed steps on the recorded device."
 }

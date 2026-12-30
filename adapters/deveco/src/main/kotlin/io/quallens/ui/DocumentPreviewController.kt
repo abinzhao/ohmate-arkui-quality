@@ -53,16 +53,24 @@ class DocumentPreviewController(private val project: Project, private val servic
         job = ApplicationManager.getApplication().executeOnPooledThread {
             val result = runCatching {
                 val currentRun = refreshStaleDocs(run)
-                val native = NativePreview.connect(project)
+                val prepared = ComponentPreviewFiles.prepare(project, currentRun, id)
+                val native = runCatching { NativePreview.connect(project) }.getOrNull()
                 if (Thread.currentThread().isInterrupted) error("CANCELLED")
                 nativePreview = native
-                val prepared = ComponentPreviewFiles.prepare(project, currentRun, id)
                 val opened = CompletableFuture<Pair<VirtualFile, Boolean>>()
                 ApplicationManager.getApplication().invokeLater {
                     if (disposed || current != generation) { opened.cancel(false); return@invokeLater }
                     runCatching {
                         val window = ToolWindowManager.getInstance(project).getToolWindow("Previewer")
-                            ?: error("DevEco Previewer 不可用，请检查工程同步")
+                        if (native == null || window == null) {
+                            require(service.findingEligible(currentRun)) { "STALE: 文档已失效，请重新生成" }
+                            val name = prepared.plan.relative.substringAfterLast('/')
+                            val source = LightVirtualFile(name, FileTypeManager.getInstance().getFileTypeByFileName(name), prepared.plan.text)
+                            source.isWritable = false
+                            FileEditorManager.getInstance(project).openFile(source, true)
+                            opened.complete(source to false)
+                            return@invokeLater
+                        }
                         require(FileDocumentManager.getInstance().unsavedDocuments.isEmpty()) {
                             "请先保存或放弃所有编辑器中的未保存修改；DevEco 原生预览会保存打开的文档"
                         }
@@ -94,7 +102,7 @@ class DocumentPreviewController(private val project: Project, private val servic
                 }
                 val (file, hostStarts) = opened.get(15, TimeUnit.SECONDS)
                 if (Thread.currentThread().isInterrupted) error("CANCELLED")
-                native.render(file, hostStarts)
+                if (file is LightVirtualFile || native == null) "SOURCE_ONLY" else native.render(file, hostStarts)
             }
             ApplicationManager.getApplication().invokeLater {
                 if (!disposed && current == generation) {
@@ -102,6 +110,8 @@ class DocumentPreviewController(private val project: Project, private val servic
                     val message = result.fold({ status ->
                         if (status == "FINISHED") WorkbenchText.text("原生预览已加载。请在 Previewer 中查看组件；设备效果仍需单独验证。",
                             "Native preview loaded. View the component in Previewer; device behavior needs separate verification.")
+                        else if (status == "SOURCE_ONLY") WorkbenchText.text("Previewer 不可用，已打开当前示例的只读源码。",
+                            "Previewer unavailable. Opened the current example source in a read-only editor.")
                         else WorkbenchText.text("DevEco 预览状态：$status。请查看 Previewer 与预览日志。",
                             "DevEco preview state: $status. See Previewer and its logs.")
                     }, { error -> error.cause?.message ?: error.message ?: "原生预览失败" })

@@ -7,7 +7,10 @@
  * host serves those files back as the same bounded card payload, so hydrating
  * is just "record what the host already projected".
  */
-import { recordResult, type CardMeta, type SessionCards } from './store.js';
+import { reconcileRestored, recordResult, type CardMeta, type SessionCards } from './store.js';
+
+let requestNumber = 0;
+const requests = new Map<string, { latest: number; pending: number }>();
 
 /** One restored result as the host sends it. */
 interface ResultEntry {
@@ -81,6 +84,10 @@ export async function fetchProjectContext(root: string | undefined): Promise<Pro
  */
 export async function hydrateResults(sessionId: string | undefined, root: string | undefined, signal?: AbortSignal): Promise<number> {
   if (!sessionId) return 0;
+  const key = root ?? '';
+  const generation = ++requestNumber;
+  const request = requests.get(key) ?? { latest: generation, pending: 0 };
+  request.latest = generation; request.pending++; requests.set(key, request);
   const query = root ? `?root=${encodeURIComponent(root)}` : '';
   let payload: { ok?: boolean; root?: string; results?: ResultEntry[] };
   try {
@@ -88,10 +95,13 @@ export async function hydrateResults(sessionId: string | undefined, root: string
     if (!response.ok) return 0;
     payload = await response.json() as typeof payload;
   } catch { return 0; }
-  if (signal?.aborted || !payload?.ok || !Array.isArray(payload.results)) return 0;
+  finally { if (--request.pending === 0) requests.delete(key); }
+  if (request.latest !== generation || signal?.aborted || !payload?.ok || !Array.isArray(payload.results)) return 0;
   if (root && payload.root && payload.root !== root) return 0;
   const workspace = root ?? (typeof payload.root === 'string' ? payload.root : undefined);
   const entries = validatedEntries(payload.results, workspace);
+  if (entries.length !== payload.results.length) return 0;
+  reconcileRestored(sessionId, workspace, new Set(entries.map(entry => entry.op)));
   const recorded = restoreCards(sessionId, entries, workspace);
   try {
     if (workspace) {

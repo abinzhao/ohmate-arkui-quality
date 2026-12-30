@@ -31,6 +31,61 @@ async function kitPreview(t, options = {}, reviewOptions = {}) {
   return { cli, run };
 }
 
+test('目的地按名称定位组件，声明的卡片与启动页不要求返回', async t => {
+  const {run} = await kitPreview(t, {pages:'FaultLab,WebDemo,WidgetCard,pages/Index'});
+  const pages = run.data.profile.pages;
+  assert.equal(pages.find(p => p.route === 'FaultLab')?.file, 'entry/src/main/ets/pages/FaultLab.ets');
+  assert.equal(pages.find(p => p.route === 'WebDemo')?.component, 'DemoWeb');
+  assert.equal(pages.find(p => p.route === 'WidgetCard')?.container, 'form');
+  assert.equal(pages.find(p => p.route === 'pages/Index')?.container, 'root');
+  assert.ok(!run.findings.some(f => f.ruleId === 'DESIGN-NAVIGATION-BACK'));
+});
+
+test('动态入栈名称保留已知页面并将整项目审阅标为覆盖不完整', async t => {
+  const root = await project();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const index = 'entry/src/main/ets/pages/Index.ets';
+  const source = await fs.readFile(path.join(kit, index), 'utf8');
+  const dynamic = source.replace(/ForEach\(\['DetailDemo'.*?\]/, 'ForEach(this.routes');
+  assert.notEqual(dynamic, source);
+  await fs.writeFile(path.join(root, index), dynamic.replace(/(@Entry[\s\S]*?struct \w+ \{)/,
+    "$1\n  @Local routes: string[] = ['FaultLab', 'WebDemo'];"));
+  const run = await core.designReview({ projectRoot: root });
+  assert.ok(run.data.profile.pages.some(p => p.route === 'pages/Index'));
+  assert.equal(run.status, 'incomplete');
+  assert.ok(run.missing.some(s => s.includes(index) && /动态.*路由/.test(s)));
+  assert.equal(run.data.comparisonEligible, false);
+});
+
+test('卡片、Canvas 配色、装饰热区和小字号保留各自的适用依据与行动数', async t => {
+  const card = (await kitPreview(t, { pages: 'WidgetCard' })).run;
+  assert.equal(card.data.profile.pages[0].container, 'form');
+  assert.ok(!card.findings.some(f => f.ruleId === 'DESIGN-NAVIGATION-BACK'));
+  const root = await project();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const file = 'entry/src/main/ets/pages/Index.ets';
+  await fs.writeFile(path.join(root, file), `@Entry @ComponentV2 struct Index {
+    private ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D();
+    build() { Column() {
+      Canvas(this.ctx).onReady(() => { this.ctx.fillStyle = '#345678'; })
+      Image('decoration').width(8).height(8).accessibilityLevel('no')
+      Text('first').fontSize(6)
+      Text('second').fontSize(6)
+    } }
+  }`);
+  const run = await core.designReview({ projectRoot: root, devices: ['phone'], pages: ['pages/Index'] });
+  const audit = run.data.audit, group = id => audit.groups.find(g => g.ruleId === id);
+  assert.ok(!group('DESIGN-TOUCH-TARGET'));
+  assert.match(group('DESIGN-HARDCODED-COLOR').basis.reference, /项目策略.*DESIGN-HARDCODED-COLOR/);
+  const font = group('DESIGN-FONT-MINIMUM');
+  assert.match(font.basis.reference, /developer\.huawei\.com.*ux-guidelines/);
+  assert.deepEqual(font.basis.containers, ['root']);
+  assert.equal(font.count, 2); assert.equal(font.actionCount, 1);
+  assert.equal(audit.summary.rawFindingCount, run.findings.length);
+  assert.ok(audit.summary.actionCount < audit.summary.rawFindingCount);
+  assert.match(run.data.markdown, /整改行动/);
+});
+
 test('QL-12: platform device declarations reach the review and CLI without overriding explicit devices', async t => {
   assert.deepEqual(['2in1'].map(platformDesignDevice), ['pc']);
   const { cli, run } = await kitPreview(t);

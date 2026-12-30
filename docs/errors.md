@@ -35,7 +35,7 @@
 | `FIX_NOT_APPLICABLE` | 该位置没有可用的安全修复 | 先执行 fix preview 确认存在计划；跨文件修复不在范围内 | — |
 | `BASELINE_MISSING` | --baseline 指定的基线文件不存在 | 先运行 quallens baseline write 生成基线，或去掉 --baseline | `baseline write`、`scan` |
 | `BASELINE_PROJECT` | 基线与当前工程不匹配 | 基线绑定工程身份；切换或复制工程后重新执行 baseline write | `baseline write` |
-| `BASELINE_FORMAT` | 基线文件内容不合法 | 确认 schemaVersion 为 quallens.baseline/1；无法修复时删除后重新生成 | `baseline write` |
+| `BASELINE_FORMAT` | 基线文件内容不合法 | 支持 quallens.baseline/1 和 /2；使用 baseline write --dry-run 预览重建 | `baseline write` |
 | `BASELINE_INCOMPLETE` | 扫描未完成，不能写成基线 | 先按 missing 补齐 SDK、解析器或工程声明，再执行 baseline write | — |
 | `THREAD_LIMIT` | 会话线程数量达到上限 | 用 threads list 查看，threads prune 清理过期临时线程 | — |
 | `RESOURCE_BUSY` | 同一资源正被其他任务占用 | 等待当前任务结束后重试 | — |

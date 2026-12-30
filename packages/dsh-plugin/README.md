@@ -4,6 +4,8 @@ DSH bundle that exposes QualLens deterministic HarmonyOS/ArkTS/ArkUI checks as m
 
 ## Install
 
+For 0.8.9-rc.1, install the local archive with `dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.9-rc.1.tgz`. See the bundled `docs/dsh-plugin.md` for scan comparison and offline operation.
+
 In DSH Desktop, open **Plugins → Add plugin** and enter `@quallens/dsh-plugin`. Check the displayed version before installing. For offline installation, download and verify the matching TGZ from the [official releases](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases), or build it from the repository:
 
 ```sh
@@ -51,7 +53,7 @@ The same browser half registers a `QualLens` right-sidebar tab (`sidebarRightTab
 
 Every colour, radius, type step, hairline, focus ring and scrollbar reads DSH's own tokens (`--dsw-alias-*`, `--dsw-radius-*`, `--dsh-content-font-size`, `--dsh-font-family-*`, `--dsh-hairline-width`, `--dsw-focus-ring-*`, `--dsh-scrollbar-*`), so the panel and cards follow the light, dark and system palettes and the user's font size exactly as the host's own surfaces do.
 
-The panel confirms the current workspace before enabling actions. Task buttons send instructions to the active session's model; the receipt says when an instruction was sent and is waiting to run. Tool cards report the tool's actual result, including any approval requirement. If the session cannot receive the instruction, the panel tries the clipboard and offers selectable text if copying fails.
+The panel confirms the current workspace before enabling actions. Status and scan use the host's scoped command and tool services when available. Other task buttons send instructions to the active session's model; the receipt says when an instruction was sent and is waiting to run. Tool cards report the tool's actual result, including any approval requirement. If the session cannot receive the instruction, the panel tries the clipboard and offers selectable text if copying fails.
 
 Panel data comes from two places that agree because both project the same file. Tool cards record their bounded payload in a module-level per-session store as they settle, so a card that scrolls away or a panel opened later still sees it; on first open the panel also asks the host for `GET /api/quallens/results`, which re-projects `<project>/.quallens/dsh/results/*.json` with the same `cardMeta` the cards use, so a restart or a new Session still shows last night's reports. With no results each section shows an empty state next to its runnable buttons.
 

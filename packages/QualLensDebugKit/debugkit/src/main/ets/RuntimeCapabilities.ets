@@ -2,7 +2,7 @@
  * Debug Kit 新增系统能力的 API 门控矩阵。
  * 纯函数模块不依赖宿主 API，便于在 Node 回归与真实 ArkTS 运行时共用同一判定。
  */
-export type CapabilityStatus = 'available' | 'unavailable' | 'not-applicable';
+export type CapabilityStatus = 'available' | 'unavailable' | 'unverified' | 'not-applicable';
 export type CapabilityProbe = boolean | string | undefined;
 export type CapabilityLevel = number | string | undefined;
 
@@ -86,6 +86,9 @@ export function capabilityMatrix(apiLevel: CapabilityLevel, probes: CapabilityPr
     if (probe === false) {
       return makeRow(definition, '—', 'unavailable',
         '当前设备、构建或无权限未接入该能力；缺失值以“—”显示');
+    }
+    if (probe === undefined || typeof probe === 'string' && !probe.trim()) {
+      return makeRow(definition, '待检测', 'unverified', '版本允许；尚无本设备采样或宿主接入证据');
     }
     const value = typeof probe === 'string' && probe.trim() ? probe.trim() : '可用';
     return makeRow(definition, value, 'available');

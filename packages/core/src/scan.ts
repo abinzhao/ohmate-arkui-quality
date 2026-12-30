@@ -35,7 +35,7 @@ export interface ScanInput {
   batchFactCount?: number;
 }
 export const RULE_VERSION = '0.14.0';
-export const SCAN_AST_SEMANTICS = 10;
+export const SCAN_AST_SEMANTICS = 11;
 const MAX_RETAINED_SOURCE_ASTS = 512;
 const MAX_RETAINED_SOURCE_BYTES = 4 * 1024 * 1024;
 const memoryPhases = channel('quallens.scan.memory');

@@ -7,6 +7,7 @@
 export interface BaselineEntry {
   /** 规则、文件与消息的稳定指纹；不含行号，源码上下移动不会让条目失效。 */
   key: string;
+  semanticAnchor?: string;
   ruleId: string;
   file: string;
   message: string;
@@ -27,7 +28,7 @@ export interface BaselineSource {
 }
 
 export interface BaselineFile {
-  schemaVersion: 'quallens.baseline/1';
+  schemaVersion: 'quallens.baseline/1' | 'quallens.baseline/2';
   createdAt: string;
   updatedAt: string;
   projectId: string;
@@ -46,6 +47,7 @@ export interface BaselineSummary {
   entries: number;
   /** 命中当前发现的条目数。 */
   matched: number;
+  needsReview?: number;
   /** 被抑制的发现数。 */
   suppressed: number;
   /** 剩余（新增）发现数。 */

@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import os from 'node:os';
 import { first, loadLocalConfig } from './local-config.mjs';
-import { assertPreparedRelease } from './release-preparation.mjs';
+import { assertPreparedRelease, releaseScope } from './release-preparation.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
@@ -33,11 +33,14 @@ const apply = flag('apply');
 if (apply && !process.stdin.isTTY) throw Error('RELEASE_TTY: --apply 需要真实终端确认');
 const meta = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
 const version = meta.version;
+const scope = releaseScope(version);
+if (scope.stage === 'candidate' && flag('publish-targets')) throw Error('RELEASE_RC_CHANNEL');
+const noMarket = scope.stage === 'candidate' || flag('no-publish');
 const tag = value('tag') ?? `v${version}`;
 if (!/^v?\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(tag)) throw Error(`RELEASE_TAG: 非法标签 ${tag}`);
 const preparation = apply ? assertPreparedRelease(root, version, value('notes-file')) : undefined;
 if (apply && flag('allow-dirty')) throw Error('RELEASE_DIRTY_OVERRIDE_DISABLED');
-if (apply && tag.replace(/^v/, '') !== version) throw Error('RELEASE_TAG_NOT_FROZEN');
+if (tag !== scope.tag) throw Error('RELEASE_TAG_NOT_FROZEN');
 const local = apply ? loadLocalConfig(root) : undefined;
 const setting = name => local?.get(name);
 const tokenFile = process.env.ATOMGIT_TOKEN_FILE?.trim() || setting('ATOMGIT_TOKEN_FILE') || path.join(os.homedir(), '.atomgit-token');
@@ -84,7 +87,7 @@ function productNames() {
 async function artifacts() {
   const directory = path.join(root, 'dist', `quallens-${version}`);
   const result = [];
-  for (const name of productNames()) {
+  for (const name of [...productNames(), 'SHA256SUMS']) {
     const file = path.join(directory, name);
     try {
       const bytes = await fs.readFile(file);
@@ -150,14 +153,14 @@ console.log(JSON.stringify({
   mode: apply ? 'apply' : 'dry-run',
   version, tag, ref, commit, repository: `${target.owner}/${target.repo}`, api: apiBase, tokenSource,
   artifacts: planned.map(({ name, bytes, sha256 }) => ({ name, bytes, sha256 })),
-  publish: flag('no-publish') ? 'skipped' : 'npm,ohpm,ide,dsh-index',
+  publish: noMarket ? 'skipped' : 'npm,ohpm,ide,dsh-index',
   steps: [
     '校验工作区（--apply 时要求干净）',
     `创建或确认标签 ${tag}`,
     '核对准备回执及现有 dist（IDE ZIP、CLI TGZ、Debug Kit HAR、DSH TGZ）',
-    '创建或更新 Release',
+    '创建或核对同身份 Release',
     '上传缺失的发行产物、DSH 市场索引并校验附件列表',
-    flag('no-publish') ? '跳过平台发布（--no-publish）' : '发布到 npm、ohpm、IDE 插件市场并刷新 DSH 市场索引'
+    noMarket ? '跳过稳定市场' : '发布到 npm、ohpm、IDE 插件市场并刷新 DSH 市场索引'
   ]
 }, null, 2));
 if (!apply) process.exit(0);
@@ -201,16 +204,19 @@ if (!existing) {
     body: { tag_name: tag, name: `QualLens ${version}`, body: description, target_commitish: ref, release_status: status }
   });
   console.log(`Release 已创建：${tag}`);
-} else {
-  await api(`/api/v5/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/releases/${encodeURIComponent(tag)}`, {
-    method: 'PATCH',
-    body: { name: `QualLens ${version}`, body: description, release_status: status }
-  });
-  console.log(`Release 已更新：${tag}`);
+} else if (existing.tag_name !== tag || existing.release_status !== status || existing.body !== description) {
+  throw Error('RELEASE_EXISTING_CONFLICT: 已有发行与冻结正文或阶段不一致');
 }
 
 const current = await release();
 const uploaded = new Set((current?.assets ?? []).map(asset => asset?.name).filter(name => typeof name === 'string'));
+async function verifyDownload(file) {
+  const endpoint = `/api/v5/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/releases/${encodeURIComponent(tag)}/attach_files/${encodeURIComponent(file.name)}/download`;
+  const response = await fetch(new URL(endpoint, apiBase), { signal: AbortSignal.timeout(90000) });
+  if (!response.ok || sha256(Buffer.from(await response.arrayBuffer())) !== file.sha256)
+    throw Error(`RELEASE_DOWNLOAD_MISMATCH: ${file.name}`);
+}
+for (const file of files) if (uploaded.has(file.name)) await verifyDownload(file);
 for (const file of files) {
   if (uploaded.has(file.name)) {
     console.log(`附件已存在，跳过：${file.name}`);
@@ -235,7 +241,10 @@ const verified = await release();
 const names = new Set((verified?.assets ?? []).map(asset => asset?.name));
 const missing = files.map(file => file.name).filter(name => !names.has(name));
 if (missing.length) throw Error(`RELEASE_VERIFY: 附件列表缺少 ${missing.join(', ')}`);
-if (!flag('no-publish')) {
+if (verified?.tag_name !== tag || verified.release_status !== status || verified.body !== description)
+  throw Error('RELEASE_VERIFY: 发行标签、阶段或正文不匹配');
+for (const file of files) if (!uploaded.has(file.name)) await verifyDownload(file);
+if (!noMarket) {
   const publishArgs = [path.join(root, 'scripts/publish-dist.mjs'), '--apply'];
   const publishTargets = value('publish-targets');
   if (publishTargets) publishArgs.push('--targets', publishTargets);
@@ -245,6 +254,6 @@ if (!flag('no-publish')) {
     throw Error('RELEASE_PUBLISH: AtomGit Release 已上传，但平台发布未完成；修复凭据或平台问题后执行 pnpm publish:dist --apply 重试（已发布版本会跳过）');
   }
 }
-console.log(JSON.stringify({ status: 'completed', tag, publish: flag('no-publish') ? 'skipped' : 'completed',
+console.log(JSON.stringify({ status: 'completed', tag, publish: noMarket ? 'skipped' : 'completed',
   release: verified?.html_url ?? `https://atomgit.com/${target.owner}/${target.repo}/releases/tag/${tag}`,
   assets: files.map(file => ({ name: file.name, sha256: file.sha256 })) }, null, 2));

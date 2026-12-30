@@ -1,5 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { realpath } from 'node:fs/promises';
 import { CORE_VERSION } from '@quallens/contracts';
 import { commandEnvironment, waitForGroupExit } from '../process/runner.js';
 import type { ToolchainResolver, ToolchainSnapshot } from '../discovery/resolver.js';
@@ -30,10 +32,10 @@ const DEFAULT_CALL_TIMEOUT = 8000, DEFAULT_IDLE = 60000;
 export class DevecoMcpClient {
   private child?: ChildProcess;
   private buffer = '';
+  private rootUri = '';
   private stderr = '';
   private nextId = 1;
   private readonly pending = new Map<number, PendingRequest>();
-  private readonly ignored = new Set<number>();
   private readyPromise?: Promise<void>;
   private idleTimer?: NodeJS.Timeout;
   private closed = false;
@@ -72,26 +74,31 @@ export class DevecoMcpClient {
   private async handshake(signal: AbortSignal): Promise<void> {
     signal.throwIfAborted();
     const { executable, args } = this.launch();
+    const root = await realpath(this.projectRoot);
+    this.rootUri = pathToFileURL(root).href;
     const child = spawn(executable, args, {
       cwd: this.projectRoot,
       env: { ...commandEnvironment(), ...this.resolver.environment(this.snapshot),
-        DEVECO_CLI_DISABLE_TELEMETRY: '1', DEVECO_CLI_DISABLE_UPDATE: 'all' },
+        PROJECT_PATH: root, DEVECO_CLI_DISABLE_TELEMETRY: '1', DEVECO_CLI_DISABLE_UPDATE: 'all' },
       shell: false, detached: process.platform !== 'win32', windowsHide: true, stdio: ['pipe', 'pipe', 'pipe']
     });
     this.child = child;
-    child.stdout.on('data', chunk => this.receive(chunk.toString('utf8')));
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => this.receive(chunk));
     child.stderr.on('data', chunk => {
       if (this.stderr.length < MAX_STDERR) this.stderr += chunk.toString('utf8').slice(0, MAX_STDERR);
     });
     child.once('error', () => this.fail('MCP_SPAWN'));
     child.once('close', () => this.fail('MCP_CLOSED'));
-    const rootUri = `file://${this.projectRoot}`;
+    const rootUri = this.rootUri;
     const initialized = await this.request('initialize', {
       protocolVersion: '2024-11-05', capabilities: { roots: { listChanged: false } },
       clientInfo: { name: 'quallens', version: CORE_VERSION }, rootUri,
       workspaceFolders: [{ uri: rootUri, name: path.basename(this.projectRoot) }]
     }, signal, 20000);
-    this.serverInfo = (initialized.result?.serverInfo as Record<string, unknown> | undefined) ?? null;
+    if (initialized.error || !initialized.result) throw Error('MCP_INITIALIZE_FAILED');
+    if (initialized.result.protocolVersion !== '2024-11-05') throw Error('MCP_PROTOCOL_VERSION');
+    this.serverInfo = (initialized.result.serverInfo as Record<string, unknown> | undefined) ?? null;
+    this.write({ jsonrpc: '2.0', method: 'notifications/initialized' });
     const listed = await this.request('tools/list', {}, signal, 15000);
     const tools = (listed.result?.tools as Array<Record<string, unknown>> | undefined) ?? [];
     this.tools.splice(0, this.tools.length, ...tools
@@ -103,7 +110,7 @@ export class DevecoMcpClient {
 
   private receive(text: string): void {
     this.buffer += text;
-    if (this.buffer.length > MAX_BUFFER) { this.fail('MCP_OUTPUT_LIMIT'); return; }
+    if (Buffer.byteLength(this.buffer) > MAX_BUFFER) { this.fail('MCP_OUTPUT_LIMIT'); return; }
     const lines = this.buffer.split('\n');
     this.buffer = lines.pop() ?? '';
     for (const line of lines) {
@@ -113,13 +120,12 @@ export class DevecoMcpClient {
       const id = typeof message.id === 'number' ? message.id : undefined;
       if (message.method === 'roots/list' && id !== undefined) {
         try {
-          this.write({ jsonrpc: '2.0', id, result: { roots: [{ uri: `file://${this.projectRoot}`,
+          this.write({ jsonrpc: '2.0', id, result: { roots: [{ uri: this.rootUri,
             name: path.basename(this.projectRoot) }] } });
         } catch { /* the close path reports the terminal state */ }
         continue;
       }
       if (id === undefined) continue;
-      if (this.ignored.delete(id)) continue;
       const pending = this.pending.get(id);
       if (!pending) continue;
       this.pending.delete(id);
@@ -136,19 +142,19 @@ export class DevecoMcpClient {
 
   private request(method: string, params: Record<string, unknown>, signal: AbortSignal, timeoutMs: number):
     Promise<{ result?: Record<string, unknown>; error?: { message?: string } }> {
+    signal.throwIfAborted();
     if (this.pending.size >= MAX_PENDING) return Promise.reject(Error('MCP_BUSY'));
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        this.ignored.add(id);
+        signal.removeEventListener('abort', abort);
         reject(Error('MCP_TIMEOUT'));
       }, timeoutMs);
       timer.unref?.();
       const abort = () => {
         clearTimeout(timer);
         this.pending.delete(id);
-        this.ignored.add(id);
         reject(Error('MCP_CANCELLED'));
       };
       signal.addEventListener('abort', abort, { once: true });
@@ -159,6 +165,7 @@ export class DevecoMcpClient {
       });
       try { this.write({ jsonrpc: '2.0', id, method, params }); }
       catch (error) {
+        signal.removeEventListener('abort', abort);
         clearTimeout(timer);
         this.pending.delete(id);
         reject(error as Error);

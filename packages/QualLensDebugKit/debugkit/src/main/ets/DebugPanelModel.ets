@@ -13,7 +13,7 @@ import { MetricWindow, projectMetric } from './MetricWindow';
 import { CrashCase } from './PlatformDiagnostics';
 import { SessionRecord } from './SessionJournal';
 import { WebDescriptor } from './WebDebug';
-import { InfoField, RuntimeInfoSnapshot } from './RuntimeInfo';
+import { InfoField, RuntimeInfo, RuntimeInfoSnapshot } from './RuntimeInfo';
 import { DesignProbe, DesignSnapshot } from './DesignProbe';
 import { EVENT_TRACE_ID_LIMIT, redact } from './EventStore';
 import { parseRequestHeaders, filterTimeline, PanelListRow, panelListRows } from './PanelLogic';
@@ -153,6 +153,23 @@ export class DebugPanelModel {
   @Trace relatedPage: number = 0;
   @Trace relatedDetailId: string = '';
   @Trace info: RuntimeInfoSnapshot = new RuntimeInfoSnapshot();
+  private baseInfo?: RuntimeInfoSnapshot;
+  private windowInfo?: InfoField;
+  setWindowDisplay(id: number | undefined): void {
+    const next = RuntimeInfo.windowField(id);
+    if (this.windowInfo?.value === next.value) { return; }
+    this.windowInfo = next;
+    this.updateWindowInfo();
+  }
+  private updateWindowInfo(): void {
+    const base = this.runtime.infoSnapshot;
+    this.baseInfo = base;
+    if (!this.windowInfo) { this.info = base; return; }
+    const info = new RuntimeInfoSnapshot();
+    info.timestamp = base.timestamp; info.missing = base.missing;
+    info.fields = base.fields.concat([this.windowInfo]);
+    this.info = info;
+  }
   @Trace fontScale: number = 1;
   @Trace touchTarget: number = 48;
   @Trace systemLanguage: string = '';
@@ -554,7 +571,7 @@ export class DebugPanelModel {
         this.pluginContent = '';
       }
     }
-    this.info = this.runtime.infoSnapshot;
+    if (this.baseInfo !== this.runtime.infoSnapshot) { this.updateWindowInfo(); }
   }
   private refreshEvidence(): void {
     const page = this.module;
@@ -1170,7 +1187,7 @@ export class DebugPanelModel {
     if (!await this.confirm(this.label('导出证据清单', 'Export evidence list'), preview)) { return; }
     if (raw && !await this.confirm(this.label('导出原始 Heap', 'Export raw heap'), this.label('原始 Heap 可能包含业务数据和凭证，无法保证脱敏。仅在明确授权的本地分析中使用。', 'The raw heap may contain private or credential data and cannot be guaranteed redacted. Use only for authorized local analysis.'))) { return; }
     this.exportPath = await this.runtime.exporter.create(this.runtime.journal, this.runtime.events, this.runtime.network,
-      this.runtime.performance, this.runtime.faults, this.runtime.infoSnapshot, raw, raw, crashId);
+      this.runtime.performance, this.runtime.faults, this.info, raw, raw, crashId);
     this.notify(this.label('问题包已生成，可点页头“另存”保存', 'Issue bundle ready. Choose Save as in the header.'));
   }
   async exportText(kind: string): Promise<void> {
@@ -1178,7 +1195,7 @@ export class DebugPanelModel {
       kind === 'mock' ? this.runtime.network.exportMockRules() :
       kind === 'performance' ? JSON.stringify({ samples: this.runtime.performance.samples(),
         timings: this.runtime.performance.timings(), captures: this.runtime.performance.snapshots() }) :
-      kind === 'backup' ? this.backupText : this.runtime.info.template(this.runtime.infoSnapshot);
+      kind === 'backup' ? this.backupText : this.runtime.info.template(this.info);
     this.exportPath = await this.runtime.exporter.writeText(kind, text);
     this.notify(this.label('文件已生成，可点页头“另存”保存', 'File ready. Choose Save as in the header.'));
   }

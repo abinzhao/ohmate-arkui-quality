@@ -5,7 +5,7 @@ import { stableHash, type BaselineEntry, type BaselineFile, type BaselineSummary
 import { projectTaskReport } from './task-spec.js';
 import { scanActionSummary } from './quality-actions.js';
 
-export const BASELINE_SCHEMA = 'quallens.baseline/1';
+export const BASELINE_SCHEMA = 'quallens.baseline/2';
 export const BASELINE_RELATIVE_PATH = '.quallens/baseline.json';
 export const BASELINE_MAX_BYTES = 4 * 1024 * 1024;
 export const BASELINE_MAX_ENTRIES = 20000;
@@ -15,8 +15,10 @@ const KEY = /^[a-f0-9]{32}$/;
 const RULE = /^[A-Za-z0-9._-]{1,128}$/;
 
 /** 指纹不含行号：源码上下移动、格式化后仍命中同一条已确认问题。 */
-export function baselineKey(finding: Pick<Finding, 'ruleId' | 'file' | 'message'>): string {
-  return stableHash([finding.ruleId, finding.file, finding.message]).slice(0, 32);
+export function baselineKey(finding: Pick<Finding, 'ruleId' | 'file' | 'message' | 'semanticAnchor'>): string {
+  const parts = [finding.ruleId, finding.file, finding.message];
+  if (finding.semanticAnchor) parts.push(finding.semanticAnchor);
+  return stableHash(parts).slice(0, 32);
 }
 
 function iso(value: unknown, field: string, optional = false): string | undefined {
@@ -47,6 +49,7 @@ function entry(value: unknown): BaselineEntry {
   const count = item.count;
   if (!Number.isInteger(count) || (count as number) < 1 || (count as number) > 10000) throw Error('BASELINE_FORMAT: count 必须是 1–10000 的整数');
   return { key: item.key, ruleId: item.ruleId, file: safeRelative(item.file),
+    ...(typeof item.semanticAnchor === 'string' && KEY.test(item.semanticAnchor) ? { semanticAnchor: item.semanticAnchor } : {}),
     message: text(item.message, 'message', 2000)!, count: count as number,
     acceptedAt: iso(item.acceptedAt, 'acceptedAt')!,
     ...(item.reason === undefined ? {} : { reason: text(item.reason, 'reason', 500) }),
@@ -83,12 +86,12 @@ export async function readBaseline(projectRoot: string, requested?: string, opti
   catch { throw Error(`BASELINE_FORMAT: ${relative} 不是合法 JSON`); }
   if (!value || typeof value !== 'object') throw Error('BASELINE_FORMAT: 基线必须是对象');
   const item = value as Record<string, unknown>;
-  if (item.schemaVersion !== BASELINE_SCHEMA) throw Error(`BASELINE_SCHEMA: 需要 ${BASELINE_SCHEMA}`);
+  if (item.schemaVersion !== BASELINE_SCHEMA && item.schemaVersion !== 'quallens.baseline/1') throw Error(`BASELINE_SCHEMA: 需要 ${BASELINE_SCHEMA}`);
   if (typeof item.projectId !== 'string' || !/^[a-f0-9]{64}$/.test(item.projectId)) throw Error('BASELINE_FORMAT: projectId 非法');
   if (!Array.isArray(item.entries) || item.entries.length > BASELINE_MAX_ENTRIES)
     throw Error(`BASELINE_FORMAT: entries 必须是不超过 ${BASELINE_MAX_ENTRIES} 条的数组`);
   const source = (item.source ?? {}) as Record<string, unknown>;
-  const file: BaselineFile = { schemaVersion: BASELINE_SCHEMA, createdAt: iso(item.createdAt, 'createdAt')!,
+  const file: BaselineFile = { schemaVersion: item.schemaVersion, createdAt: iso(item.createdAt, 'createdAt')!,
     updatedAt: iso(item.updatedAt, 'updatedAt')!, projectId: item.projectId,
     source: { runId: String(source.runId ?? ''), status: String(source.status ?? ''), inputHash: String(source.inputHash ?? ''),
       ...(typeof source.rulesVersion === 'string' ? { rulesVersion: source.rulesVersion } : {}),
@@ -101,6 +104,26 @@ export interface BaselineApplication {
   run: QualityRun;
   /** 旧扫描没有生产者记录的基线前分母时不补零。 */
   summary: BaselineSummary & { preBaselineRawFindingCount?: number };
+}
+
+/** 历史键没有位置。仅把一对一的旧豁免迁移到新键；歧义实例逐条留给复核。 */
+function bindLegacyEntries(findings: Finding[], entries: Map<string, BaselineEntry>): Set<Finding> {
+  const candidates = new Map<string, Finding[]>();
+  for (const finding of findings) {
+    const { ruleId, file, message } = finding;
+    const key = baselineKey({ ruleId, file, message });
+    if (!entries.has(key)) continue;
+    const rows = candidates.get(key);
+    if (rows) rows.push(finding); else candidates.set(key, [finding]);
+  }
+  const unresolved = new Set<Finding>();
+  for (const [key, rows] of candidates) {
+    const prior = entries.get(key)!;
+    entries.delete(key);
+    if (prior.count === 1 && rows.length === 1) entries.set(baselineKey(rows[0]), prior);
+    else for (const row of rows) unresolved.add(row);
+  }
+  return unresolved;
 }
 
 /** 只读投影：抑制数量与新增数量一起返回，报告不会因为基线而显得“更干净”。 */
@@ -128,6 +151,7 @@ export function applyBaseline(run: QualityRun, file: BaselineFile | undefined, r
     const list = groups.get(key);
     if (list) list.push(finding); else groups.set(key, [finding]);
   }
+  const needsReview = file.schemaVersion === 'quallens.baseline/1' ? bindLegacyEntries(run.findings, active).size : 0;
   const suppressedIds = new Set<string>();
   const byRule = new Map<string, number>();
   const suppressedList: { ruleId: string; file: string; line?: number; message: string }[] = [];
@@ -150,7 +174,7 @@ export function applyBaseline(run: QualityRun, file: BaselineFile | undefined, r
   let stale = 0;
   for (const key of active.keys()) if (!groups.has(key)) stale += 1;
 
-  const summary: BaselineApplication['summary'] = { ...empty, matched, suppressed: suppressedIds.size, fresh: fresh.length, expired, stale,
+  const summary: BaselineApplication['summary'] = { ...empty, ...(needsReview ? { needsReview } : {}), matched, suppressed: suppressedIds.size, fresh: fresh.length, expired, stale,
     byRule: [...byRule.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20).map(([ruleId, count]) => ({ ruleId, count })),
     suppressedFindings: suppressedList, ...(suppressedIds.size > suppressedList.length ? { suppressedTruncated: true } : {}) };
   const data = run.data && typeof run.data === 'object' ? run.data as Record<string, unknown> : undefined;
@@ -176,7 +200,7 @@ export function applyBaseline(run: QualityRun, file: BaselineFile | undefined, r
 
 export interface BuildBaselineOptions { now?: string; reason?: string; expiresAt?: string; previous?: BaselineFile }
 
-/** 用当前发现生成基线；已有条目的理由与到期时间按指纹保留，过期条目自然被修剪。 */
+/** 保留仍存在的豁免及其原始期限，消失的条目在重建时修剪。 */
 export function buildBaseline(run: QualityRun, options: BuildBaselineOptions = {}): BaselineFile {
   if (run.status === 'failed' || run.status === 'cancelled')
     throw Error(`BASELINE_INCOMPLETE: 扫描状态为 ${run.status}，不能把未完成结果写成基线`);
@@ -185,7 +209,16 @@ export function buildBaseline(run: QualityRun, options: BuildBaselineOptions = {
   if (options.expiresAt !== undefined && !Number.isFinite(Date.parse(options.expiresAt)))
     throw Error('BASELINE_FORMAT: --expires 必须是 ISO 时间');
   const now = options.now ?? new Date().toISOString();
-  const previous = new Map((options.previous?.entries ?? []).map(item => [item.key, item]));
+  if (options.previous && options.previous.projectId !== run.projectId)
+    throw Error('BASELINE_PROJECT: 基线与当前工程不匹配；请重新生成');
+  const legacy = options.previous?.schemaVersion === 'quallens.baseline/1';
+  const previous = new Map<string, BaselineEntry>();
+  for (const item of options.previous?.entries ?? []) {
+    const duplicate = legacy && previous.get(item.key);
+    previous.set(item.key, duplicate ? { ...item, count: duplicate.count + item.count } : item);
+  }
+  // 到期的条目也要保留原期限，否则一次重建就会重新放行。
+  const unresolved = legacy ? bindLegacyEntries(run.findings, previous) : undefined;
   const groups = new Map<string, Finding[]>();
   for (const finding of run.findings) {
     const key = baselineKey(finding);
@@ -195,9 +228,10 @@ export function buildBaseline(run: QualityRun, options: BuildBaselineOptions = {
   const entries: BaselineEntry[] = [];
   for (const [key, list] of groups) {
     const sample = list[0], prior = previous.get(key);
+    if (unresolved?.has(sample)) continue;
     const reason = options.reason ?? prior?.reason;
     const expiresAt = options.expiresAt ?? prior?.expiresAt;
-    entries.push({ key, ruleId: sample.ruleId, file: sample.file, message: sample.message, count: list.length,
+    entries.push({ key, ...(sample.semanticAnchor ? { semanticAnchor: sample.semanticAnchor } : {}), ruleId: sample.ruleId, file: sample.file, message: sample.message, count: list.length,
       acceptedAt: prior?.acceptedAt ?? now, ...(reason ? { reason } : {}), ...(expiresAt ? { expiresAt } : {}) });
   }
   entries.sort((a, b) => a.file.localeCompare(b.file) || a.ruleId.localeCompare(b.ruleId) || a.key.localeCompare(b.key));

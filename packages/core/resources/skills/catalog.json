@@ -1,6 +1,42 @@
 {
   "schemaVersion": "quallens.skills-catalog/1.0",
   "sourceRevision": "5703b9953a51347a518aa16b2ecc1db6fa502005c70f52c5858beca6b11f31a3",
+  "communityReview": {
+    "market": "https://matrix.openharmony.cn/#/skillSquare",
+    "scope": "社区展示只作候选来源，固定版按 SOURCES.json 的 revision 和逐文件摘要复核。",
+    "decisions": [
+      {
+        "capability": "滚动与懒加载",
+        "localSkill": "harmonyos-ui-rendering-control",
+        "target": "HarmonyOS API20–26",
+        "decision": "保留固定版",
+        "license": "沿用固定快照来源声明；新增社区材料须单独核权",
+        "positive": "缺少稳定键的有状态重复列表",
+        "negative": "已有稳定业务键的列表",
+        "verification": "validation/rules.mjs"
+      },
+      {
+        "capability": "折痕与安全区",
+        "localSkill": "hmos-multidevice-avoid-areas",
+        "target": "折叠屏、分屏；按 SysCap 检测",
+        "decision": "人工核对",
+        "license": "未引入额外社区正文",
+        "positive": "系统折痕与当前窗口实际相交",
+        "negative": "折痕属于另一显示屏",
+        "verification": "validation/panel.mjs"
+      },
+      {
+        "capability": "社区新增或取代本地材料",
+        "localSkill": null,
+        "target": "OpenHarmony 按发行版核对",
+        "decision": "待来源、版本与许可确认",
+        "license": "待确认",
+        "positive": "有对应 SDK 的可复跑样例",
+        "negative": "仅有市场名称或失效链接",
+        "verification": null
+      }
+    ]
+  },
   "skills": [
     {
       "id": "arkts-concurrency-taskpool-worker-skill",
@@ -750,6 +786,7 @@
       ],
       "ruleIds": [
         "ARKUI-ONVISIBLE-LIST",
+        "ARKUI-RENDER-ARRAY-SORT",
         "ARKUI-STARTUP-HEAVY-IMPORT",
         "ARKUI-STARTUP-SYNC-WORK",
         "ARKUI-STARTUP-WEB-PRELOAD",
@@ -792,6 +829,7 @@
         "ARKUI-FOREACH-MISSING-KEY",
         "ARKUI-LAZYFOREACH-IN-SCROLL",
         "ARKUI-LAZYFOREACH-MULTI",
+        "ARKUI-LIST-UNSTABLE-KEY",
         "ARKUI-REPEAT-CACHED-COUNT",
         "ARKUI-REPEAT-V1"
       ]

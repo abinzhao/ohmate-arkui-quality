@@ -8,7 +8,7 @@ import { readZipEntries } from './zip-archive.mjs';
 import { buildMarketIndex, validateMarketIndex, DSH_PLUGIN_NAME } from './dsh-market-index.mjs';
 import { applyStableDshIndex, marketplaceVersionState, verifiedNpmIntegrity } from './publish-channel-state.mjs';
 import { first, loadLocalConfig } from './local-config.mjs';
-import { assertPreparedRelease } from './release-preparation.mjs';
+import { assertPreparedRelease, releaseScope } from './release-preparation.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
@@ -52,6 +52,7 @@ const apply = flag('apply');
 if (apply && !process.stdin.isTTY) throw Error('PUBLISH_TTY: --apply 需要真实终端确认');
 const meta = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
 const version = meta.version;
+if (releaseScope(version).stage === 'candidate') throw Error('RELEASE_RC_CHANNEL: 候选仅使用三个托管平台的预发行附件');
 const preparation = apply ? assertPreparedRelease(root, version) : undefined;
 const local = loadLocalConfig(root);
 const setting = name => local.get(name);
