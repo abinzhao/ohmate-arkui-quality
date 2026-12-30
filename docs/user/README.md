@@ -33,6 +33,8 @@ QualLens（质镜）面向 HarmonyOS 开发者提供四个产物。0.8.8 的功�
 
 需要固定版本或离线安装时，使用[正式发行附件与校验清单](#获取发行文件)。
 
+2026-12-30 18:06（北京时间）核验：三个托管平台的 0.8.8 发行附件已可下载。两个 npm 包已受理（HTTP 202），公开注册表仍返回 0.8.7；待 0.8.8 的 DSH 包可公开下载并校验后再更新稳定索引。OHPM 已受理审核，JetBrains Stable 更新编号为 `1244236`，公开列表尚未列出 0.8.8。需要立即安装请使用下表右栏。
+
 | 产物 | 0.8.8 在线安装 | 同版本离线安装 |
 |---|---|---|
 | IDE 插件 | 在 [JetBrains Marketplace Stable](https://plugins.jetbrains.com/plugin/36714) 核对版本；审核期间使用右侧 ZIP | **Install Plugin from Disk** → `quallens-deveco-plugin-0.8.8.zip` |
