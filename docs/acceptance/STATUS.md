@@ -1,8 +1,8 @@
 # 当前验收出口与能力矩阵
 
-评估时间：2026-12-30T16:20:59.041Z；基线提交：`35a310745f53c09d1c9b4846394c8851bc46cc71`。
+评估时间：2026-12-30T17:27:02.744Z；基线提交：`cb3c6c395a263c27e4e67d396cc2f5701cce375f`。
 
-产品源码身份：`31b46c51d68ef928ca97de5fc59e3ada1799efa6493bef5bed8bf6ba7067f748`（2667 份文件）。
+产品源码身份：`116e58538d346db2a71da10a2adbefb3506da7dc5553de96de00330dd2d59ec9`（2667 份文件）。
 
 矩阵一致性：**passed**；独立真实工程评测：**unverified**；P0 整体：**incomplete**。
 
@@ -36,12 +36,12 @@
 | v026-host-tools | 未验证 | DevEco 261 英文隔离宿主：导航、设置、治理、历史、知识与文档预览 | 不包含问题包桌面结果页、全量布局、物理输入、读屏、真实模型、Windows 或 DevEco 262。；build/p4-evidence-026/host-acceptance.json 无法安全核验 |
 | v027-host-stream | 未验证 | 发行 ZIP 在隔离 DevEco 261 工作台的流式刷新、结果替换、流中审批及取消 | 使用合成 Agent 事件驱动真实界面；不证明远端模型、物理输入或读屏。；build/p4-evidence-027/host-stream/host-ui/host-stream.json 无法安全核验 |
 | p3-device-api26 | 未验证 | 当前API26开关中心与实际UI业务流程 | 仅记录实际API和已执行步骤；不证明API20或独立准确率；build/p4-evidence-080-final/api26/device-switch.json 无法安全核验；build/p4-evidence-080-final/api26/device-smoke.json 无法安全核验 |
-| p3-device-api20 | 未验证 | 当前API20开关中心实际运行 | 仅本次HAP、设备及已执行步骤；build/p4-evidence-080-final/api20/device-switch.json 无法安全核验；build/p4-evidence-080-final/api20/device-smoke.json 无法安全核验 |
 | p3-node-regression | 已验证（所述范围） | 当前完整61入口、基础17项与无SDK CI回归 | 条件跳过不计通过；不证明设备、真实模型或独立准确率 |
 | p3-docs-compile | 已验证（所述范围） | 唯一验证工程当前全部安全示例真实编译 | 不支持契约单列；两个编译入口均保留类型错误负向控制；不证明设备交互 |
 | p3-real-docs-compile | 已验证（所述范围） | hmCommunityApp真实工程公共组件全覆盖及安全示例真实编译 | 不支持契约单列；两个编译入口均保留类型错误负向控制；不证明设备交互 |
 | p3-fault-library | 已验证（所述范围） | 构建态174条、76个机制与唯一ID/字段回归 | 条数不能替代根因正确率 |
 | p3-real-observation | 已验证（所述范围） | 2个真实工程当前源码只读扫描及 source-only 真值复核表 | 没有人工真值、独立冻结或签署；不计发现率/根因正确率 |
+| p3-device-api20 | 已验证（所述范围） | 当前API20开关中心实际运行 | 仅本次HAP、设备及已执行步骤 |
 | p3-host-verification | 未验证 | 当前 0.8.9-rc.1 DevEco 插件宿主回归及随附验证记录 | 宿主自动化与合成流式任务；真机物理输入、读屏与外部人工签署不在本记录范围 |
 | p3-dsh-host | 已验证（所述范围） | 当前 0.8.9-rc.1 DSH 插件宿主回归及随附验证记录 | 不包含桌面人工鼠标键盘与真实模型人工签核 |
 
@@ -53,7 +53,7 @@
 | 当前工程及真实工程示例编译 | 已验证（所述范围） | p3-docs-compile、p3-real-docs-compile |
 | Debug Kit 设备业务运行 | 未验证 | p3-device-api20、p3-device-api26 |
 | 故障库构建态条数 | 已验证（所述范围） | p3-fault-library |
-| API20 实际运行 | 未验证 | p3-device-api20 |
+| API20 实际运行 | 已验证（所述范围） | p3-device-api20 |
 
 ## P0 完成标准
 
