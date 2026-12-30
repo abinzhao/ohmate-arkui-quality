@@ -254,7 +254,8 @@ export function collectReadiness(targetVersion = DEFAULT_TARGET_VERSION, options
   checks.push(check('source-version', classifySourceVersion({ version: currentVersion, target: targetVersion,
     lockstepOk: versionRun.status === 0, lockstepOutput: `${versionRun.stderr ?? ''}${versionRun.stdout ?? ''}` })));
 
-  const releaseRun = spawnJson('scripts/release-check.mjs', ['--json']);
+  const recordOption = options.reviewRecord ? path.resolve(options.reviewRecord) : undefined;
+  const releaseRun = spawnJson('scripts/release-check.mjs', recordOption ? ['--json', '--review-record', recordOption] : ['--json']);
   const notesFile = path.join(root, 'docs/releases', `${targetVersion}.md`);
   const acceptanceFile = path.join(root, 'docs/acceptance', `${targetVersion}.md`);
   const textReady = file => { try {
@@ -281,7 +282,8 @@ export function collectReadiness(targetVersion = DEFAULT_TARGET_VERSION, options
     })));
   }
 
-  const matrixRun = spawnJson('scripts/acceptance-status.mjs', ['--json']);
+  const matrixRun = spawnJson('scripts/acceptance-status.mjs', recordOption ?
+    ['--json', '--record', recordOption, '--require-current-document'] : ['--json']);
   const matrixClass = classifyAcceptanceReport(matrixRun.error ? null : matrixRun.value);
   checks.push(check('acceptance-matrix', matrixClass.acceptance));
   checks.push(check('host-device-matrix', matrixClass.hostDevice));
@@ -298,16 +300,14 @@ export function collectReadiness(targetVersion = DEFAULT_TARGET_VERSION, options
   const ciDir = path.resolve(options.ciEvidence ?? path.join(root, '.ci/evidence'));
   checks.push(check('ci-receipts', assessCiReceipts({ receipts: readCiEvidence(ciDir), currentSource: source, head })));
 
-  const recordOption = options.reviewRecord ? path.resolve(options.reviewRecord) : undefined;
   const canonicalRecord = path.join(root, 'build/independent-review/current/reviewer-record.json');
   const recordPath = recordOption ?? (fs.existsSync(canonicalRecord) ? canonicalRecord : undefined);
   if (!recordPath) checks.push(check('independent-review', classifyIndependent({ recordPath: undefined })));
   else if (!fs.existsSync(recordPath)) checks.push(check('independent-review', classifyIndependent({
     recordPath, recordExists: false })));
   else {
-    const recordRun = spawnJson('scripts/acceptance-status.mjs', ['--json', '--record', recordPath], { timeout: 120000 });
     checks.push(check('independent-review', classifyIndependent({ recordPath,
-      recordExists: true, report: recordRun.error ? null : recordRun.value, error: recordRun.error })));
+      recordExists: true, report: matrixRun.error ? null : matrixRun.value, error: matrixRun.error })));
   }
 
   const overall = overallStatus(checks);

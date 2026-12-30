@@ -14,6 +14,10 @@ const root = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
 const writeReceipt = args.includes('--write-receipt');
 const json = args.includes('--json');
+const reviewAt = args.indexOf('--review-record');
+const reviewFile = reviewAt < 0 ? undefined : args[reviewAt + 1];
+if (reviewAt >= 0 && (!reviewFile?.trim() || reviewFile.startsWith('--') || writeReceipt ||
+    args.lastIndexOf('--review-record') !== reviewAt)) throw Error('RELEASE_ARGUMENT: --review-record 需要一个复核记录路径，仅用于发行检查');
 const errors = [];
 const check = (condition, code) => { if (!condition) errors.push(code); };
 const text = value => typeof value === 'string' && !!value.trim();
@@ -226,7 +230,8 @@ if (!writeReceipt) {
     }
   } catch { errors.push('MATRIX_MISSING'); }
   try {
-    const status = execFileSync(process.execPath, [path.join(root, 'scripts/acceptance-status.mjs')], {
+    const status = execFileSync(process.execPath, [path.join(root, 'scripts/acceptance-status.mjs'),
+      ...(reviewFile ? ['--record', path.resolve(reviewFile), '--require-current-document'] : [])], {
       cwd: root, encoding: 'utf8', timeout: 300000, maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe']
     });
     // --json 时 stdout 只保留机器可读 JSON，诊断状态改走 stderr。

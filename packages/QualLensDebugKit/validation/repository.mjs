@@ -144,6 +144,18 @@ test('AtomGit release dry-run plans a frozen receipt, tag and four artifacts wit
     assert.deepEqual(names, expected.sort());
   }
 });
+test('发行准备拒绝缺少值、放错阶段或拼错的复核参数', () => {
+  const invoke = args => spawnSync(process.execPath, ['scripts/release-all.mjs', ...args], { encoding: 'utf8' });
+  for (const args of [['--review-record'], ['--review-record', 'review.json'], ['--review-recod', 'review.json'], ['--version']]) {
+    const result = invoke(args);
+    assert.notEqual(result.status, 0, `应报告参数错误：${args.join(' ')}`);
+    assert.match(result.stderr, /RELEASE_ARGUMENT/);
+  }
+  const help = invoke(['--help']);
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /--prepare[^\n]*--review-record/);
+});
+
 test('clean preserves new documentation; repository check rejects broken and escaping local links', async () => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-repository-'));
   try {

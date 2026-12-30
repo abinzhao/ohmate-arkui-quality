@@ -352,7 +352,8 @@ if (path.basename(process.argv[1] ?? '') === 'acceptance-status.mjs' && path.res
   report.exits.independentRealProject = report.independent.status;
   report.topic4 = inspectTopic4(report, manifest);
   if (report.matrixValid && report.topic4.status === 'passed') report.exits.overall = 'passed';
-  if (!process.argv.includes('--write') && !process.argv.includes('--record') && !matrixDocumentCurrent(root, report)) {
+  if (!process.argv.includes('--write') && (recordIndex < 0 || process.argv.includes('--require-current-document')) &&
+    !matrixDocumentCurrent(root, report)) {
     report.errors.push('SAVED_MATRIX_STALE_OR_MISSING'); report.matrixValid = false; report.exits.capabilityMatrix = 'failed';
   }
   if (process.argv.includes('--write')) fs.writeFileSync(path.join(root, 'docs/acceptance/STATUS.md'), renderMatrix(report));
