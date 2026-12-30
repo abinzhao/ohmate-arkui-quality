@@ -35,5 +35,7 @@ export function assertPreparedRelease(root, version, notesFile) {
     receipt.readiness !== 'ready' || receipt.notes !== releaseNotes(version)) throw Error('RELEASE_PREPARATION_REQUIRED');
   const current = releaseCandidate(root, version);
   if (JSON.stringify(receipt.candidate) !== JSON.stringify(current)) throw Error('RELEASE_PREPARATION_STALE');
-  return receipt;
+  const notes = readLocal(root, receipt.notes);
+  if (sha256(notes) !== current.files[receipt.notes]) throw Error('RELEASE_PREPARATION_STALE');
+  return { ...receipt, publicBody: notes.toString('utf8') };
 }

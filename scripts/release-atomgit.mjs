@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import os from 'node:os';
 import { first, loadLocalConfig } from './local-config.mjs';
-import { assertPreparedRelease, releaseNotes } from './release-preparation.mjs';
+import { assertPreparedRelease } from './release-preparation.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
@@ -144,18 +144,6 @@ async function release() {
     throw error;
   }
 }
-async function body(files) {
-  const notesFile = value('notes-file') ?? (apply ? releaseNotes(version) : undefined);
-  const bytes = notesFile ? await fs.readFile(path.resolve(notesFile)) : Buffer.alloc(0);
-  if (preparation && sha256(bytes) !== preparation.candidate.files[releaseNotes(version)])
-    throw Error('RELEASE_PREPARATION_STALE');
-  const notes = bytes.toString('utf8');
-  return `${notes ? `${notes.trim()}\n\n` : ''}## QualLens ${version}\n\n` +
-    `- 标签：${tag}\n- 提交：${commit}\n- 产物：\n` +
-    (files.length ? files.map(file => `  - ${file.name} · ${file.bytes} bytes · ${file.sha256}`).join('\n') :
-      '  - 构建后写入（当前尚未生成 dist）') + '\n';
-}
-
 const plannedIndex = await marketIndex();
 const planned = [...await artifacts(), ...(plannedIndex ? [plannedIndex] : [])];
 console.log(JSON.stringify({
@@ -188,7 +176,8 @@ const sums = await fs.readFile(path.join(root, 'dist', `quallens-${version}`, 'S
 for (const file of productFiles)
   if (!sums.includes(`${file.sha256}  ${file.name}`)) throw Error(`RELEASE_CHECKSUM: ${file.name} 与 SHA256SUMS 不一致`);
 
-const description = await body(files);
+// 产物与校验值由附件和回执承载，公开正文使用冻结的原文。
+const description = preparation.publicBody;
 const known = await tags();
 const existingTag = known.find(item => item.name === tag);
 if (existingTag) {

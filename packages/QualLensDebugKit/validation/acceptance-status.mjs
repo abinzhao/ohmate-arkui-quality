@@ -275,10 +275,12 @@ test('only a configured external Ed25519 public key authenticates a full review 
 test('apply needs a passed preparation for the same commit, exact bytes and clean tree', () => withRoot(root => {
   const git = (...args) => execFileSync('git', args, { cwd: root, stdio: 'ignore' });
   const files = ['package.json', 'docs/releases/1.2.3.md', 'docs/acceptance/DISTRIBUTION.json'];
+  const publicBody = '### 问题修复\n\n- 修复切换窗口后取错诊断证据的问题。\n';
   fs.mkdirSync(path.join(root, 'docs/releases'), { recursive: true });
   fs.mkdirSync(path.join(root, 'docs/acceptance'), { recursive: true });
   fs.writeFileSync(path.join(root, files[0]), '{"version":"1.2.3"}');
-  for (const file of files.slice(1)) fs.writeFileSync(path.join(root, file), 'fixture');
+  fs.writeFileSync(path.join(root, files[1]), publicBody);
+  fs.writeFileSync(path.join(root, files[2]), 'fixture');
   fs.writeFileSync(path.join(root, '.gitignore'), '/build/\n/dist/\n');
   git('init');
   git('add', '.');
@@ -297,7 +299,9 @@ test('apply needs a passed preparation for the same commit, exact bytes and clea
   fs.writeFileSync(file, JSON.stringify({ ...receipt, readiness: 'pending' }));
   assert.throws(() => release.assertPreparedRelease(root, '1.2.3'), /PREPARATION_REQUIRED/);
   fs.writeFileSync(file, JSON.stringify(receipt));
-  assert.equal(release.assertPreparedRelease(root, '1.2.3').candidate.commit, candidate.commit);
+  const prepared = release.assertPreparedRelease(root, '1.2.3');
+  assert.equal(prepared.candidate.commit, candidate.commit);
+  assert.equal(prepared.publicBody, publicBody, '公开发行正文应保留冻结 Markdown 的原文');
   fs.appendFileSync(path.join(dir, 'quallens-debug-kit-1.2.3.har'), 'changed');
   assert.throws(() => release.assertPreparedRelease(root, '1.2.3'), /PREPARATION_STALE/);
   fs.appendFileSync(path.join(root, files[1]), 'changed');
