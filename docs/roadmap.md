@@ -4,7 +4,7 @@
 
 ## 现在
 
-当前正式版为 [0.8.8](releases/0.8.8.md)。IDE 工作台、CLI、Debug Kit HAR 和 DSH 插件继续独立使用。下载和渠道状态见[安装指南](user/README.md#安装四个产物)，本版验证范围见 [0.8.8 验收记录](acceptance/0.8.8.md)。旧版结论按[历史验收索引](acceptance/README.md#历史验收)追溯。
+当前候选版本为 0.8.9-rc.1。IDE 工作台、CLI、Debug Kit HAR 和 DSH 插件继续独立使用。下载和渠道状态见[安装指南](user/README.md#安装四个产物)，本版验证范围见 [0.8.9-rc.1 验收记录](acceptance/0.8.9-rc.1.md)。
 
 ## 进行中
 
@@ -15,7 +15,7 @@
 3. **平台审核可见性**：跟踪 0.8.8 在 OHPM 和 IDE 市场的审核及公开可见性。
 4. **Windows 与 DevEco 262+**：Windows 逻辑查验已有，实机待补；插件已声明 262 兼容，缺少真实宿主验证。
 5. **现场证据补齐**：可归因功耗读数、FD 申请栈与服务卡片系统渲染仍受环境限制。
-6. **知识库内存**：检索索引已改为列式存储，整包语料仍随进程常驻；[0.8.0 迭代快照](https://atomgit.com/qq_44924880/ohmate-arkui-quality/blob/v0.8.0/docs/internals/iteration-0.8.0.md)记录了增量 RSS 的历史预算。
+6. **知识库内存**：检索索引已改为列式存储，整包语料仍随进程常驻。
 
 ## 已完成
 

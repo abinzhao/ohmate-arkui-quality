@@ -1,6 +1,6 @@
 # QualLens CLI 使用指南
 
-0.8.9 使用 `npm install --global --ignore-scripts ./quallens-cli-0.8.9.tgz` 安装。在工程根执行 `quallens status` 查看 Debug Kit 的 API、设备范围与替代方式。以下 npm 稳定渠道示例使用 0.8.8。
+0.8.9-rc.1 使用 `npm install --global --ignore-scripts ./quallens-cli-0.8.9-rc.1.tgz` 安装。在工程根执行 `quallens status` 查看 Debug Kit 的 API、设备范围与替代方式。以下 npm 稳定渠道示例使用 0.8.8。
 
 ## 目录
 
@@ -154,7 +154,7 @@ quallens ci --project "/path/to/project" --baseline
 ```
 
 - `baseline write` 用本轮工程扫描结果生成 `.quallens/baseline.json`；`--file` 可指定工程内其它路径，`--expires` 设置统一到期时间，`--reason` 记录确认理由。
-- 0.8.9 的 `/2` 基线对源码发现加入组件、方法和表达式锚点，移动同一语句仍能命中。旧 `/1` 基线的多实例匹配会保留在结果里，计入 `needsReview`。运行 `quallens baseline write --dry-run --format json` 可预览重建条目，再按需写入。
+- 0.8.9-rc.1 的 `/2` 基线对源码发现加入组件、方法和表达式锚点，移动同一语句仍能命中。旧 `/1` 基线的多实例匹配会保留在结果里，计入 `needsReview`。运行 `quallens baseline write --dry-run --format json` 可预览重建条目，再按需写入。
 - `scan --baseline` 与 `ci --baseline` 在结果中返回 `baseline` 汇总（抑制、新增、过期、失效）；被抑制的条目不会让报告显得“更干净”。
 - 条目到期后自动失效，对应问题重新出现；`baseline write` 会修剪已消失的条目，并保留已有条目的理由与到期时间。
 - 基线绑定工程身份；复制或切换工程后需要重新生成。基线缺失、损坏或版本不符时命令明确失败，不会退化成全量发现。

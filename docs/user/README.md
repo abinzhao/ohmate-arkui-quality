@@ -1,8 +1,8 @@
 # QualLens 质镜 用户文档
 
-0.8.9 使用带完整版本号的离线附件。下载或拷贝同一套四件套后，运行 `shasum -a 256 -c SHA256SUMS` 再安装；本轮变化及验证范围见[发行说明](../releases/0.8.9.md)与[验收记录](../acceptance/0.8.9.md)。
+0.8.9-rc.1 使用带完整版本号的离线附件。下载或拷贝同一套四件套后，运行 `shasum -a 256 -c SHA256SUMS` 再安装；本轮变化及验证范围见[发行说明](../releases/0.8.9-rc.1.md)与[验收记录](../acceptance/0.8.9-rc.1.md)。
 
-QualLens（质镜）面向 HarmonyOS 开发者提供四个产物。0.8.8 的功能与兼容边界见[发行说明](../releases/0.8.8.md)和[验收记录](../acceptance/0.8.8.md)。
+QualLens（质镜）面向 HarmonyOS 开发者提供四个产物。本候选的功能与兼容边界见[0.8.9-rc.1 发行说明](../releases/0.8.9-rc.1.md)和[候选验收记录](../acceptance/0.8.9-rc.1.md)。
 
 | 产物 | 适用场景 | 文档 |
 |---|---|---|

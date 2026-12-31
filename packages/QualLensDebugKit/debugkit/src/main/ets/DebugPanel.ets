@@ -611,7 +611,7 @@ export struct DebugPanel {
           if (this.model.extensionList.length) { GridCol() { this.extensionGroup() } }
         }.width('100%').alignItems(ItemAlign.Start)
       }.padding(this.metrics().pagePadding).width('100%').alignItems(HorizontalAlign.Start)
-    }.width('100%').height('100%').scrollBar(BarState.Auto).id('quallens.home')
+    }.width('100%').height('100%').align(Alignment.TopStart).scrollBar(BarState.Auto).id('quallens.home')
   }
   @Builder
   private overviewInfoRow(row: DeviceInfoItem) {

@@ -16,7 +16,7 @@
 
 | 文档 | 读者 | 内容 |
 |---|---|---|
-| [用户文档总览](user/README.md) | 最终用户 | 0.8.8 正式版安装、各渠道状态与发行文件校验 |
+| [用户文档总览](user/README.md) | 最终用户 | 安装、各渠道状态与发行文件校验 |
 | [IDE 插件](user/ide-plugin.md) | DevEco 用户 | 安装、首页七个任务、检查、故障、设计、设置与限制 |
 | [CLI](user/cli.md) | 终端与 CI 用户 | 环境、命令组、审批、配置、故障排查 |
 | [Debug Kit HAR](user/debug-kit-har.md) | HarmonyOS 应用开发者 | 接入、初始化、生产排除与面板能力 |
@@ -44,10 +44,7 @@
 | 文档 | 内容 |
 |---|---|
 | [当前验收出口](acceptance/README.md) | 验收出口、命令与真实工程观察 |
-| [0.8.8 发行说明](releases/0.8.8.md) · [验收记录](acceptance/0.8.8.md) | 本版交付的功能、修复和对应的验证范围 |
-| [0.8.7 验收记录](acceptance/0.8.7.md) | 上一正式版的分发与验收记录 |
-| [0.8.7 发行说明](releases/0.8.7.md) | 上一正式版的产品变更 |
-| [历史验收索引](acceptance/README.md#历史验收) | 旧版本与候选的证据只适用于对应源码和产物 |
+| [0.8.9-rc.1 发行说明](releases/0.8.9-rc.1.md) · [验收记录](acceptance/0.8.9-rc.1.md) | 本版交付的功能、修复和对应的验证范围 |
 | [能力矩阵](acceptance/STATUS.md) | 每项能力的逻辑、宿主与设备状态 |
 | [课题 4 标准与证据](acceptance/TOPIC-4.md) | 五条验收标准、复算命令与证据边界 |
 | [通用回归与 API26 SDK 回归](ci.md) | AtomGit/GitHub 作业分线、跳过记录与发行物身份门禁 |
@@ -61,7 +58,7 @@
 | [数据处理声明](legal/DATA-PROCESSING.md) | 处理活动、角色、跨境与保留 |
 | [模型许可](legal/MODEL-LICENSE.md) | 模型不打包、调用边界与许可责任 |
 | [第三方许可](../THIRD_PARTY_NOTICES.md) | 依赖、知识语料、重型工具与待确认项 |
-| [发行说明](legal/RELEASE-NOTES.md) | 发行物、变更与已知限制 |
+| [发行说明](legal/RELEASE-NOTES.md) | 当前发行范围、许可与已知限制 |
 | [变更记录](../CHANGELOG.md) | 本版变更明细 |
 | [安全策略](../SECURITY.md) | 支持范围、报告方式与安全边界 |
 
@@ -70,8 +67,6 @@
 | 文档 | 内容 |
 |---|---|
 | [路线图](roadmap.md) | 方向、进行中事项与明确不做的范围 |
-| [0.8.2 迭代对账](internals/iteration-0.8.2.md) | 审查 35 项逐条状态、正式发行必需项和验收顺序 |
-| [里程碑与历史版本](internals/milestones.md) | 当前版本、验收缺口与历史资料入口 |
 | [产品设计](internals/product-design.md) | 产品目标、本期边界与主路径 |
 | [技术方案](internals/technical-design.md) | 实现约束与模块设计 |
 
@@ -86,6 +81,6 @@
 ## 维护约定
 
 - `_generated/facts.md` 由 `pnpm docs:facts` 生成，不手工编辑；`pnpm check` 会校验它是否过期。
-- 面向用户的操作说明放在 `user/`，架构与实现说明放在本目录，内部评审与迭代报告放在 `acceptance/` 与 `internals/`。
+- 面向用户的操作说明放在 `user/`，架构与实现说明放在本目录，验收与性能证据放在 `acceptance/` 与 `internals/`。
 - 原始验收样本、日志、截图、采样包与临时脚本不随仓库保留；正式文档只记录脱敏结论、验证命令与摘要。确需保留的复算入口清单和少量门禁输入按要求登记在 `internals/`。
 - 新增文档后同步更新本索引，并运行 `pnpm check` 验证链接。

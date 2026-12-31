@@ -5,49 +5,49 @@
     "sourceSha256": "3825b726bf83d55ec7faa728919456c4a8a388af58427e87dfeda3afaea54408",
     "artifacts": {
       "plugin": {
-        "path": "../../dist/quallens-0.8.8/quallens-deveco-plugin-0.8.8.zip",
+        "path": "../../build/refresh-perf-0.8.9/perf/subjects/baseline/quallens-deveco-plugin-0.8.8.zip",
         "sha256": "e90571b603080b15bb299b45ceabc08b77815de638de6ffc6ae31e38d8d363a2"
       },
       "core": {
-        "path": "../../build/refresh-perf-0.8.9-rc.1/perf/subjects/baseline/core.mjs",
+        "path": "../../build/refresh-perf-0.8.9/perf/subjects/baseline/core.mjs",
         "sha256": "0c257b55561f52df3dc7920615969b7d9a061600dc7cfcc17a9c80c84ff27bff"
       },
       "nodeBenchmark": {
-        "path": "../../build/refresh-perf-0.8.9-rc.1/perf/subjects/baseline/node.mjs",
+        "path": "../../build/refresh-perf-0.8.9/perf/subjects/baseline/node.mjs",
         "sha256": "3bd1ca1950aa3ca9feb0271625caae25dcd19817b94d783b9541e9138e0f0a22"
       },
       "knowledge": {
-        "path": "../../build/refresh-perf-0.8.9-rc.1/perf/subjects/baseline/knowledge.json.gz",
+        "path": "../../build/refresh-perf-0.8.9/perf/subjects/baseline/knowledge.json.gz",
         "sha256": "4dbf903cb42d378d89c4581eaa1c47f5ee07abfb880763fb7d278ce6a7f6045c"
       },
       "hvigor": {
-        "path": "../../build/refresh-perf-0.8.9-rc.1/perf/subjects/baseline/hvigor-plugin.cjs",
-        "sha256": "2e77e126f7d683408e931e6f37b1e531fe3a9a49685f28b71ea364d6e111eac6"
+        "path": "../../build/refresh-perf-0.8.9/perf/subjects/baseline/hvigor-plugin.cjs",
+        "sha256": "274d95a1e7e3e448321f943e1ca56d36237fc1160648cb91b59e1f850743c24d"
       }
     }
   },
   "candidate": {
     "version": "0.8.9-rc.1",
-    "sourceSha256": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
+    "sourceSha256": "d23f95822db4d5a361488069b51a25daced3e1487a32b7e444ea43fc4689386e",
     "artifacts": {
       "plugin": {
-        "path": "../../dist/quallens-0.8.9-rc.1/quallens-deveco-plugin-0.8.9-rc.1.zip",
-        "sha256": "f78b0274cea4ac4498622d79bd025e991c6421697afbba0284210f4c5a4a51f1"
+        "path": "../../build/refresh-perf-0.8.9/perf/subjects/candidate/quallens-deveco-plugin-0.8.9-rc.1.zip",
+        "sha256": "dc7fbb63a443967efbbfa24bb1d39ea61f2ba1d178f0c4ac25b4238d9f619508"
       },
       "core": {
-        "path": "../../build/refresh-perf-0.8.9-rc.1/perf/subjects/candidate/core.mjs",
+        "path": "../../build/refresh-perf-0.8.9/perf/subjects/candidate/core.mjs",
         "sha256": "1585b83f78755fb97d53b3d200c9eed4250f3ea11ba4b86d69b5358cf3f95c55"
       },
       "nodeBenchmark": {
-        "path": "../../build/refresh-perf-0.8.9-rc.1/perf/subjects/candidate/node.mjs",
+        "path": "../../build/refresh-perf-0.8.9/perf/subjects/candidate/node.mjs",
         "sha256": "03a39efc6ae5834503d872f399bb53fe92c0e50a145e5fdd139a62c10b40cc41"
       },
       "knowledge": {
-        "path": "../../build/refresh-perf-0.8.9-rc.1/perf/subjects/candidate/knowledge.json.gz",
+        "path": "../../build/refresh-perf-0.8.9/perf/subjects/candidate/knowledge.json.gz",
         "sha256": "4dbf903cb42d378d89c4581eaa1c47f5ee07abfb880763fb7d278ce6a7f6045c"
       },
       "hvigor": {
-        "path": "../../build/refresh-perf-0.8.9-rc.1/perf/subjects/candidate/hvigor-plugin.cjs",
+        "path": "../../build/refresh-perf-0.8.9/perf/subjects/candidate/hvigor-plugin.cjs",
         "sha256": "c4b127647c9638bac3a497459794b05f2f794c2ddaf6fdbaedf544d1bd84864a"
       }
     }
@@ -62,56 +62,56 @@
   ],
   "reports": {
     "startup": {
-      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/startup.json",
-      "sha256": "5558aa9389060db957184dc7e7c904b657ddf1b3b59abd856c8ac9e386931a8b"
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/startup.json",
+      "sha256": "09def36ac8dd8532baa801f4afc3d2037b5615b1e69111c7e35f028c23311d2a"
     },
     "scan-pressure": {
-      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/scan-pressure.json",
-      "sha256": "b3ec42a2a44d5b51a43d2c17fa17759de84ef2f28a2c6a619ab2f1ec9018585f"
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/scan-pressure.json",
+      "sha256": "4fdfb787a960307458253853f43d256a9ff40e361b0dc29702592d4e03ab6563"
     },
     "knowledge": {
-      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/knowledge.json",
-      "sha256": "de4c368f2f2a3052fc239f454cb3a6028712973425bf55684121d66663523577"
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/knowledge.json",
+      "sha256": "e09c2d01d95bc6e56d5077f189dfac7f8694e6c525aeed819a4f6e4d4f9f4065"
     },
     "singleCold": {
-      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/singleCold.json",
-      "sha256": "3ba0170467b9950157253c919a4f8d34b360bd3f559f92145e426059ceb7cb77"
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/singleCold.json",
+      "sha256": "b09648d7a085297d8519cbb18e9d99fcb3ce9fdef52c43a59f37cb4954d0ea30"
     },
     "singleWarm": {
-      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/singleWarm.json",
-      "sha256": "b69db3ad77e6b777cc15649f9fcc46333686480face234f4242572c57e4e7982"
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/singleWarm.json",
+      "sha256": "ed43fea05cd350298f84f782fdce0d1105a79f472f1c957465e2e5d6462ba2ee"
     },
     "incremental": {
-      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/incremental.json",
-      "sha256": "dd6cd635bee38ec7843c2f9e23c3a77001594ea557da515f2717fece4906742b"
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/incremental.json",
+      "sha256": "279421e3e2ed70d1ec9444f016c21ef875471fe2721cad8d2716c42ee3e4b4e7"
     },
     "fullCoverage": {
-      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/fullCoverage.json",
-      "sha256": "841aa94958b2a43b12c999aea07b8811762c2202f1cbaf3d84fa7b9c1fde67a7"
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/fullCoverage.json",
+      "sha256": "e824aa7160bb28f071a5bfd4cf1653680a0d88eff1b4d687a93b7fd4c04ab81f"
     },
     "snapshot": {
-      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/snapshot.json",
-      "sha256": "874b4c97431cfa8d757e95d9635fd0f9697e429b9983d77649b7ff780c23fe0f"
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/snapshot.json",
+      "sha256": "b86b2ba5ce5ab2cc71d3911206c4be6abf2de0e57a73998f438037e85ef77ce1"
     },
     "sourceLimits": {
-      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/sourceLimits.json",
-      "sha256": "740120961d166d813984c53788966079536e918f2439444184ee980235c0576a"
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/sourceLimits.json",
+      "sha256": "13572ed04dfa816e69fa284074c09d0a682e594d4d5c0fa62d88b3c27d86bf08"
     },
     "agent": {
-      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/agent.json",
-      "sha256": "eed9ec03aaca6a9dcd26a88a6d787ef104087bb9c10d412c3312486b9d5b5b5e"
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/agent.json",
+      "sha256": "c300129c4dad5e40066271e5d6bb0537745c1bff8c9d1b3d0903334f0e5df58a"
     },
     "hvigor": {
-      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/hvigor.json",
-      "sha256": "eff220e9a19273b464f9938be40baffeee179826b2fbff01f26be58c6ff2585a"
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/hvigor.json",
+      "sha256": "9c66918c467d65034d701e0feea554db7f943506fa03d14badef1e619bcf0fec"
     },
     "hostReport": {
-      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/hostReport.json",
-      "sha256": "f5fcc04a81515ccf9036061d957e2a9dd87642e09d3b9cee8860ead008797d19"
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/hostReport.json",
+      "sha256": "b647c572779366959c371bd078c905d1536b5df22557659a77c129de1661054c"
     }
   },
   "companionOrder": {
-    "path": "../../build/refresh-perf-0.8.9-rc.1/perf/reverse/manifest.json",
-    "sha256": "30381f1715c5b0f6d620ff948a53c922e6dea7772b38b762fbb588f76954e2f6"
+    "path": "../../build/refresh-perf-0.8.9/perf/reverse/manifest.json",
+    "sha256": "d1e6d3847258ef1bdf9d51c02bedf2c415b84f2e09ab56597f0dd487064e428e"
   }
 }

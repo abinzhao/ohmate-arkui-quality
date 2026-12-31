@@ -1,6 +1,6 @@
 # QualLens 质镜
 
-![version](https://img.shields.io/static/v1?label=version&message=0.8.9&color=2f6feb)
+![version](https://img.shields.io/static/v1?label=version&message=0.8.9-rc.1&color=2f6feb)
 ![license](https://img.shields.io/badge/license-Apache--2.0-2f6feb)
 ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
 ![node](https://img.shields.io/badge/node-%E2%89%A5%2022-3c873a)
@@ -11,7 +11,7 @@
 
 [用户文档](docs/user/README.md) · [快速开始](docs/quickstart.md) · [设计理念](docs/design.md) · [架构说明](docs/architecture.md) · [English](README.en.md)
 
-0.8.9 开发候选改进扫描基线、设备能力探测、DSH 离线检查与 DevEco Code 互操作。见[发行说明](docs/releases/0.8.9.md)和[验收范围](docs/acceptance/0.8.9.md)。
+0.8.9-rc.1 开发候选改进扫描基线、设备能力探测、DSH 离线检查与 DevEco Code 互操作。见[发行说明](docs/releases/0.8.9-rc.1.md)和[验收范围](docs/acceptance/0.8.9-rc.1.md)。
 
 ## 它解决什么问题
 
@@ -45,15 +45,15 @@ shasum -a 256 -c SHA256SUMS
 ### IDE 插件
 
 1. 在 DevEco Studio 打开 **Settings → Plugins → Install Plugin from Disk**。
-2. 选择 `quallens-deveco-plugin-0.8.9.zip`，重启 DevEco Studio。
+2. 选择 `quallens-deveco-plugin-0.8.9-rc.1.zip`，重启 DevEco Studio。
 3. 打开 HarmonyOS 工程，在右侧或底部找到 **QualLens** 工具窗口。
 
-在 [JetBrains Marketplace Stable](https://plugins.jetbrains.com/plugin/36714) 查看版本；本地测试 0.8.9 时使用候选 ZIP。详见 [IDE 插件使用指南](docs/user/ide-plugin.md)。
+在 [JetBrains Marketplace Stable](https://plugins.jetbrains.com/plugin/36714) 查看版本；本地测试 0.8.9-rc.1 时使用候选 ZIP。详见 [IDE 插件使用指南](docs/user/ide-plugin.md)。
 
 ### CLI
 
 ```sh
-npm install --global --ignore-scripts ./quallens-cli-0.8.9.tgz
+npm install --global --ignore-scripts ./quallens-cli-0.8.9-rc.1.tgz
 quallens --version
 ```
 
@@ -66,7 +66,7 @@ quallens --version
 ```json5
 {
   "dependencies": {
-    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.8.9.har"
+    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.8.9-rc.1.har"
   }
 }
 ```
@@ -78,7 +78,7 @@ quallens --version
 在 DSH Desktop 的 **插件 → 添加插件** 中可按包名 `@quallens/dsh-plugin` 安装正式渠道版本。离线安装使用同版本 TGZ：
 
 ```sh
-dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.9.tgz
+dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.9-rc.1.tgz
 ```
 
 按关键词浏览时，在 **插件 → 发现 → 索引源** 添加 `https://api.atomgit.com/api/v5/repos/qq_44924880/ohmate-arkui-quality/raw/docs/dsh-market-index.json?ref=master`。详见 [DSH 插件说明](docs/user/dsh-plugin.md)。
@@ -141,7 +141,7 @@ IDE 插件、Debug Kit 与 DSH 插件的安装步骤见[安装](#安装)。Debug
 |---|---|
 | IDE 插件 | DevEco Studio 261.\* |
 | CLI | Node.js 22+；macOS、Linux、Windows（Windows 逻辑查验通过，实机待补） |
-| Debug Kit | HarmonyOS 6.0.0（API20）及以上，推荐 API26 工具链；[本版验收范围](docs/acceptance/0.8.9.md) |
+| Debug Kit | HarmonyOS 6.0.0（API20）及以上，推荐 API26 工具链；[本版验收范围](docs/acceptance/0.8.9-rc.1.md) |
 | 设备能力 | 设备或模拟器；缺少依赖时返回不完整结果，不伪造发现 |
 | 模型 | 可选；扫描、检索与故障事实分析不需要模型 |
 
@@ -159,7 +159,7 @@ IDE 插件、Debug Kit 与 DSH 插件的安装步骤见[安装](#安装)。Debug
 | [设计理念](docs/design.md) · [架构说明](docs/architecture.md) | 取舍、边界、模块职责与数据流 |
 | [能力矩阵](docs/acceptance/STATUS.md) | 每项能力的逻辑、宿主与设备状态 |
 | [路线图](docs/roadmap.md) | 方向、进行中事项与明确不做的范围 |
-| [发行说明](docs/legal/RELEASE-NOTES.md) · [变更记录](CHANGELOG.md) | 版本内容与变更 |
+| [发行说明](docs/releases/0.8.9-rc.1.md) · [变更记录](CHANGELOG.md) | 版本内容与变更 |
 | [性能与稳定性](docs/performance.md) | 基准协议与实测结果 |
 
 ## 课题 4 验收对照
@@ -168,11 +168,11 @@ QualLens 长期保留四项核心功能：ArkUI 性能风险静态扫描、组�
 
 | 标准 | 核对入口 |
 |---|---|
-| 质量问题发现率 ≥80% | [本版验收](docs/acceptance/0.8.9.md)、[验收出口](docs/acceptance/README.md) |
+| 质量问题发现率 ≥80% | [本版验收](docs/acceptance/0.8.9-rc.1.md)、[验收出口](docs/acceptance/README.md) |
 | 组件/方法文档与示例无编译问题 | [当前示例编译证据](docs/acceptance/TOPIC-4.md) |
 | 测试开关与 demo | [Debug Kit 与设备业务验证](docs/user/debug-kit-har.md) |
-| 故障模式 ≥50 条、根因正确率 ≥80% | [本版验收状态](docs/acceptance/0.8.9.md)、[规则复算](docs/acceptance/TOPIC-4.md) |
-| HarmonyOS 6.0.0+ | [本版设备验证范围](docs/acceptance/0.8.9.md)、[兼容性](docs/compatibility.md) |
+| 故障模式 ≥50 条、根因正确率 ≥80% | [本版验收状态](docs/acceptance/0.8.9-rc.1.md)、[规则复算](docs/acceptance/TOPIC-4.md) |
+| HarmonyOS 6.0.0+ | [本版设备验证范围](docs/acceptance/0.8.9-rc.1.md)、[兼容性](docs/compatibility.md) |
 
 证据身份和验证范围见[验收标准与证据](docs/acceptance/TOPIC-4.md)。
 

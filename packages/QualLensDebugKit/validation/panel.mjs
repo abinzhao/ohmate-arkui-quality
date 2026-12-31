@@ -1612,6 +1612,7 @@ test('QL-32 home adapts continuously to available width; caps four actions and k
   const panel = await panelSource('DebugPanel');
   const home = panel.slice(panel.indexOf('private home()'), panel.indexOf('private overview()'));
   assert.equal(home.match(/Scroll\(this.model.scroller\('home'\)\)/g)?.length, 1);
+  assert.match(home, /\.align\(Alignment\.TopStart\)\.scrollBar\(BarState\.Auto\)\.id\('quallens\.home'\)/);
   assert.match(home, /GridRow\(\{ columns: this.homeLayout.groups/);
   assert.match(home, /GridRow\(\{ columns: this.homeLayout.shortcuts/);
   assert.match(home, /width\(this.homeLayout.shortcutWidth\)/);

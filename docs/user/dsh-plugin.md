@@ -43,10 +43,10 @@ https://api.atomgit.com/api/v5/repos/qq_44924880/ohmate-arkui-quality/raw/docs/d
 离线安装时，使用同版本本地 TGZ 或[发行附件](README.md#获取发行文件)，在 DSH Desktop 的 **插件** 页面选择“从文件安装”。使用 DSH CLI 时，先打开一次桌面应用初始化 `desktop` 配置，再完全退出应用，然后在 TGZ 所在目录执行：
 
 ```sh
-dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.9.tgz
+dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.9-rc.1.tgz
 ```
 
-本地 0.8.9 四件套位于 `dist/quallens-0.8.9/`。使用公开稳定版时选择对应版本的 TGZ。
+本地 0.8.9-rc.1 四件套位于 `dist/quallens-0.8.9-rc.1/`。使用公开稳定版时选择对应版本的 TGZ。
 
 安装后重启或重载插件，在 **插件** 页面核对版本，再从侧栏打开 QualLens。插件注册了 `@quallens/dsh-plugin/service`、`/tools`、`/skill`，`quallens-client` 负责把 `./client` 提供给渲染器。DSH Desktop 0.4.0-rc.1 可从 CLI 安装本地 TGZ，但该版本的 Desktop 配置由应用管理，`dsh --profile desktop --dump-config` 会拒绝读取；用桌面界面核对是否加载。
 
