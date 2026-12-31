@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-12-03T09:15:29.901Z",
+  "generatedAt": "2026-12-31T06:29:25.588Z",
   "dataset": "quallens-self-acceptance",
   "cases": 31,
   "metrics": {
     "arkui": {
-      "denominatorHash": "211a8f49ca984316527642c5601f3e829ebe78f380d5c07a91732dfce0f539a2",
+      "denominatorHash": "19085892ad1c03846be4a8afc9b7d92bf12aaecce0615cbeda3bbdf96d084adb",
       "cases": [
         {
           "id": "arkui-state",
@@ -181,12 +181,21 @@
                 "start": 595,
                 "end": 602
               }
+            },
+            {
+              "ruleId": "ARKUI-RENDER-SERIALIZATION",
+              "file": "entry/src/main/ets/acceptance/ListCase.ets",
+              "range": {
+                "file": "entry/src/main/ets/acceptance/ListCase.ets",
+                "start": 844,
+                "end": 864
+              }
             }
           ],
           "task": "scan",
           "expected": 6,
           "detected": 6,
-          "falsePositives": 4
+          "falsePositives": 5
         },
         {
           "id": "arkui-lifecycle",
@@ -680,7 +689,7 @@
           "ruleId": "ARKUI-RENDER-SERIALIZATION",
           "expected": 1,
           "matched": 1,
-          "falsePositives": 0,
+          "falsePositives": 1,
           "rate": 1
         },
         {
@@ -768,10 +777,10 @@
         "total": 11,
         "expected": 33,
         "detected": 33,
-        "falsePositives": 7,
+        "falsePositives": 8,
         "falseNegatives": 0,
         "discoveryRate": 1,
-        "precision": 0.825
+        "precision": 0.8048780487804879
       },
       "crash": {
         "total": 0,
@@ -813,7 +822,7 @@
       }
     },
     "crash": {
-      "denominatorHash": "8633a9008799e5d25d3836732218528ac17223413c0056daa0e6a2b7975861fc",
+      "denominatorHash": "538f0d4acd04c19d214a057499da97eb8fefa4b1ab6d306cdeb6249921d1c2fc",
       "cases": [
         {
           "id": "crash-js-undefined-read",
@@ -1250,7 +1259,7 @@
       }
     },
     "harmony": {
-      "denominatorHash": "c1847c4ca9c61056120923f5e3ee5e1e0be9520b1c7b89c7d1e42d53afa57bc2",
+      "denominatorHash": "b4b3a577f848714a73a73fb94dbaabd25d5712d02618c6b71fc49443a2d60ed6",
       "cases": [
         {
           "id": "harmony-layout-1",
@@ -1266,7 +1275,7 @@
                 "end": 361
               },
               "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
+                "source:SDK/ets/component/common.d.ts:de0cefc812ff"
               ]
             },
             {
@@ -1279,7 +1288,7 @@
                 "end": 228
               },
               "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
+                "source:SDK/ets/component/common.d.ts:de0cefc812ff"
               ]
             }
           ],
@@ -1307,7 +1316,7 @@
                 "end": 366
               },
               "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
+                "source:SDK/ets/component/common.d.ts:de0cefc812ff"
               ]
             },
             {
@@ -1320,7 +1329,7 @@
                 "end": 228
               },
               "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
+                "source:SDK/ets/component/common.d.ts:de0cefc812ff"
               ]
             }
           ],
@@ -1348,7 +1357,7 @@
                 "end": 521
               },
               "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
+                "source:SDK/ets/component/common.d.ts:de0cefc812ff"
               ]
             },
             {
@@ -1361,7 +1370,7 @@
                 "end": 192
               },
               "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
+                "source:SDK/ets/component/common.d.ts:de0cefc812ff"
               ]
             },
             {
@@ -1374,7 +1383,7 @@
                 "end": 278
               },
               "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
+                "source:SDK/ets/component/common.d.ts:de0cefc812ff"
               ]
             }
           ],
@@ -1402,7 +1411,7 @@
                 "end": 178
               },
               "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
+                "source:SDK/ets/component/common.d.ts:de0cefc812ff"
               ]
             },
             {
@@ -1415,7 +1424,7 @@
                 "end": 278
               },
               "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
+                "source:SDK/ets/component/common.d.ts:de0cefc812ff"
               ]
             },
             {
@@ -1428,7 +1437,7 @@
                 "end": 311
               },
               "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
+                "source:SDK/ets/component/common.d.ts:de0cefc812ff"
               ]
             }
           ],
@@ -1456,7 +1465,7 @@
                 "end": 267
               },
               "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
+                "source:SDK/ets/component/common.d.ts:de0cefc812ff"
               ]
             },
             {
@@ -1469,7 +1478,7 @@
                 "end": 175
               },
               "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
+                "source:SDK/ets/component/common.d.ts:de0cefc812ff"
               ]
             }
           ],
@@ -1497,7 +1506,7 @@
                 "end": 225
               },
               "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
+                "source:SDK/ets/component/common.d.ts:de0cefc812ff"
               ]
             },
             {
@@ -1510,7 +1519,7 @@
                 "end": 340
               },
               "evidenceIds": [
-                "source:SDK/ets/component/common.d.ts:2662a40432b2"
+                "source:SDK/ets/component/common.d.ts:de0cefc812ff"
               ]
             }
           ],
@@ -1848,7 +1857,6 @@
             "eligible": false,
             "missing": [
               "NOT_INDEPENDENT",
-              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
               "REVIEWER_MISSING",
               "REVIEW_NOT_BEFORE_FREEZE"
             ],
@@ -1859,7 +1867,6 @@
             "eligible": false,
             "missing": [
               "NOT_INDEPENDENT",
-              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
               "REVIEWER_MISSING",
               "REVIEW_NOT_BEFORE_FREEZE"
             ],
@@ -1870,7 +1877,6 @@
             "eligible": false,
             "missing": [
               "NOT_INDEPENDENT",
-              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
               "REVIEWER_MISSING",
               "REVIEW_NOT_BEFORE_FREEZE"
             ],
@@ -1881,7 +1887,6 @@
             "eligible": false,
             "missing": [
               "NOT_INDEPENDENT",
-              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
               "REVIEWER_MISSING",
               "REVIEW_NOT_BEFORE_FREEZE"
             ],
@@ -1892,7 +1897,6 @@
             "eligible": false,
             "missing": [
               "NOT_INDEPENDENT",
-              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
               "REVIEWER_MISSING",
               "REVIEW_NOT_BEFORE_FREEZE"
             ],
@@ -1903,7 +1907,6 @@
             "eligible": false,
             "missing": [
               "NOT_INDEPENDENT",
-              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
               "REVIEWER_MISSING",
               "REVIEW_NOT_BEFORE_FREEZE"
             ],
@@ -1960,7 +1963,7 @@
             "limitations": []
           }
         ],
-        "denominatorHash": "211a8f49ca984316527642c5601f3e829ebe78f380d5c07a91732dfce0f539a2",
+        "denominatorHash": "19085892ad1c03846be4a8afc9b7d92bf12aaecce0615cbeda3bbdf96d084adb",
         "reviewMode": "independent",
         "independent": true,
         "limitations": [],
@@ -2114,7 +2117,7 @@
             "limitations": []
           }
         ],
-        "denominatorHash": "8633a9008799e5d25d3836732218528ac17223413c0056daa0e6a2b7975861fc",
+        "denominatorHash": "538f0d4acd04c19d214a057499da97eb8fefa4b1ab6d306cdeb6249921d1c2fc",
         "reviewMode": "independent",
         "independent": true,
         "limitations": [],
@@ -2132,7 +2135,6 @@
             "eligible": false,
             "missing": [
               "NOT_INDEPENDENT",
-              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
               "REVIEWER_MISSING",
               "REVIEW_NOT_BEFORE_FREEZE"
             ],
@@ -2143,7 +2145,6 @@
             "eligible": false,
             "missing": [
               "NOT_INDEPENDENT",
-              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
               "REVIEWER_MISSING",
               "REVIEW_NOT_BEFORE_FREEZE"
             ],
@@ -2154,7 +2155,6 @@
             "eligible": false,
             "missing": [
               "NOT_INDEPENDENT",
-              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
               "REVIEWER_MISSING",
               "REVIEW_NOT_BEFORE_FREEZE"
             ],
@@ -2165,7 +2165,6 @@
             "eligible": false,
             "missing": [
               "NOT_INDEPENDENT",
-              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
               "REVIEWER_MISSING",
               "REVIEW_NOT_BEFORE_FREEZE"
             ],
@@ -2176,7 +2175,6 @@
             "eligible": false,
             "missing": [
               "NOT_INDEPENDENT",
-              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
               "REVIEWER_MISSING",
               "REVIEW_NOT_BEFORE_FREEZE"
             ],
@@ -2187,14 +2185,13 @@
             "eligible": false,
             "missing": [
               "NOT_INDEPENDENT",
-              "KNOWLEDGE_OR_DEVELOPMENT_OVERLAP",
               "REVIEWER_MISSING",
               "REVIEW_NOT_BEFORE_FREEZE"
             ],
             "limitations": []
           }
         ],
-        "denominatorHash": "c1847c4ca9c61056120923f5e3ee5e1e0be9520b1c7b89c7d1e42d53afa57bc2",
+        "denominatorHash": "b4b3a577f848714a73a73fb94dbaabd25d5712d02618c6b71fc49443a2d60ed6",
         "reviewMode": "independent",
         "independent": true,
         "limitations": [],

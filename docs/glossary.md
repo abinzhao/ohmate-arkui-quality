@@ -45,11 +45,8 @@
 
 | 术语 | 定义 | 权威出处 |
 |---|---|---|
-| 能力矩阵 | 15 项能力的逻辑、宿主、设备与独立评测状态 | [能力矩阵](acceptance/STATUS.md) |
-| 双 80 / 双 90 | 独立评测门禁：发现与定位两组指标分别达到 80% / 90% | [验收出口](acceptance/README.md) |
+| 能力矩阵 | 15 项能力的逻辑、宿主与设备状态 | [能力矩阵](acceptance/STATUS.md) |
 | 冻结套件 | 评测前固定、之后不再调整的样本与协议 | [验收出口](acceptance/README.md) |
-| 人工真值 | 非实现作者逐例标注的正确答案 | [验收出口](acceptance/README.md) |
-| 独立复核 | 由非实现作者完成、带签署与逐例记录的复核 | [独立复核](independent-review/README.md) |
 
 ## HarmonyOS 术语
 

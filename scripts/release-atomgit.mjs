@@ -20,7 +20,7 @@ if (flag('help')) {
 
 默认只输出计划，不创建标签、不构建、不上传、不发布。
 --apply 需要真实 TTY、ATOMGIT_TOKEN 和 pnpm release:all --prepare 生成的当前候选回执；发布已冻结的产物。
-前置验证（pnpm check、release:check、release:readiness、acceptance:gate、CI/宿主/设备/性能/独立复核）已在发布准备阶段完成，发布执行阶段不再重复。平台发布默认执行；缺少平台凭据或只想发布 AtomGit Release 时使用 --no-publish。
+前置验证（pnpm check、release:check、release:readiness、acceptance:gate、CI/宿主/设备/性能）已在发布准备阶段完成，发布执行阶段不再重复。平台发布默认执行；缺少平台凭据或只想发布 AtomGit Release 时使用 --no-publish。
 平台发布默认执行；缺少平台凭据或只想发布 AtomGit Release 时使用 --no-publish。
 单独重试平台发布：pnpm publish:dist --apply。
 若源码或产物变化，重新生成发行回执与当前证据，再执行 --prepare。

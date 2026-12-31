@@ -52,7 +52,7 @@ IDE/CLI 的 Crash 链路先解析日志事实和 Freeze/JsError/NativeCrash 分�
 
 故障知识库 schema 为 `quallens.fault-rules/1.0`，版本 1.2.0。当前共 144 条：54 条直接机制、30 条信号分类、2 条故障分类、35 条静态风险和 23 条人工定位；每条含触发条件（崩溃机制规则额外列出必要字段与排除限制）、根因、定位、修复、复现步骤、影响范围、代码或日志特征、适用版本、严重级别、参考来源和样例。复现步骤与影响范围只收录官方原文明确给出的内容，空数组表示官方未提供。Hvigor 任务 `quallensFaultRules` 导出 `.quallens/reports/fault-rules.json` 与同源 `fault-rules.md`；IDE、CLI、Agent 通过 `knowledge.rules` 读取同一目录 hash。工程根 `quallens.fault-rules.json` 可追加最多 100 条 `TEAM-*` 人工定位规则，不能覆盖内置规则。
 
-`crash.analyze` 已输出结构化“复现报告”，固定包含环境、构建、会话、触发路径、预期、实际、证据、下一步八字段，并补充前置条件、步骤、置信度、采集来源、证据引用和缺失项；`reproduction` 与 `environment` 进入输入身份。CLI/Agent 新增 `crash collect`，使用固定 hdc 命令采集 faultlog、hilog、设备与构建信息，输出 `capture.json` 后再进入同一分析链路。Debug Kit 问题包新增 `context.json`，记录页面/导航栈、配置版本、最近操作和内存样本；Debug 构建可选启用 `jsLeakWatcher`，API21+ 可用 `FaultLogExtensionAbility` 延迟接收崩溃/冻屏事件。显式选择模型才运行复核，凭据不可用时保留规则结果；模型失败不得把规则备用项计为模型完成。剩余差距：知识库真实日志样例覆盖不足；API20 运行与外部人工独立复核未完成。上述差距在验收报告中逐项标记，不因实现存在而视为通过。
+`crash.analyze` 已输出结构化“复现报告”，固定包含环境、构建、会话、触发路径、预期、实际、证据、下一步八字段，并补充前置条件、步骤、置信度、采集来源、证据引用和缺失项；`reproduction` 与 `environment` 进入输入身份。CLI/Agent 新增 `crash collect`，使用固定 hdc 命令采集 faultlog、hilog、设备与构建信息，输出 `capture.json` 后再进入同一分析链路。Debug Kit 问题包新增 `context.json`，记录页面/导航栈、配置版本、最近操作和内存样本；Debug 构建可选启用 `jsLeakWatcher`，API21+ 可用 `FaultLogExtensionAbility` 延迟接收崩溃/冻屏事件。显式选择模型才运行复核，凭据不可用时保留规则结果；模型失败不得把规则备用项计为模型完成。剩余差距：知识库真实日志样例覆盖不足；API20 运行仍需按当前候选持续核验。上述差距在验收报告中逐项标记，不因实现存在而视为通过。
 
 ## 模块与依赖
 
@@ -207,7 +207,7 @@ IDE保持Factory装配、Controller编排、Panel展示的边界。首页提供�
 
 深度诊断与治理都是本期必需项，按算法正反例、共同入口、真实工程、实际宿主、真实设备分层验收。SourceMap使用真实编译映射做位置回归；Trace使用实际采集文件做格式回归；二者都不能充当独立准确率证明。
 
-评测使用冻结名单决定分母，规则/位置一对一匹配，失败、拒答、超时和缺失结果计入分母。ArkUI与Crash名单分离；HarmonyOS6.0+按API、故障类型与治理场景分层，发现和定位分别计算。独立复核必须早于冻结；开发曝光记录、知识URL/hash和上下文重叠均阻断资格。用正式集调参后，必须更换独立集，不能继续沿用“未暴露”声明。
+评测使用冻结名单决定分母，规则/位置一对一匹配，失败、拒答、超时和缺失结果计入分母。ArkUI与Crash名单分离；HarmonyOS6.0+按API、故障类型与治理场景分层，发现和定位分别计算。真值冻结必须先于计分运行；开发曝光记录、知识URL/hash和上下文重叠均阻断资格。用正式集调参后，必须更换独立集，不能继续沿用“未暴露”声明。
 
 `--self-review`在冻结真值不变的前提下生成`developer-self-review`套件：允许实现开发者作为复核人并记录`developer-review.json`，但审计结果固定`independent=false`、`officialEligible=false`，指标通过时状态为`passed-self-review`；它只关闭内部自审闭环，不能替代官方非实现作者复核。API20矩阵位于`validation/acceptance/api20/`，用多类ArkTS/ArkUI写法和崩溃日志验证解析、扫描、版本声明与场景覆盖；测试明确不启动API20设备，设备运行证据仍单独验收。
 

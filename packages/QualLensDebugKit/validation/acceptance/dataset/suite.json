@@ -3,7 +3,7 @@
   "id": "quallens-self-acceptance",
   "frozenAt": null,
   "reviewerId": "self-built-pending-review",
-  "reviewedAt": "2026-12-03T09:15:29.901Z",
+  "reviewedAt": "2026-12-31T06:29:25.588Z",
   "datasets": {
     "arkui": {
       "schemaVersion": "1.0",
@@ -81,7 +81,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/arkui-state",
             "sourceHash": "c2fde2e93b5be18d923404903a78cb089d9b0d0e4e17d935545d546020b7ea56",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -149,7 +149,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/arkui-nesting",
             "sourceHash": "91a5fb318760155aaadc4db77d215c501df32498855d948a93c56ca0c451dbca",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -239,7 +239,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/arkui-list",
             "sourceHash": "bbf9cac2b8786118b46eeae8a41e7802ffee65425ba340553c143ec5a2526a27",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -318,7 +318,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/arkui-lifecycle",
             "sourceHash": "693ef65e6054968c13126625244fc861b755688ef5741699000dc5449f1da19f",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -397,7 +397,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/arkui-resource",
             "sourceHash": "23e612d116e70ede73d4d5e677d34a79c66125a235e59745e0b2e06cd4a09a6f",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -443,7 +443,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/arkui-callbacks",
             "sourceHash": "78f75f4f87d91313019d70719c6cd2a0e9f6161d1338789fb29ebe9013b6a05b",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -479,7 +479,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/arkui-api26-container",
             "sourceHash": "36b37d86db76589b27edde5900405fc817af92010ff700ffe44aabe39c94eada",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -515,7 +515,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/arkui-api26-decorator",
             "sourceHash": "7476a36b841180e5c9a23f868e2cab614787542471fec436b830ae710d8df87a",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -550,7 +550,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/arkui-material-conflict",
             "sourceHash": "f6804333009556d85616229f89c9e2fb00f39fb52d4d1c4efa7c6a2ea5234636",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -585,7 +585,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/arkui-startup-sync",
             "sourceHash": "8e3005d7d40c652475171e5bc99a1a4c3610f7b2f58140a6e13ad6a7eb4dcf2a",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -631,7 +631,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/arkui-startup-heavy-web",
             "sourceHash": "26acb1c2bcad0385e4db2f339a82c4ee43020bc32437005536c12536c3557640",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -640,7 +640,7 @@
           }
         }
       ],
-      "denominatorHash": "211a8f49ca984316527642c5601f3e829ebe78f380d5c07a91732dfce0f539a2"
+      "denominatorHash": "19085892ad1c03846be4a8afc9b7d92bf12aaecce0615cbeda3bbdf96d084adb"
     },
     "crash": {
       "schemaVersion": "1.0",
@@ -659,7 +659,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-js-undefined-read",
             "sourceHash": "f258aba06e9e7484f225cc8110b5d932349e318502e77de19c43b47f8e1d53fd",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -679,7 +679,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-js-not-callable",
             "sourceHash": "94e2e8ee36a503c59b3723ac033c7ac3fc0b4915609acecdc01549acc242dd18",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -699,7 +699,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-js-circular-json",
             "sourceHash": "03643f1609ce663fa1973620ee9842fbc0b0fdcba031405d131394cf681a0f48",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -719,7 +719,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-js-json",
             "sourceHash": "104a5e7bcf056f27e9d1d421a4a08cc137ae4f2bd3773d2af4afcd80b6d2bee8",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -739,7 +739,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-js-import-export",
             "sourceHash": "c2203d6fbe347122b6db776b55646d9a75ce6957e0bb3c7e81537658035528ff",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -759,7 +759,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-js-stack-overflow",
             "sourceHash": "8e0a798b1e69aee545fcf5a5dfc5831f1c51482114501a2f874f3c7d90c07faf",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -779,7 +779,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-js-not-defined",
             "sourceHash": "425a5481651ca17de7d7fe19add92af466ca7f441fe258bb48eeca2194425230",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -799,7 +799,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-js-oom",
             "sourceHash": "9c91b6d59f5259ae96dc84d452b982bb92904459227ab65e1e5b3b550679287b",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -819,7 +819,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-native-null-address",
             "sourceHash": "5af9355c16e212f149b6b4a4864e9ae0df6d13ef2814af9aed59548dfbe44a5a",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -839,7 +839,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-native-heap-uaf",
             "sourceHash": "42de34dbe41af8ef81373bac01b2f3283ddf9a8611471fc3b81a381d8038abc8",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -859,7 +859,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-native-double-free",
             "sourceHash": "f38317912d9ba6adf3bfccf044aef69875e90255a5bc23c5e4f8f50cff9d7384",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -879,7 +879,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-native-vm-thread",
             "sourceHash": "b627c1a41940c5e689394529becf456be0ffe31c5fcdda2615050ce2ccfe26ea",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -899,7 +899,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-native-ill_illopc",
             "sourceHash": "b4954e491cfa6a78992520e1ffe19124dc43758b7ba367ce7f25f580a5a7af0c",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -919,7 +919,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/crash-native-segv_maperr",
             "sourceHash": "70b7db8a2fd84456b9f3cde4d4b9ad732b47f5f3bdb4e62fe46f0dcc576f5323",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -928,7 +928,7 @@
           }
         }
       ],
-      "denominatorHash": "8633a9008799e5d25d3836732218528ac17223413c0056daa0e6a2b7975861fc"
+      "denominatorHash": "538f0d4acd04c19d214a057499da97eb8fefa4b1ab6d306cdeb6249921d1c2fc"
     },
     "harmony": {
       "schemaVersion": "1.0",
@@ -983,7 +983,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/harmony-layout-1",
             "sourceHash": "9f026edc268ed005ad6f72aaa91bfa9ae44b9ffc6193aa0c0bfff067d428195c",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -1039,7 +1039,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/harmony-layout-2",
             "sourceHash": "e3f18a95852c0adbd47137dbacf35d811330f102f4a9a3587d568b16d97315bf",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -1109,7 +1109,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/harmony-state-1",
             "sourceHash": "b6778f33cb66d42f6641046f7817c29e98d4406e570cdd41fa7bd3e6fc49e29c",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -1165,7 +1165,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/harmony-state-2",
             "sourceHash": "88731ea6847943a206d62f208e8de59a56cc7b02fd4af4f4b3b19b46ae708e63",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -1221,7 +1221,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/harmony-resource-1",
             "sourceHash": "3005289ce0d034a83955a34fe971717f8829e78380c859c4361d0960d3b25488",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -1277,7 +1277,7 @@
           "provenance": {
             "url": "https://quallens.local/self-built/harmony-resource-2",
             "sourceHash": "284b43737409d15499b7b38b280d8d1730fbec5c52785cefe6a763a77104035c",
-            "acquiredAt": "2026-12-03T09:15:29.901Z",
+            "acquiredAt": "2026-12-31T06:29:25.588Z",
             "independent": false,
             "contamination": [],
             "reviewerId": "",
@@ -1286,7 +1286,7 @@
           }
         }
       ],
-      "denominatorHash": "c1847c4ca9c61056120923f5e3ee5e1e0be9520b1c7b89c7d1e42d53afa57bc2"
+      "denominatorHash": "b4b3a577f848714a73a73fb94dbaabd25d5712d02618c6b71fc49443a2d60ed6"
     }
   },
   "strata": [
@@ -1306,5 +1306,5 @@
       "minCases": 2
     }
   ],
-  "protocolHash": "5e5b8880b60dd5ae14db1892ff3c10592604e864a4a0eea9ab19ad1c52e86b0c"
+  "protocolHash": "df7267ab77adb31896824e62d57d7a481e050b8d8b4044be3aecdd9a7af533e1"
 }

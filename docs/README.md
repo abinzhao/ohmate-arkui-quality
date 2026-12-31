@@ -43,16 +43,15 @@
 
 | 文档 | 内容 |
 |---|---|
-| [当前验收出口](acceptance/README.md) | 两个 P0 出口、命令、真实工程观察与复核记录 |
+| [当前验收出口](acceptance/README.md) | 验收出口、命令与真实工程观察 |
 | [0.8.8 发行说明](releases/0.8.8.md) · [验收记录](acceptance/0.8.8.md) | 本版交付的功能、修复和对应的验证范围 |
 | [0.8.7 验收记录](acceptance/0.8.7.md) | 上一正式版的分发与验收记录 |
 | [0.8.7 发行说明](releases/0.8.7.md) | 上一正式版的产品变更 |
 | [历史验收索引](acceptance/README.md#历史验收) | 旧版本与候选的证据只适用于对应源码和产物 |
-| [能力矩阵](acceptance/STATUS.md) | 每项能力的逻辑、宿主、设备与独立评测状态 |
-| [课题 4 标准与证据](acceptance/TOPIC-4.md) | 五条验收标准、复算命令与独立真值边界 |
+| [能力矩阵](acceptance/STATUS.md) | 每项能力的逻辑、宿主与设备状态 |
+| [课题 4 标准与证据](acceptance/TOPIC-4.md) | 五条验收标准、复算命令与证据边界 |
 | [通用回归与 API26 SDK 回归](ci.md) | AtomGit/GitHub 作业分线、跳过记录与发行物身份门禁 |
 | [验收报告](internals/acceptance-report.md) | 本版评审入口与边界 |
-| [独立复核](independent-review/README.md) · [状态](independent-review/STATUS.md) | 冻结套件、复核记录与准入状态 |
 
 ## 合规与发行
 

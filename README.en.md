@@ -149,7 +149,7 @@ Static risks, Heap growth, and frame timings cannot prove a business root cause 
 | [Fact snapshot](docs/_generated/facts.md) | Single source for version, dimensions, rules, governance, and knowledge volume |
 | [Compatibility](docs/compatibility.md) · [Glossary](docs/glossary.md) | Supported environments and shared terminology |
 | [Design principles](docs/design.md) · [Architecture](docs/architecture.md) | Trade-offs, boundaries, module duties, and data flow |
-| [Capability matrix](docs/acceptance/STATUS.md) | Logic, host, device, and independent evaluation status per capability |
+| [Capability matrix](docs/acceptance/STATUS.md) | Logic, host, and device status per capability |
 | [Roadmap](docs/roadmap.md) | Direction, work in progress, and explicit non-goals |
 | [Release notes](docs/legal/RELEASE-NOTES.md) · [Changelog](CHANGELOG.md) | Version contents and changes |
 | [Performance and stability](docs/performance.md) | Benchmark protocol and measurements |

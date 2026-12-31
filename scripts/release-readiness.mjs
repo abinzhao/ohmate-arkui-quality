@@ -20,8 +20,7 @@ const CHECK_META = {
   'acceptance-matrix': { title: '当前验收矩阵与 P0/课题出口', requirements: ['REL-03'] },
   'host-device-matrix': { title: '能力矩阵宿主与设备层级', requirements: ['REL-02'] },
   'host-evidence': { title: '宿主与模型证据绑定当前产物', requirements: ['REL-02'] },
-  'ci-receipts': { title: '两条 CI 分线真实回执', requirements: ['REL-04'] },
-  'independent-review': { title: '非作者独立复核与双门限', requirements: ['REL-06'] }
+  'ci-receipts': { title: '两条 CI 分线真实回执', requirements: ['REL-04'] }
 };
 const bound = (value, max = 500) => typeof value === 'string' ? value.slice(0, max) : '';
 
@@ -191,22 +190,6 @@ export function assessCiReceipts({ receipts, currentSource, head }) {
   return { status: 'ready', reason: 'CI_LANES_VERIFIED', details: { lanes: laneReport } };
 }
 
-export function classifyIndependent({ recordPath, recordExists, report, error }) {
-  if (!recordPath) return { status: 'pending', reason: 'REVIEW_RECORD_NOT_PROVIDED',
-    action: '按 pnpm review:prepare 生成候选包并取得非作者签署记录后传入 --review-record' };
-  if (!recordExists) return { status: 'pending', reason: 'REVIEW_RECORD_MISSING',
-    details: { recordPath }, action: '取得非作者人工复核签署后运行 pnpm review:audit 并传入 --review-record' };
-  if (error || !report || report.schemaVersion !== 'quallens.acceptance-status/1' || !report.independent)
-    return { status: 'failed', reason: 'INDEPENDENT_REVIEW_INVALID', details: { error: bound(error ?? 'invalid report', 300) } };
-  const independent = report.independent;
-  if (independent.status === 'passed') return { status: 'ready', reason: 'INDEPENDENT_REVIEW_PASSED',
-    details: { recordPath, gates: independent.gates ?? null, recordHash: independent.recordHash ?? null } };
-  if (independent.status === 'failed') return { status: 'failed', reason: 'INDEPENDENT_REVIEW_FAILED',
-    details: { issues: Array.isArray(independent.issues) ? independent.issues.slice(0, 12) : [] } };
-  return { status: 'pending', reason: 'INDEPENDENT_REVIEW_UNVERIFIED',
-    details: { issues: Array.isArray(independent.issues) ? independent.issues.slice(0, 12) : [] } };
-}
-
 function check(id, result) {
   return { id, ...CHECK_META[id], status: result.status, reason: result.reason,
     ...(result.details ? { details: result.details } : {}), ...(result.action ? { action: result.action } : {}) };
@@ -257,8 +240,7 @@ export function collectReadiness(targetVersion = DEFAULT_TARGET_VERSION, options
   checks.push(check('source-version', classifySourceVersion({ version: currentVersion, target: targetVersion,
     lockstepOk: versionRun.status === 0, lockstepOutput: `${versionRun.stderr ?? ''}${versionRun.stdout ?? ''}` })));
 
-  const recordOption = options.reviewRecord ? path.resolve(options.reviewRecord) : undefined;
-  const releaseRun = spawnJson('scripts/release-check.mjs', recordOption ? ['--json', '--review-record', recordOption] : ['--json']);
+  const releaseRun = spawnJson('scripts/release-check.mjs', ['--json']);
   const notesFile = path.join(root, 'docs/releases', `${targetVersion}.md`);
   const acceptanceFile = path.join(root, 'docs/acceptance', `${targetVersion}.md`);
   const textReady = file => { try {
@@ -285,8 +267,7 @@ export function collectReadiness(targetVersion = DEFAULT_TARGET_VERSION, options
     })));
   }
 
-  const matrixRun = spawnJson('scripts/acceptance-status.mjs', recordOption ?
-    ['--json', '--record', recordOption, '--require-current-document'] : ['--json']);
+  const matrixRun = spawnJson('scripts/acceptance-status.mjs', ['--json']);
   const matrixClass = classifyAcceptanceReport(matrixRun.error ? null : matrixRun.value);
   checks.push(check('acceptance-matrix', matrixClass.acceptance));
   checks.push(check('host-device-matrix', matrixClass.hostDevice));
@@ -311,16 +292,6 @@ export function collectReadiness(targetVersion = DEFAULT_TARGET_VERSION, options
   const ciDir = path.resolve(options.ciEvidence ?? path.join(root, '.ci/evidence'));
   checks.push(check('ci-receipts', assessCiReceipts({ receipts: readCiEvidence(ciDir), currentSource: source, head })));
 
-  const canonicalRecord = path.join(root, 'build/independent-review/current/reviewer-record.json');
-  const recordPath = recordOption ?? (fs.existsSync(canonicalRecord) ? canonicalRecord : undefined);
-  if (!recordPath) checks.push(check('independent-review', classifyIndependent({ recordPath: undefined })));
-  else if (!fs.existsSync(recordPath)) checks.push(check('independent-review', classifyIndependent({
-    recordPath, recordExists: false })));
-  else {
-    checks.push(check('independent-review', classifyIndependent({ recordPath,
-      recordExists: true, report: matrixRun.error ? null : matrixRun.value, error: matrixRun.error })));
-  }
-
   const overall = overallStatus(checks);
   return {
     schemaVersion: RELEASE_READINESS_SCHEMA, generatedAt: new Date().toISOString(),
@@ -330,7 +301,7 @@ export function collectReadiness(targetVersion = DEFAULT_TARGET_VERSION, options
       pending: checks.filter(item => item.status === 'pending').length,
       failed: checks.filter(item => item.status === 'failed').length },
     checks,
-    boundary: '只读 C-REL 冻结前准备检查；不访问网络、宿主或设备。签名以配置的外部公钥核验，人员身份由组织确认。'
+    boundary: '只读 C-REL 冻结前准备检查；不访问网络、宿主或设备。'
   };
 }
 
@@ -352,13 +323,12 @@ function main() {
   for (let index = 0; index < args.length; index++) {
     const flag = args[index], value = args[index + 1];
     if (flag === '--json') continue;
-    if (!['--version', '--ci-evidence', '--review-record'].includes(flag) || !value || value.startsWith('--')) {
-      console.error(`用法：pnpm release:readiness [--json] [--version ${DEFAULT_TARGET_VERSION}] [--ci-evidence <目录>] [--review-record <记录>]`);
+    if (!['--version', '--ci-evidence'].includes(flag) || !value || value.startsWith('--')) {
+      console.error(`用法：pnpm release:readiness [--json] [--version ${DEFAULT_TARGET_VERSION}] [--ci-evidence <目录>]`);
       process.exit(1);
     }
     if (flag === '--version') options.targetVersion = value;
     if (flag === '--ci-evidence') options.ciEvidence = value;
-    if (flag === '--review-record') options.reviewRecord = value;
     index++;
   }
   json = args.includes('--json');

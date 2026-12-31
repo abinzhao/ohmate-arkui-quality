@@ -11,7 +11,7 @@ try {
   const { values, tokens } = parseArgs({ tokens: true, options: {
     help: { type: 'boolean' }, prepare: { type: 'boolean' }, apply: { type: 'boolean' },
     version: { type: 'string' }, tag: { type: 'string' }, 'notes-file': { type: 'string' },
-    'no-publish': { type: 'boolean' }, 'publish-targets': { type: 'string' }, 'review-record': { type: 'string' }
+    'no-publish': { type: 'boolean' }, 'publish-targets': { type: 'string' }
   } });
   if (tokens.filter(token => token.kind === 'option').length !== Object.keys(values).length ||
     Object.values(values).some(value => typeof value === 'string' && !value.trim())) throw Error();
@@ -20,7 +20,7 @@ try {
   throw Error('RELEASE_ARGUMENT: 参数缺少值、重复或未知，参见 --help');
 }
 if (options.help) {
-  console.log(`用法：pnpm release:all --prepare [--review-record <非作者复核记录>] [--version X.Y.Z[-rc.N]]
+  console.log(`用法：pnpm release:all --prepare [--version X.Y.Z[-rc.N]]
 或：pnpm release:all --apply [--version X.Y.Z[-rc.N]]
   [--no-publish] [--publish-targets npm,ohpm,ide,dsh-index]
 
@@ -30,7 +30,6 @@ if (options.help) {
 }
 const { apply, prepare } = options;
 if (apply && prepare) throw Error('RELEASE_MODE');
-if (options['review-record'] && !prepare) throw Error('RELEASE_ARGUMENT: --review-record 仅用于 --prepare');
 if (apply && !process.stdin.isTTY) throw Error('RELEASE_TTY: release:all --apply 需要真实终端');
 const current = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
 const version = options.version ?? current;
@@ -51,7 +50,7 @@ if (prepare) {
   fs.rmSync(file, { force: true });
   const candidate = releaseCandidate(root, version);
   run(pnpm, ['check']);
-  const readiness = collectReadiness(version, { reviewRecord: options['review-record'] });
+  const readiness = collectReadiness(version);
   if (readiness.status !== 'ready' || readiness.exitCode !== 0) {
     console.error(JSON.stringify(readiness.checks.map(({ id, status, reason }) => ({ id, status, reason })), null, 2));
     throw Error('RELEASE_PREPARATION_NOT_READY');
@@ -59,8 +58,7 @@ if (prepare) {
   if (JSON.stringify(candidate) !== JSON.stringify(releaseCandidate(root, version))) throw Error('RELEASE_CANDIDATE_CHANGED');
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify({ schemaVersion: PREPARATION_SCHEMA, status: 'ready', candidate,
-    check: 'passed', readiness: 'ready', checks: readiness.checks.map(({ id, status, reason, details }) => ({
-      id, status, reason, ...(id === 'independent-review' ? { recordHash: details.recordHash } : {}) })),
+    check: 'passed', readiness: 'ready', checks: readiness.checks.map(({ id, status, reason }) => ({ id, status, reason })),
     notes: releaseNotes(version), preparedAt: new Date().toISOString() }, null, 2) + '\n',
     { flag: 'wx' });
   console.log(JSON.stringify({ status: 'ready', receipt: path.relative(root, file), commit: candidate.commit }));

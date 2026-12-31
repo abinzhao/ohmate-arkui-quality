@@ -58,9 +58,7 @@ pnpm release:all --prepare      # 在已提交候选及四件套齐备后，运�
 pnpm release:atomgit --apply    # 真实 TTY + ATOMGIT_TOKEN；发布回执绑定的这批文件
 ```
 
-独立复核记录保存在单独的私有目录时，可执行 `pnpm release:all --prepare --review-record <复核记录路径>`。发行一致性、能力矩阵与独立复核会核对同一份记录；签署、产品身份、已保存矩阵及完整性检查均适用。执行阶段使用冻结的准备回执。
-
-准备前先构建 `dist/quallens-<version>`、生成 `release:receipt` 并提交候选、发行说明和验收材料。准备命令核验项目检查、发行一致性、课题验收、CI、宿主、设备、性能和独立复核；全部通过后写入 `build/release-prepared-<version>.json`。`release:all`、`release:atomgit` 和单独重试的 `publish:dist` 都在 `--apply` 前核对回执、提交和文件哈希。执行阶段直接发布该批文件；提交、发行说明或文件变化后须重新准备。仓库可用 `ATOMGIT_OWNER`/`ATOMGIT_REPO` 或 `--owner/--repo` 指定，默认从 AtomGit 远程地址解析。
+准备前先构建 `dist/quallens-<version>`、生成 `release:receipt` 并提交候选、发行说明和验收材料。准备命令核验项目检查、发行一致性、课题验收、CI、宿主、设备和性能；全部通过后写入 `build/release-prepared-<version>.json`。发布准备不检查独立复核，也不需要外部独立复核人。`release:all`、`release:atomgit` 和单独重试的 `publish:dist` 都在 `--apply` 前核对回执、提交和文件哈希。执行阶段直接发布该批文件；提交、发行说明或文件变化后须重新准备。仓库可用 `ATOMGIT_OWNER`/`ATOMGIT_REPO` 或 `--owner/--repo` 指定，默认从 AtomGit 远程地址解析。
 
 ## 获取发行文件
 

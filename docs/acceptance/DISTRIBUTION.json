@@ -2,7 +2,7 @@
   "schemaVersion": "quallens.distribution-source/2",
   "version": "0.8.9-rc.1",
   "productSource": {
-    "sha256": "63e310366809ae2c0e000f35826fc7f2d4630adec8275455f910b28727ea03f7",
+    "sha256": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
     "files": 2667,
     "runtime": {
       "sha256": "16b15c271a7ab0ef60d802edd378d6f4db5dedb28f37de7fe48a8a88b3b4777b",
@@ -13,21 +13,21 @@
       "files": 1047
     },
     "build": {
-      "sha256": "db06b7bc68218e8a42c1b67955e7248bb239851fcccfff0f4ea9740f2fa9f4ed",
+      "sha256": "691531aa3d17e2294a6351fb542d3cf7fa7a68c60c58017c8e1ebba1285a6c93",
       "files": 45
     },
     "packaging": {
-      "sha256": "561ed33e7931dbf7ee4183c6d3b19f21cf131abc247e0ba4e58f3a6e79270240",
+      "sha256": "3fe458326bf0010e8b910450e2fd560c495cda82904b16557e181ce939c8cf36",
       "files": 37
     }
   },
-  "builtAt": "2026-12-31T03:28:00.551Z",
+  "builtAt": "2026-12-31T07:36:55.373Z",
   "files": [
     {
       "id": "plugin",
       "name": "quallens-deveco-plugin-0.8.9-rc.1.zip",
-      "sha256": "a7a08762bb0ae4b99eca8041b4f48fa81a6be3cbca54d2e9d3ceb293c7c509ce",
-      "bytes": 15381127
+      "sha256": "f78b0274cea4ac4498622d79bd025e991c6421697afbba0284210f4c5a4a51f1",
+      "bytes": 15381095
     },
     {
       "id": "har",

@@ -167,6 +167,15 @@
             "start": 595,
             "end": 602
           }
+        },
+        {
+          "ruleId": "ARKUI-RENDER-SERIALIZATION",
+          "file": "entry/src/main/ets/acceptance/ListCase.ets",
+          "range": {
+            "file": "entry/src/main/ets/acceptance/ListCase.ets",
+            "start": 844,
+            "end": 864
+          }
         }
       ]
     },
@@ -574,7 +583,7 @@
             "end": 361
           },
           "evidenceIds": [
-            "source:SDK/ets/component/common.d.ts:2662a40432b2"
+            "source:SDK/ets/component/common.d.ts:de0cefc812ff"
           ]
         },
         {
@@ -587,7 +596,7 @@
             "end": 228
           },
           "evidenceIds": [
-            "source:SDK/ets/component/common.d.ts:2662a40432b2"
+            "source:SDK/ets/component/common.d.ts:de0cefc812ff"
           ]
         }
       ]
@@ -606,7 +615,7 @@
             "end": 366
           },
           "evidenceIds": [
-            "source:SDK/ets/component/common.d.ts:2662a40432b2"
+            "source:SDK/ets/component/common.d.ts:de0cefc812ff"
           ]
         },
         {
@@ -619,7 +628,7 @@
             "end": 228
           },
           "evidenceIds": [
-            "source:SDK/ets/component/common.d.ts:2662a40432b2"
+            "source:SDK/ets/component/common.d.ts:de0cefc812ff"
           ]
         }
       ]
@@ -638,7 +647,7 @@
             "end": 521
           },
           "evidenceIds": [
-            "source:SDK/ets/component/common.d.ts:2662a40432b2"
+            "source:SDK/ets/component/common.d.ts:de0cefc812ff"
           ]
         },
         {
@@ -651,7 +660,7 @@
             "end": 192
           },
           "evidenceIds": [
-            "source:SDK/ets/component/common.d.ts:2662a40432b2"
+            "source:SDK/ets/component/common.d.ts:de0cefc812ff"
           ]
         },
         {
@@ -664,7 +673,7 @@
             "end": 278
           },
           "evidenceIds": [
-            "source:SDK/ets/component/common.d.ts:2662a40432b2"
+            "source:SDK/ets/component/common.d.ts:de0cefc812ff"
           ]
         }
       ]
@@ -683,7 +692,7 @@
             "end": 178
           },
           "evidenceIds": [
-            "source:SDK/ets/component/common.d.ts:2662a40432b2"
+            "source:SDK/ets/component/common.d.ts:de0cefc812ff"
           ]
         },
         {
@@ -696,7 +705,7 @@
             "end": 278
           },
           "evidenceIds": [
-            "source:SDK/ets/component/common.d.ts:2662a40432b2"
+            "source:SDK/ets/component/common.d.ts:de0cefc812ff"
           ]
         },
         {
@@ -709,7 +718,7 @@
             "end": 311
           },
           "evidenceIds": [
-            "source:SDK/ets/component/common.d.ts:2662a40432b2"
+            "source:SDK/ets/component/common.d.ts:de0cefc812ff"
           ]
         }
       ]
@@ -728,7 +737,7 @@
             "end": 267
           },
           "evidenceIds": [
-            "source:SDK/ets/component/common.d.ts:2662a40432b2"
+            "source:SDK/ets/component/common.d.ts:de0cefc812ff"
           ]
         },
         {
@@ -741,7 +750,7 @@
             "end": 175
           },
           "evidenceIds": [
-            "source:SDK/ets/component/common.d.ts:2662a40432b2"
+            "source:SDK/ets/component/common.d.ts:de0cefc812ff"
           ]
         }
       ]
@@ -760,7 +769,7 @@
             "end": 225
           },
           "evidenceIds": [
-            "source:SDK/ets/component/common.d.ts:2662a40432b2"
+            "source:SDK/ets/component/common.d.ts:de0cefc812ff"
           ]
         },
         {
@@ -773,7 +782,7 @@
             "end": 340
           },
           "evidenceIds": [
-            "source:SDK/ets/component/common.d.ts:2662a40432b2"
+            "source:SDK/ets/component/common.d.ts:de0cefc812ff"
           ]
         }
       ]

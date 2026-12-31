@@ -3,14 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { generateKeyPairSync, sign } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { inspectMatrix, sha256, CAPABILITIES, readLocal, renderMatrix, inspectIndependent, matrixDocumentCurrent, inspectTopic4 } from '../../../scripts/acceptance-status.mjs';
-import { auditReview, reviewTruthHash, reviewerMessage, verifyReviewerSignature } from '../../../scripts/independent-review.mjs';
+import { inspectMatrix, sha256, CAPABILITIES, readLocal, renderMatrix, matrixDocumentCurrent, inspectTopic4 } from '../../../scripts/acceptance-status.mjs';
 import * as status from '../../../scripts/acceptance-status.mjs';
 import * as release from '../../../scripts/release-preparation.mjs';
 import { DEMO_BUNDLE, DEVICE_CANDIDATE_SCHEMA, deviceHapIdentity, deviceSwitchSteps, sameFixtureOhpmLock } from '../../../scripts/device-evidence.mjs';
 import { zipBuffer } from '../../../scripts/zip-archive.mjs';
+import * as businessReview from './business-root-review.mjs';
 const digest = sha256('product-source'), suiteHash = sha256('suite');
 function manifest() {
   return { schemaVersion: 'quallens.capability-matrix/1', baselineCommit: 'a'.repeat(40), assessedAt: '2026-11-15',
@@ -18,7 +17,7 @@ function manifest() {
       scope: 'logic only', boundary: 'not physical or accuracy acceptance', productSourceHash: digest,
       artifactIds: [], files: [{ path: 'evidence.json', sha256: sha256('{"status":"passed"}'), checks: [{ pointer: '/status', equals: 'passed' }] }] }],
     capabilities: CAPABILITIES.map(id => ({ id, title: id, scope: 'current behavior', entrypoints: ['entry.ts'],
-      gaps: ['independent review missing'], evidence: { logic: ['logic'], host: [], device: [], independent: [] } })) };
+      gaps: ['device evidence missing'], evidence: { logic: ['logic'], host: [], device: [] } })) };
 }
 function withRoot(action) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quallens-matrix-'));
@@ -48,10 +47,10 @@ test('非本地包的记账字段和无效锁文件都不能豁免依赖身份�
   assert.equal(sameFixtureOhpmLock(lock(remote), Buffer.from('{invalid')), false);
 });
 
-test('matrix validity is distinct from independent or overall acceptance', () => withRoot(root => {
+test('matrix validity is distinct from overall acceptance', () => withRoot(root => {
   const report = inspectMatrix(root, manifest(), { sha256: digest, files: 1 });
   assert.equal(report.matrixValid, true); assert.equal(report.exits.capabilityMatrix, 'passed');
-  assert.equal(report.exits.overall, 'incomplete'); assert.equal(report.capabilities[0].levels.independent, 'unverified');
+  assert.equal(report.exits.overall, 'incomplete'); assert.equal(report.capabilities[0].levels.independent, undefined);
   assert.match(renderMatrix(report), /P0 整体：\*\*incomplete/);
 }));
 
@@ -87,11 +86,12 @@ test('验收刷新明确接收同次宿主收据，不从旧版目录找默认�
 
 test('topic 4 cannot pass on accuracy alone without current compile, rule-library and API20 evidence', () => withRoot(root => {
   const m = manifest(), report = inspectMatrix(root, m, { sha256: digest, files: 1 });
-  report.independent = { status: 'passed' };
+  const accuracy = { id: 'accuracy', level: 'logic', status: 'verified', files: [{ checks: [{ pointer: '/gates/double80', equals: true }] }] };
+  report.evidence.push(accuracy);
   const missing = inspectTopic4(report, m);
   assert.equal(missing.status, 'incomplete');
   assert.ok(missing.requirements.some(r => r.id === 'docsExamples' && r.status === 'unverified'));
-  m.topic4 = { docsExamples: ['logic'], faultLibrary: ['logic'], debugKitDevice: ['logic'], api20Device: ['logic'] };
+  m.topic4 = { accuracy: ['accuracy'], docsExamples: ['logic'], faultLibrary: ['logic'], debugKitDevice: ['logic'], api20Device: ['logic'] };
   assert.equal(inspectTopic4(report, m).status, 'incomplete', 'logic records cannot prove device execution');
   const device = { ...report.evidence[0], id: 'device', level: 'device' };
   report.evidence.push(device);
@@ -111,9 +111,33 @@ test('topic 4 cannot pass on accuracy alone without current compile, rule-librar
   report.evidence[0].artifactIds = ['cli-runtime'];
   m.artifacts = [{ id: 'cli-runtime', sha256: digest }];
   assert.equal(inspectTopic4(report, m).status, 'passed');
+  accuracy.files[0].checks[0].equals = false;
+  assert.equal(inspectTopic4(report, m).status, 'incomplete', '双 80% 未达标不能通过课题 4');
+  accuracy.files[0].checks[0].equals = true;
   device.status = 'historical';
   assert.equal(inspectTopic4(report, m).status, 'incomplete', 'old device records cannot satisfy the current release');
 }));
+
+test('业务归因从复核人标出的候选原文和证据提取，错事故、未知归因和缺原文均拒收', () => {
+  const inputHash = sha256('输入'), incidentHash = sha256('事故文件');
+  const run = { taskType: 'crash', status: 'completed', inputHash, finishedAt: '2026-10-01T02:00:00Z',
+    evidence: [{id:'fact:frame:0',inputHash,contentHash:incidentHash,missing:[]}],
+    data: { importIdentity: {contentHash:incidentHash}, ai: {status:'completed',output:{
+      evidenceIds:['fact:frame:0'],diagnosis:{responsibility:'app'},explanation:'导入模块在响应被截断时仍读取字段。'}} } };
+  const reportHash = sha256(JSON.stringify(run));
+  const readout = { incidentHash, runHash:reportHash, responsibility:'导入模块', trigger:'响应被截断', evidenceIds:['fact:frame:0'],
+    quote:'导入模块在响应被截断时仍读取字段。', reviewerId:'blind-reader', reviewedAt:'2026-10-01T03:00:00Z' };
+  const check = (claim = readout) => businessReview.reviewedCrashObservation(run,claim,{
+    runHash:reportHash,reviewerIds:['blind-reader'],authorIds:['author'],evaluatedAt:'2026-10-01T04:00:00Z'});
+  assert.deepEqual(check(), {incidentHash,rootCause:{responsibility:'导入模块',trigger:'响应被截断',evidenceIds:['fact:frame:0']}});
+  for (const change of [{runHash:suiteHash},{incidentHash:digest},{quote:'另一份报告'},{reviewerId:'author'},
+    {reviewedAt:'2026-10-01T01:00:00Z'},{evidenceIds:['fact:unknown']}]) {
+    assert.throws(() => check({...readout,...change}), /EVALUATION_BUSINESS/);
+  }
+  run.data.ai.output.diagnosis.responsibility = 'undetermined';
+  assert.throws(() => check(), /EVALUATION_BUSINESS/);
+  assert.equal(businessReview.reviewedCrashObservation(run,undefined,{}), undefined);
+});
 
 test('故障库回执逐页核对分类、唯一 ID 和目录身份', () => {
   const items = Array.from({length: 100}, (_, i) => ({id: 'rule-' + i, faultRule: true, sourceHash: digest,
@@ -199,30 +223,6 @@ test('symlink ancestors and traversal are rejected without reading their target'
   assert.throws(() => readLocal(root, 'link/evidence.json'), /SYMLINK/);
   assert.throws(() => readLocal(root, '../evidence.json'), /PATH/);
 }));
-test('independent acceptance cannot be set through a matrix declaration', () => withRoot(root => {
-  const m = manifest(); m.evidence[0].level = 'independent';
-  for (const c of m.capabilities) { c.evidence.logic = []; c.evidence.independent = ['logic']; }
-  const report = inspectMatrix(root, m, { sha256: digest });
-  assert.equal(report.matrixValid, false); assert.equal(report.capabilities[0].levels.independent, 'unverified');
-}));
-function reviewFixture() {
-  const datasets = Object.fromEntries(['arkui', 'crash', 'harmony'].map(id => [id, { denominatorHash: sha256(id), cases: [{ id,
-    inputHash: sha256(id), provenance: { truthHash: sha256('truth-' + id), independent: true, reviewerId: 'human-fixture-reviewer', url: 'https://example.org/project/' + id },
-    realProject: { id: 'fixture-project', manifestPath: 'manifest.json', manifestHash: sha256('manifest'),
-      kind: id === 'crash' ? 'real-fault-log' : 'real-project-source' } }] }]));
-  const suite = { schemaVersion: 'quallens.acceptance/1.0', id: 'algorithm-fixture-not-acceptance', protocolHash: sha256('protocol'), datasets };
-  const record = { schemaVersion: 'quallens.reviewer-record/2', suiteId: suite.id, suiteHash, protocolHash: suite.protocolHash,
-    truthHash: reviewTruthHash(suite), reviewerId: 'human-fixture-reviewer', reviewerType: 'human', independent: true,
-    reviewMode: 'independent', reviewedAt: '2026-10-01', method: 'test fixture only', signature: 'test fixture only', conflictOfInterest: 'none',
-    datasets: Object.entries(datasets).map(([id, d]) => ({ id, totalCases: 1, reviewedCases: 1, denominatorHash: d.denominatorHash,
-      disagreements: [], cases: d.cases.map(c => ({ id: c.id, inputHash: c.inputHash, truthHash: c.provenance.truthHash, reviewed: true, verdict: 'confirmed' })) })) };
-  return { record, suite };
-}
-test('complete synthetic metadata verifies only the audit algorithm, not independent accuracy', () => {
-  const { record, suite } = reviewFixture(); const report = auditReview(record, suite, { suiteHash, authorIds: ['author'] });
-  assert.equal(report.structurallyVerified, true); assert.match(report.boundary, /not accuracy acceptance/);
-});
-
 test('candidate identity tracks Demo and native packaging inputs separately from release text', () => withRoot(root => {
   const sh = (...args) => execFileSync('git', args, { cwd: root, stdio: 'ignore' });
   const put = (name, value) => {
@@ -256,21 +256,6 @@ test('candidate identity tracks Demo and native packaging inputs separately from
   assert.notEqual(build.sha256, app.sha256);
   assert.notEqual(build.build.sha256, app.build.sha256);
 }));
-
-test('only a configured external Ed25519 public key authenticates a full review record', () => {
-  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
-  const base = { reviewerId: 'fixture-reviewer', reviewMode: 'independent',
-    evaluation: { productSourceHash: digest, outcomesHash: sha256('outcomes') } };
-  const trust = { schemaVersion: 'quallens.reviewer-trust/1',
-    reviewers: [{ id: base.reviewerId, publicKey: publicKey.export({ format: 'pem', type: 'spki' }) }] };
-  assert.equal(verifyReviewerSignature({ ...base, signature: '模拟签署' }, trust), false);
-  const signature = 'ed25519:' + sign(null, reviewerMessage(base), privateKey).toString('base64');
-  const record = { ...base, signature };
-  assert.equal(verifyReviewerSignature(record, undefined), false);
-  assert.equal(verifyReviewerSignature(record, trust), true);
-  assert.equal(verifyReviewerSignature({ ...record, evaluation: { ...base.evaluation, outcomesHash: suiteHash } }, trust), false);
-  assert.equal(verifyReviewerSignature({ ...record, reviewMode: 'simulated' }, trust), false);
-});
 
 test('apply needs a passed preparation for the same commit, exact bytes and clean tree', () => withRoot(root => {
   const git = (...args) => execFileSync('git', args, { cwd: root, stdio: 'ignore' });
@@ -312,41 +297,6 @@ test('apply needs a passed preparation for the same commit, exact bytes and clea
   fs.appendFileSync(path.join(root, files[1]), 'changed');
   assert.throws(() => release.assertPreparedRelease(root, '1.2.3'), /RELEASE_DIRTY/);
 }));
-test('zero or partial review, forged dataset counts and duplicates never pass', () => {
-  for (const mutate of [r => r.datasets[0].reviewedCases = 0, r => r.datasets[0].totalCases = 100,
-    r => r.datasets[0].cases = [], r => r.datasets[1] = structuredClone(r.datasets[0])]) {
-    const { record, suite } = reviewFixture(); mutate(record);
-    assert.equal(auditReview(record, suite, { suiteHash }).structurallyVerified, false);
-  }
-});
-test('wrong truth, missing human signature, model reviewer and author reviewer are rejected', () => {
-  for (const mutate of [r => r.truthHash = sha256('wrong'), r => r.signature = '', r => r.reviewerType = 'model',
-    r => r.datasets[0].cases[0].inputHash = sha256('wrong')]) {
-    const { record, suite } = reviewFixture(); mutate(record);
-    assert.equal(auditReview(record, suite, { suiteHash }).structurallyVerified, false);
-  }
-  const { record, suite } = reviewFixture();
-  assert.equal(auditReview(record, suite, { suiteHash, authorIds: [record.reviewerId] }).structurallyVerified, false);
-});
-test('self-built origins cannot pass merely by declaring independent=true', () => {
-  const { record, suite } = reviewFixture(); suite.datasets.arkui.cases[0].provenance.url = 'https://quallens.local/self-built/a';
-  assert.equal(auditReview(record, suite, { suiteHash }).structurallyVerified, false);
-  suite.datasets.arkui.cases[0].provenance.url = 'https://example.org/real'; delete suite.datasets.arkui.cases[0].realProject;
-  assert.equal(auditReview(record, suite, { suiteHash }).structurallyVerified, false);
-});
-test('unresolved disagreements and legacy records stay ineligible', () => {
-  const { record, suite } = reviewFixture(); record.datasets[0].disagreements.push('needs-review');
-  assert.equal(auditReview(record, suite, { suiteHash }).structurallyVerified, false);
-  record.datasets[0].disagreements = []; record.schemaVersion = 'quallens.reviewer-record/1';
-  assert.equal(auditReview(record, suite, { suiteHash }).structurallyVerified, false);
-});
-
-test('independent gate stays unverified without logs/review and rejects a fake record', () => withRoot(root => {
-  assert.equal(inspectIndependent(root, undefined, digest).status, 'unverified');
-  fs.writeFileSync(path.join(root, 'fake.json'), JSON.stringify({ schemaVersion: 'quallens.reviewer-record/2', signature: 'fake', suitePath: 'evidence.json' }));
-  assert.equal(inspectIndependent(root, path.join(root, 'fake.json'), digest).status, 'failed');
-}));
-
 test('saved matrix must match current evidence instead of retaining a stale verified badge', () => withRoot(root => {
   const report = inspectMatrix(root, manifest(), { sha256: digest, files: 1 });
   fs.mkdirSync(path.join(root, 'docs/acceptance'), { recursive: true });

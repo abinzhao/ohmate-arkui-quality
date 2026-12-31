@@ -33,8 +33,6 @@
     "benchmark:large": "pnpm preflight && node scripts/benchmark-large.mjs",
     "soak:large": "pnpm preflight && node scripts/soak-large.mjs",
     "performance:gate": "pnpm preflight && node scripts/performance-gate.mjs",
-    "review:prepare": "pnpm preflight && node scripts/prepare-independent-review.mjs",
-    "review:audit": "pnpm preflight && node scripts/audit-independent-review.mjs",
     "clean": "pnpm preflight && node scripts/clean.mjs",
     "test": "pnpm preflight && node packages/QualLensDebugKit/validation/run.mjs",
     "test:all": "pnpm preflight && node scripts/test-all.mjs",

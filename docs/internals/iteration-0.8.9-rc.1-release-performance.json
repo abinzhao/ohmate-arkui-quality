@@ -9,45 +9,45 @@
         "sha256": "e90571b603080b15bb299b45ceabc08b77815de638de6ffc6ae31e38d8d363a2"
       },
       "core": {
-        "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/subjects/baseline/core.mjs",
-        "sha256": "670bd9ebca59795b3b0fdfbe167087f4ca4e8731cac462c9d3ebae8ef59ea5e1"
+        "path": "../../build/refresh-perf-0.8.9-rc.1/perf/subjects/baseline/core.mjs",
+        "sha256": "0c257b55561f52df3dc7920615969b7d9a061600dc7cfcc17a9c80c84ff27bff"
       },
       "nodeBenchmark": {
-        "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/subjects/baseline/node.mjs",
-        "sha256": "cf8a9e6c168989eb71191389feb45ac1b3466720a95718fbd88a2270eeb4cf7a"
+        "path": "../../build/refresh-perf-0.8.9-rc.1/perf/subjects/baseline/node.mjs",
+        "sha256": "3bd1ca1950aa3ca9feb0271625caae25dcd19817b94d783b9541e9138e0f0a22"
       },
       "knowledge": {
-        "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/subjects/baseline/knowledge.json.gz",
+        "path": "../../build/refresh-perf-0.8.9-rc.1/perf/subjects/baseline/knowledge.json.gz",
         "sha256": "4dbf903cb42d378d89c4581eaa1c47f5ee07abfb880763fb7d278ce6a7f6045c"
       },
       "hvigor": {
-        "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/subjects/baseline/hvigor-plugin.cjs",
+        "path": "../../build/refresh-perf-0.8.9-rc.1/perf/subjects/baseline/hvigor-plugin.cjs",
         "sha256": "2e77e126f7d683408e931e6f37b1e531fe3a9a49685f28b71ea364d6e111eac6"
       }
     }
   },
   "candidate": {
     "version": "0.8.9-rc.1",
-    "sourceSha256": "63e310366809ae2c0e000f35826fc7f2d4630adec8275455f910b28727ea03f7",
+    "sourceSha256": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
     "artifacts": {
       "plugin": {
         "path": "../../dist/quallens-0.8.9-rc.1/quallens-deveco-plugin-0.8.9-rc.1.zip",
-        "sha256": "a7a08762bb0ae4b99eca8041b4f48fa81a6be3cbca54d2e9d3ceb293c7c509ce"
+        "sha256": "f78b0274cea4ac4498622d79bd025e991c6421697afbba0284210f4c5a4a51f1"
       },
       "core": {
-        "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/subjects/candidate/core.mjs",
+        "path": "../../build/refresh-perf-0.8.9-rc.1/perf/subjects/candidate/core.mjs",
         "sha256": "1585b83f78755fb97d53b3d200c9eed4250f3ea11ba4b86d69b5358cf3f95c55"
       },
       "nodeBenchmark": {
-        "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/subjects/candidate/node.mjs",
+        "path": "../../build/refresh-perf-0.8.9-rc.1/perf/subjects/candidate/node.mjs",
         "sha256": "03a39efc6ae5834503d872f399bb53fe92c0e50a145e5fdd139a62c10b40cc41"
       },
       "knowledge": {
-        "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/subjects/candidate/knowledge.json.gz",
+        "path": "../../build/refresh-perf-0.8.9-rc.1/perf/subjects/candidate/knowledge.json.gz",
         "sha256": "4dbf903cb42d378d89c4581eaa1c47f5ee07abfb880763fb7d278ce6a7f6045c"
       },
       "hvigor": {
-        "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/subjects/candidate/hvigor-plugin.cjs",
+        "path": "../../build/refresh-perf-0.8.9-rc.1/perf/subjects/candidate/hvigor-plugin.cjs",
         "sha256": "c4b127647c9638bac3a497459794b05f2f794c2ddaf6fdbaedf544d1bd84864a"
       }
     }
@@ -62,63 +62,56 @@
   ],
   "reports": {
     "startup": {
-      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/startup.json",
-      "sha256": "f0806be312dfe9b59e6410ad69717a42b775ffa2319a1235e570a651044f8d9d"
+      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/startup.json",
+      "sha256": "5558aa9389060db957184dc7e7c904b657ddf1b3b59abd856c8ac9e386931a8b"
     },
     "scan-pressure": {
-      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/scan-pressure.json",
-      "sha256": "f9f031ebc70b284c09a346ab81ea26f9ea733f2a1bb753ee246f1e5dee7806d2"
+      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/scan-pressure.json",
+      "sha256": "b3ec42a2a44d5b51a43d2c17fa17759de84ef2f28a2c6a619ab2f1ec9018585f"
     },
     "knowledge": {
-      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/knowledge.json",
-      "sha256": "90b79ee0259c418d8b9339c803d6251761ed30b90f131fc2ad68fa8d619572c1"
+      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/knowledge.json",
+      "sha256": "de4c368f2f2a3052fc239f454cb3a6028712973425bf55684121d66663523577"
     },
     "singleCold": {
-      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/singleCold.json",
-      "sha256": "900ee61f056a167210e9ad1aa5ea53340413eea86f3e9ced4887b64e88b234f6"
+      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/singleCold.json",
+      "sha256": "3ba0170467b9950157253c919a4f8d34b360bd3f559f92145e426059ceb7cb77"
     },
     "singleWarm": {
-      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/singleWarm.json",
-      "sha256": "6f5e93ada39b366c74e75b48f7cca3348d13d602ecde139d8812da8045f9c1d9"
+      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/singleWarm.json",
+      "sha256": "b69db3ad77e6b777cc15649f9fcc46333686480face234f4242572c57e4e7982"
     },
     "incremental": {
-      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/incremental.json",
-      "sha256": "343a9ea45d1538ba9112176e95f45b71e2b57b9e85f4ab15459b712785a7e814"
+      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/incremental.json",
+      "sha256": "dd6cd635bee38ec7843c2f9e23c3a77001594ea557da515f2717fece4906742b"
     },
     "fullCoverage": {
-      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/fullCoverage.json",
-      "sha256": "1ab7955cf612ef6a2754139b7d9ba09e6cf6566b414f0b84d30f1e9b8639e664"
+      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/fullCoverage.json",
+      "sha256": "841aa94958b2a43b12c999aea07b8811762c2202f1cbaf3d84fa7b9c1fde67a7"
     },
     "snapshot": {
-      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/snapshot.json",
-      "sha256": "25cc1a83a9e161c8e4657d4ca3bde3e1ec42bba20966e2f8e8f41594d3d67f5d"
+      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/snapshot.json",
+      "sha256": "874b4c97431cfa8d757e95d9635fd0f9697e429b9983d77649b7ff780c23fe0f"
     },
     "sourceLimits": {
-      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/sourceLimits.json",
-      "sha256": "5d282243c432afe81e7666e8ea4fc0591d1da83011a211240e8255f45d65d876"
+      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/sourceLimits.json",
+      "sha256": "740120961d166d813984c53788966079536e918f2439444184ee980235c0576a"
     },
     "agent": {
-      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/agent.json",
-      "sha256": "05c522a5e56a7e7c1c78a1552365367ac77429bdf59f61ab18e27b894495af15"
+      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/agent.json",
+      "sha256": "eed9ec03aaca6a9dcd26a88a6d787ef104087bb9c10d412c3312486b9d5b5b5e"
     },
     "hvigor": {
-      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/hvigor.json",
-      "sha256": "f25d05c1a40d0e9ec1c3c8c81cbe93df982a407d5af070beaa56de93080f556b"
+      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/hvigor.json",
+      "sha256": "eff220e9a19273b464f9938be40baffeee179826b2fbff01f26be58c6ff2585a"
     },
     "hostReport": {
-      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/hostReport.json",
-      "sha256": "69c391a239d2a07f649eb4d6528d351f263ee45942bdd4f7c747b4509ae0e1b5"
+      "path": "../../build/refresh-perf-0.8.9-rc.1/perf/canonical/hostReport.json",
+      "sha256": "f5fcc04a81515ccf9036061d957e2a9dd87642e09d3b9cee8860ead008797d19"
     }
   },
   "companionOrder": {
-    "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/reverse/manifest.json",
-    "sha256": "e1b79135300c3471821a6217b82776959e78a94ef5ea351bce340cba60830955"
-  },
-  "scope": "正式版 0.8.8 和当前候选在同机、同 SDK、同一工程交叉换序采集，逐条验证获准的语义锚点迁移。",
-  "openItems": [
-    "forward:startup",
-    "forward:hvigor",
-    "forward:hostReport",
-    "reverse:hostReport"
-  ]
+    "path": "../../build/refresh-perf-0.8.9-rc.1/perf/reverse/manifest.json",
+    "sha256": "30381f1715c5b0f6d620ff948a53c922e6dea7772b38b762fbb588f76954e2f6"
+  }
 }

@@ -125,9 +125,8 @@ node packages/QualLensDebugKit/validation/device-switch.mjs \
 
 ## 8. 已知未完成项
 
-- 非实现作者独立复核与真实开发曝光。
 - 本版验证范围见 [0.8.8 验收记录](acceptance/0.8.8.md)；系统选择器保存和 CLI 导入的历史模拟器验证见 [0.8.2-rc.2 记录](acceptance/0.8.2-rc.2.md)。
-- 完整设备走查和故障采集需要真实运行环境；`runtime-faults.mjs --live-device --output <唯一工程内空目录>` 只采开发者触发的真实日志，不计独立准确率。
+- 完整设备走查和故障采集需要真实运行环境；`runtime-faults.mjs --live-device --output <唯一工程内空目录>` 只采开发者触发的真实日志，不计入准确率验收。
 - 可归因功耗读数、FD 申请栈、服务卡片系统渲染。
 
 这些项目不能由本快速路径替代；详见[验收报告](internals/acceptance-report.md)和[发行说明](legal/RELEASE-NOTES.md)。

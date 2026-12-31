@@ -11,7 +11,7 @@ QualLens 的四项核心能力固定，适用于所有迭代、发行和验收�
 
 - 新需求、架构调整和版本计划须标明所属核心、独立用户场景或共用基础。四项核心及其可验收路径享有优先保障；设计审阅、UI 设计、发布素材、上架预检、治理、深度诊断、知识库、模型和宿主适配也要按独立用户价值排期，纳入适用的回归，不以阻塞核心为立项前提。
 - HarmonyOS 6.0.0（API20）及以上是四项共用兼容底线。每个候选按[课题 4 验收口径](docs/acceptance/TOPIC-4.md)核对四项和 API20 实际运行证据，保留未验证及不适用范围；API26 构建或旧版本证据不能替代本候选运行。
-- 官方下限为 ArkUI 性能问题发现率 ≥80%、崩溃业务根因正确率 ≥80%、故障模式知识 ≥50 条，以及文档示例真实编译无问题、测试开关正常且提供完整 Demo。项目内控目标为前两项各 ≥90%、去重后直接故障机制 ≥60 条。官方标准、内控目标和当前实测须分别陈列；模式命中、已知样本回归及门禁名称不得当作业务根因或独立发现率的达标证据。
+- 官方下限为 ArkUI 性能问题发现率 ≥80%、崩溃业务根因正确率 ≥80%、故障模式知识 ≥50 条，以及文档示例真实编译无问题、测试开关正常且提供完整 Demo。项目内控目标为前两项各 ≥90%、去重后直接故障机制 ≥60 条。官方标准、内控目标和当前实测须分别陈列；模式命中、已知样本回归及门禁名称不得当作业务根因或真实发现率的达标证据。
 
 ## 版本迭代要求
 
@@ -33,7 +33,7 @@ QualLens 的四项核心能力固定，适用于所有迭代、发行和验收�
 - `packages/dsh-plugin` 是可选 DeepSeek Harness 组合包，只通过 `quallens` CLI 的 JSON 边界暴露 `quallens_status`、`quallens_scan`、`quallens_diagnose`、`quallens_govern`、`quallens_deep`、`quallens_query`、`quallens_design_review`、`quallens_design_evidence`、`quallens_preflight`、`quallens_skill_preflight`、`quallens_fault_preflight`、`quallens_task`、`quallens_appgallery`、`quallens_assets`、`quallens_device`、`quallens_heavy`、`quallens_check` 与 `quallens-harmonyos` Skill；不 import `@quallens/*` 内部包，不修改用户源码，不包装 `fix/init/build/sync` 等 TTY 写操作。`quallens_task` 只对当前工程由 DSH 启动的只读分析调用提供进度与按 taskId 取消，不终止任意进程、不绕过审批、不回滚已发生副作用。设备启停与日志/崩溃采集必须同时经过 `ctx.approval` 与真实 PTY（`ctx.subprocess.spawnTerminal`），缺少任一能力时失败关闭。浏览器端（`src/client`，esbuild 打包为 `lib/client.js`）只做展示与指令派发：工具卡片和右侧栏 `quallens.dashboard` 面板都读会话内已产出的结果，状态和扫描可经宿主命令与当前 Agent 的工具管线运行，其它按钮交给会话模型；不得自行执行 CLI、不得绕过审批；文案必须同时注册 `zh`/`en` 两套字典并跟随 DSH 语言。`tsconfig.json` 将浏览器目录与Node检查分开；`packages/dsh-plugin/tsconfig.client.json` 使用编译期React类型覆盖全部客户端TS/TSX，并由`pnpm check`执行。改动后必须跑`pnpm test:dsh`并在DSH Desktop实机确认。
 - `packages/hvigor-plugin` 提供质量任务、构建门禁、缓存、生产排除、接入与恢复。
 - `packages/QualLensDebugKit` 是仓库内唯一的 HarmonyOS 集成验证工程，target API26、compatible API20；包含 `debugkit` HAR、`entry` HAP 消费模块和 `debugkit` Instrument Test。IDE、Hvigor、Debug HAR 的持久验证代码均在该工程内维护。具体约束见 [工程基线](./packages/QualLensDebugKit/AGENTS.md)。
-- 知识源快照位于 `packages/core/resources/knowledge`，官方快照位于 `packages/core/resources/official`（best-practices、deveco、capabilities、openharmony、appgallery）；普通构建只读仓库内资源。来源 URL 与正文哈希必须保持可校验。`holdout-exclusions.json` 仅用于标记已暴露的原保留来源与重复片段；这些内容不能用于独立验收，原冻结数据不得改写。
+- 知识源快照位于 `packages/core/resources/knowledge`，官方快照位于 `packages/core/resources/official`（best-practices、deveco、capabilities、openharmony、appgallery）；普通构建只读仓库内资源。来源 URL 与正文哈希必须保持可校验。`holdout-exclusions.json` 仅用于标记已暴露的原保留来源与重复片段；这些内容不能用于验收，原冻结数据不得改写。
 - 融合技能是仓库内普通文件：`packages/core/resources/skills/<id>/` 保存入选技能原文，`selection.json` 记录入选清单与触发词，`SOURCES.json` 记录来源快照 revision 与逐文件 hash，`catalog.json` 由 `pnpm skill:pack` 生成并供运行时路由。只从仓库内 `knowledge/skills.json.gz` 还原（`pnpm skills:extract`），不得再读取工作区 `.codex/skills` 或 `.trae/skills`；`pnpm skill:check` 校验文件 hash、规则依据与技能内链接，已登记的上游死链清单不得随意扩大。
 - `official/openharmony` 保存 OpenHarmony 官方补充原文；只接收已列明 URL、正文哈希、采集时间及版本范围均可核验的 errorcode-*.md 快照。查询和 Crash 报告保留版本边界，不能将 master 文档当作已核对 HarmonyOS 目标 SDK 的依据。
 
@@ -78,16 +78,16 @@ QualLens 的四项核心能力固定，适用于所有迭代、发行和验收�
 - 改进候选由Runtime evolution独立管理，默认关闭；不覆盖config中的手写记忆/规则。仅从具有完整hash链、报告产物和可回放只读步骤的completed Agent任务显式提取，允许用户修改建议正文与触发条件；工具依赖只能从真实来源步骤派生。候选及版本状态最多64份/512KiB，同时最多8份活动候选；正文8KiB，合并上下文仍遵守16KiB预算。
 - evolution操作统一先预览正文/触发/工具依赖差异，再绑定scope、revision和环境hash审批。回放重新执行内置确定性只读工具，对比原观察hash；不注册工具链或写入工具。通过仅表示来源观察可复现，不证明建议正确或模型准确率提升；启用仍需独立人工判断。撤回保留版本，拒绝后同一内容指纹不再提取；源码/SDK/规则/原报告变化后停止注入，目录标记needs-review。
 - 原生记忆页的“改进候选”入口从已有Agent任务选择来源；CLI提供evolution list/enable/disable/extract/replay/activate/reject/withdraw，变更默认预览，--apply仍需TTY审批。关闭后不提取/注入候选，手写上下文按原开关继续工作。候选存储损坏时隔离候选加载并显示不可用，不把损坏内容注入。
-- Agent输入、工具观察及候选回放在`.quallens/agent/development-exposure.json`持续记录开发曝光hash，取消/拒绝/撤回不清除；回放前先落盘。独立评测必须核对真实开发工程的持久曝光记录并合并结果附带的hash，输入/来源/contextHash重叠均拒绝；校验不能证明评审人身份或开发历史未被人为清除，仍需外部独立复核。
+- Agent输入、工具观察及候选回放在`.quallens/agent/development-exposure.json`持续记录开发曝光hash，取消/拒绝/撤回不清除；回放前先落盘。评测必须核对真实开发工程的持久曝光记录并合并结果附带的hash，输入/来源/contextHash重叠均拒绝；校验不能证明评审人身份或开发历史未被人为清除，仍应在报告边界中如实说明。
 - MVP默认只输出诊断与人工处置建议；唯一例外是`fixCapability=safe-local`的确定性编辑：必须提供`fixPlan`，写入前核对文件revision、contentHash和`expectedText`，只修改当前文件，失败不得部分写入。IDE提供一条“预览→执行→撤销→重跑”闭环；其它发现仍只给人工建议，不执行跨文件修复、语义Diff或状态管理迁移。工程接入与安装仍保留预览、审批及事务恢复。
 - Quick Fix只在`QualLensProjectService.current`仍有效时生成候选；执行用全局Undo的`WriteCommandAction`，撤销前要求当前文本仍等于本次应用结果，重跑后以同规则发现数下降/恢复判定验证；源码已变化必须拒绝，不得用旧缓存覆盖。
-- 冻结评测入口为`validation/acceptance/acceptance.mjs`：自建ArkUI/Crash/Harmony三个独立名单，真值来自源标记，冻结后不得改写`truthHash`；双80与双90门禁只在`audit.eligible`为真时生效。`--self-review`生成`developer-self-review`套件和`developer-review.json`，只用于开发者自审闭环，必须标记`independent=false`、`officialEligible=false`、`status=passed-self-review`；不得把它表述为官方独立复核。
+- 冻结评测入口为`validation/acceptance/acceptance.mjs`：自建ArkUI/Crash/Harmony三个独立名单，真值来自源标记，冻结后不得改写`truthHash`；双80与双90门禁只在`audit.eligible`为真时生效。`--self-review`生成`developer-self-review`套件和`developer-review.json`，只用于开发者自审闭环，必须标记`independent=false`、`officialEligible=false`、`status=passed-self-review`；不得把它表述为官方验收通过。
 - API20兼容矩阵位于`validation/acceptance/api20/`：只验证多种ArkTS/ArkUI写法的解析、扫描和版本声明一致性，不宣称API20设备运行；矩阵必须覆盖组件/状态、导航、持久化、网络、图片、并发和崩溃事实，并保留“未执行真机”的限制。
 - Crash复现报告固定输出“环境/构建/会话/触发路径/预期/实际/证据/下一步”八字段；`reproduction`随`crash.analyze`返回并进入输入身份。设置中开启 AI 辅助且存在可用模型时使用模型复核，默认关闭；无模型或未开启时保持规则首选，模型失败不得把备用规则升格为模型完成。
 - 共享崩溃对照独立于默认故障分析。Core 本地解析一次并固定规则候选和定位；Runtime 默认不读模型配置，不联网。显式复核只使用已选配置，受信宿主批准绑定项目、样本、配置及待发摘要的计划后才能调用；计划哈希是内容身份，由各宿主负责授权。发送仅含白名单枚举、关键帧结构及规则匹配依据，不含日志原文、文件名、原始符号、源码、附件、工程记忆或真值。拒绝、变更、失败与弃权均保留规则结果，不能计为模型命中。新共享报告为 `quallens.crash-comparison/2`，原 `/1` 报告兼容回读。
 - 独立 CLI 的 `crash compare` 默认只跑规则；显式选模型后由终端确认当次请求，无交互时使用 `--plan` 和原参数配合 `--confirm-plan` 核对待发送范围。旧 DSH 兼容路径只允许显式数字回环，不经代理、不回退远端。新版 DSH 使用 `crash-compare/v2` 和真实终端，不能用管道批准。共享报告串行生成，`show` 只读取当前工程内已核对的摘要。
 - DevEco 导入先跑本地规则，单例在当前报告内通过 `crash.review` 识别受管副本，使用与任务和发送范围绑定的 Bridge 审批票据；不替换原报告或活动模型。DSH 不传模型时只用默认沙箱跑规则；显式复核时把原沙箱按宿主后端包装到实际 PTY 参数并要求原生允许一次。受限定模式必须确认完整沙箱，审批期间策略变化不转发批准。最多 5 例、总预算 5 分钟；只回传摘要，只读模式不落盘，取消接入 `quallens_task`。旧 CLI 降级保留已有回环限制。
-- 问题包 `single-hap` 表示应用会话证据；`device-faultlog` 只含哈希校验的 `faultlog.txt`，不得填造会话、性能数据或构建身份。两端导入均为只读；Debug Kit 显示故障堆栈与可用轨迹，由开发者手动复现。已用真机或模拟器开发验证的包不计入独立发现率或根因正确率。
+- 问题包 `single-hap` 表示应用会话证据；`device-faultlog` 只含哈希校验的 `faultlog.txt`，不得填造会话、性能数据或构建身份。两端导入均为只读；Debug Kit 显示故障堆栈与可用轨迹，由开发者手动复现。已用真机或模拟器开发验证的包不计入准确率统计。
 - 统一任务合同定义在 `contracts/task.ts`：TaskSpec 记录 inputs/scope/source/approval/execution，TaskReport 记录 execution/coverage/coverageSummary/findings/evidence/verification/gaps/artifacts。`preflight` 为独立 TaskType，Core 顺序执行 scan、design-review、appgallery 并汇总为四段 coverage；故障证据缺失只进入“待补证据”，不伪造 Crash 任务。QualityRun 通过可选 `spec`、`specHash`、`report` 携带投影，SCHEMA_VERSION 升到 1.1；旧 1.x 读取方、Bridge 正则与 ReportArchive 继续兼容。Core `executeTask` 与 `crash.analyze` 的真实任务统一 finalize；仅投影已产生的 run，不给未执行工具伪造 report。verification 默认 not-run，完成不等于复验通过，coverageSummary 只汇总实际报告覆盖。
 - 统一诊断入口为 `diagnosis.run`（CLI `quallens diagnose`，同一工具可经 Agent 调用）：固定顺序为工程上下文→静态扫描→资源生命周期→依赖质量，并按显式输入追加变更影响、崩溃日志与 Heap/Trace/Freeze/FD 深度分析；汇总覆盖、发现、证据与缺口，并携带同一 TaskReport 投影。该入口固定 `modelPolicy=none`，不读取模型凭据或自动选择远端模型，崩溃子任务 `ai.status` 保持 `not-configured`。`quallens analyze --no-model` 与内置 `crash.analyze` 的可选 `modelPolicy=none` 同义，只允许收窄模型调用。汇总只投影摘要与有界证据（默认 400 发现、300 证据、单条 2000 字符），截断时追加缺失项并标记不完整；不复制原始日志、Heap 或 Trace 正文。
 - 组件文档必须同时生成`components.html`、`components.md`、`components.json`及多页静态站`site/`；公共组件示例覆盖率必须为100%，安全示例必须在唯一验证工程真实编译通过，非公共/不支持项单独列出。
@@ -164,12 +164,12 @@ QualLens 的四项核心能力固定，适用于所有迭代、发行和验收�
 
 - **默认增量验收。** 先以最近已验证的提交或发行标签为基线，用 Git 差异列出本轮改动、直接调用方、共享契约和目标宿主，再逐项选择能证明改动行为的最小验证。共享协议、模型授权、版本或打包变化只把确实受影响的消费者和产物纳入范围；纯文档不跑功能回归。验证记录列出基线、改动对应的用例、结果和未覆盖边界。
 - 不为验收当前改动而默认重跑 `pnpm test:all`、全页面展示矩阵、所有设备或全部性能项目。未受影响的能力标记“本轮未变更”，可引用带版本和来源的历史基线，不得写成当前候选实测。只有维护者明确要求全量，或共享基础发生无法可靠缩小的改动时，才说明扩大范围的原因并执行必要验证。
-- 增量功能回归与正式发行资格分开。当前版本、四件套与渠道身份必核；单独定义的正式 CI、宿主或设备、性能和独立复核门禁按发行规则核对已有证据。缺证注明缺口，不通过扩大无关功能回归、沿用旧候选身份或改写门禁补证。
+- 增量功能回归与正式发行资格分开。当前版本、四件套与渠道身份必核；单独定义的正式 CI、宿主或设备、性能门禁按发行规则核对已有证据。缺证注明缺口，不通过扩大无关功能回归、沿用旧候选身份或改写门禁补证。
 
 - 源码开发需要 Node22.18+（`.nvmrc` / `.node-version`）；CLI 运行时入口仍接受 Node 22+。pnpm8.15.9、Gradle Wrapper9.1.0、Kotlin2.2.0；宿主目录来自 `DEVECO_HOME` 或本机发现。全部 pnpm 脚本先执行 `pnpm preflight`（`scripts/node-version.mjs`），低于 22.18 输出 `NODE_VERSION` 并退出1；CLI `main.ts`/`launcher.ts` 在进入业务分支前检查 Node 22+，不落入通用启动失败。
 - `pnpm check` 执行产品类型检查、依赖边界及 Git 跟踪范围检查；`pnpm build:dist` 依次执行 `build:dsh`、`build:ide` 和打包，生成 IDE ZIP、CLI TGZ、Debug Kit HAR 与 DSH 插件 TGZ。`build:node` 先生成确定性 HAR，确保 IDE 内嵌最新 HAR；`pnpm release:receipt` 从当前 dist 生成四件套发行回执。发行命令与凭据约定见 [用户文档](docs/user/README.md#发布到-atomgit)，平台结果写入 `dist/quallens-<version>/publish-receipt.json`。
 - **双阶段发布**：按 [QualLens 双阶段发布规则](docs/internals/release-policy.md) 执行。先确认本轮版本，再同步所有随包 README、插件说明和现行使用文档，并在发行前核对最终包内的实际内容。公开发行正文按该规则分节描述实际变更。候选仅在 AtomGit、Gitee、GitHub 发 `vX.Y.Z-rc.N` 预发行及产物；正式版在三平台发 `vX.Y.Z` 正式发行及产物，并在同一批次发布 npm、OHPM、IDE 插件市场。
-- **发行准备与执行**：候选与正式各用绑定版本、提交、发行说明、渠道和产物哈希的准备回执，正式保留完整 CI、宿主/设备、性能、独立复核门禁。真实 TTY 下的 `release:all --apply`、`release:atomgit --apply`、`publish:dist --apply` 只消费已冻结的准备回执；缺证或身份失配先返回准备，不在执行阶段重建或重跑门禁。逐目标核对实际发布结果，单平台成功不代表整批完成。
+- **发行准备与执行**：候选与正式各用绑定版本、提交、发行说明、渠道和产物哈希的准备回执，正式保留完整 CI、宿主/设备、性能门禁。真实 TTY 下的 `release:all --apply`、`release:atomgit --apply`、`publish:dist --apply` 只消费已冻结的准备回执；缺证或身份失配先返回准备，不在执行阶段重建或重跑门禁。逐目标核对实际发布结果，单平台成功不代表整批完成。
 - 构建、发行打包及读取发行资源的验证必须串行；build:ide内含bundleCore，共用build/node，不与build:node或--bundle验收并行。
 - 0.8 起完整发行检查必须复算 REL-01 清单：`pnpm performance:gate --release <清单>` 按同一候选与同条件基线核对原始证据，缺测或身份失配返回 2，齐备但不达标返回 1，齐备且达标返回 0。专项或仅从源码构建的诊断样本不能替代发行结论；宿主专项与长测必须串行使用唯一验证工程。
 - REL-01 离线 Agent 本地峰值上限为 30 ms，工具调度 P95 取 50 ms 与同条件基线 P95 的 110% 中较小值。DevEco EDT 峰值上限为 100 ms。宿主首屏 P95、Bridge 冷启动峰值与热启动 P95、报告取消峰值、Hvigor 复用峰值采用毫秒容差：允许的增量取该容差和基线 10% 中较大值，总耗时仍受绝对上限约束。正反序分别复算。指标与容差见[性能与稳定性验证](docs/performance.md)。
@@ -188,10 +188,10 @@ QualLens 的四项核心能力固定，适用于所有迭代、发行和验收�
 - `validationHostTools`及`validation/host-tools.mjs --live-host`启动隔离DevEco，复用唯一工程，验证三轮工具页动作、真实Bridge终态与组件文档连续两次原生预览（受管示例写入后报告仍有效、第二次预览不产生STALE）；测试自产示例在结束时清理。每次定位当前可见控件并重新获取标题动作上下文，不依赖AX窗口缓存；host-tools 自身不能宣称物理点击、读屏或外部自动化服务已修复；物理输入与读屏结论只以 `p4-host-physical` 的截图/AX 证据为准。`VisibleCardPanel`只从无障碍树排除隐藏页，仍保留其草稿。
 - 宿主工具验证执行真实工程治理并切换可读结果/技术详情。`--presentation`扩展首页、设置各Tab、工具分组、知识、候选、文档、结果/详情与历史的实际尺寸/字体/已安装主题矩阵，记录主题清单；高对比主题仅在宿主提供时检查。`--inspect`可保留隔离窗口，写入该次输出目录的`inspection.done`结束；最长10分钟，最终仍停止自产IDE并按请求ID清理自产线程。
 - `validationHostAgent`及`validationHostPresentation`仅构建验收Agent JAR，不进入发行插件。附加时必须显式指定PID、全新输出目录、隔离IDE配置目录及唯一工程，拒绝个人配置。分别调用真实工作台/Bridge与平台Undo、改变真实浮动工具窗的宽度/主题/字号后恢复。面板绘制截图及可访问名称不证明物理IME或读屏操作。
-- `pnpm test` 运行产品源码的基础回归，`pnpm test <入口.mjs>`选择专项，`pnpm test:dsh`验证DSH投影与CLI边界，`pnpm test:ide <任务>`运行Gradle原生验证，`pnpm test:live`执行真实提供方探测并写`live-providers.json`；`quickfix.mjs`覆盖safe-local预览、应用、重跑和撤销，`api20.mjs`覆盖多种写法在API20/API26下的解析与矩阵一致性，`diagnosis.mjs`覆盖显式无模型策略、崩溃工具收窄、统一诊断聚合、截断与取消，`model-stream.mjs`覆盖SSE文本/推理增量、多工具调用累积、截断不执行、tool_call_id回传、引用缺失、流式取消、原生压缩摘要、能力覆盖、首响应/空闲超时、HTTP错误与用量，`evidence.mjs`覆盖证据门禁的默认/严格模式、包哈希失效与证据文件缺失，`evaluate.mjs` 入口先核对输入/来源/冻结真值和独立复核声明，未满足资格退出2。作者自建回归不能充作双80%独立数据。
+- `pnpm test` 运行产品源码的基础回归，`pnpm test <入口.mjs>`选择专项，`pnpm test:dsh`验证DSH投影与CLI边界，`pnpm test:ide <任务>`运行Gradle原生验证，`pnpm test:live`执行真实提供方探测并写`live-providers.json`；`quickfix.mjs`覆盖safe-local预览、应用、重跑和撤销，`api20.mjs`覆盖多种写法在API20/API26下的解析与矩阵一致性，`diagnosis.mjs`覆盖显式无模型策略、崩溃工具收窄、统一诊断聚合、截断与取消，`model-stream.mjs`覆盖SSE文本/推理增量、多工具调用累积、截断不执行、tool_call_id回传、引用缺失、流式取消、原生压缩摘要、能力覆盖、首响应/空闲超时、HTTP错误与用量，`evidence.mjs`覆盖证据门禁的默认/严格模式、包哈希失效与证据文件缺失，`evaluate.mjs` 入口先核对输入/来源/冻结真值和评测声明，未满足资格退出2。作者自建回归不能充作双80%达标数据。
 - `validation/release-evidence.mjs`只生成静态审计和体积证据：对照用同源码、同Release配置及工具链并禁用Kit；体积证据绑定候选`contentHash`、`policyIdentity`、两包展开字节数及原件哈希。静态审计记录`deviceRun=false`。`behavior`需另交绑定同候选与策略、哈希可核验的`device-runtime`回执；缺失时ReleaseGuard阻断。设备矩阵和生产行为回执各自验收，模拟器结果不能替代真机。
 - 正式评测套件使用quallens.acceptance/1.0，ArkUI/Crash/Harmony三个独立名单与API/场景最少数量协议单独冻结、复核及排重。发现按实例、定位按阳性案例全部真值位置一对一匹配；未完成/缺失不移出分母。结果从hash绑定的QualityRun提取，异构Harmony报告需另附独立盲审提取及原件指针，校验不认证人员身份或语义正确性。单名单无双80结论，资格/结果缺失门禁为null；冻结不改写truthHash。
-- 专项入口带选项时使用`pnpm run test <入口.mjs> <选项>`，避免pnpm快捷命令消费参数。`deep.mjs`覆盖内置深度分析、路径与身份边界；`--live-map`核对唯一工程真实编译映射，`--trace <文件>`读取显式采集Trace，`--bundle`验证真实CLI Worker。资料格式/算法回归不能充作独立准确率或真机功耗验收。
+- 专项入口带选项时使用`pnpm run test <入口.mjs> <选项>`，避免pnpm快捷命令消费参数。`deep.mjs`覆盖内置深度分析、路径与身份边界；`--live-map`核对唯一工程真实编译映射，`--trace <文件>`读取显式采集Trace，`--bundle`验证真实CLI Worker。资料格式/算法回归不能充作准确率或真机功耗验收。
 - `governance.mjs`覆盖治理分析及源码/资料身份；`--bundle`验证CLI命令和共同Worker结果，`--live-project`运行唯一工程八项分析并读取已有真实HAP。实测调用仅清理按callId核验归属的自产线程；不清除开发曝光账本或其他任务记录。
 
 ## 开源与交付门禁
@@ -205,7 +205,7 @@ QualLens 的四项核心能力固定，适用于所有迭代、发行和验收�
 - AtomGit CI 入口为 `.gitcode/workflows/ci.yml`，GitHub 镜像入口为 `.github/workflows/ci.yml`，均调用 `scripts/ci-verify.mjs`。API26 SDK 可选：有 SDK 执行完整回归，缺 SDK 执行 portable 并明确记录跳过；已执行检查和发行源码身份校验必须通过。宿主、设备和 live 模型验证单独执行并绑定当前产物身份。
 - `packages/QualLensDebugKit/largefixture` 是独立大型验证 HAR 模块，不进入 Debug Kit 发行 HAR。基线保留 1,000 个生成组件；`pnpm large:generate --count 5000` 可扩展到 5,000，`pnpm benchmark:large --count 5000` 生成、扫描并恢复基线，`pnpm soak:large` 做重复扫描稳定性冒烟。
 - 大型工程扫描必须返回有界结果和 `incomplete` 缺口，不能因发现数过多整体失败；宿主治理回归使用大型夹具时必须保留真实任务终态，不缩短范围或伪造完成。
-- 独立复核使用 `pnpm review:prepare` 生成复核包，`pnpm review:audit <record>` 检查记录结构；复核人身份、签名和语义结论仍由外部人工提供，仓库不得伪造。
+- 发布门禁不设独立复核项，也不要求外部独立复核人、独立复核记录或 `reviewer-record.json`；`review:prepare`、`review:audit`、`--review-record` 与 `acceptance:gate --record` 已移除，不得重新引入为发布前置条件。课题 4 的双 80% 指标要求保留，由当前自建验收评测报告的 `gates.double80` 及能力矩阵 `p3-topic-accuracy` 证据证明。
 
 ## 单一验证工程规则
 

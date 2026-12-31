@@ -159,7 +159,7 @@ test('AtomGit release dry-run plans a frozen receipt, tag and four artifacts wit
     assert.deepEqual(names, expected.sort());
   }
 });
-test('发行准备拒绝缺少值、放错阶段或拼错的复核参数', () => {
+test('发行准备拒绝缺少值或未知参数', () => {
   const invoke = args => spawnSync(process.execPath, ['scripts/release-all.mjs', ...args], { encoding: 'utf8' });
   for (const args of [['--review-record'], ['--review-record', 'review.json'], ['--review-recod', 'review.json'], ['--version']]) {
     const result = invoke(args);
@@ -168,7 +168,8 @@ test('发行准备拒绝缺少值、放错阶段或拼错的复核参数', () =>
   }
   const help = invoke(['--help']);
   assert.equal(help.status, 0);
-  assert.match(help.stdout, /--prepare[^\n]*--review-record/);
+  assert.match(help.stdout, /--prepare[^\n]*--version/);
+  assert.doesNotMatch(help.stdout, /--review-record/);
 });
 
 test('同版本重新准备时，即使工作树或发行输入提前失效也撤销旧准备回执', async () => {

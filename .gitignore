@@ -109,8 +109,6 @@ packages/QualLensDebugKit/validation/acceptance/dataset/report.md
 !/scripts/release-readiness.mjs
 !/scripts/benchmark-release-node.mjs
 !/scripts/startup-performance-report.mjs
-!/scripts/prepare-independent-review.mjs
-!/scripts/audit-independent-review.mjs
 !/scripts/ci-gate.mjs
 !/scripts/ci-verify.mjs
 !/scripts/lint-coverage.mjs
@@ -136,7 +134,6 @@ packages/QualLensDebugKit/validation/acceptance/dataset/report.md
 !/scripts/acceptance-proof.mjs
 !/scripts/acceptance-refresh.mjs
 !/scripts/device-evidence.mjs
-!/scripts/independent-review.mjs
 
 !/scripts/validation-evidence.mjs
 

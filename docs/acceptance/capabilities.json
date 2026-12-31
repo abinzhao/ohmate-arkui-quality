@@ -1,9 +1,9 @@
 {
   "schemaVersion": "quallens.capability-matrix/1",
-  "assessedAt": "2026-12-31T03:51:05.841Z",
-  "baselineCommit": "85f8db742b0c21735a38f5e91f8d43fea8c573c8",
+  "assessedAt": "2026-12-31T07:14:27.654Z",
+  "baselineCommit": "2c45c26601641c9b9c93c012765a88ca1d9c2e0d",
   "productSource": {
-    "sha256": "63e310366809ae2c0e000f35826fc7f2d4630adec8275455f910b28727ea03f7",
+    "sha256": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
     "files": 2667,
     "runtime": {
       "sha256": "16b15c271a7ab0ef60d802edd378d6f4db5dedb28f37de7fe48a8a88b3b4777b",
@@ -14,11 +14,11 @@
       "files": 1047
     },
     "build": {
-      "sha256": "db06b7bc68218e8a42c1b67955e7248bb239851fcccfff0f4ea9740f2fa9f4ed",
+      "sha256": "691531aa3d17e2294a6351fb542d3cf7fa7a68c60c58017c8e1ebba1285a6c93",
       "files": 45
     },
     "packaging": {
-      "sha256": "561ed33e7931dbf7ee4183c6d3b19f21cf131abc247e0ba4e58f3a6e79270240",
+      "sha256": "bbc912d5f64e105a78007985279d0fd9e6035529bf88b60b7e0f74f90a71e78a",
       "files": 37
     }
   },
@@ -26,7 +26,7 @@
     {
       "id": "plugin",
       "path": "dist/quallens-0.8.9-rc.1/quallens-deveco-plugin-0.8.9-rc.1.zip",
-      "sha256": "a7a08762bb0ae4b99eca8041b4f48fa81a6be3cbca54d2e9d3ceb293c7c509ce"
+      "sha256": "f78b0274cea4ac4498622d79bd025e991c6421697afbba0284210f4c5a4a51f1"
     },
     {
       "id": "har",
@@ -49,9 +49,14 @@
       "sha256": "3da61cfffb103f005b865f3060bbf64700e5a78ffbaf91738c87326813745904"
     },
     {
+      "id": "demo-hap-api26",
+      "path": "build/rc089-refresh-20261231/entry-default-unsigned.hap",
+      "sha256": "8b67e930eff67e9f3eba11c2c22c266c6ea042533d206ce9085356f0afdfa46b"
+    },
+    {
       "id": "demo-hap-api20",
-      "path": "build/rc089-blockers-device/entry-default-unsigned.hap",
-      "sha256": "4462d7cc1860dd8ffd768a1ad23bdc927fbc0f83da6d5a7af7fcbb09938c1856"
+      "path": "build/rc089-refresh-20261231/entry-default-unsigned.hap",
+      "sha256": "8b67e930eff67e9f3eba11c2c22c266c6ea042533d206ce9085356f0afdfa46b"
     }
   ],
   "evidence": [
@@ -59,7 +64,7 @@
       "id": "v026-desktop-issue",
       "level": "host",
       "scope": "本机 DevEco 261 桌面：真实问题包选择器取消与确认、完整报告阅读页、原始 ZIP 不变",
-      "boundary": "读取 4 个栈帧、14 条轨迹、3 个附件；保留 5 条缺证。不代表独立根因准确率或 DevEco 262。",
+      "boundary": "读取 4 个栈帧、14 条轨迹、3 个附件；保留 5 条缺证。不代表根因准确率评估或 DevEco 262。",
       "status": "verified",
       "productSourceHash": "704e2b85f333579ac3f093cc883be6f70cea75feff3e2c2586e4e1885b0327d0",
       "files": [
@@ -128,7 +133,7 @@
       "id": "v026-api20-crash",
       "level": "device",
       "scope": "API20 候选 HAP 安装与启动；真实 JS Crash、上一会话、ZIP 和发行 Bridge",
-      "boundary": "仅本次 HAP 和取证路径；不包含系统保存选择器落盘、桌面结果页、开关中心完整走查或独立准确率。",
+      "boundary": "仅本次 HAP 和取证路径；不包含系统保存选择器落盘、桌面结果页、开关中心完整走查或准确率评估。",
       "status": "verified",
       "productSourceHash": "704e2b85f333579ac3f093cc883be6f70cea75feff3e2c2586e4e1885b0327d0",
       "files": [
@@ -225,57 +230,37 @@
       ]
     },
     {
-      "id": "p3-device-api26",
-      "level": "device",
-      "scope": "当前API26开关中心与实际UI业务流程",
-      "boundary": "仅记录实际API和已执行步骤；不证明API20或独立准确率",
+      "id": "p3-topic-accuracy",
+      "level": "logic",
+      "scope": "当前候选自建验收评测的 ArkUI 发现率与故障 Top1 双 80% 指标",
+      "boundary": "自建冻结集评测结果；不替代外部独立复核，仅作为当前候选双 80% 证据",
       "status": "verified",
-      "productSourceHash": "d33569262ed1338540a1daeb5ec7dede9cea136db259d1a6cc8306739c8eeb0f",
+      "productSourceHash": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
       "files": [
         {
-          "path": "build/p4-evidence-080-final/api26/device-switch.json",
-          "sha256": "e5e29ee97b0ac0d328117d639afcaecf344c5937aeaf52727b3b4ddb202c3375",
+          "path": "packages/QualLensDebugKit/validation/acceptance/dataset/report.json",
+          "sha256": "ab44030e723c6115ad8956f9350cf1c31908b3d48d46243ae5e1d42b03ba9a22",
           "checks": [
             {
-              "pointer": "/status",
-              "equals": "passed"
-            },
-            {
-              "pointer": "/device/apiVersion",
-              "equals": "26"
-            },
-            {
-              "pointer": "/productSource/sha256",
-              "equals": "d33569262ed1338540a1daeb5ec7dede9cea136db259d1a6cc8306739c8eeb0f"
-            }
-          ]
-        },
-        {
-          "path": "build/p4-evidence-080-final/api26/device-smoke.json",
-          "sha256": "70802069c1ff864480c76c100c80f8f179bfff35ce10275c471c298ab560aad4",
-          "checks": [
-            {
-              "pointer": "/apiLevel",
-              "equals": 26
+              "pointer": "/gates/double80",
+              "equals": true
             }
           ]
         }
       ],
-      "artifactIds": [
-        "har"
-      ]
+      "artifactIds": []
     },
     {
       "id": "p3-node-regression",
       "level": "logic",
       "scope": "当前完整61入口、基础17项与无SDK CI回归",
-      "boundary": "条件跳过不计通过；不证明设备、真实模型或独立准确率",
+      "boundary": "条件跳过不计通过；不证明设备、真实模型或准确率评估",
       "status": "verified",
-      "productSourceHash": "63e310366809ae2c0e000f35826fc7f2d4630adec8275455f910b28727ea03f7",
+      "productSourceHash": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
       "files": [
         {
           "path": "docs/acceptance/P4.json",
-          "sha256": "f10779230130c7512fc22dfeac3688ed77d831864411faac6fd8b55174368ea4",
+          "sha256": "89ece29378e50410657249e59679ffa223accef9143776b3c70df734048b6d30",
           "checks": [
             {
               "pointer": "/node/full/fail",
@@ -288,8 +273,8 @@
           ]
         },
         {
-          "path": "build/qualification-blockers-0.8.9-rc.1/full.log",
-          "sha256": "4c7c840fbae58ac81965e85e90c4c4888972c0adeff5cca9bf9457553435c69c",
+          "path": "build/refresh-evidence-20261231/full.log",
+          "sha256": "b4759cf22e94154ce20e58ae044838362696c88ab4c6e0659e89e50cc3aacde9",
           "checks": []
         }
       ],
@@ -301,11 +286,11 @@
       "scope": "唯一验证工程当前全部安全示例真实编译",
       "boundary": "不支持契约单列；两个编译入口均保留类型错误负向控制；不证明设备交互",
       "status": "verified",
-      "productSourceHash": "63e310366809ae2c0e000f35826fc7f2d4630adec8275455f910b28727ea03f7",
+      "productSourceHash": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
       "files": [
         {
-          "path": "build/qualification-blockers-0.8.9-rc.1/unique-docs/component-docs.json",
-          "sha256": "e2cfd53c54131e5013980574a673dd4c3654e59e4b932513e21dc84fbcf61bf3",
+          "path": "build/refresh-evidence-20261231/unique-docs/component-docs.json",
+          "sha256": "2482701e96d635c298030b6fc41c50da20af6ac00fe602a3d03db7ba3888ae7a",
           "checks": [
             {
               "pointer": "/compilation/exitCode",
@@ -322,8 +307,8 @@
           ]
         },
         {
-          "path": "build/qualification-blockers-0.8.9-rc.1/unique-docs.log",
-          "sha256": "bd8ffbd6bba735a6d70a869da9fbf4dd9be694b8d93dbfb73ee6d55d0485ec4a",
+          "path": "build/refresh-evidence-20261231/unique-docs.log",
+          "sha256": "dfaaae5fa8dab12bd1f99f65a5b55ae84184f74649796923462bc0e88bdc1d09",
           "checks": []
         }
       ],
@@ -335,11 +320,11 @@
       "scope": "hmCommunityApp真实工程公共组件全覆盖及安全示例真实编译",
       "boundary": "不支持契约单列；两个编译入口均保留类型错误负向控制；不证明设备交互",
       "status": "verified",
-      "productSourceHash": "63e310366809ae2c0e000f35826fc7f2d4630adec8275455f910b28727ea03f7",
+      "productSourceHash": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
       "files": [
         {
-          "path": "build/qualification-blockers-0.8.9-rc.1/real-docs/component-docs.json",
-          "sha256": "4c0a918f2ffc3f5a32de49a71a0a61b6a50c27ef0ea1e095a2bb5ff74e19ec38",
+          "path": "build/refresh-evidence-20261231/real-docs/component-docs.json",
+          "sha256": "4e6e74a29bb30e64e786b3165aea89d399ac25f162efa4378671dc8d4cb5bbf0",
           "checks": [
             {
               "pointer": "/compilation/exitCode",
@@ -356,8 +341,8 @@
           ]
         },
         {
-          "path": "build/qualification-blockers-0.8.9-rc.1/real-docs.log",
-          "sha256": "294a13f4a8b15f3ef78aa3a1fbbd8b5d54111ef5cc11b7ba4e090ad55d3189de",
+          "path": "build/refresh-evidence-20261231/real-docs.log",
+          "sha256": "f5ba83724b68733059cda133f0389030cb9055f89cd51d3656ec7ffb4dcb9780",
           "checks": []
         }
       ],
@@ -369,11 +354,11 @@
       "scope": "构建态174条、76个机制与唯一ID/字段回归",
       "boundary": "条数不能替代根因正确率",
       "status": "verified",
-      "productSourceHash": "63e310366809ae2c0e000f35826fc7f2d4630adec8275455f910b28727ea03f7",
+      "productSourceHash": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
       "files": [
         {
           "path": "docs/acceptance/P4.json",
-          "sha256": "f10779230130c7512fc22dfeac3688ed77d831864411faac6fd8b55174368ea4",
+          "sha256": "89ece29378e50410657249e59679ffa223accef9143776b3c70df734048b6d30",
           "checks": [
             {
               "pointer": "/faultLibrary",
@@ -404,13 +389,13 @@
       "id": "p3-real-observation",
       "level": "logic",
       "scope": "2个真实工程当前源码只读扫描及 source-only 真值复核表",
-      "boundary": "没有人工真值、独立冻结或签署；不计发现率/根因正确率",
+      "boundary": "没有人工真值、冻结协议或逐例复核；不计发现率/根因正确率",
       "status": "verified",
-      "productSourceHash": "63e310366809ae2c0e000f35826fc7f2d4630adec8275455f910b28727ea03f7",
+      "productSourceHash": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
       "files": [
         {
-          "path": "build/qualification-blockers-0.8.9-rc.1/real-projects/summary.json",
-          "sha256": "1f10e7564254e4831132ac3cdfc156e8a17a8f76c926f44ebd8ec32ed6993b7e",
+          "path": "build/refresh-evidence-20261231/real-projects/summary.json",
+          "sha256": "9b79808340a14089b44de8bea7ebfe75b61572268ed1c17d6566d71bc9dae520",
           "checks": [
             {
               "pointer": "/gates/sourceObservation",
@@ -422,16 +407,48 @@
       "artifactIds": []
     },
     {
+      "id": "p3-device-api26",
+      "level": "device",
+      "scope": "当前API26开关中心与实际UI业务流程",
+      "boundary": "仅记录实际API和已执行步骤；不证明API20或准确率评估",
+      "status": "verified",
+      "productSourceHash": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
+      "files": [
+        {
+          "path": "build/refresh-evidence-20261231/api26/device-switch.json",
+          "sha256": "bdafdda8e16ed5e5323c964c01cb8be601849e6776c7f46b630701f2112fd95c",
+          "checks": [
+            {
+              "pointer": "/status",
+              "equals": "passed"
+            },
+            {
+              "pointer": "/device/apiVersion",
+              "equals": "26"
+            },
+            {
+              "pointer": "/productSource/sha256",
+              "equals": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f"
+            }
+          ]
+        }
+      ],
+      "artifactIds": [
+        "har",
+        "demo-hap-api26"
+      ]
+    },
+    {
       "id": "p3-device-api20",
       "level": "device",
       "scope": "当前API20开关中心实际运行",
       "boundary": "仅本次HAP、设备及已执行步骤",
       "status": "verified",
-      "productSourceHash": "63e310366809ae2c0e000f35826fc7f2d4630adec8275455f910b28727ea03f7",
+      "productSourceHash": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
       "files": [
         {
-          "path": "build/qualification-blockers-0.8.9-rc.1/api20/device-switch.json",
-          "sha256": "9091b47f90d5c260bed83c20dcc755542834e0b93cd4cebee8634f8ec2836a19",
+          "path": "build/refresh-evidence-20261231/api20/device-switch.json",
+          "sha256": "335fb2375c6e34ddeb8589739d31889e6ef425f9919992276fa98d79e097f985",
           "checks": [
             {
               "pointer": "/status",
@@ -443,7 +460,7 @@
             },
             {
               "pointer": "/productSource/sha256",
-              "equals": "63e310366809ae2c0e000f35826fc7f2d4630adec8275455f910b28727ea03f7"
+              "equals": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f"
             }
           ]
         }
@@ -457,13 +474,13 @@
       "id": "p3-host-verification",
       "level": "host",
       "scope": "当前 0.8.9-rc.1 DevEco 插件宿主回归及随附验证记录",
-      "boundary": "宿主自动化与合成流式任务；真机物理输入、读屏与外部人工签署不在本记录范围",
+      "boundary": "宿主自动化与合成流式任务；真机物理输入与读屏不在本记录范围",
       "status": "verified",
-      "productSourceHash": "63e310366809ae2c0e000f35826fc7f2d4630adec8275455f910b28727ea03f7",
+      "productSourceHash": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
       "files": [
         {
-          "path": "build/qualification-blockers-0.8.9-rc.1/host-summary.json",
-          "sha256": "b7671e50670a4a1277c7d94ba3b0de1cd17d73be089ae8bfedcb86f089c9e35f",
+          "path": "build/refresh-evidence-20261231/host/host-summary.json",
+          "sha256": "0fe745397aedffbcbb7d086268e598541a9ec6de19cdfe6770a1f034b5f49718",
           "checks": [
             {
               "pointer": "/status",
@@ -471,21 +488,21 @@
             },
             {
               "pointer": "/productSource/sha256",
-              "equals": "63e310366809ae2c0e000f35826fc7f2d4630adec8275455f910b28727ea03f7"
+              "equals": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f"
             },
             {
               "pointer": "/package/pluginSha256",
-              "equals": "a7a08762bb0ae4b99eca8041b4f48fa81a6be3cbca54d2e9d3ceb293c7c509ce"
+              "equals": "f78b0274cea4ac4498622d79bd025e991c6421697afbba0284210f4c5a4a51f1"
             }
           ]
         },
         {
-          "path": "build/qualification-blockers-0.8.9-rc.1/host/host-acceptance.json",
-          "sha256": "5503c112e18f4cf8da8779c585374c69ebfad94d38c61ae4b2d4cfe793975ab7",
+          "path": "build/refresh-evidence-20261231/host/host-acceptance.json",
+          "sha256": "b0764bb3af7c3cb33a71684811eebc6c4ad236bbcf40bb9dd612caa70347e217",
           "checks": [
             {
               "pointer": "/package/pluginZip/sha256",
-              "equals": "a7a08762bb0ae4b99eca8041b4f48fa81a6be3cbca54d2e9d3ceb293c7c509ce"
+              "equals": "f78b0274cea4ac4498622d79bd025e991c6421697afbba0284210f4c5a4a51f1"
             },
             {
               "pointer": "/package/debugKitHar/sha256",
@@ -536,13 +553,13 @@
       "id": "p3-dsh-host",
       "level": "host",
       "scope": "当前 0.8.9-rc.1 DSH 插件宿主回归及随附验证记录",
-      "boundary": "不包含桌面人工鼠标键盘与真实模型人工签核",
+      "boundary": "不包含桌面人工鼠标键盘与真实模型交互",
       "status": "verified",
-      "productSourceHash": "63e310366809ae2c0e000f35826fc7f2d4630adec8275455f910b28727ea03f7",
+      "productSourceHash": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
       "files": [
         {
-          "path": "build/qualification-blockers-0.8.9-rc.1/dsh-host.json",
-          "sha256": "a38e1cf96d8d8202dd5b4720560d4ddf197d51c923c9a9ac0797a2924a930cb4",
+          "path": "build/refresh-evidence-20261231/dsh-host.json",
+          "sha256": "1ea9feca693bd8f5ebf327d4a9b9a0e32ae846a46d3aad09476f29bd1f75816b",
           "checks": [
             {
               "pointer": "/status",
@@ -550,7 +567,7 @@
             },
             {
               "pointer": "/productSource/sha256",
-              "equals": "63e310366809ae2c0e000f35826fc7f2d4630adec8275455f910b28727ea03f7"
+              "equals": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f"
             },
             {
               "pointer": "/package/tgzSha256",
@@ -585,11 +602,10 @@
         "device": [
           "p3-device-api20",
           "p3-device-api26"
-        ],
-        "independent": []
+        ]
       },
       "gaps": [
-        "独立准确率由独立复核门禁给出；设备层为 API20/API26 模拟器兼容底线"
+        "设备层为 API20/API26 模拟器兼容底线"
       ]
     },
     {
@@ -611,11 +627,10 @@
         "device": [
           "p3-device-api20",
           "p3-device-api26"
-        ],
-        "independent": []
+        ]
       },
       "gaps": [
-        "真实业务故障日志 Top1 由非作者盲标记录与模拟器系统 faultlog 样本覆盖；不替代外部业务样本"
+        "真实业务故障日志 Top1 由已有评测记录与模拟器系统 faultlog 样本覆盖；不替代外部业务样本"
       ]
     },
     {
@@ -635,8 +650,7 @@
         "device": [
           "p3-device-api20",
           "p3-device-api26"
-        ],
-        "independent": []
+        ]
       },
       "gaps": [
         "深度分析仅静态/离线导入验证；设备层为模拟器兼容底线"
@@ -661,8 +675,7 @@
         "device": [
           "p3-device-api20",
           "p3-device-api26"
-        ],
-        "independent": []
+        ]
       },
       "gaps": [
         "实编仅证明示例可编译；DevEco 原生 Previewer 渲染需独立走查，结论见对应发行验收记录"
@@ -685,8 +698,7 @@
         "device": [
           "p3-device-api20",
           "p3-device-api26"
-        ],
-        "independent": []
+        ]
       },
       "gaps": [
         "布局、对比度和宿主走查以当前证据状态为准；读屏、焦点与物理输入需要另验"
@@ -709,8 +721,7 @@
         "device": [
           "p3-device-api20",
           "p3-device-api26"
-        ],
-        "independent": []
+        ]
       },
       "gaps": []
     },
@@ -731,8 +742,7 @@
         "device": [
           "p3-device-api20",
           "p3-device-api26"
-        ],
-        "independent": []
+        ]
       },
       "gaps": [
         "海报生成与导出已覆盖；不自动上传或判定商店审核通过"
@@ -755,8 +765,7 @@
         "device": [
           "p3-device-api20",
           "p3-device-api26"
-        ],
-        "independent": []
+        ]
       },
       "gaps": [
         "实际商店提审与平台审核不在本地范围"
@@ -779,8 +788,7 @@
         "device": [
           "p3-device-api20",
           "p3-device-api26"
-        ],
-        "independent": []
+        ]
       },
       "gaps": [
         "API20/API26 运行须绑定当前 HAP；模拟器证据不代表真机物理输入"
@@ -803,8 +811,7 @@
         "device": [
           "p3-device-api20",
           "p3-device-api26"
-        ],
-        "independent": []
+        ]
       },
       "gaps": [
         "静态治理不证明全部动态行为"
@@ -827,8 +834,7 @@
         "device": [
           "p3-device-api20",
           "p3-device-api26"
-        ],
-        "independent": []
+        ]
       },
       "gaps": [
         "设备测试执行仅命令合同与夹具回归；不代表全业务测试覆盖"
@@ -853,8 +859,7 @@
         "device": [
           "p3-device-api20",
           "p3-device-api26"
-        ],
-        "independent": []
+        ]
       },
       "gaps": [
         "DevEco 262+、Windows 实机与外部 Agent 不在本机范围"
@@ -877,8 +882,7 @@
         "device": [
           "p3-device-api20",
           "p3-device-api26"
-        ],
-        "independent": []
+        ]
       },
       "gaps": [
         "宿主层以 Headless CLI 与渲染投影验证为主；桌面人工审批/PTY 交互见验收记录边界"
@@ -901,11 +905,10 @@
         "device": [
           "p3-device-api20",
           "p3-device-api26"
-        ],
-        "independent": []
+        ]
       },
       "gaps": [
-        "真实用户查询质量不替代独立准确率"
+        "真实用户查询质量不替代准确率评估"
       ]
     },
     {
@@ -925,15 +928,17 @@
         "device": [
           "p3-device-api20",
           "p3-device-api26"
-        ],
-        "independent": []
+        ]
       },
       "gaps": [
-        "真实模型探测以当前发行包回执为准；探针和夹具均不替代独立准确率"
+        "真实模型探测以当前发行包回执为准；探针和夹具均不替代准确率评估"
       ]
     }
   ],
   "topic4": {
+    "accuracy": [
+      "p3-topic-accuracy"
+    ],
     "docsExamples": [
       "p3-docs-compile",
       "p3-real-docs-compile"

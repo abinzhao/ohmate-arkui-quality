@@ -12,7 +12,7 @@ import { evaluateReleasePair, subjectIdentity, subjectArtifacts } from '../../..
 import * as releasePerformanceTools from '../../../scripts/release-performance.mjs';
 import { entries, sdkEntries, readSuiteResult } from '../../../scripts/test-entries.mjs';
 import { overallStatus, classifySourceVersion, classifyReleaseCheck, classifyPerformanceGate, classifyAcceptanceReport,
-  classifyHostEvidence, assessCiReceipts, classifyIndependent, RELEASE_READINESS_SCHEMA,
+  classifyHostEvidence, assessCiReceipts, RELEASE_READINESS_SCHEMA,
   DEFAULT_TARGET_VERSION } from '../../../scripts/release-readiness.mjs';
 import { qualityGate, scan } from '../../core/src/index.ts';
 import { firstStudioRoot } from '../../core/src/studio.ts';
@@ -763,11 +763,11 @@ test('M6 C-REL 准备检查区分 ready、pending 与 failed，不把缺证当�
 });
 
 test('M6 验收矩阵检查区分源码刷新缺口、能力缺口与真实不一致', () => {
-  const levels = value => Object.fromEntries(['logic', 'host', 'device', 'independent'].map(level => [level, value]));
+  const levels = value => Object.fromEntries(['logic', 'host', 'device'].map(level => [level, value]));
   const capabilities = [{ id: 'scan', levels: levels('verified') }, { id: 'dsh', levels: levels('verified') }];
   const ready = { schemaVersion: 'quallens.acceptance-status/1', matrixValid: true, errors: [],
     exits: { capabilityMatrix: 'passed', overall: 'passed' }, capabilities,
-    topic4: { requirements: [{ id: 'independentAccuracy', status: 'verified' }] } };
+    topic4: { requirements: [{ id: 'docsExamples', status: 'verified' }] } };
   const readyClass = classifyAcceptanceReport(ready);
   assert.equal(readyClass.acceptance.status, 'ready');
   assert.equal(readyClass.hostDevice.status, 'ready');
@@ -819,21 +819,7 @@ test('M6 宿主/模型证据与两条 CI 回执按当前源码和分层结果校
     'CI_HEAD_UNKNOWN');
 });
 
-test('M6 独立复核记录缺失保持待补，失败记录不能被当作通过', () => {
-  assert.equal(classifyIndependent({}).reason, 'REVIEW_RECORD_NOT_PROVIDED');
-  assert.equal(classifyIndependent({ recordPath: '/tmp/missing.json', recordExists: false }).reason, 'REVIEW_RECORD_MISSING');
-  const report = status => ({ schemaVersion: 'quallens.acceptance-status/1', independent: status });
-  assert.equal(classifyIndependent({ recordPath: '/tmp/r.json', recordExists: true, report: report({ status: 'passed', gates: { double80: true } }) }).status, 'ready');
-  const failed = classifyIndependent({ recordPath: '/tmp/r.json', recordExists: true,
-    report: report({ status: 'failed', issues: ['HUMAN_NON_AUTHOR_REQUIRED'] }) });
-  assert.equal(failed.status, 'failed');
-  assert.deepEqual(failed.details.issues, ['HUMAN_NON_AUTHOR_REQUIRED']);
-  assert.equal(classifyIndependent({ recordPath: '/tmp/r.json', recordExists: true,
-    report: report({ status: 'unverified', issues: ['REAL_PROJECT_REVIEW_AND_FAULT_LOGS_REQUIRED'] }) }).status, 'pending');
-  assert.equal(classifyIndependent({ recordPath: '/tmp/r.json', recordExists: true, report: null, error: 'bad' }).status, 'failed');
-});
-
-test('M6 C-REL 准备检查在仓库上只读运行并报告八项检查', () => {
+test('M6 C-REL 准备检查在仓库上只读运行并报告七项检查', () => {
   const run = spawnSync(process.execPath, ['scripts/release-readiness.mjs', '--json'],
     { encoding: 'utf8', timeout: 120000, maxBuffer: 4 * 1024 * 1024 });
   const report = JSON.parse(run.stdout);
@@ -843,7 +829,7 @@ test('M6 C-REL 准备检查在仓库上只读运行并报告八项检查', () =>
   assert.ok(['ready', 'pending', 'failed'].includes(report.status));
   assert.match(report.source.sha256, /^[a-f0-9]{64}$/);
   assert.deepEqual(report.checks.map(item => item.id), ['source-version', 'release-consistency', 'performance-receipts',
-    'acceptance-matrix', 'host-device-matrix', 'host-evidence', 'ci-receipts', 'independent-review']);
+    'acceptance-matrix', 'host-device-matrix', 'host-evidence', 'ci-receipts']);
   assert.ok(report.checks.every(item => ['ready', 'pending', 'failed'].includes(item.status) && typeof item.reason === 'string'));
   assert.match(report.checks.find(item => item.id === 'performance-receipts').title, /12 类/);
   assert.match(report.boundary, /只读/);

@@ -4,6 +4,7 @@ import { contentHash, stableHash } from '../../contracts/src/index.ts';
 import { auditDataset, evaluateOutcomes, validateEvaluationCases, evaluateAcceptance, outcomeFromRun } from '../../core/src/evaluation.ts';
 import { KnowledgeIndex } from '../../core/src/knowledge.ts';
 import { readDevelopmentExposure } from '../../agent-runtime/src/index.ts';
+import { reviewedCrashObservation } from './business-root-review.mjs';
 
 const [datasetFile, outcomeFile, knowledgeFile, developmentProject] = process.argv.slice(2);
 if (!datasetFile) throw Error('Usage: run.mjs evaluate.mjs DATASET [OUTCOMES|-] [KNOWLEDGE_PACK] [DEVELOPMENT_PROJECT]');
@@ -107,7 +108,7 @@ if (audit.eligible && envelope) {
       seen.add(c.id);
       if (!result.runPath) {
         if (!['failed', 'cancelled', 'queued', 'running', 'incomplete'].includes(result.status) ||
-          ['pattern', 'findings', 'issues', 'extraction'].some(key => result[key] !== undefined))
+          ['pattern', 'findings', 'issues', 'extraction', 'businessReadout'].some(key => result[key] !== undefined))
           throw Error('EVALUATION_RUN_ARTIFACT');
         return { id: c.id, status: result.status };
       }
@@ -119,7 +120,12 @@ if (audit.eligible && envelope) {
       const run = JSON.parse(text), started = Date.parse(run.startedAt), finished = Date.parse(run.finishedAt);
       if (!Number.isFinite(started) || !Number.isFinite(finished) || started < runStarted ||
         finished < started || finished > (suite ? runFinished : Date.now())) throw Error('EVALUATION_RUN_TIME');
-      return { ...outcomeFromRun(c, run, result.extraction, { ...context, evaluatedAt: new Date().toISOString() }),
+      const reviewContext = { ...context, runHash: result.runHash,
+        reviewerIds: [c.provenance?.reviewerId, suite ? dataset.reviewerId : undefined],
+        evaluatedAt: new Date().toISOString() };
+      const outcome = outcomeFromRun(c, run, result.extraction, reviewContext);
+      const business = reviewedCrashObservation(run, result.businessReadout, reviewContext);
+      return { ...outcome, ...(business ? { business } : {}),
         runPath: result.runPath, runHash: result.runHash, durationMs: finished - started };
     }));
   };

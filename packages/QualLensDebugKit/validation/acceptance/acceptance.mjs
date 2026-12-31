@@ -332,7 +332,7 @@ if (review) {
             : c.expectedIssues.map(i => i.mechanism).join(', ');
         const notes = String(truth).split(/,\s*/).map(rule => RULE_NOTES[rule]).filter(Boolean).join(' ');
         const raw = await model.complete([
-          { role: 'system', content: '你是 QualLens 的独立复核人。只返回 JSON：{"agree":true|false,"reason":"..."}。' },
+          { role: 'system', content: '你是 QualLens 的评测复核人。只返回 JSON：{"agree":true|false,"reason":"..."}。' },
           { role: 'user', content: `任务：${role}\n预期：${truth}\n规则说明：${notes || '按预期机制复核'}\n输入：\n${source}\n\n请判断该输入是否确实包含预期问题；只按规则语义判断，不要求完整工程类型检查。不要补造，不要输出 Markdown。` }
         ], AbortSignal.timeout(45000));
         const value = JSON.parse(raw.trim().replace(/^```json\s*/i, '').replace(/```$/, ''));
@@ -423,5 +423,5 @@ function renderReport(r) {
     `| Harmony 发现率 | ${r.metrics.harmony.harmony.expected} | ${pct(r.metrics.harmony.harmony.discoveryRate)} |\n` +
     `| Harmony 定位率 | ${r.metrics.harmony.harmony.localizationCases} | ${pct(r.metrics.harmony.harmony.localizationRate)} |\n\n` +
     `门禁：double80=${r.gates.double80}，double90=${r.gates.double90}，状态=${r.status}\n` +
-    `\n说明：本报告为自建冻结集评测，不替代官方独立复核。\n`;
+    `\n说明：本报告为自建冻结集评测，不替代官方验收通过。\n`;
 }

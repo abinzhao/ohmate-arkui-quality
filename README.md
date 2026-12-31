@@ -157,7 +157,7 @@ IDE 插件、Debug Kit 与 DSH 插件的安装步骤见[安装](#安装)。Debug
 | [事实快照](docs/_generated/facts.md) | 版本、维度、规则、治理与知识量的单一来源 |
 | [兼容性矩阵](docs/compatibility.md) · [术语表](docs/glossary.md) | 支持范围与统一术语 |
 | [设计理念](docs/design.md) · [架构说明](docs/architecture.md) | 取舍、边界、模块职责与数据流 |
-| [能力矩阵](docs/acceptance/STATUS.md) | 每项能力的逻辑、宿主、设备与独立评测状态 |
+| [能力矩阵](docs/acceptance/STATUS.md) | 每项能力的逻辑、宿主与设备状态 |
 | [路线图](docs/roadmap.md) | 方向、进行中事项与明确不做的范围 |
 | [发行说明](docs/legal/RELEASE-NOTES.md) · [变更记录](CHANGELOG.md) | 版本内容与变更 |
 | [性能与稳定性](docs/performance.md) | 基准协议与实测结果 |
@@ -168,7 +168,7 @@ QualLens 长期保留四项核心功能：ArkUI 性能风险静态扫描、组�
 
 | 标准 | 核对入口 |
 |---|---|
-| 质量问题发现率 ≥80% | [独立复核状态](docs/independent-review/STATUS.md)、[本版验收](docs/acceptance/0.8.9-rc.1.md) |
+| 质量问题发现率 ≥80% | [本版验收](docs/acceptance/0.8.9-rc.1.md)、[验收出口](docs/acceptance/README.md) |
 | 组件/方法文档与示例无编译问题 | [当前示例编译证据](docs/acceptance/TOPIC-4.md) |
 | 测试开关与 demo | [Debug Kit 与设备业务验证](docs/user/debug-kit-har.md) |
 | 故障模式 ≥50 条、根因正确率 ≥80% | [本版验收状态](docs/acceptance/0.8.9-rc.1.md)、[规则复算](docs/acceptance/TOPIC-4.md) |
