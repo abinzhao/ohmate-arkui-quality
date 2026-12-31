@@ -9,6 +9,18 @@ import { execFileSync, spawnSync } from 'node:child_process';
 const { listCleanTargets, cleanRepository } = await import(pathToFileURL(path.resolve('scripts/clean.mjs')).href);
 const productDocuments = ['docs/internals/technical-design.md', 'docs/internals/milestones.md',
   'docs/internals/product-design.md', 'docs/internals/acceptance-report.md'];
+test('GitHub 的两条 CI 作业只归档本次校验回执，隐藏目录不能被静默跳过', async () => {
+  const workflow = await fs.readFile('.github/workflows/ci.yml', 'utf8');
+  const uploads = workflow.split(/uses:\s*actions\/upload-artifact@v4\s*\n/).slice(1);
+  assert.equal(uploads.length, 2);
+  for (const suffix of uploads) {
+    const step = suffix.split(/\n\s*(?:- name:|[\w-]+:\n\s+name:)/)[0];
+    assert.match(step, /include-hidden-files:\s*true\b/);
+    assert.match(step, /if-no-files-found:\s*error\b/);
+    assert.match(step, /path:\s*\$\{\{\s*steps\.verify\.outputs\.receipt\s*\}\}/);
+  }
+  assert.equal((workflow.match(/id: verify\n\s+run:/g) ?? []).length, 2);
+});
 test('secret scan checks tracked files and link targets without following directory symlinks', async () => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-secret-scan-'));
   const repo = path.join(temp, 'repo');

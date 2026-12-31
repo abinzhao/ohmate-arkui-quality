@@ -31,15 +31,18 @@ jobs:
       - name: Install checksum-bound API26 SDK
         run: python3 scripts/install-ci-sdk.py
       - name: Require API26 and verify distribution identity
+        id: verify
         run: |
           export DEVECO_SDK_HOME="$PWD/.ci/sdk"
           node scripts/ci-verify.mjs --require-sdk
       - name: Preserve actual CI evidence
-        if: always()
+        if: steps.verify.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: quallens-sdk-ci
-          path: .ci/evidence/
+          path: ${{ steps.verify.outputs.receipt }}
+          include-hidden-files: true
+          if-no-files-found: error
 
   portable:
     name: Portable on ${{ matrix.runner }}
@@ -59,10 +62,13 @@ jobs:
           corepack enable
           corepack prepare pnpm@8.15.9 --activate
       - name: Run portable verification with explicit skips
+        id: verify
         run: node scripts/ci-verify.mjs --portable
       - name: Preserve actual CI evidence
-        if: always()
+        if: steps.verify.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: quallens-portable-${{ matrix.runner }}
-          path: .ci/evidence/
+          path: ${{ steps.verify.outputs.receipt }}
+          include-hidden-files: true
+          if-no-files-found: error

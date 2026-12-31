@@ -81,10 +81,16 @@ if (receipt.schemaVersion !== 'quallens.distribution-source/2' || receipt.produc
     [...expected].some(name => !receiptNames.has(name)) ||
     receipt.files.some(file => !/^[a-f0-9]{64}$/.test(file.sha256) || !Number.isSafeInteger(file.bytes) || file.bytes < 1))
   throw Error('CI_DISTRIBUTION_SOURCE_IDENTITY');
-fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({ schemaVersion: 'quallens.ci-evidence/1',
+const receiptFile = path.join(output, 'result.json');
+fs.writeFileSync(receiptFile, JSON.stringify({ schemaVersion: 'quallens.ci-evidence/1',
   commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(), node: process.version,
   lane, sdk: fullSdk ? { status: 'verified-environment', apiVersion: metadata.apiVersion, metadataHash, verification: 'passed' }
     : { status: 'not-requested', verification: 'not-run' }, productSource: source,
   regression: { tests, passed, failed: 0, skipped, skippedNames },
   full: suiteResult,
   distribution: receipt.files, status: 'passed', boundary: 'Executed checks only; missing SDK cases are skipped, never counted as passed. No device/live-model/independent accuracy claim' }, null, 2) + '\n');
+// 只有成功写盘的本次作业才能给出附件路径。GitCode 与本地终端也可按日志定位原件。
+const relativeReceipt = path.relative(root, receiptFile).split(path.sep).join('/');
+if (process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_OUTPUT)
+  fs.appendFileSync(process.env.GITHUB_OUTPUT, `receipt=${relativeReceipt}\n`);
+console.log(`CI_RECEIPT: ${relativeReceipt}`);
