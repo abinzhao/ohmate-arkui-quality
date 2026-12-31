@@ -4,7 +4,7 @@ DSH bundle that exposes QualLens deterministic HarmonyOS/ArkTS/ArkUI checks as m
 
 ## Install
 
-For 0.8.9, install the local archive with `dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.9.tgz`. See the bundled `docs/dsh-plugin.md` for scan comparison and offline operation.
+For 0.8.9-rc.1, install the local archive with `dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.9-rc.1.tgz`. See the bundled `docs/dsh-plugin.md` for scan comparison and offline operation.
 
 In DSH Desktop, open **Plugins → Add plugin** and enter `@quallens/dsh-plugin`. Check the displayed version before installing. For offline installation, download and verify the matching TGZ from the [official releases](https://atomgit.com/qq_44924880/ohmate-arkui-quality/releases), or build it from the repository:
 

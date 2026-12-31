@@ -17,11 +17,11 @@
       "files": 45
     },
     "packaging": {
-      "sha256": "7e8498ae019908070ea17711c17c48fb5442fe446603fcdff4e3000adf2e29b0",
+      "sha256": "29bbd8a631c99fbcfbb92545bb2c6b0b81b4c242e360fa472b81cc850a76b066",
       "files": 16
     }
   },
-  "builtAt": "2026-12-31T10:46:18.894Z",
+  "builtAt": "2026-12-31T11:00:01.472Z",
   "files": [
     {
       "id": "plugin",
@@ -44,8 +44,8 @@
     {
       "id": "dsh",
       "name": "quallens-dsh-plugin-0.8.9-rc.1.tgz",
-      "sha256": "c97f5de5eefe8c445d72b8ca9ad2efaf9172dabac0d0da94da8e8c5cba043da7",
-      "bytes": 11280887
+      "sha256": "fd3310ba9a2412c5f26055f37eb5d43ce6fa6bfd1d826225561adaff5ea175e2",
+      "bytes": 11280885
     }
   ],
   "boundary": "Actual locally rebuilt release artifacts; the receipt binds the four default products to the current product source identity."

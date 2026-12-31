@@ -1,7 +1,7 @@
 {
   "schemaVersion": "quallens.capability-matrix/1",
   "assessedAt": "2026-12-31T10:03:09.561Z",
-  "baselineCommit": "da4449ad1ef06a4234358cfe02ca38e34e45bad0",
+  "baselineCommit": "390def7eb375a617fa37439a2b1eceb1dc9b6352",
   "productSource": {
     "sha256": "d23f95822db4d5a361488069b51a25daced3e1487a32b7e444ea43fc4689386e",
     "files": 2667,
@@ -18,8 +18,8 @@
       "files": 45
     },
     "packaging": {
-      "sha256": "5d6f04e055da15301bb2df8f389e517196615e1334284311d75a6ad6e8d12aa6",
-      "files": 37
+      "sha256": "29bbd8a631c99fbcfbb92545bb2c6b0b81b4c242e360fa472b81cc850a76b066",
+      "files": 16
     }
   },
   "artifacts": [
@@ -41,7 +41,7 @@
     {
       "id": "dsh",
       "path": "dist/quallens-0.8.9-rc.1/quallens-dsh-plugin-0.8.9-rc.1.tgz",
-      "sha256": "c97f5de5eefe8c445d72b8ca9ad2efaf9172dabac0d0da94da8e8c5cba043da7"
+      "sha256": "fd3310ba9a2412c5f26055f37eb5d43ce6fa6bfd1d826225561adaff5ea175e2"
     },
     {
       "id": "cli-runtime",
@@ -559,7 +559,7 @@
       "files": [
         {
           "path": "build/refresh-evidence-0.8.9/dsh-host.json",
-          "sha256": "473b1948bb20375719995f7579dbf13b73e105adb42d1df72bb4921193a31e24",
+          "sha256": "1db539811d36130c4c44a4a8dfe5465df19a5b496e6e95096e153b7f448b827e",
           "checks": [
             {
               "pointer": "/status",
@@ -571,7 +571,7 @@
             },
             {
               "pointer": "/package/tgzSha256",
-              "equals": "c97f5de5eefe8c445d72b8ca9ad2efaf9172dabac0d0da94da8e8c5cba043da7"
+              "equals": "fd3310ba9a2412c5f26055f37eb5d43ce6fa6bfd1d826225561adaff5ea175e2"
             }
           ]
         }
