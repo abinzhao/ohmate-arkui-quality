@@ -2,10 +2,10 @@
   "schemaVersion": "quallens.distribution-source/2",
   "version": "0.8.9-rc.1",
   "productSource": {
-    "sha256": "116e58538d346db2a71da10a2adbefb3506da7dc5553de96de00330dd2d59ec9",
+    "sha256": "32082ef0c72f41b182776695c835d9948cfb643dd9125704a3215bdcf092b650",
     "files": 2667,
     "runtime": {
-      "sha256": "8d761c9c675eb1f00fdcdac09ada937947538cd1cfd0383d27f7a2d6013eaf64",
+      "sha256": "518ef10d2443c868a040429447b1825b3bbe94f37cd76755c4f3697f20aa4bb5",
       "files": 1575
     },
     "demo": {
@@ -17,29 +17,29 @@
       "files": 45
     },
     "packaging": {
-      "sha256": "1286c5bf3b1f198cd4174da6ef116f539ede878650467bd5e2d290433ef85d8d",
+      "sha256": "1adefbda9df3dbcb6be94a56bcb89991b05859f22e6b28c7a9941266b9be7a22",
       "files": 37
     }
   },
-  "builtAt": "2026-12-30T17:01:13.037Z",
+  "builtAt": "2026-12-31T01:30:50.240Z",
   "files": [
     {
       "id": "plugin",
       "name": "quallens-deveco-plugin-0.8.9-rc.1.zip",
-      "sha256": "4b4842444f854a92d487ae6f101a451572a2ea47c1590f089f25277a1220edac",
-      "bytes": 15380109
+      "sha256": "c0f5941d4d20d873bb735e2a15346e2743856eba5248dc4451cf16d8811ecad1",
+      "bytes": 15380434
     },
     {
       "id": "har",
       "name": "quallens-debug-kit-0.8.9-rc.1.har",
-      "sha256": "c175c0291ff3e272461c993076c1dc0faf206328c96fb2acab1f9d715f39c162",
-      "bytes": 890731
+      "sha256": "9dbea015a0dac8bfa66d3e22680baf1db5864ea0ad0e28d8bd6e3243fc9f71b7",
+      "bytes": 890790
     },
     {
       "id": "cli",
       "name": "quallens-cli-0.8.9-rc.1.tgz",
-      "sha256": "2c735df669c2cfac7fe65c170e8e8d4f4af4f20b2a9b5c2f49193e936e9d829e",
-      "bytes": 13828812
+      "sha256": "68bfb54c45c0596275d7763d4e590a30e9afa70fcc1b10fede86532f47137744",
+      "bytes": 13829241
     },
     {
       "id": "dsh",

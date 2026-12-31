@@ -2,8 +2,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { channel } from 'node:diagnostics_channel';
+import { hash } from 'node:crypto';
 import { qualityGate, qualityJunit, executeTask, discoverFiles, projectContext, resolveQualityScope, sarif, markdownReport, RULE_VERSION, renderDocsOutputs, attachTaskReport, DOCS_MANIFEST_SCHEMA, withinRoot, type DocsData } from '@quallens/core';
-import { CORE_VERSION, SCHEMA_VERSION, stableHash, contentHash, type QualityRun } from '@quallens/contracts';
+import { CORE_VERSION, SCHEMA_VERSION, stableHash, contentHash, type QualityRun, type TextSnapshot } from '@quallens/contracts';
 import { SCAN_AST_SEMANTICS, discoverParser, qualityTaskContext, loadFaultRuleLibrary, renderFaultRulesMarkdown,
   readScanBuildInputs, matchScanBuildSdk, requireProductScanSelection, type ScanBuildInputs } from '@quallens/core';
 import { verifyExamples, type recordExampleCompilation } from './examples.js';
@@ -66,12 +67,39 @@ async function pruneDocsPages(output: string, run: QualityRun) {
 }
 
 /** 热命中也补齐派生报告；按字节核对，避免重写现有有效产物。 */
-async function restoreScanOutput(file: string, text: string) {
-  const expected = Buffer.from(text);
+async function restoreScanOutput(file: string, render: () => string, previousHash?: string): Promise<string> {
   const current = await fs.readFile(file).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT') throw error;
   });
+  if (previousHash && current && hash('sha256', current) === previousHash) return previousHash;
+  const expected = Buffer.from(render());
   if (!current?.equals(expected)) await fs.writeFile(file, expected);
+  return hash('sha256', expected);
+}
+
+interface ScanOutputReceipt { key: string; reportHash: string; outputs: string[]; failure?: string }
+/** 仅保留上一次已核验的摘要及门禁结论；每次重读实际文件，按需重建变化的格式。 */
+async function reuseScanReport(output: string, projectId: string, snapshots: TextSnapshot[],
+  cached: { key: string; hash: string; text: string }, last?: ScanOutputReceipt): Promise<ScanOutputReceipt | undefined> {
+  const previous = last?.key === cached.key && last.reportHash === cached.hash ? last : undefined;
+  let parsed: QualityRun | undefined;
+  const report = (): QualityRun => parsed ??= JSON.parse(cached.text) as QualityRun;
+  let failure = previous?.failure;
+  if (!previous) {
+    try {
+      const run = report();
+      if (run.status !== 'completed' || run.schemaVersion !== SCHEMA_VERSION ||
+        run.taskType !== 'scan' || run.projectId !== projectId) return;
+      if (qualityGate(run).status !== 'passed') failure = `QUALITY: ${run.status}，${run.findings.length} 条风险，报告 ${output}`;
+    } catch { return; }
+  }
+  if (verifiedScanInput.hasSubscribers) verifiedScanInput.publish(undefined);
+  const outputs = await Promise.all([
+    restoreScanOutput(path.join(output, 'scan.md'), () => markdownReport(report()), previous?.outputs[0]),
+    restoreScanOutput(path.join(output, 'scan.junit.xml'), () => qualityJunit(report()), previous?.outputs[1]),
+    restoreScanOutput(path.join(output, 'scan.sarif'), () => JSON.stringify(sarif(report(), snapshots), null, 2), previous?.outputs[2])
+  ]);
+  return { key: cached.key, reportHash: cached.hash, outputs, failure };
 }
 
 export function quallensQuality(options: {
@@ -81,6 +109,7 @@ export function quallensQuality(options: {
     pluginId: 'io.quallens.quality.build',
     apply(node: QualityNode) {
       const root = node.getNodeDir().filePath;
+      let lastScan: ScanOutputReceipt | undefined;
       // 注册在扫描之后以保留已有消费者任务顺序，配置回调仍早于依赖收集。
       let qualityEnabled = true;
       async function execute(type: 'scan' | 'docs', verify = false, symbolIds?: readonly string[]) {
@@ -131,7 +160,7 @@ export function quallensQuality(options: {
           node: process.version, options,
           moduleScope: moduleScope?.inputHash,
           scanInputs });
-        let run: QualityRun | undefined;
+        let cachedScan: { key: string; hash: string; text: string } | undefined;
         let observed: ScanBuildInputs | undefined;
         let sdkInputs: ScanBuildInputs['sdk'] | undefined;
         // 每次任务均核对当前输入与报告；不让 Hvigor 跳过 required 判定。
@@ -140,45 +169,39 @@ export function quallensQuality(options: {
           if (cached && (!docsRun || cached.compiled === true) && cached.key === stableHash({ key, sdkInputs: cached.sdkInputs })) {
             const text = await fs.readFile(reportFile, 'utf8');
             if (cached.hash !== contentHash(text)) throw Error('CACHE_REPORT_HASH');
-            const previous = JSON.parse(text) as QualityRun;
-            if ((previous.status === 'completed' || docsRun && previous.status === 'incomplete') &&
-              (!docsRun || previous.inputHash === docsRun.inputHash) && previous.schemaVersion === SCHEMA_VERSION &&
-              previous.taskType === type && previous.projectId === context.projectId) {
-              if (docsRun) restoreDocsReceipt(docsRun, previous, product.name, buildMode);
-              else { run = previous; sdkInputs = cached.sdkInputs; }
+            if (!docsRun) cachedScan = { key: cached.key, hash: cached.hash, text };
+            else {
+              const previous = JSON.parse(text) as QualityRun;
+              if ((previous.status === 'completed' || previous.status === 'incomplete') &&
+                previous.inputHash === docsRun.inputHash && previous.schemaVersion === SCHEMA_VERSION &&
+                previous.taskType === type && previous.projectId === context.projectId)
+                restoreDocsReceipt(docsRun, previous, product.name, buildMode);
             }
           }
         } catch { /* 不存在或损坏的缓存重查。 */ }
-        if (run) {
-          if (verifiedScanInput.hasSubscribers) verifiedScanInput.publish(undefined);
-          console.log(`QualLens UP-TO-DATE ${type} ${key}`);
-          // 主报告与缓存凭据已经核验；只有三个独立的派生产物还需核对。
-          await Promise.all([
-            restoreScanOutput(path.join(output, 'scan.md'), markdownReport(run)),
-            restoreScanOutput(path.join(output, 'scan.junit.xml'), qualityJunit(run)),
-            restoreScanOutput(path.join(output, 'scan.sarif'), JSON.stringify(sarif(run, snapshots.files), null, 2))
-          ]);
-          if (options.required !== false && qualityGate(run).status !== 'passed')
-            throw Error(`QUALITY: ${run.status}，${run.findings.length} 条风险，报告 ${output}`);
-          return;
-        }
-        else {
-          if (type === 'scan') await fs.mkdir(output, { recursive: true });
-          run = docsRun ?? await executeTask(type, { projectRoot: root, files: snapshots.files, product: product.name,
-            scanScope: type === 'scan' ? 'project' : undefined, moduleScope,
-            selectedModules: moduleScope?.selectedModules.map(module => module.path) },
-            type === 'scan' && canReuse ? inputs => { observed = inputs; } : undefined);
-          run.environment.buildMode = buildMode;
-          run.missing.push(...snapshots.missing);
-          if (run.missing.length) run.status = 'incomplete';
-          if (docsRun && (snapshots.missing.length || run.environment.exampleCompilation)) {
-            renderDocsOutputs(run); attachTaskReport(run);
+        if (cachedScan) {
+          lastScan = await reuseScanReport(output, context.projectId, snapshots.files, cachedScan, lastScan);
+          if (lastScan) {
+            console.log(`QualLens UP-TO-DATE ${type} ${key}`);
+            if (options.required !== false && lastScan.failure) throw Error(lastScan.failure);
+            return;
           }
-          // 如果读取期间发生修改，只使用本次结果，不把它登记为先前输入的缓存。
-          if (observed && observed.project === scanInputs?.project && observed.exclusion === scanInputs.exclusion &&
-            run.environment.contextHash === context.inputHash && run.environment.moduleScopeHash === moduleScope?.inputHash &&
-            parserFingerprint === await discoverParser().cacheFingerprint?.()) sdkInputs = observed.sdk;
         }
+        if (type === 'scan') await fs.mkdir(output, { recursive: true });
+        const run = docsRun ?? await executeTask(type, { projectRoot: root, files: snapshots.files, product: product.name,
+          scanScope: type === 'scan' ? 'project' : undefined, moduleScope,
+          selectedModules: moduleScope?.selectedModules.map(module => module.path) },
+          type === 'scan' && canReuse ? inputs => { observed = inputs; } : undefined);
+        run.environment.buildMode = buildMode;
+        run.missing.push(...snapshots.missing);
+        if (run.missing.length) run.status = 'incomplete';
+        if (docsRun && (snapshots.missing.length || run.environment.exampleCompilation)) {
+          renderDocsOutputs(run); attachTaskReport(run);
+        }
+        // 如果读取期间发生修改，只使用本次结果，不把它登记为先前输入的缓存。
+        if (observed && observed.project === scanInputs?.project && observed.exclusion === scanInputs.exclusion &&
+          run.environment.contextHash === context.inputHash && run.environment.moduleScopeHash === moduleScope?.inputHash &&
+          parserFingerprint === await discoverParser().cacheFingerprint?.()) sdkInputs = observed.sdk;
         if (type === 'docs' && !run.environment.exampleCompilation) {
           for (const name of ['examples.json', 'examples-build.log'])
             await fs.rm(path.join(output, name), { force: true });

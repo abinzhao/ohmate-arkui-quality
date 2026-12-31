@@ -214,16 +214,19 @@ class CoreBridgeClient(
     private fun receive(owned: Session, message: JsonObject) {
         val kind = message.get("messageType").asString
         if (kind == "result-part" || kind == "result" && message.get("taskType")?.asString == "scan" && message.has("payload")) {
-            val request = synchronized(lock) {
+            val request: BridgeRequest
+            val currentParts = synchronized(lock) {
                 if (session !== owned || closed) return
                 val id = message.get("requestId").asString
                 if (id in cancelled) return
-                checkNotNull(pending[id]).also { check(it.acceptsScanParts && it.cursor.matches(message)) { "分段请求身份不匹配" } }
+                request = checkNotNull(pending[id])
+                check(request.acceptsScanParts && request.cursor.matches(message)) { "分段请求身份不匹配" }
+                request.scanParts
             }
             val payload = message.getAsJsonObject("payload")
             if (kind == "result-part") {
                 check(request.cursor.status == "running") { "扫描结束后收到报告分段" }
-                val parts = request.scanParts ?: run {
+                val parts = currentParts ?: run {
                     check(payload.get("index").asInt == 0) { "报告分段必须从首段开始" }
                     val incoming = ScanResultParts(payload.get("bytes").asInt)
                     synchronized(lock) {
@@ -237,7 +240,7 @@ class CoreBridgeClient(
                 return
             }
             check(request.cursor.status in setOf("completed", "incomplete", "failed")) { "扫描报告缺少终态" }
-            val parts = request.scanParts ?: if (request.result.isCancelled) return else error("缺少扫描报告分段")
+            val parts = currentParts ?: error("缺少扫描报告分段")
             val result = parts.finish(payload, request.cursor.status)
             request.scanParts = null
             message.remove("payload"); message.add("result", result)
@@ -294,18 +297,24 @@ class CoreBridgeClient(
         }
         deliver()
     }
-    fun cancel(id: String) = synchronized(lock) {
-        if (!pending.containsKey(id)) return@synchronized
-        if (cancelled.size >= 10000) { session?.let { fail(it, "取消记录已满，请重试") }; return@synchronized }
-        cancelled.add(id)
-        pending.remove(id)?.let { it.scanParts = null; it.result.cancel(false) }; progress.remove(id); events.remove(id)
-        session?.takeIf { state == "ready" }?.let { owned ->
-            runCatching { writer.execute {
-                if (session === owned && !closed) runCatching { send(owned, encode(JsonObject().apply {
-                    addProperty("schemaVersion", Protocol.VERSION); addProperty("requestId", id); addProperty("messageType", "cancel")
-                })) }.onFailure { fail(owned, "取消请求发送失败") }
-            } }.onFailure { fail(owned, "取消队列已满") }
+    fun cancel(id: String) {
+        val request = synchronized(lock) {
+            val active = pending[id] ?: return
+            if (cancelled.size >= 10000) { session?.let { fail(it, "取消记录已满，请重试") }; return }
+            cancelled.add(id)
+            pending.remove(id); progress.remove(id); events.remove(id)
+            active.scanParts = null
+            session?.takeIf { state == "ready" }?.let { owned ->
+                runCatching { writer.execute {
+                    if (session === owned && !closed) runCatching { send(owned, encode(JsonObject().apply {
+                        addProperty("schemaVersion", Protocol.VERSION); addProperty("requestId", id); addProperty("messageType", "cancel")
+                    })) }.onFailure { fail(owned, "取消请求发送失败") }
+                } }.onFailure { fail(owned, "取消队列已满") }
+            }
+            active
         }
+        // cancel 会同步运行完成监听器；先隔离迟到帧并派发控制消息，再在锁外通知。
+        request.result.cancel(false)
     }
     private fun terminate(owned: Session) {
         val process = owned.process

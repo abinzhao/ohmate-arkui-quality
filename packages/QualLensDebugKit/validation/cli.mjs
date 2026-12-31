@@ -1515,10 +1515,22 @@ module.exports = { ...real, count: () => calls, createSourceFile(...args) { call
     };
     try { await verify(false); } finally { fs.realpath = realpath; }
     assert.equal(profileChecks, 4, '热任务保留两次受保护读取的前后路径校验');
+    const reportText = originalOutputs[0].toString('utf8');
+    const parse = JSON.parse;
+    let repeatedParses = 0;
+    JSON.parse = function (text, ...args) {
+      if (text === reportText) repeatedParses++;
+      return parse(text, ...args);
+    };
+    try { await run(); } finally { JSON.parse = parse; }
+    assert.equal(repeatedParses, 0, '同一插件已核过的主报告和三个派生文件仍完全一致时，不应重新解析整份报告');
     assert.deepEqual(await Promise.all(artifacts.map(async name => (await fs.stat(path.join(output, name))).mtimeMs)),
       artifacts.map(() => roundedSecond.getTime()), 'a cache hit must leave identical artifacts untouched');
     await fs.unlink(path.join(output, 'scan.md'));
-    await fs.writeFile(path.join(output, 'scan.sarif'), 'invalid SARIF');
+    const changedSarif = Buffer.from(originalOutputs[4]);
+    changedSarif[0] = 0x20;
+    await fs.writeFile(path.join(output, 'scan.sarif'), changedSarif);
+    await fs.utimes(path.join(output, 'scan.sarif'), roundedSecond, roundedSecond);
     await verify(false);
     assert.deepEqual(await Promise.all(artifacts.map(name => fs.readFile(path.join(output, name)))), originalOutputs);
     for (const name of ['scan.json', 'scan.cache.json', 'scan.junit.xml']) {

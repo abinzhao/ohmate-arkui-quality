@@ -57,7 +57,11 @@ public class BridgeConfigCheck {
                     write(result(blocked, { text: 'late' }));
                 } else if (r.payload.mode === 'hold') {
                     blocked = r;
+                    sawCancel = false;
                     write(event(r, 1, 'running', { agentEvent: { phase: 'hold' } }));
+                } else if (r.payload.mode === 'status') {
+                    write(event(r, 1, 'running')); write(event(r, 2, 'completed'));
+                    write(result(r, { sawCancel }));
                 } else if (r.payload.mode === 'large') {
                     const body = Buffer.from(JSON.stringify(result(r, { text: '界'.repeat(1747626) + '🚀', sawCancel })) + '\\n');
                     const at = body.indexOf(Buffer.from('界')) + 1;
@@ -102,6 +106,29 @@ public class BridgeConfigCheck {
             check(output.get("text").getAsString().equals("界".repeat(1747626) + "🚀"), "5 MiB split UTF-8 and consecutive frames are lossless");
             check(output.get("sawCancel").getAsBoolean() && callbacks.get() == 1 && held.getResult().isCancelled(),
                 "the cancel reached Node and late events/results were ignored without harming the next request");
+            var ready = new CountDownLatch(1);
+            var notifying = new CountDownLatch(1);
+            var finishNotice = new CountDownLatch(1);
+            var slow = bridge.request("runtime", args, ignored -> { ready.countDown(); return kotlin.Unit.INSTANCE; },
+                ignored -> kotlin.Unit.INSTANCE);
+            check(ready.await(5, TimeUnit.SECONDS), "第二个请求已开始");
+            var notice = slow.getResult().whenComplete((value, error) -> {
+                notifying.countDown();
+                try { finishNotice.await(10, TimeUnit.SECONDS); }
+                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            });
+            java.awt.EventQueue.invokeLater(() -> bridge.cancel(slow.getId()));
+            try {
+                check(notifying.await(5, TimeUnit.SECONDS) && slow.getResult().isCancelled(), "本地取消已生效");
+                var independent = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                    var query = new JsonObject(); query.addProperty("mode", "status");
+                    return bridge.request("runtime", query, ignored -> kotlin.Unit.INSTANCE, ignored -> kotlin.Unit.INSTANCE)
+                        .getResult().join();
+                });
+                check(independent.get(3, TimeUnit.SECONDS).get("sawCancel").getAsBoolean(),
+                    "完成监听器阻塞时子进程也应先收到取消，其他请求可以完成");
+            } finally { finishNotice.countDown(); }
+            check(notice.handle((value, error) -> error != null).get(3, TimeUnit.SECONDS), "监听器保留取消终态");
             var overflow = new JsonObject(); overflow.addProperty("mode", "overflow");
             try {
                 bridge.request("runtime", overflow, ignored -> kotlin.Unit.INSTANCE, ignored -> kotlin.Unit.INSTANCE)
