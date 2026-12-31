@@ -2,7 +2,7 @@
 
 以下适用于 QualLens 0.8.8 正式版。DevEco Studio 261.* / 262.* 已声明兼容，262 实机验证待补。
 
-安装候选 0.8.9-rc.1 时，在 **Settings → Plugins → Install Plugin from Disk** 选择 `quallens-deveco-plugin-0.8.9-rc.1.zip`，重启后从 QualLens 工作台打开工程扫描。旧故障对照缺少请求计数时显示“请求次数未知”。
+安装 0.8.9 时，在 **Settings → Plugins → Install Plugin from Disk** 选择 `quallens-deveco-plugin-0.8.9.zip`，重启后从 QualLens 工作台打开工程扫描。旧故障对照缺少请求计数时显示“请求次数未知”。
 
 ## 目录
 

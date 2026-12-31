@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-12-31T06:29:25.588Z",
+  "generatedAt": "2026-12-31T07:49:27.705Z",
   "dataset": "quallens-self-acceptance",
   "cases": 31,
   "metrics": {
     "arkui": {
-      "denominatorHash": "19085892ad1c03846be4a8afc9b7d92bf12aaecce0615cbeda3bbdf96d084adb",
+      "denominatorHash": "0490fb472d8bcb991176c80c4cb099357b14544ce74b74fb41d2015391716cd1",
       "cases": [
         {
           "id": "arkui-state",
@@ -822,7 +822,7 @@
       }
     },
     "crash": {
-      "denominatorHash": "538f0d4acd04c19d214a057499da97eb8fefa4b1ab6d306cdeb6249921d1c2fc",
+      "denominatorHash": "48b0ffafd993f3c1ec6f3bc8ec3f5e7b29cb4cb1a001f896165b41183678e1c1",
       "cases": [
         {
           "id": "crash-js-undefined-read",
@@ -1259,7 +1259,7 @@
       }
     },
     "harmony": {
-      "denominatorHash": "b4b3a577f848714a73a73fb94dbaabd25d5712d02618c6b71fc49443a2d60ed6",
+      "denominatorHash": "246f22d3e88fbc8da29ccfccdd9c10ef0faf0225b96c742d5fa6cd7dbfb3e18c",
       "cases": [
         {
           "id": "harmony-layout-1",
@@ -1963,7 +1963,7 @@
             "limitations": []
           }
         ],
-        "denominatorHash": "19085892ad1c03846be4a8afc9b7d92bf12aaecce0615cbeda3bbdf96d084adb",
+        "denominatorHash": "0490fb472d8bcb991176c80c4cb099357b14544ce74b74fb41d2015391716cd1",
         "reviewMode": "independent",
         "independent": true,
         "limitations": [],
@@ -2117,7 +2117,7 @@
             "limitations": []
           }
         ],
-        "denominatorHash": "538f0d4acd04c19d214a057499da97eb8fefa4b1ab6d306cdeb6249921d1c2fc",
+        "denominatorHash": "48b0ffafd993f3c1ec6f3bc8ec3f5e7b29cb4cb1a001f896165b41183678e1c1",
         "reviewMode": "independent",
         "independent": true,
         "limitations": [],
@@ -2191,7 +2191,7 @@
             "limitations": []
           }
         ],
-        "denominatorHash": "b4b3a577f848714a73a73fb94dbaabd25d5712d02618c6b71fc49443a2d60ed6",
+        "denominatorHash": "246f22d3e88fbc8da29ccfccdd9c10ef0faf0225b96c742d5fa6cd7dbfb3e18c",
         "reviewMode": "independent",
         "independent": true,
         "limitations": [],

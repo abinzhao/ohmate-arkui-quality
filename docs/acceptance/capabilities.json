@@ -1,62 +1,62 @@
 {
   "schemaVersion": "quallens.capability-matrix/1",
-  "assessedAt": "2026-12-31T07:14:27.654Z",
-  "baselineCommit": "2c45c26601641c9b9c93c012765a88ca1d9c2e0d",
+  "assessedAt": "2026-12-31T08:39:20.785Z",
+  "baselineCommit": "25238c28156b05a43300842aa1be89c54917af9d",
   "productSource": {
-    "sha256": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
+    "sha256": "a6d42d2e9ee8eb9f897f0d6752373e03deba8006d51c867920be3ba767c77013",
     "files": 2667,
     "runtime": {
-      "sha256": "16b15c271a7ab0ef60d802edd378d6f4db5dedb28f37de7fe48a8a88b3b4777b",
+      "sha256": "bdc7f6e4389cfa649a577520825253decd15c0c8b62f6645cd1d2432f69efd49",
       "files": 1575
     },
     "demo": {
-      "sha256": "42f905e1e1d2d952025a1b30378c07e86c4201492883e663d9b045db833ce44f",
+      "sha256": "bdf6a422a451836ecf79ec7be8331a228d4177b43cb1b9ac4628ab2b1fe824a4",
       "files": 1047
     },
     "build": {
-      "sha256": "691531aa3d17e2294a6351fb542d3cf7fa7a68c60c58017c8e1ebba1285a6c93",
+      "sha256": "e6c2b7404c0eefcc20a82ed8245261a20878f669abd624be1305f3a9dc9e3a1f",
       "files": 45
     },
     "packaging": {
-      "sha256": "bbc912d5f64e105a78007985279d0fd9e6035529bf88b60b7e0f74f90a71e78a",
+      "sha256": "d45b3d77717d7a77dee13126c591e216884eec4e87fcea34c67d4685814ac17d",
       "files": 37
     }
   },
   "artifacts": [
     {
       "id": "plugin",
-      "path": "dist/quallens-0.8.9-rc.1/quallens-deveco-plugin-0.8.9-rc.1.zip",
-      "sha256": "f78b0274cea4ac4498622d79bd025e991c6421697afbba0284210f4c5a4a51f1"
+      "path": "dist/quallens-0.8.9/quallens-deveco-plugin-0.8.9.zip",
+      "sha256": "da54d469e923d8edf8541afdf3923e9291aba97e1dbdd73431d3006a7fee053d"
     },
     {
       "id": "har",
-      "path": "dist/quallens-0.8.9-rc.1/quallens-debug-kit-0.8.9-rc.1.har",
-      "sha256": "397bba3c86b006d02b6912539e9e82ff1c5285eb729ce89c0554d7a29a9a8d1f"
+      "path": "dist/quallens-0.8.9/quallens-debug-kit-0.8.9.har",
+      "sha256": "1fcd0d895789b7ae36b3d7227c610914c76a6c6a2d09d4ca2d2663319099ec7a"
     },
     {
       "id": "cli",
-      "path": "dist/quallens-0.8.9-rc.1/quallens-cli-0.8.9-rc.1.tgz",
-      "sha256": "3bfcf09024788a4e8bdcc76fafc688ebdda2d9e8cb46dfd6fe26b451c85bc3b2"
+      "path": "dist/quallens-0.8.9/quallens-cli-0.8.9.tgz",
+      "sha256": "536aac3a51bb5562531336d2e8b06bd83a74839bc07d593fcf95e71679a65d7d"
     },
     {
       "id": "dsh",
-      "path": "dist/quallens-0.8.9-rc.1/quallens-dsh-plugin-0.8.9-rc.1.tgz",
-      "sha256": "b6ee42cca653e8653191d1c4ec09d3d60a3a024fea12202f7b8d11e8daa61a14"
+      "path": "dist/quallens-0.8.9/quallens-dsh-plugin-0.8.9.tgz",
+      "sha256": "51134bdac57da70186d582b8a250fb101048a7946cbd4d1083cfa2b92532a6ff"
     },
     {
       "id": "cli-runtime",
       "path": "build/node/quallens.mjs",
-      "sha256": "3da61cfffb103f005b865f3060bbf64700e5a78ffbaf91738c87326813745904"
+      "sha256": "c9c4f7bfc1e5916b825064ab89c235748857e8ea8477b1123c1909eb5e60e0f0"
     },
     {
       "id": "demo-hap-api26",
-      "path": "build/rc089-refresh-20261231/entry-default-unsigned.hap",
-      "sha256": "8b67e930eff67e9f3eba11c2c22c266c6ea042533d206ce9085356f0afdfa46b"
+      "path": "build/rc089-formal-20261231/entry-default-unsigned.hap",
+      "sha256": "867bf0a6419a5911292adbfd5c4cfb37efb4359f7de02e115fbadda77d41110e"
     },
     {
       "id": "demo-hap-api20",
-      "path": "build/rc089-refresh-20261231/entry-default-unsigned.hap",
-      "sha256": "8b67e930eff67e9f3eba11c2c22c266c6ea042533d206ce9085356f0afdfa46b"
+      "path": "build/rc089-formal-20261231/entry-default-unsigned.hap",
+      "sha256": "867bf0a6419a5911292adbfd5c4cfb37efb4359f7de02e115fbadda77d41110e"
     }
   ],
   "evidence": [
@@ -235,11 +235,11 @@
       "scope": "当前候选自建验收评测的 ArkUI 发现率与故障 Top1 双 80% 指标",
       "boundary": "自建冻结集评测结果；不替代外部独立复核，仅作为当前候选双 80% 证据",
       "status": "verified",
-      "productSourceHash": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
+      "productSourceHash": "a6d42d2e9ee8eb9f897f0d6752373e03deba8006d51c867920be3ba767c77013",
       "files": [
         {
           "path": "packages/QualLensDebugKit/validation/acceptance/dataset/report.json",
-          "sha256": "ab44030e723c6115ad8956f9350cf1c31908b3d48d46243ae5e1d42b03ba9a22",
+          "sha256": "34efa28b6292ba581391e98a76fbec8745794059ee0694bcc8b45a1c7812e55b",
           "checks": [
             {
               "pointer": "/gates/double80",
@@ -256,11 +256,11 @@
       "scope": "当前完整61入口、基础17项与无SDK CI回归",
       "boundary": "条件跳过不计通过；不证明设备、真实模型或准确率评估",
       "status": "verified",
-      "productSourceHash": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
+      "productSourceHash": "a6d42d2e9ee8eb9f897f0d6752373e03deba8006d51c867920be3ba767c77013",
       "files": [
         {
           "path": "docs/acceptance/P4.json",
-          "sha256": "89ece29378e50410657249e59679ffa223accef9143776b3c70df734048b6d30",
+          "sha256": "aab7b01333a9381c64397b7f812b8e56d46fdedd0d3239f6ccfe6cf3a8b33c7c",
           "checks": [
             {
               "pointer": "/node/full/fail",
@@ -273,8 +273,8 @@
           ]
         },
         {
-          "path": "build/refresh-evidence-20261231/full.log",
-          "sha256": "b4759cf22e94154ce20e58ae044838362696c88ab4c6e0659e89e50cc3aacde9",
+          "path": "build/refresh-evidence-0.8.9/full.log",
+          "sha256": "e10fdd814c3531b8ce11fb2f2f8959f1dd37fdc2d061b94265b17ebbfa43bfad",
           "checks": []
         }
       ],
@@ -286,11 +286,11 @@
       "scope": "唯一验证工程当前全部安全示例真实编译",
       "boundary": "不支持契约单列；两个编译入口均保留类型错误负向控制；不证明设备交互",
       "status": "verified",
-      "productSourceHash": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
+      "productSourceHash": "a6d42d2e9ee8eb9f897f0d6752373e03deba8006d51c867920be3ba767c77013",
       "files": [
         {
-          "path": "build/refresh-evidence-20261231/unique-docs/component-docs.json",
-          "sha256": "2482701e96d635c298030b6fc41c50da20af6ac00fe602a3d03db7ba3888ae7a",
+          "path": "build/refresh-evidence-0.8.9/unique-docs/component-docs.json",
+          "sha256": "d09b25946ed4c9ed60df17d083282d94ed8323564836dbd8835b80e0c5927b10",
           "checks": [
             {
               "pointer": "/compilation/exitCode",
@@ -307,8 +307,8 @@
           ]
         },
         {
-          "path": "build/refresh-evidence-20261231/unique-docs.log",
-          "sha256": "dfaaae5fa8dab12bd1f99f65a5b55ae84184f74649796923462bc0e88bdc1d09",
+          "path": "build/refresh-evidence-0.8.9/unique-docs.log",
+          "sha256": "d4335b8adee074b97e43cb2bad987b2b91f96d07066bc82a0b7bb6bf8e7d2339",
           "checks": []
         }
       ],
@@ -320,11 +320,11 @@
       "scope": "hmCommunityApp真实工程公共组件全覆盖及安全示例真实编译",
       "boundary": "不支持契约单列；两个编译入口均保留类型错误负向控制；不证明设备交互",
       "status": "verified",
-      "productSourceHash": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
+      "productSourceHash": "a6d42d2e9ee8eb9f897f0d6752373e03deba8006d51c867920be3ba767c77013",
       "files": [
         {
-          "path": "build/refresh-evidence-20261231/real-docs/component-docs.json",
-          "sha256": "4e6e74a29bb30e64e786b3165aea89d399ac25f162efa4378671dc8d4cb5bbf0",
+          "path": "build/refresh-evidence-0.8.9/real-docs/component-docs.json",
+          "sha256": "799795f853407cdeefa9068d50c43e93ba99623ca87e2a47bdaa730114f32348",
           "checks": [
             {
               "pointer": "/compilation/exitCode",
@@ -341,8 +341,8 @@
           ]
         },
         {
-          "path": "build/refresh-evidence-20261231/real-docs.log",
-          "sha256": "f5ba83724b68733059cda133f0389030cb9055f89cd51d3656ec7ffb4dcb9780",
+          "path": "build/refresh-evidence-0.8.9/real-docs.log",
+          "sha256": "33eb188feb543e016eb8dde94c3c4342091eb10a5dc5344eb0329b17031b8595",
           "checks": []
         }
       ],
@@ -354,11 +354,11 @@
       "scope": "构建态174条、76个机制与唯一ID/字段回归",
       "boundary": "条数不能替代根因正确率",
       "status": "verified",
-      "productSourceHash": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
+      "productSourceHash": "a6d42d2e9ee8eb9f897f0d6752373e03deba8006d51c867920be3ba767c77013",
       "files": [
         {
           "path": "docs/acceptance/P4.json",
-          "sha256": "89ece29378e50410657249e59679ffa223accef9143776b3c70df734048b6d30",
+          "sha256": "aab7b01333a9381c64397b7f812b8e56d46fdedd0d3239f6ccfe6cf3a8b33c7c",
           "checks": [
             {
               "pointer": "/faultLibrary",
@@ -375,7 +375,7 @@
                   "procedures": 31,
                   "team": 0
                 },
-                "runtimeSha256": "3da61cfffb103f005b865f3060bbf64700e5a78ffbaf91738c87326813745904"
+                "runtimeSha256": "c9c4f7bfc1e5916b825064ab89c235748857e8ea8477b1123c1909eb5e60e0f0"
               }
             }
           ]
@@ -391,11 +391,11 @@
       "scope": "2个真实工程当前源码只读扫描及 source-only 真值复核表",
       "boundary": "没有人工真值、冻结协议或逐例复核；不计发现率/根因正确率",
       "status": "verified",
-      "productSourceHash": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
+      "productSourceHash": "a6d42d2e9ee8eb9f897f0d6752373e03deba8006d51c867920be3ba767c77013",
       "files": [
         {
-          "path": "build/refresh-evidence-20261231/real-projects/summary.json",
-          "sha256": "9b79808340a14089b44de8bea7ebfe75b61572268ed1c17d6566d71bc9dae520",
+          "path": "build/refresh-evidence-0.8.9/real-projects/summary.json",
+          "sha256": "bb82da171e25b0f3bbb1ad5b06f8f759e7239a48157d965061f7748652788145",
           "checks": [
             {
               "pointer": "/gates/sourceObservation",
@@ -412,11 +412,11 @@
       "scope": "当前API26开关中心与实际UI业务流程",
       "boundary": "仅记录实际API和已执行步骤；不证明API20或准确率评估",
       "status": "verified",
-      "productSourceHash": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
+      "productSourceHash": "a6d42d2e9ee8eb9f897f0d6752373e03deba8006d51c867920be3ba767c77013",
       "files": [
         {
-          "path": "build/refresh-evidence-20261231/api26/device-switch.json",
-          "sha256": "bdafdda8e16ed5e5323c964c01cb8be601849e6776c7f46b630701f2112fd95c",
+          "path": "build/refresh-evidence-0.8.9/api26/device-switch.json",
+          "sha256": "b58c5541efe38d0e93cfd29e720ea2c80064e3bea26836850a611b256eb62539",
           "checks": [
             {
               "pointer": "/status",
@@ -428,7 +428,7 @@
             },
             {
               "pointer": "/productSource/sha256",
-              "equals": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f"
+              "equals": "a6d42d2e9ee8eb9f897f0d6752373e03deba8006d51c867920be3ba767c77013"
             }
           ]
         }
@@ -444,11 +444,11 @@
       "scope": "当前API20开关中心实际运行",
       "boundary": "仅本次HAP、设备及已执行步骤",
       "status": "verified",
-      "productSourceHash": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
+      "productSourceHash": "a6d42d2e9ee8eb9f897f0d6752373e03deba8006d51c867920be3ba767c77013",
       "files": [
         {
-          "path": "build/refresh-evidence-20261231/api20/device-switch.json",
-          "sha256": "335fb2375c6e34ddeb8589739d31889e6ef425f9919992276fa98d79e097f985",
+          "path": "build/refresh-evidence-0.8.9/api20/device-switch.json",
+          "sha256": "f4c1b1984a5be2e20c04f1e35dd263d61f149e71e2e072a9252935dc264ff708",
           "checks": [
             {
               "pointer": "/status",
@@ -460,7 +460,7 @@
             },
             {
               "pointer": "/productSource/sha256",
-              "equals": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f"
+              "equals": "a6d42d2e9ee8eb9f897f0d6752373e03deba8006d51c867920be3ba767c77013"
             }
           ]
         }
@@ -473,14 +473,14 @@
     {
       "id": "p3-host-verification",
       "level": "host",
-      "scope": "当前 0.8.9-rc.1 DevEco 插件宿主回归及随附验证记录",
+      "scope": "当前 0.8.9 DevEco 插件宿主回归及随附验证记录",
       "boundary": "宿主自动化与合成流式任务；真机物理输入与读屏不在本记录范围",
       "status": "verified",
-      "productSourceHash": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
+      "productSourceHash": "a6d42d2e9ee8eb9f897f0d6752373e03deba8006d51c867920be3ba767c77013",
       "files": [
         {
-          "path": "build/refresh-evidence-20261231/host/host-summary.json",
-          "sha256": "0fe745397aedffbcbb7d086268e598541a9ec6de19cdfe6770a1f034b5f49718",
+          "path": "build/refresh-evidence-0.8.9/host/host-summary.json",
+          "sha256": "1b3bd2285107f0540bcc1a0e035a7258ffc3cb61b5cac4d2acc07bef3ff70d8e",
           "checks": [
             {
               "pointer": "/status",
@@ -488,29 +488,29 @@
             },
             {
               "pointer": "/productSource/sha256",
-              "equals": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f"
+              "equals": "a6d42d2e9ee8eb9f897f0d6752373e03deba8006d51c867920be3ba767c77013"
             },
             {
               "pointer": "/package/pluginSha256",
-              "equals": "f78b0274cea4ac4498622d79bd025e991c6421697afbba0284210f4c5a4a51f1"
+              "equals": "da54d469e923d8edf8541afdf3923e9291aba97e1dbdd73431d3006a7fee053d"
             }
           ]
         },
         {
-          "path": "build/refresh-evidence-20261231/host/host-acceptance.json",
-          "sha256": "b0764bb3af7c3cb33a71684811eebc6c4ad236bbcf40bb9dd612caa70347e217",
+          "path": "build/refresh-evidence-0.8.9/host/host-acceptance.json",
+          "sha256": "93604e8dd2d642c005f3669df2aaef064bb0f195b9fe544e0d99524adb4503b3",
           "checks": [
             {
               "pointer": "/package/pluginZip/sha256",
-              "equals": "f78b0274cea4ac4498622d79bd025e991c6421697afbba0284210f4c5a4a51f1"
+              "equals": "da54d469e923d8edf8541afdf3923e9291aba97e1dbdd73431d3006a7fee053d"
             },
             {
               "pointer": "/package/debugKitHar/sha256",
-              "equals": "397bba3c86b006d02b6912539e9e82ff1c5285eb729ce89c0554d7a29a9a8d1f"
+              "equals": "1fcd0d895789b7ae36b3d7227c610914c76a6c6a2d09d4ca2d2663319099ec7a"
             },
             {
               "pointer": "/package/cliTgz/sha256",
-              "equals": "3bfcf09024788a4e8bdcc76fafc688ebdda2d9e8cb46dfd6fe26b451c85bc3b2"
+              "equals": "536aac3a51bb5562531336d2e8b06bd83a74839bc07d593fcf95e71679a65d7d"
             },
             {
               "pointer": "/hostTools/status",
@@ -552,14 +552,14 @@
     {
       "id": "p3-dsh-host",
       "level": "host",
-      "scope": "当前 0.8.9-rc.1 DSH 插件宿主回归及随附验证记录",
+      "scope": "当前 0.8.9 DSH 插件宿主回归及随附验证记录",
       "boundary": "不包含桌面人工鼠标键盘与真实模型交互",
       "status": "verified",
-      "productSourceHash": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f",
+      "productSourceHash": "a6d42d2e9ee8eb9f897f0d6752373e03deba8006d51c867920be3ba767c77013",
       "files": [
         {
-          "path": "build/refresh-evidence-20261231/dsh-host.json",
-          "sha256": "1ea9feca693bd8f5ebf327d4a9b9a0e32ae846a46d3aad09476f29bd1f75816b",
+          "path": "build/refresh-evidence-0.8.9/dsh-host.json",
+          "sha256": "4a6e99d17c04a8b6b712f72b3a50614b6c7c7af41fd0f5a3589aca695b8182db",
           "checks": [
             {
               "pointer": "/status",
@@ -567,11 +567,11 @@
             },
             {
               "pointer": "/productSource/sha256",
-              "equals": "ea82008633f33d21d6d7ec2c3cc52b201b761b6fe1a149133709e5b3b2f3853f"
+              "equals": "a6d42d2e9ee8eb9f897f0d6752373e03deba8006d51c867920be3ba767c77013"
             },
             {
               "pointer": "/package/tgzSha256",
-              "equals": "b6ee42cca653e8653191d1c4ec09d3d60a3a024fea12202f7b8d11e8daa61a14"
+              "equals": "51134bdac57da70186d582b8a250fb101048a7946cbd4d1083cfa2b92532a6ff"
             }
           ]
         }

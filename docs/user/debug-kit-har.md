@@ -2,7 +2,7 @@
 
 以下适用于 QualLens Debug Kit 0.8.8 正式版，声明最低兼容 API20，推荐使用 API26 工具链。产物和运行证据见[本版验收](../acceptance/0.8.8.md)。
 
-安装 0.8.9-rc.1 时将对应 HAR 放在消费模块的 `libs/`，将本地依赖设置为 `file:./libs/quallens-debug-kit-0.8.9-rc.1.har`，在该模块执行 `ohpm install` 并重建调试 HAP。
+安装 0.8.9 时将对应 HAR 放在消费模块的 `libs/`，将本地依赖设置为 `file:./libs/quallens-debug-kit-0.8.9.har`，在该模块执行 `ohpm install` 并重建调试 HAP。
 
 ## 目录
 

@@ -8,7 +8,7 @@ AtomGit 的默认作业和 GitHub 的 Linux/macOS 通用作业执行 `scripts/ci
 2. 在仓库“流水线 / Actions”页查看推送后的 `QualLens CI`。本流程使用官方默认Ubuntu Runner、`checkout` 与 `setup-node`，不要求自托管Runner或SDK下载配置。
 3. AtomGit 默认作业独立验证通用能力。另有已配真实 API26 SDK 的 Runner 时，可在该 Runner 执行本页的严格 SDK 命令。
 4. GitHub 的独立 SDK 作业由变量 `DEVECO_CI_SDK_SHA256` 启用。从华为[命令行工具下载入口](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/ide-commandline-get)取得 Linux Command Line Tools 26.0.0+ ZIP 和 SHA-256，归档须包含 API26 ETS SDK 和解析器。同时配置 `DEVECO_CI_SDK_URL`；带授权参数的地址用密钥。未启用时 SDK 作业显示跳过，启用但缺 URL、下载失败或摘要不符时作业失败。
-5. 在流水线中核对实际 commit、产品源码摘要、作业和各自的报告。`0.8.9-rc.1` 的通用线应执行 41 个入口，另 20 个 SDK 入口由完整线执行；完整线共 61 个入口，基础回归应执行全部 SDK 用例。每版以[实际入口清单](../scripts/test-entries.mjs)为准。回执单列入口内部的条件性跳过。
+5. 在流水线中核对实际 commit、产品源码摘要、作业和各自的报告。`0.8.9` 的通用线应执行 41 个入口，另 20 个 SDK 入口由完整线执行；完整线共 61 个入口，基础回归应执行全部 SDK 用例。每版以[实际入口清单](../scripts/test-entries.mjs)为准。回执单列入口内部的条件性跳过。
 
 Runner及工作流规则见[平台总览](https://docs.atomgit.com/docs/help/home/org_project/pipeline/overview/)与[自托管Runner文档](https://docs.atomgit.com/docs/help/home/org_project/pipeline/runner-management/using-self-hosted-runners/)。平台准入和实际运行未确认前，不能声称远端已经绿灯。
 

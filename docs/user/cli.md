@@ -1,6 +1,6 @@
 # QualLens CLI 使用指南
 
-候选 0.8.9-rc.1 使用 `npm install --global --ignore-scripts ./quallens-cli-0.8.9-rc.1.tgz` 安装。在工程根执行 `quallens status` 查看 Debug Kit 的 API、设备范围与替代方式。以下 npm 稳定渠道示例使用 0.8.8。
+0.8.9 使用 `npm install --global --ignore-scripts ./quallens-cli-0.8.9.tgz` 安装。在工程根执行 `quallens status` 查看 Debug Kit 的 API、设备范围与替代方式。以下 npm 稳定渠道示例使用 0.8.8。
 
 ## 目录
 

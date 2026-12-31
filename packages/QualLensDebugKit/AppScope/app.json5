@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "io.quallens.quality.validation",
     "vendor": "QualLens",
-    "versionCode": 1000032,
-    "versionName": "0.8.9-rc.1",
+    "versionCode": 1000033,
+    "versionName": "0.8.9",
     "icon": "$media:layered_image",
     "label": "$string:app_name"
   }
