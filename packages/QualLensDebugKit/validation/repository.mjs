@@ -9,7 +9,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 const { listCleanTargets, cleanRepository } = await import(pathToFileURL(path.resolve('scripts/clean.mjs')).href);
 const productDocuments = ['docs/internals/technical-design.md', 'docs/internals/milestones.md',
   'docs/internals/product-design.md', 'docs/internals/acceptance-report.md'];
-test('GitHub 的两条 CI 作业只归档本次校验回执，隐藏目录不能被静默跳过', async () => {
+test('两平台在成功作业中保留本次 CI 回执，隐藏文件不能被静默跳过', async () => {
   const workflow = await fs.readFile('.github/workflows/ci.yml', 'utf8');
   const uploads = workflow.split(/uses:\s*actions\/upload-artifact@v4\s*\n/).slice(1);
   assert.equal(uploads.length, 2);
@@ -20,6 +20,9 @@ test('GitHub 的两条 CI 作业只归档本次校验回执，隐藏目录不能
     assert.match(step, /path:\s*\$\{\{\s*steps\.verify\.outputs\.receipt\s*\}\}/);
   }
   assert.equal((workflow.match(/id: verify\n\s+run:/g) ?? []).length, 2);
+  const gitcode = await fs.readFile('.gitcode/workflows/ci.yml', 'utf8');
+  assert.match(gitcode, /QUALLENS_CI_RECEIPT_STDOUT:\s*['"]?1['"]?/);
+  assert.match(gitcode, /node scripts\/ci-verify\.mjs --portable/);
 });
 test('secret scan checks tracked files and link targets without following directory symlinks', async () => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-secret-scan-'));

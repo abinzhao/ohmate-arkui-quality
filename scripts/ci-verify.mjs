@@ -94,3 +94,8 @@ const relativeReceipt = path.relative(root, receiptFile).split(path.sep).join('/
 if (process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_OUTPUT)
   fs.appendFileSync(process.env.GITHUB_OUTPUT, `receipt=${relativeReceipt}\n`);
 console.log(`CI_RECEIPT: ${relativeReceipt}`);
+if (process.env.QUALLENS_CI_RECEIPT_STDOUT === '1') {
+  const bytes = fs.readFileSync(receiptFile);
+  console.log(`CI_RECEIPT_SHA256: ${sha256(bytes)}`);
+  process.stdout.write('CI_RECEIPT_BEGIN\n' + bytes.toString('utf8') + 'CI_RECEIPT_END\n');
+}

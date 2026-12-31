@@ -23,6 +23,8 @@ jobs:
           corepack enable
           corepack prepare pnpm@8.15.9 --activate
       - name: Verify portable coverage and distribution identity
+        env:
+          QUALLENS_CI_RECEIPT_STDOUT: '1'
         run: |
           set -eu
           node scripts/ci-verify.mjs --portable
