@@ -156,6 +156,37 @@ test('发行准备拒绝缺少值、放错阶段或拼错的复核参数', () =>
   assert.match(help.stdout, /--prepare[^\n]*--review-record/);
 });
 
+test('同版本重新准备时，即使工作树或发行输入提前失效也撤销旧准备回执', async () => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-prepare-stale-'));
+  try {
+    await fs.cp(path.resolve('scripts'), path.join(temp, 'scripts'), { recursive: true });
+    const version = '1.2.3-rc.1';
+    const meta = path.join(temp, 'package.json');
+    await fs.writeFile(meta, JSON.stringify({ version }));
+    await fs.writeFile(path.join(temp, '.gitignore'), '/scripts/\n/build/\n');
+    const git = (...args) => execFileSync('git', args, { cwd: temp, stdio: 'ignore' });
+    git('init', '-q'); git('add', '.');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture');
+    await fs.mkdir(path.join(temp, 'build'));
+    const marker = path.join(temp, 'build', 'release-prepared-' + version + '.json');
+    const other = path.join(temp, 'build', 'release-prepared-1.2.2.json');
+    await fs.writeFile(other, '历史版本的占位文件');
+    const invoke = args => spawnSync(process.execPath, ['scripts/release-all.mjs', ...args], { cwd: temp, encoding: 'utf8' });
+    for (const dirty of [true, false]) {
+      if (dirty) await fs.appendFile(meta, '\n');
+      else await fs.writeFile(meta, JSON.stringify({ version }));
+      await fs.writeFile(marker, '仅用于观察是否撤销的占位文件');
+      assert.equal(invoke(['--version', version]).status, 0);
+      assert.ok((await fs.stat(marker)).isFile(), '只读计划不撤销准备回执');
+      const result = invoke(['--prepare', '--version', version]);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, dirty ? /RELEASE_DIRTY/ : /ENOENT/);
+      await assert.rejects(fs.access(marker), { code: 'ENOENT' });
+      assert.equal(await fs.readFile(other, 'utf8'), '历史版本的占位文件');
+    }
+  } finally { await fs.rm(temp, { recursive: true, force: true }); }
+});
+
 test('clean preserves new documentation; repository check rejects broken and escaping local links', async () => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-repository-'));
   try {

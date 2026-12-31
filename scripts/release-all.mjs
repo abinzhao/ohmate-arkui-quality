@@ -45,10 +45,11 @@ const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
 const run = (command, commandArgs) => execFileSync(command, commandArgs, { cwd: root, stdio: 'inherit' });
 if (prepare) {
   if (notesFile !== path.join(root, releaseNotes(version))) throw Error('RELEASE_NOTES_NOT_FROZEN');
-  const candidate = releaseCandidate(root, version);
+  if (version !== current) throw Error('RELEASE_VERSION_NOT_FROZEN');
   const file = preparationFile(root, version);
-  // 准备失败时撤销同版本旧回执，避免继续使用出问题前的状态。
+  // 冻结检查本身也可能失败；有效的同版本重新准备从撤销旧回执开始。
   fs.rmSync(file, { force: true });
+  const candidate = releaseCandidate(root, version);
   run(pnpm, ['check']);
   const readiness = collectReadiness(version, { reviewRecord: options['review-record'] });
   if (readiness.status !== 'ready' || readiness.exitCode !== 0) {

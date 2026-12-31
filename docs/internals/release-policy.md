@@ -42,6 +42,8 @@
 
 发行准备按正序（基线→候选）和反序（候选→基线）分别复算 REL-01 的 12 类原件。主清单以 `companionOrder.path` 和 `companionOrder.sha256` 登记反序清单；两序的基线、候选、机器、SDK 和宿主须一致。就绪报告的 `performance-receipts.details.orders` 分别给出两序退出码：0 为通过、1 为超预算或结果不一致、2 为原件不全或身份不符。可用 `node scripts/performance-gate.mjs --release <主清单> --require-both-orders` 复算。单序采集仍可独立检查；只有路径的历史反序引用在双序验收时记为缺证。
 
+同一版本显式重新准备时，入口在读取冻结提交与产物前撤销旧准备回执。工作树变脏、冻结文件缺失或后续门禁失败时，只有重新通过准备才能取得可用回执。只读渠道预演保留原回执。
+
 非作者签署记录位于独立目录时，在准备命令和就绪检查中传入同一个 `--review-record <记录路径>`。未提供且无默认记录时报 `REVIEW_RECORD_NOT_PROVIDED`；显式路径不存在时报 `REVIEW_RECORD_MISSING`。准备成功后再进入执行阶段。
 
 三平台同一版本共用同一提交和同一批字节。只推送本次标签，逐平台核对标签解引用后的提交、发行标记、下载链接和附件 SHA-256。附件统一为 IDE ZIP、CLI TGZ、Debug Kit HAR、DSH 插件 TGZ 和 `SHA256SUMS`；版本专属 DSH 索引快照可随同归档，不替代正式索引。
