@@ -592,6 +592,13 @@ test('压力报告只接受源码证实的整句分号迁移，候选和基线�
     return spawnSync(process.execPath, ['scripts/performance-gate.mjs', '--scan-pressure', p], {encoding: 'utf8'});
   };
   const ok = await check(); assert.equal(ok.status, 0, ok.stderr); assert.match(ok.stdout, /整句分号.*2 条/);
+  const anchoredLegacy = structuredClone(original);
+  for (const row of anchoredLegacy.findings) row.semanticAnchor = digest.slice(0, 32);
+  const stillOnlySemicolons = await check(
+    result => { for (const row of result.findings) row.semanticAnchor = digest.slice(0, 32); },
+    pair => { pair.baseline.resultSha256 = stableHash(anchoredLegacy); });
+  assert.equal(stillOnlySemicolons.status, 0, '两侧已有且相同的锚点不影响原来的分号迁移');
+  assert.match(stillOnlySemicolons.stdout, /整句分号.*2 条/);
   for (const change of [
     r => { r.findings[0].fixPlan.edits[0].end++; },
     r => { r.findings[0].fixPlan.edits[0].expectedText += '\n'; },

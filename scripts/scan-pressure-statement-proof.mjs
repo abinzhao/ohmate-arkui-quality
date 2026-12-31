@@ -79,8 +79,8 @@ async function verifyAnchorMigration(result, fixture, baseline, candidate, stabl
       if (stableHash([owners, tokens]).slice(0, 32) !== f.semanticAnchor) return;
     }
   }
-  for (const f of result.findings) delete f.semanticAnchor;
-  if (checked.size === 2000 && stableHash(result) === baseline.resultSha256) return { anchors: checked.size };
+  const findings = result.findings.map(({ semanticAnchor, ...original }) => original);
+  if (checked.size === 2000 && stableHash({ ...result, findings }) === baseline.resultSha256) return { anchors: checked.size };
 }
 
 /** 从候选原件重建已批准的旧格式。两种迁移独立，所有其它字段均须重现基线原始摘要。 */
@@ -106,8 +106,10 @@ export async function compareStatementProof(proof, baseline, candidate) {
       if (match) sources.set(file, { start: match.index + 4, hash });
     }
     if (stableHash(identity) !== pressureFixtureSha256) return undefined;
-    if (result.findings.some(f => Object.hasOwn(f, 'semanticAnchor')))
-      return await verifyAnchorMigration(result, fixture, baseline, candidate, stableHash);
+    if (result.findings.some(f => Object.hasOwn(f, 'semanticAnchor'))) {
+      const migration = await verifyAnchorMigration(result, fixture, baseline, candidate, stableHash);
+      if (migration) return migration;
+    }
     const seen = new Set();
     for (const f of result.findings) {
       if (f.ruleId !== 'ARKUI-STATE-SELF-ASSIGN') continue;
