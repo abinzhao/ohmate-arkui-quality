@@ -332,7 +332,7 @@ test('两小时宿主门禁不信任旧通过标记，且从同一进程的原�
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
 
-test('REL-01 仅将宿主 EDT 最大间隔按固定 100 ms 判定', () => {
+test('REL-01 分别核对宿主投影、EDT 和取消峰值的预算及真实结果', () => {
   const h = char => char.repeat(64);
   const conditions = {machineSha256: h('1'), sdkSha256: h('2'), fixtureSha256: h('3'), validationSha256: h('4')};
   const run = (char, maxEdtPulseGapMs, overrides = {}) => ({
@@ -348,11 +348,14 @@ test('REL-01 仅将宿主 EDT 最大间隔按固定 100 ms 判定', () => {
   assert.equal(compare(100.001).code, 1, '超过 100 ms 即失败');
   const higherBaseline = evaluateReleasePair('hostReport', run('b', 120), run('c', 100.001));
   assert.equal(higherBaseline.code, 1, '较慢基线不能放宽固定上限');
-  for (const [key, value] of [['firstProjectionMs', 56], ['cancelMs', 1.11]]) {
+  assert.equal(compare(99, {cancelMs: 4}).code, 0, '1 ms 的基线允许 3 ms 的排队波动');
+  for (const [key, value] of [['firstProjectionMs', 56], ['cancelMs', 4.001]]) {
     const result = compare(99, {[key]: value});
     assert.equal(result.code, 1);
     assert.deepEqual(result.results.filter(row => !row.pass).map(row => row.key), [key]);
   }
+  assert.equal(evaluateReleasePair('hostReport', run('b', 30, {cancelMs: 295}),
+    run('c', 30, {cancelMs: 300.001})).code, 1);
   assert.equal(compare(90, {lateResults: 1}).correct, false);
 });
 
@@ -388,6 +391,12 @@ test('REL-01 使用同一 Hvigor 任务边界，但只有候选必须完全跳�
   const baseline = run('b', {taskMs: 30, ms: null, inputCollectionMs: null, parserCalls: 2, reportReused: true});
   const candidate = run('c', {taskMs: 10, ms: 2, inputCollectionMs: 7, parserCalls: 0, reportReused: true});
   assert.equal(evaluateReleasePair('hvigor', baseline, candidate)?.code, 0);
+  const fastBaseline = structuredClone(baseline);
+  for (const row of fastBaseline.samples) row.taskMs = 8;
+  assert.equal(evaluateReleasePair('hvigor', fastBaseline, candidate)?.code, 0, '热复用容差包含 2 ms 边界');
+  candidate.samples[0].taskMs = 10.001;
+  assert.equal(evaluateReleasePair('hvigor', fastBaseline, candidate)?.code, 1);
+  candidate.samples[0].taskMs = 10;
   candidate.samples[0].parserCalls = 1;
   assert.equal(evaluateReleasePair('hvigor', baseline, candidate)?.code, 1);
   candidate.samples[0].taskMs = null;
@@ -489,8 +498,22 @@ test('宿主启动预算同时核对样本、身份、绝对预算和同条件�
   };
   try {
     assert.equal((await evaluate(run('1'), run('2'))).status, 0);
+    const baseline = run('1');
+    const candidate = run('2');
+    for (const item of baseline.samples) Object.assign(item, {firstScreenNs: 50e6, bridgeColdNs: 250e6, bridgeWarmNs: 160e6});
+    for (const [i, item] of candidate.samples.entries()) {
+      Object.assign(item, {firstScreenNs: 66e6, bridgeColdNs: 400e6, bridgeWarmNs: i >= 28 ? 235e6 : 160e6});
+    }
+    assert.equal((await evaluate(baseline, candidate)).status, 0, '各指标的毫秒容差均包含上边界');
+    for (const field of ['firstScreenNs', 'bridgeColdNs', 'bridgeWarmNs']) {
+      const beyond = structuredClone(candidate);
+      for (const item of beyond.samples) item[field] += 1;
+      assert.equal((await evaluate(baseline, beyond)).status, 1, field + ' 超出一纳秒');
+    }
+    for (const item of candidate.samples) item.bridgeWarmNs = 177e6;
+    assert.match((await evaluate(baseline, candidate)).stderr, /FAILED: bridge-warm-p50/);
     const regressed = await evaluate(run('1'), run('2', 1.25));
-    assert.equal(regressed.status, 1, '低于绝对预算也不能超过基线 110%');
+    assert.equal(regressed.status, 1, '低于绝对预算也不能超过相对预算及其容差');
     assert.match(regressed.stderr, /baseline/);
     assert.equal((await evaluate(run('1', 2), run('2', 2))).status, 1, '相对预算通过不能掩盖绝对超标');
     const missing = run('2'); missing.samples.pop();

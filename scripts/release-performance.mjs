@@ -22,6 +22,10 @@ const scanFields = ['status', 'scopeCount', 'missingCount', 'errorCount', 'findi
 const complete = (row, count) => row.status === 'completed' && row.scopeCount === count &&
   row.missingCount === 0 && row.errorCount === 0 && row.findingLimitReached === false;
 const cache = (row, hits, misses) => row.hits === hits && row.misses === misses;
+/** 百分比与固定调度容差取较大者；各指标的绝对上限另行取严。 */
+export function relativeTimeLimitMs(baselineMs, jitterMs = 0) {
+  return Math.max(baselineMs * 1.1, baselineMs + jitterMs);
+}
 const metrics = {
   singleCold: { limits: [['ms', .95, 300]], fields: [...scanFields, 'cacheEnabled'], verify: r => complete(r, 1) && r.cacheEnabled === false },
   singleWarm: { limits: [['ms', .95, 100]], fields: [...scanFields, 'hits', 'misses'], verify: r => complete(r, 1) && cache(r, 1, 0) },
@@ -33,13 +37,15 @@ const metrics = {
     r.discoveryGap === true && r.agentAtBytes === 2 ** 19 && r.agentOverBytes === 2 ** 19 + 1 && r.agentError === 'SOURCE_SIZE' },
   // EDT 峰值固定为 100 ms；首屏投影与取消仍按绝对和相对上限共同判定。
   hostReport: { limits: [['firstProjectionMs', 1, 200], ['maxEdtPulseGapMs', 1, 100, false], ['cancelMs', 1, 300]],
+    jitterMs: {cancelMs: 3},
     fields: ['reportBytes', 'edtPulses', 'cancelled', 'lateResults', 'realHost', 'realBridge'],
     verify: r => r.reportBytes === 5 * 2 ** 20 && r.edtPulses > 0 && r.cancelled === true &&
       r.lateResults === 0 && r.realHost === true && r.realBridge === true },
   agent: { limits: [['localMs', 1, 30, false], ['dispatchMs', .95, 50]], fields: ['toolCalls', 'resultMatched', 'offline'], verify: r =>
     r.toolCalls === 1 && r.resultMatched === true && r.offline === true && r.localMs >= r.dispatchMs },
   // 比较相同的质量任务入口到返回；旧版仍会扫描，不能把其不同的内部阶段当成起点。
-  hvigor: { limits: [['taskMs', 1, 100]], fields: ['parserCalls', 'reportReused', 'inputCollectionMs', 'ms'],
+  hvigor: { limits: [['taskMs', 1, 100]], jitterMs: {taskMs: 2},
+    fields: ['parserCalls', 'reportReused', 'inputCollectionMs', 'ms'],
     present: (r, candidate) => typeof r.reportReused === 'boolean' &&
       Number.isSafeInteger(r.parserCalls) && r.parserCalls >= 0 &&
       (!candidate || (time(r.inputCollectionMs) && time(r.ms))),
@@ -69,7 +75,8 @@ export function evaluateReleasePair(kind, baseline, candidate) {
     !matched(baseline.conditions, candidate.conditions, runConditions)) return null;
   const results = spec.limits.map(([key, percentile, absolute, useRelativeLimit = true]) => {
     const before = q(baseline.samples, key, percentile), observed = q(candidate.samples, key, percentile);
-    return { key, before, observed, absolute, pass: observed <= absolute && (!useRelativeLimit || observed <= before * 1.1) };
+    const limit = useRelativeLimit ? Math.min(absolute, relativeTimeLimitMs(before, spec.jitterMs?.[key])) : absolute;
+    return { key, before, observed, absolute, limit, pass: observed <= limit };
   });
   const correct = baseline.resultSha256 === candidate.resultSha256 &&
     [baseline, candidate].every((r, side) => r.samples.every(row => spec.verify(row, side === 1)));

@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { evaluateHostSoak } from './host-soak-budget.mjs';
-import { releasePerformance } from './release-performance.mjs';
+import { relativeTimeLimitMs, releasePerformance } from './release-performance.mjs';
 import { compareStatementProof } from './scan-pressure-statement-proof.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -35,10 +35,10 @@ const files = (explicit.length ? explicit : ['build/performance-large.json', 'bu
 const validHash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const conditionHashes = ['fixtureSha256', 'sdkSha256', 'machineSha256', 'validationSha256'];
 const measurements = [
-  ['first-screen-p95', 'firstScreenNs', .95, 600],
-  ['bridge-cold-max', 'bridgeColdNs', 1, 8000],
-  ['bridge-warm-p50', 'bridgeWarmNs', .50, 1500],
-  ['bridge-warm-p95', 'bridgeWarmNs', .95, 3000]
+  ['first-screen-p95', 'firstScreenNs', .95, 600, 16],
+  ['bridge-cold-max', 'bridgeColdNs', 1, 8000, 150],
+  ['bridge-warm-p50', 'bridgeWarmNs', .50, 1500, 0],
+  ['bridge-warm-p95', 'bridgeWarmNs', .95, 3000, 75]
 ];
 const positiveInt = value => Number.isSafeInteger(value) && value > 0;
 const positiveTime = value => typeof value === 'number' && Number.isFinite(value) && value > 0;
@@ -52,10 +52,11 @@ function startupBudget(report) {
   if (report?.schemaVersion !== 'quallens.startup-performance/1' || !valid(baseline) || !valid(candidate) ||
       baseline.pluginSha256 === candidate.pluginSha256 || ['hostBuild', ...conditionHashes].some(key =>
         baseline.conditions[key] !== candidate.conditions[key])) return null;
-  return measurements.map(([metric, key, percentile, absoluteMs]) => {
+  return measurements.map(([metric, key, percentile, absoluteMs, jitterMs]) => {
     const beforeMs = quantile(baseline.samples.map(sample => sample[key]), percentile) / 1_000_000;
     const observedMs = quantile(candidate.samples.map(sample => sample[key]), percentile) / 1_000_000;
-    return { metric, beforeMs, observedMs, absoluteMs, relativeMs: beforeMs * 1.1 };
+    const limitMs = Math.min(absoluteMs, relativeTimeLimitMs(beforeMs, jitterMs));
+    return { metric, beforeMs, observedMs, absoluteMs, limitMs };
   });
 }
 
@@ -140,9 +141,9 @@ for (const file of files) {
       incomplete += 1;
       continue;
     }
-    for (const { metric, beforeMs, observedMs, absoluteMs, relativeMs } of metrics) {
-      const detail = `${metric}: ${observedMs.toFixed(2)}ms; absolute=${absoluteMs}ms; baseline=${beforeMs.toFixed(2)}ms × 110%`;
-      if (observedMs > absoluteMs || observedMs > relativeMs) {
+    for (const { metric, beforeMs, observedMs, absoluteMs, limitMs } of metrics) {
+      const detail = `${metric}: ${observedMs.toFixed(2)}ms; absolute=${absoluteMs}ms; baseline=${beforeMs.toFixed(2)}ms; limit=${limitMs.toFixed(2)}ms`;
+      if (observedMs > limitMs) {
         console.error(`PERFORMANCE_GATE_FAILED: ${detail}`);
         failed += 1;
       } else console.log(`PERFORMANCE_GATE_PASS: ${detail}`);

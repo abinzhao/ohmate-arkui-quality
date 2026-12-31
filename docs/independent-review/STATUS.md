@@ -12,10 +12,11 @@
 
 ## 外部复核步骤
 
-1. 按 [复核流程](README.md) 准备非作者、未曝光的真实工程/真实故障日志样本。
-2. 在运行前冻结真值，逐例填写 `reviewer-record.json` 的 reviewed、verdict、disagreements 与 signature。
-3. 运行 `pnpm review:audit <record>`，结构审计必须通过。
-4. 用同一记录运行 `node scripts/acceptance-status.mjs --record <record> --require-complete`，双 80/双 90 与 P0 出口通过后才可改写独立评测结论。
+本次交接对象为 `0.8.9-rc.1`，源码与四包摘要以[候选分发回执](../acceptance/DISTRIBUTION.json)为准。宿主和模型传输已通过本候选的专项检查。独立评测另行记录性能问题发现率和故障业务根因 Top1 正确率。
+
+1. **运行前，复核人冻结真值。** 按[复核流程](README.md)准备三组互不重叠的真实工程、故障和能力样本，核对开发曝光记录。逐例登记来源、输入、期望结果、分母和冻结时间。用该套件运行 `pnpm review:prepare <suite.json> <新私有目录>`。
+2. **运行后，复核人核对结果并签署。** 对照同一候选四包产生的逐例结果，登记命中、漏报、错报、失败、拒答及分歧；完成 `reviewer-record.json`。组织在样本包之外提供经核验的复核人公钥配置。
+3. **验收方复算。** 运行 `pnpm review:audit <record>` 检查记录结构，将 `QUALLENS_REVIEWER_TRUST` 指向可信配置，用同一记录运行 `node scripts/acceptance-status.mjs --record <record> --require-complete` 和 `pnpm run release:readiness --version 0.8.9-rc.1 --review-record <record>`。测得的两项比率分别对照官方 80% 和项目 90% 门限。
 
 验收矩阵有效但课题证据未齐时，`pnpm acceptance:gate` 退出 2；矩阵或源码身份不一致时退出 1。`pnpm release:check` 只检查本地发行一致性。
 
