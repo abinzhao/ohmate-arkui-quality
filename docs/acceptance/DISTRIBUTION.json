@@ -17,11 +17,11 @@
       "files": 45
     },
     "packaging": {
-      "sha256": "5d6f04e055da15301bb2df8f389e517196615e1334284311d75a6ad6e8d12aa6",
-      "files": 37
+      "sha256": "7e8498ae019908070ea17711c17c48fb5442fe446603fcdff4e3000adf2e29b0",
+      "files": 16
     }
   },
-  "builtAt": "2026-12-31T09:10:20.083Z",
+  "builtAt": "2026-12-31T10:46:18.894Z",
   "files": [
     {
       "id": "plugin",
