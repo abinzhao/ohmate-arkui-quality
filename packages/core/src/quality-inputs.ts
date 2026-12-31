@@ -161,11 +161,12 @@ export class QualityReader {
         if (before.size !== length || before.mtimeMs !== after.mtimeMs || before.ino !== after.ino) throw Error('STALE');
         const value = buffer.subarray(0, length);
         this.bytes += length;
+        // 文本身份跟随 UTF-8 解码后的内容；二进制身份跟随原字节。
+        const text = archive ? undefined : value.toString('utf8');
         const identity: QualityInputFile = { file: relative, revision: `disk:${before.mtimeMs}:${before.size}`,
-          contentHash: createHash('sha256').update(value).digest('hex'), bytes: length, kind: archive ? 'archive' : 'text', origin: 'disk' };
-        if (!archive) {
-          const text = value.toString('utf8');
-          identity.contentHash = contentHash(text);
+          contentHash: text === undefined ? createHash('sha256').update(value).digest('hex') : contentHash(text),
+          bytes: length, kind: archive ? 'archive' : 'text', origin: 'disk' };
+        if (text !== undefined) {
           this.files.push({ file: relative, text, revision: identity.revision, contentHash: identity.contentHash });
         }
         this.identities.push(identity);

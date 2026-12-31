@@ -7,6 +7,8 @@ import { studioRoots } from './studio.js';
 
 const require = createRequire(import.meta.url);
 const loadedFingerprints = new WeakMap<object, string>();
+// 最近一次工具链最多复用两个合法 JSONC 解析结果；每次仍读取磁盘并比较原文。
+const recentConfigs = new Map<string, { parser: object; text: string; options: any }>();
 // ETS 的新增 AST kind 不在 npm TypeScript 声明内；动态边界仅限此适配模块。
 export type AstNode = any;
 export interface ArkParser {
@@ -54,11 +56,19 @@ export function discoverParser(explicit?: string): ArkParser {
       let reason = '';
       try {
         const text = fs.readFileSync(file, 'utf8');
+        const previous = recentConfigs.get(file);
+        if (previous && previous.parser === t && previous.text === text) return previous.options;
         const parsed = t.parseConfigFileTextToJson(file, text);
         if (parsed.error) reason = `TS${parsed.error.code}`;
         else {
           const ets = parsed.config?.compilerOptions?.ets;
-          if (ets === undefined || (ets && typeof ets === 'object' && !Array.isArray(ets))) return ets;
+          if (ets === undefined || (ets && typeof ets === 'object' && !Array.isArray(ets))) {
+            if (text.length <= 128 * 1024) {
+              if (!recentConfigs.has(file) && recentConfigs.size >= 2) recentConfigs.delete(recentConfigs.keys().next().value!);
+              recentConfigs.set(file, { parser: t, text, options: ets });
+            }
+            return ets;
+          }
           reason = 'compilerOptions.ets 格式无效';
         }
       } catch (error) {
@@ -71,7 +81,7 @@ export function discoverParser(explicit?: string): ArkParser {
     let options: any = { ets: { render: { method: ['build', 'pageTransition'], decorator: 'Builder' },
       styles: { decorator: 'Styles', component: { name: 'Common', type: 'T', instance: 'CommonInstance' } } } };
     const configured = readEtsOptions(configPath);
-    if (configured) options = { ets: configured };
+    if (configured) options = { ets: structuredClone(configured) };
     const extension = path.resolve(loader, '../../../../hms/ets/build-tools/ets-loader/components/externalconfig.json');
     const extra = readEtsOptions(extension);
     const combine = (base: unknown, overlay: unknown[]) => [...(Array.isArray(base) ? base : []), ...overlay];

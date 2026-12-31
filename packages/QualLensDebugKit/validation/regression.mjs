@@ -778,8 +778,11 @@ test('ETS loader accepts JSONC and keeps AST scanning available when optional me
     await fs.writeFile(path.join(parserPath, 'package.json'), '{"version":"0.0.0-fixture"}');
     await fs.writeFile(path.join(parserPath, 'index.js'), `
       const ts = require(${JSON.stringify(tsPath)});
+      let configParses = 0;
       module.exports = {
         ...ts, ScriptKind: { ...ts.ScriptKind, ETS: 8 }, SyntaxKind: { ...ts.SyntaxKind, StructDeclaration: 9999 },
+        configParseCount: () => configParses,
+        parseConfigFileTextToJson(...args) { configParses++; return ts.parseConfigFileTextToJson(...args); },
         createSourceFile(file, text, target, parents, kind, options) {
           return Object.assign(ts.createSourceFile(file, text, target, parents, kind), { loaderOptions: options.ets });
         }
@@ -798,6 +801,19 @@ test('ETS loader accepts JSONC and keeps AST scanning available when optional me
     assert.deepEqual(ast.loaderOptions.components, [{ name: 'Base' }]);
     assert.deepEqual(ast.loaderOptions.extend.components, ['Extra']);
     assert.deepEqual(parser.configWarnings, []);
+    const counter = createRequire(path.resolve('package.json'))(parserPath);
+    const previousCount = counter.configParseCount();
+    const sameConfig = discoverParser(parserPath);
+    assert.equal(sameConfig.sdkVersion, parser.sdkVersion);
+    assert.equal(counter.configParseCount(), previousCount, '相同内容的两份配置不重复解析 JSONC');
+    const oldConfig = await fs.readFile(configPath, 'utf8'), ts = new Date('2026-01-01T00:00:00Z');
+    await fs.utimes(configPath, ts, ts);
+    await fs.writeFile(configPath, oldConfig.replace('Base', 'Next')); await fs.utimes(configPath, ts, ts);
+    const replaced = discoverParser(parserPath);
+    assert.notEqual(replaced.sdkVersion, parser.sdkVersion);
+    assert.deepEqual(replaced.parse('validation/Development.ts', text).loaderOptions.components, [{ name: 'Next' }]);
+    assert.deepEqual(replaced.parse('validation/Development.ts', text).loaderOptions.extend.components, ['Extra']);
+    await fs.writeFile(configPath, oldConfig);
 
     await fs.writeFile(extraPath, '{"compilerOptions": {');
     const withoutExtension = discoverParser(parserPath);

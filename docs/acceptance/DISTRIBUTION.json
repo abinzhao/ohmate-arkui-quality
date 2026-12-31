@@ -2,10 +2,10 @@
   "schemaVersion": "quallens.distribution-source/2",
   "version": "0.8.9-rc.1",
   "productSource": {
-    "sha256": "32082ef0c72f41b182776695c835d9948cfb643dd9125704a3215bdcf092b650",
+    "sha256": "63e310366809ae2c0e000f35826fc7f2d4630adec8275455f910b28727ea03f7",
     "files": 2667,
     "runtime": {
-      "sha256": "518ef10d2443c868a040429447b1825b3bbe94f37cd76755c4f3697f20aa4bb5",
+      "sha256": "16b15c271a7ab0ef60d802edd378d6f4db5dedb28f37de7fe48a8a88b3b4777b",
       "files": 1575
     },
     "demo": {
@@ -17,35 +17,35 @@
       "files": 45
     },
     "packaging": {
-      "sha256": "1adefbda9df3dbcb6be94a56bcb89991b05859f22e6b28c7a9941266b9be7a22",
+      "sha256": "561ed33e7931dbf7ee4183c6d3b19f21cf131abc247e0ba4e58f3a6e79270240",
       "files": 37
     }
   },
-  "builtAt": "2026-12-31T01:30:50.240Z",
+  "builtAt": "2026-12-31T03:28:00.551Z",
   "files": [
     {
       "id": "plugin",
       "name": "quallens-deveco-plugin-0.8.9-rc.1.zip",
-      "sha256": "c0f5941d4d20d873bb735e2a15346e2743856eba5248dc4451cf16d8811ecad1",
-      "bytes": 15380434
+      "sha256": "a7a08762bb0ae4b99eca8041b4f48fa81a6be3cbca54d2e9d3ceb293c7c509ce",
+      "bytes": 15381127
     },
     {
       "id": "har",
       "name": "quallens-debug-kit-0.8.9-rc.1.har",
-      "sha256": "9dbea015a0dac8bfa66d3e22680baf1db5864ea0ad0e28d8bd6e3243fc9f71b7",
-      "bytes": 890790
+      "sha256": "397bba3c86b006d02b6912539e9e82ff1c5285eb729ce89c0554d7a29a9a8d1f",
+      "bytes": 890816
     },
     {
       "id": "cli",
       "name": "quallens-cli-0.8.9-rc.1.tgz",
-      "sha256": "68bfb54c45c0596275d7763d4e590a30e9afa70fcc1b10fede86532f47137744",
-      "bytes": 13829241
+      "sha256": "3bfcf09024788a4e8bdcc76fafc688ebdda2d9e8cb46dfd6fe26b451c85bc3b2",
+      "bytes": 13830032
     },
     {
       "id": "dsh",
       "name": "quallens-dsh-plugin-0.8.9-rc.1.tgz",
-      "sha256": "91449318c7e9601d667415f8850e804d04669ff083e6f9136283dad4bc1eb49b",
-      "bytes": 11280677
+      "sha256": "b6ee42cca653e8653191d1c4ec09d3d60a3a024fea12202f7b8d11e8daa61a14",
+      "bytes": 11280887
     }
   ],
   "boundary": "Actual locally rebuilt release artifacts; the receipt binds the four default products to the current product source identity."

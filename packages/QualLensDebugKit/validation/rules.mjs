@@ -11,7 +11,9 @@ import { contentHash } from '../../contracts/src/index.ts';
 import { quallensQuality } from '../../hvigor-plugin/src/index.ts';
 import { stableHash } from '../../contracts/src/index.ts';
 import { discoverParser } from '../../core/src/parser.ts';
-import { qualitySdk } from '../../core/src/quality-sdk.ts';
+import { qualitySdk, sdkDeclarationFingerprint } from '../../core/src/quality-sdk.ts';
+import { QualityReader, qualityLimits } from '../../core/src/quality-inputs.ts';
+import { createHash } from 'node:crypto';
 import { matchScanBuildSdk } from '../../core/src/quality-build-cache.ts';
 import { QualityAnalysis, MAX_QUALITY_FINDINGS } from '../../core/src/quality-analysis.ts';
 import { importSummaries } from '../../core/src/quality-deprecated.ts';
@@ -176,6 +178,56 @@ test('finding capacity preserves checked coverage and dimension gaps after the l
     assert.equal(quality.dimension(id).missing.length, 1);
   }
 });
+test('单文件读取只计算一个内容摘要，文本和二进制保留各自的原有身份', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-read-digest-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const bytes = Buffer.from([0x41, 0xff, 0x0a]);
+  const reader = new QualityReader(root, qualityLimits());
+  assert.ok(await reader.init());
+  for (const name of ['sample.d.ts', 'sample.har']) await fs.writeFile(path.join(root, name), bytes);
+  const proto = Object.getPrototypeOf(createHash('sha256'));
+  const finish = proto.digest;
+  for (const [file, binary, expected] of [
+    ['sample.d.ts', false, contentHash(bytes.toString('utf8'))],
+    ['sample.har', true, createHash('sha256').update(bytes).digest('hex')]
+  ]) {
+    let digests = 0;
+    const probe = t.mock.method(proto, 'digest', function (...args) { digests++; return finish.apply(this, args); });
+    try { assert.deepEqual(await reader.read(file, true, binary), bytes); } finally { probe.mock.restore(); }
+    assert.equal(reader.identities.at(-1).contentHash, expected);
+    assert.equal(digests, 1, '每个输入只完成一次摘要计算：' + file);
+  }
+});
+
+test('SDK 声明元数据有限并行读取，乱序完成和文件消失仍生成相同指纹', async t => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-sdk-stat-'));
+  t.after(() => fs.rm(tmp, { recursive: true, force: true }));
+  const root = path.join(tmp, 'component');
+  await fs.mkdir(root);
+  const names = Array.from({ length: 37 }, (_, n) => 'part' + n + '.d.ts');
+  for (const name of names) await fs.writeFile(path.join(root, name), name);
+  const expected = [['component/api:missing', -1, -1], ['component/kits:missing', -1, -1]];
+  for (const name of names) {
+    const s = await fs.lstat(path.join(root, name));
+    expected.push(name === 'part9.d.ts' ? ['component//' + name + ':unreadable', -1, -1] :
+      ['component//' + name, s.size, Math.round(s.mtimeMs)]);
+  }
+  const stat = fs.lstat; let active = 0, peak = 0;
+  const probe = t.mock.method(fs, 'lstat', async function (file, ...args) {
+    if (path.dirname(file) !== root) return stat.call(this, file, ...args);
+    active++; peak = Math.max(peak, active);
+    try {
+      await new Promise(resolve => setTimeout(resolve, path.basename(file) === 'part0.d.ts' ? 8 : 1));
+      if (path.basename(file) === 'part9.d.ts') throw Object.assign(Error('gone'), { code: 'ENOENT' });
+      return await stat.call(this, file, ...args);
+    } finally { active--; }
+  });
+  let observed;
+  try { observed = await sdkDeclarationFingerprint(root); } finally { probe.mock.restore(); }
+  assert.equal(observed, stableHash(expected.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)));
+  assert.ok(peak > 1 && peak <= 16, '读取须重叠且有上限，实际 ' + peak);
+});
+
 test('SDK evidence retains identity and inheritance without retaining declaration text', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-sdk-identity-'));
   const declarations = path.join(root, 'component');

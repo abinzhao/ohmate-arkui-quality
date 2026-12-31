@@ -96,11 +96,16 @@ export async function sdkDeclarationFingerprint(explicit?: string, etsRoot?: str
     let names: string[];
     try { names = await fs.readdir(target); }
     catch { entries.push([`${path.basename(root)}/${directory || '.'}:missing`, -1, -1]); continue; }
-    for (const name of names.filter(item => /\.d\.(ts|ets)$/.test(item)).sort().slice(0, 2000)) {
-      try {
-        const stat = await fs.lstat(path.join(target, name));
-        entries.push([`${path.basename(root)}/${directory}/${name}`, stat.size, Math.round(stat.mtimeMs)]);
-      } catch { entries.push([`${path.basename(root)}/${directory}/${name}:unreadable`, -1, -1]); }
+    const selected = names.filter(item => /\.d\.(ts|ets)$/.test(item)).sort().slice(0, 2000);
+    // 限制同时在途的文件查询；最终仍按完整路径和原有字段计算跨批次身份。
+    for (let start = 0; start < selected.length; start += 16) {
+      await Promise.all(selected.slice(start, start + 16).map(async name => {
+        const key = `${path.basename(root)}/${directory}/${name}`;
+        try {
+          const stat = await fs.lstat(path.join(target, name));
+          entries.push([key, stat.size, Math.round(stat.mtimeMs)]);
+        } catch { entries.push([key + ':unreadable', -1, -1]); }
+      }));
     }
   }
   return stableHash(entries.sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0));
