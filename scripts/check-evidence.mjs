@@ -15,7 +15,8 @@ const evidenceDir = path.resolve(option('evidence', path.join(root, 'packages/Qu
 const pluginPath = path.resolve(option('plugin', path.join(root, `adapters/deveco/build/distributions/quallens-deveco-plugin-${version}.zip`)));
 const harPath = path.resolve(option('har', path.join(root, `dist/quallens-${version}/quallens-debug-kit-${version}.har`)));
 const cliPath = path.resolve(option('cli', path.join(root, `dist/quallens-${version}/quallens-cli-${version}.tgz`)));
-const hostFile = path.join(evidenceDir, 'host-acceptance.json');
+const hostFile = flag('write-template') ? path.join(evidenceDir, 'host-acceptance.json') :
+  path.resolve(option('host-record', path.join(evidenceDir, 'host-acceptance.json')));
 const liveFile = path.join(evidenceDir, 'live-providers.json');
 export const HOST_EVIDENCE_SCHEMA = 'quallens.host-evidence/2';
 export const HOST_ITEMS = ['stream-refresh', 'approval-during-stream', 'cancel-stops-delta',
@@ -28,7 +29,7 @@ const hash = file => {
 };
 const readJson = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 const evidenceFile = entry => {
-  const file = path.isAbsolute(entry) ? entry : path.resolve(evidenceDir, entry);
+  const file = path.isAbsolute(entry) ? entry : path.resolve(path.dirname(hostFile), entry);
   try { return fs.statSync(file).isFile() && fs.statSync(file).size > 0 ? file : null; } catch { return null; }
 };
 const relative = file => {
@@ -59,7 +60,15 @@ function writeTemplate() {
   }
 }
 function checkHost() {
-  const data = readJson(hostFile);
+  const expectedHash = option('host-sha256');
+  let data;
+  try {
+    const bytes = fs.readFileSync(hostFile);
+    if (flag('host-sha256') && (typeof expectedHash !== 'string' || !/^[a-f0-9]{64}$/.test(expectedHash) ||
+      createHash('sha256').update(bytes).digest('hex') !== expectedHash))
+      return ['registered host receipt changed', ['registered host receipt changed']];
+    data = JSON.parse(bytes.toString('utf8'));
+  } catch { /* 缺失或不可读的登记原件保持未验证。 */ }
   if (!data || data.schemaVersion !== HOST_EVIDENCE_SCHEMA)
     return ['missing or invalid host evidence', ['missing or invalid host evidence']];
   const issues = [];
@@ -102,6 +111,8 @@ function checkLive() {
     }
   }
   if (!successes) issues.push('no live provider succeeded');
+  if (successes && (!data.pluginSha256 || data.pluginSha256 !== hash(pluginPath)))
+    issues.push('live provider receipt does not match the current plugin ZIP');
   return [issues.length ? issues.join('; ') : '', issues];
 }
 if (flag('write-template')) {

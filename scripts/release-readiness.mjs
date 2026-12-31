@@ -290,8 +290,16 @@ export function collectReadiness(targetVersion = DEFAULT_TARGET_VERSION, options
   checks.push(check('acceptance-matrix', matrixClass.acceptance));
   checks.push(check('host-device-matrix', matrixClass.hostDevice));
 
+  // 矩阵可登记独立目录中的原件；仍由六项宿主校验器检查包身份、状态及相对附件。
+  const matrixReport = matrixRun.value;
+  const hostRecord = matrixRun.status === 0 && matrixReport?.matrixValid && matrixReport.productSource?.sha256 === source.sha256
+    ? matrixReport.evidence?.find(row => row.id === 'p3-host-verification' && row.level === 'host' &&
+      row.status === 'verified' && row.productSourceHash === source.sha256) : undefined;
+  const hostFile = hostRecord?.files.find(file => file.checks?.some(check => check.pointer === '/hostTools/status' && check.equals === 'passed'));
+  const hostArgs = hostFile ? ['--host-record', hostFile.path, '--host-sha256', hostFile.sha256] : [];
   const evidenceRun = spawnSync(process.execPath, [path.join(root, 'scripts/check-evidence.mjs'),
-    '--require-host-evidence', '--require-live'], { cwd: root, encoding: 'utf8', timeout: 60000 });
+    '--plugin', path.join(root, 'dist', `quallens-${currentVersion}`, `quallens-deveco-plugin-${currentVersion}.zip`),
+    ...hostArgs, '--require-host-evidence', '--require-live'], { cwd: root, encoding: 'utf8', timeout: 60000 });
   checks.push(check('host-evidence', classifyHostEvidence({
     exitCode: evidenceRun.error ? 3 : evidenceRun.status, stdout: evidenceRun.stdout ?? '',
     stderr: `${evidenceRun.stderr ?? ''}${evidenceRun.error ? `\n${evidenceRun.error.message}` : ''}`
