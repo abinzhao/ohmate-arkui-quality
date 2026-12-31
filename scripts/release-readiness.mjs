@@ -75,7 +75,8 @@ export function classifyPerformanceGate({ manifestExists, openItems = [], exitCo
     action: '为该目标版本建立 release-performance 清单并装配 12 类正式收据' };
   const orders = Object.fromEntries(Array.from(stdout.matchAll(/^REL01_ORDER_RESULT: (forward|reverse) ([012])$/gm),
     ([, order, code]) => [order, Number(code)]));
-  const detail = { orders, openItems: Array.isArray(openItems) ? openItems.map(item => bound(item, 300)).slice(0, 8) : [],
+  // 清单中的注记来自采集当时；通过完整复算后，只显示当前仍未关闭的项。
+  const detail = { orders, openItems: exitCode !== 0 && Array.isArray(openItems) ? openItems.map(item => bound(item, 300)).slice(0, 8) : [],
     output: bound(String(stderr).trim().split('\n')[0] ?? '', 300) };
   if (exitCode === 0) return { status: 'ready', reason: 'REL01_PERFORMANCE_PASSED', details: detail };
   if (exitCode === 1) return { status: 'failed', reason: 'REL01_PERFORMANCE_FAILED', details: detail };

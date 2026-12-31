@@ -736,10 +736,15 @@ test('M6 C-REL 准备检查区分 ready、pending 与 failed，不把缺证当�
   assert.equal(classifyPerformanceGate({ manifestExists: true, exitCode: 2, openItems: ['长测缺测'] }).reason,
     'REL01_RECEIPTS_INCOMPLETE');
   assert.equal(classifyPerformanceGate({ manifestExists: true, exitCode: 1 }).status, 'failed');
-  const split = classifyPerformanceGate({ manifestExists: true, exitCode: 1,
+  const split = classifyPerformanceGate({ manifestExists: true, exitCode: 1, openItems: ['reverse:hostReport'],
     stdout: 'REL01_ORDER_RESULT: forward 0\nREL01_ORDER_RESULT: reverse 1\n' });
   assert.deepEqual(split.details.orders, { forward: 0, reverse: 1 });
-  assert.equal(classifyPerformanceGate({ manifestExists: true, exitCode: 0 }).status, 'ready');
+  assert.deepEqual(split.details.openItems, ['reverse:hostReport']);
+  const rescored = classifyPerformanceGate({ manifestExists: true, exitCode: 0, openItems: ['reverse:hostReport'],
+    stdout: 'REL01_ORDER_RESULT: forward 0\nREL01_ORDER_RESULT: reverse 0\n' });
+  assert.equal(rescored.status, 'ready');
+  assert.deepEqual(rescored.details.orders, { forward: 0, reverse: 0 });
+  assert.deepEqual(rescored.details.openItems, [], '复算通过后，采集清单的历史注记不属于当前待办');
   const releaseBase = { status: 'passed', errors: [], version: '0.8.0', artifacts: [{}, {}, {}, {}] };
   assert.equal(classifyReleaseCheck({ result: releaseBase, targetVersion: '0.8.0', currentVersion: '0.8.0',
     notesReady: true, acceptanceReady: true }).status, 'ready');
