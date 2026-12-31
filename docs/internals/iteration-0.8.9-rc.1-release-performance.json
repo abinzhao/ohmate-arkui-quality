@@ -1,54 +1,54 @@
 {
   "schemaVersion": "quallens.release-performance/1",
   "baseline": {
-    "sourceSha256": "3825b726bf83d55ec7faa728919456c4a8a388af58427e87dfeda3afaea54408",
     "version": "0.8.8",
+    "sourceSha256": "3825b726bf83d55ec7faa728919456c4a8a388af58427e87dfeda3afaea54408",
     "artifacts": {
       "plugin": {
         "path": "../../dist/quallens-0.8.8/quallens-deveco-plugin-0.8.8.zip",
         "sha256": "e90571b603080b15bb299b45ceabc08b77815de638de6ffc6ae31e38d8d363a2"
       },
-      "nodeBenchmark": {
-        "path": "../../build/qualification-reuse-0.8.9-rc.1/perf/subjects/baseline/node.mjs",
-        "sha256": "c3fe73055e1e29d858c9f3ee6a829f1c78acf4166ab6bbeeb40467e8222f210e"
-      },
       "core": {
-        "path": "../../build/qualification-reuse-0.8.9-rc.1/perf/subjects/baseline/core.mjs",
-        "sha256": "24d34a0ef93284cf8fc6cb13fe55f3a17ad7e78711474c0c98aaf8d376130c97"
+        "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/subjects/baseline/core.mjs",
+        "sha256": "670bd9ebca59795b3b0fdfbe167087f4ca4e8731cac462c9d3ebae8ef59ea5e1"
+      },
+      "nodeBenchmark": {
+        "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/subjects/baseline/node.mjs",
+        "sha256": "cf8a9e6c168989eb71191389feb45ac1b3466720a95718fbd88a2270eeb4cf7a"
       },
       "knowledge": {
-        "path": "../../build/qualification-reuse-0.8.9-rc.1/perf/subjects/baseline/knowledge.json.gz",
+        "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/subjects/baseline/knowledge.json.gz",
         "sha256": "4dbf903cb42d378d89c4581eaa1c47f5ee07abfb880763fb7d278ce6a7f6045c"
       },
       "hvigor": {
-        "path": "../../build/qualification-reuse-0.8.9-rc.1/perf/subjects/baseline/hvigor-plugin.cjs",
+        "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/subjects/baseline/hvigor-plugin.cjs",
         "sha256": "2e77e126f7d683408e931e6f37b1e531fe3a9a49685f28b71ea364d6e111eac6"
       }
     }
   },
   "candidate": {
-    "sourceSha256": "32082ef0c72f41b182776695c835d9948cfb643dd9125704a3215bdcf092b650",
     "version": "0.8.9-rc.1",
+    "sourceSha256": "63e310366809ae2c0e000f35826fc7f2d4630adec8275455f910b28727ea03f7",
     "artifacts": {
       "plugin": {
         "path": "../../dist/quallens-0.8.9-rc.1/quallens-deveco-plugin-0.8.9-rc.1.zip",
-        "sha256": "c0f5941d4d20d873bb735e2a15346e2743856eba5248dc4451cf16d8811ecad1"
-      },
-      "nodeBenchmark": {
-        "path": "../../build/qualification-reuse-0.8.9-rc.1/perf/subjects/candidate/node.mjs",
-        "sha256": "bd7afebbe65b22ad310b5104d132e7b609623fc319cc70108ed99905e411f89f"
+        "sha256": "a7a08762bb0ae4b99eca8041b4f48fa81a6be3cbca54d2e9d3ceb293c7c509ce"
       },
       "core": {
-        "path": "../../build/qualification-reuse-0.8.9-rc.1/perf/subjects/candidate/core.mjs",
-        "sha256": "ead0021d90503eed4c12ffc043497f7e1cb2bde1ad80841570aceae4ec743084"
+        "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/subjects/candidate/core.mjs",
+        "sha256": "1585b83f78755fb97d53b3d200c9eed4250f3ea11ba4b86d69b5358cf3f95c55"
+      },
+      "nodeBenchmark": {
+        "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/subjects/candidate/node.mjs",
+        "sha256": "03a39efc6ae5834503d872f399bb53fe92c0e50a145e5fdd139a62c10b40cc41"
       },
       "knowledge": {
-        "path": "../../build/qualification-reuse-0.8.9-rc.1/perf/subjects/candidate/knowledge.json.gz",
+        "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/subjects/candidate/knowledge.json.gz",
         "sha256": "4dbf903cb42d378d89c4581eaa1c47f5ee07abfb880763fb7d278ce6a7f6045c"
       },
       "hvigor": {
-        "path": "../../build/qualification-reuse-0.8.9-rc.1/perf/subjects/candidate/hvigor-plugin.cjs",
-        "sha256": "60252246e8a620dabfb544827aa4018f3f47e38a6ec7b4b4209b0beffe1ed915"
+        "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/subjects/candidate/hvigor-plugin.cjs",
+        "sha256": "c4b127647c9638bac3a497459794b05f2f794c2ddaf6fdbaedf544d1bd84864a"
       }
     }
   },
@@ -62,63 +62,63 @@
   ],
   "reports": {
     "startup": {
-      "path": "../../build/qualification-reuse-0.8.9-rc.1/perf/canonical/startup.json",
-      "sha256": "8d1941931057278a12cafb79fd000283d6fc4dcd47d96508cadfd816b5d89675"
-    },
-    "knowledge": {
-      "path": "../../build/qualification-reuse-0.8.9-rc.1/perf/canonical/knowledge.json",
-      "sha256": "04a6cea1b9dd0aef7b1cec7fcc1f614f82b224ee9adac053594db7971f3c09e8"
+      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/startup.json",
+      "sha256": "f0806be312dfe9b59e6410ad69717a42b775ffa2319a1235e570a651044f8d9d"
     },
     "scan-pressure": {
-      "path": "../../build/qualification-reuse-0.8.9-rc.1/perf/canonical/scan-pressure.json",
-      "sha256": "2d66e46e4227c8e241d5ec5d4e5949507f107c2ba04705111b0902cebfbf1fde"
+      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/scan-pressure.json",
+      "sha256": "f9f031ebc70b284c09a346ab81ea26f9ea733f2a1bb753ee246f1e5dee7806d2"
+    },
+    "knowledge": {
+      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/knowledge.json",
+      "sha256": "90b79ee0259c418d8b9339c803d6251761ed30b90f131fc2ad68fa8d619572c1"
     },
     "singleCold": {
-      "path": "../../build/qualification-reuse-0.8.9-rc.1/perf/canonical/singleCold.json",
-      "sha256": "47fbafcc25587c3f33ecefd61b408f8526011c4c75d3b15143ca96e763a26929"
+      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/singleCold.json",
+      "sha256": "900ee61f056a167210e9ad1aa5ea53340413eea86f3e9ced4887b64e88b234f6"
     },
     "singleWarm": {
-      "path": "../../build/qualification-reuse-0.8.9-rc.1/perf/canonical/singleWarm.json",
-      "sha256": "e828445c7e6a52439ac7ed17225635785016e3ca979b3b4424d2963011cf60c3"
+      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/singleWarm.json",
+      "sha256": "6f5e93ada39b366c74e75b48f7cca3348d13d602ecde139d8812da8045f9c1d9"
     },
     "incremental": {
-      "path": "../../build/qualification-reuse-0.8.9-rc.1/perf/canonical/incremental.json",
-      "sha256": "f2196c6eceb0de144e716681f6c6896e980116b6339daaaaee1d883a0779e1a7"
+      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/incremental.json",
+      "sha256": "343a9ea45d1538ba9112176e95f45b71e2b57b9e85f4ab15459b712785a7e814"
     },
     "fullCoverage": {
-      "path": "../../build/qualification-reuse-0.8.9-rc.1/perf/canonical/fullCoverage.json",
-      "sha256": "17a192067b19343710a02a06a949f56b6488ce305c882deffe9e23ed866e331d"
+      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/fullCoverage.json",
+      "sha256": "1ab7955cf612ef6a2754139b7d9ba09e6cf6566b414f0b84d30f1e9b8639e664"
     },
     "snapshot": {
-      "path": "../../build/qualification-reuse-0.8.9-rc.1/perf/canonical/snapshot.json",
-      "sha256": "46ca8d7cba5c4a90169c40e25e5275c972c06b351ae887996a14587a5f74153f"
+      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/snapshot.json",
+      "sha256": "25cc1a83a9e161c8e4657d4ca3bde3e1ec42bba20966e2f8e8f41594d3d67f5d"
     },
     "sourceLimits": {
-      "path": "../../build/qualification-reuse-0.8.9-rc.1/perf/canonical/sourceLimits.json",
-      "sha256": "eeb527834ad8fa079629f44bd85bf55318c6ce5b29ed35a6a0ee3c13971c56c3"
+      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/sourceLimits.json",
+      "sha256": "5d282243c432afe81e7666e8ea4fc0591d1da83011a211240e8255f45d65d876"
     },
     "agent": {
-      "path": "../../build/qualification-reuse-0.8.9-rc.1/perf/canonical/agent.json",
-      "sha256": "93cab87738cf90bc7ac23ace158c99620a4d654bc6cdfe6fdbe4a6429771e8b7"
+      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/agent.json",
+      "sha256": "05c522a5e56a7e7c1c78a1552365367ac77429bdf59f61ab18e27b894495af15"
     },
     "hvigor": {
-      "path": "../../build/qualification-reuse-0.8.9-rc.1/perf/canonical/hvigor.json",
-      "sha256": "f4f762d26fcda4bf95388417c5561a8a0bdfbbe467124bec5c4b1ab4dd040493"
+      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/hvigor.json",
+      "sha256": "f25d05c1a40d0e9ec1c3c8c81cbe93df982a407d5af070beaa56de93080f556b"
     },
     "hostReport": {
-      "path": "../../build/qualification-reuse-0.8.9-rc.1/perf/canonical/hostReport.json",
-      "sha256": "3d4ccf0f4b0a344c560e003813626b0a001aefaacd03003ab9aa6e9b567725a5"
+      "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/canonical/hostReport.json",
+      "sha256": "69c391a239d2a07f649eb4d6528d351f263ee45942bdd4f7c747b4509ae0e1b5"
     }
   },
   "companionOrder": {
-    "path": "../../build/qualification-reuse-0.8.9-rc.1/perf/reverse/manifest.json",
-    "sha256": "68578835e1a8ef8ad5376f4a7c001b08fd547452abd3eb72614fbaefe83beba2"
+    "path": "../../build/qualification-blockers-0.8.9-rc.1/perf/reverse/manifest.json",
+    "sha256": "e1b79135300c3471821a6217b82776959e78a94ef5ea351bce340cba60830955"
   },
-  "scope": "以正式 v0.8.8 为基线；正序、反序均在相同机器、SDK、输入与采集器运行。各项失败保留。",
+  "scope": "正式版 0.8.8 和当前候选在同机、同 SDK、同一工程交叉换序采集，逐条验证获准的语义锚点迁移。",
   "openItems": [
-    "forward:scan-pressure",
-    "forward:singleWarm",
-    "reverse:scan-pressure",
-    "reverse:singleCold"
+    "forward:startup",
+    "forward:hvigor",
+    "forward:hostReport",
+    "reverse:hostReport"
   ]
 }
