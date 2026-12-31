@@ -14,7 +14,8 @@ import { entries, sdkEntries, readSuiteResult } from '../../../scripts/test-entr
 import { overallStatus, classifySourceVersion, classifyReleaseCheck, classifyPerformanceGate, classifyAcceptanceReport,
   classifyHostEvidence, assessCiReceipts, classifyIndependent, RELEASE_READINESS_SCHEMA,
   DEFAULT_TARGET_VERSION } from '../../../scripts/release-readiness.mjs';
-import { qualityGate } from '../../core/src/index.ts';
+import { qualityGate, scan } from '../../core/src/index.ts';
+import { firstStudioRoot } from '../../core/src/studio.ts';
 import * as guard from '../../hvigor-plugin/src/release-guard.ts';
 
 test('进程内对照必须来自同环境、不同调试包，实测触发可见且生产重复观测为零', () => {
@@ -616,6 +617,51 @@ test('压力报告只接受源码证实的整句分号迁移，候选和基线�
   assert.equal((await check(undefined, r => { r.candidate.sdkFilesSha256 = stableHash('other SDK'); })).status, 2);
   assert.equal((await check(undefined, r => { r.candidate.samples[0].peakRssBytes = 275_000_001; })).status, 1,
     '语义迁移通过仍不能掩盖候选的 RSS 相对回退');
+});
+
+test('固定压力夹具仅接受逐条从 SDK 语法树复算的新增锚点，其他结果与预算维持原判', async t => {
+  const sdk = process.env.DEVECO_SDK_HOME ?? path.join(firstStudioRoot(), 'sdk');
+  const metadata = path.join(sdk, 'default/openharmony/ets/oh-uni-package.json');
+  if (!await fs.access(metadata).then(() => true, () => false)) return t.skip('需要真实 ETS SDK');
+  const files = [...largeFixtureSources(5000)].map(({name, text}) => ({
+    file: 'entry/src/main/ets/perf/' + name, text, revision: 'performance-fixture', contentHash: contentHash(text)
+  }));
+  const run = await scan({projectRoot: path.resolve('packages/QualLensDebugKit'), files,
+    scanScope: 'project', selectedModules: ['largefixture'], targetApi: 26});
+  const actual = {status: run.status, scope: run.scope, missing: run.missing, errors: run.errors,
+    findings: run.findings, dimensions: run.data.qualityDimensions, excluded: run.data.excluded};
+  assert.equal(actual.findings.length, 2000);
+  const legacy = structuredClone(actual);
+  for (const f of legacy.findings) { assert.match(f.semanticAnchor, /^[a-f0-9]{32}$/); delete f.semanticAnchor; }
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'quallens-anchor-gate-')); t.after(() => fs.rm(dir, {recursive: true, force: true}));
+  const hash = stableHash('sample');
+  const fixtureSha256 = stableHash(files.map(f => [f.file, f.contentHash]));
+  const common = {mode: 'production', warmup: 1, fileCount: 5000, idleRssBytes: 1, reportSha256: hash,
+    parserVersion: run.environment.parserVersion, requestSha256: stableHash({fixtureSha256, scanScope: 'project', selectedModules: ['largefixture'], targetApi: 26}),
+    sdkFilesSha256: hash, conditions: {fixtureSha256, sdkSha256: hash, machineSha256: hash, validationSha256: hash, inputSha256: hash},
+    releaseConditions: {sdkSha256: createHash('sha256').update(await fs.readFile(metadata)).digest('hex')},
+    coverage: {status: 'incomplete', findingLimitReached: true, scopeCount: 5000},
+    samples: Array.from({length: 30}, () => ({elapsedMs: 300, peakRssBytes: 200000000}))};
+  const evaluate = async (change, setup) => {
+    const modified = structuredClone(actual); change?.(modified);
+    const pair = {schemaVersion: 'quallens.scan-pressure-performance/1',
+      baseline: {...structuredClone(common), bundleSha256: stableHash('baseline'), resultSha256: stableHash(legacy)},
+      candidate: {...structuredClone(common), bundleSha256: stableHash('candidate'), resultSha256: stableHash(modified)},
+      statementPlanProof: {schema: 'quallens.pressure-statement-plan/1', gzip: gzipSync(JSON.stringify(modified)).toString('base64')}};
+    setup?.(pair);
+    const filename = path.join(dir, 'sample.json'); await fs.writeFile(filename, JSON.stringify(pair));
+    return spawnSync(process.execPath, ['scripts/performance-gate.mjs', '--scan-pressure', filename], {encoding: 'utf8', env: {...process.env, DEVECO_SDK_HOME:sdk}});
+  };
+  const good = await evaluate(); assert.equal(good.status, 0, good.stderr); assert.match(good.stdout, /锚点.*2000/);
+  for (const change of [
+    report => { report.findings.at(-1).semanticAnchor = 'f'.repeat(32); },
+    report => { delete report.findings[0].semanticAnchor; },
+    report => { report.findings[0].severity = 'unexpected'; },
+    report => { report.findings[0].range.end++; },
+    report => { report.dimensions.reverse(); }
+  ]) assert.equal((await evaluate(change)).status, 1);
+  assert.equal((await evaluate(undefined, pair => { pair.candidate.samples[0].peakRssBytes = 220000001; })).status, 1);
+  assert.equal((await evaluate(undefined, pair => { pair.candidate.parserVersion += '-other'; })).status, 1);
 });
 
 test('知识门禁从五个独立进程原始样本重算，不把缺身份或缺查询当通过', async () => {

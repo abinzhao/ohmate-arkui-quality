@@ -106,8 +106,8 @@ async function scanPressureBudget(report) {
   const before = summarize(baseline), after = summarize(candidate);
   const sameResult = modern ? baseline.resultSha256 === candidate.resultSha256 : baseline.reportSha256 === candidate.reportSha256;
   const hasProof = Object.hasOwn(report, 'statementPlanProof');
-  const statementCount = hasProof && modern ? await compareStatementProof(report.statementPlanProof, baseline, candidate) : undefined;
-  return { comparable: (hasProof ? Boolean(statementCount) : sameResult) && [baseline, candidate].every(expectedCoverage), statementCount,
+  const migration = hasProof && modern ? await compareStatementProof(report.statementPlanProof, baseline, candidate) : undefined;
+  return { comparable: (hasProof ? Boolean(migration) : sameResult) && [baseline, candidate].every(expectedCoverage), migration,
     metrics: [['scan-cold-p50', 1000, 'ms'], ['scan-cold-p95', 1500, 'ms']].map(
       ([metric, absolute, unit], i) => ({ metric, absolute, unit, observed: after[i], before: before[i] })),
     peakRss: { observedBytes: after[2], baselineBytes: before[2] } };
@@ -160,7 +160,8 @@ for (const file of files) {
       console.error(`PERFORMANCE_GATE_FAILED: ${label}（${knowledge ? '知识查询或回读结果不一致' : '扫描覆盖或报告结果不一致'}）`);
       failed += 1;
     } else if (scanPressure) {
-      if (result.statementCount) console.log(`PERFORMANCE_GATE_PLAN: 已验证整句分号变更 ${result.statementCount} 条，其余报告字段一致`);
+      if (result.migration?.statements) console.log(`PERFORMANCE_GATE_PLAN: 已验证整句分号变更 ${result.migration.statements} 条，其余报告字段一致`);
+      if (result.migration?.anchors) console.log(`PERFORMANCE_GATE_ANCHORS: 已从固定夹具逐条验证新增语义锚点 ${result.migration.anchors} 条，其余报告字段一致`);
       console.log('PERFORMANCE_GATE_COVERAGE: coverage=incomplete（压力夹具达到发现上限；完整覆盖另验）');
     }
     for (const { metric, absolute, unit, observed, before } of result.metrics) {
