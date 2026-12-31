@@ -56,6 +56,13 @@ public class HostToolsCheck {
     private static boolean uiCheck(Callable<Boolean> action) {
         try { return ui(action); } catch (Exception failure) { return false; }
     }
+    /** 切换主题可能重建 PSI 缓存，必须由 IDE 按可写模态状态派发。 */
+    private static <T> T themeUi(Callable<T> action) throws Exception {
+        var task = new FutureTask<>(action);
+        com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater(task,
+            com.intellij.openapi.application.ModalityState.defaultModalityState());
+        return task.get(20, TimeUnit.SECONDS);
+    }
     private static String sha256(byte[] bytes) throws Exception {
         var digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes);
         var value = new StringBuilder();
@@ -1140,7 +1147,7 @@ public class HostToolsCheck {
         float effectiveFont = originalFont > 0 ? originalFont : ui(() -> com.intellij.util.ui.UIUtil.getLabelFont().getSize2D());
         var themes = standardThemes(laf);
         try {
-            ui(() -> {
+            themeUi(() -> {
                 laf.setCurrentUIThemeLookAndFeel(themes.get(true)); laf.updateUI();
                 ((AbstractButton) named(knowledgeWindow(), "quallens.knowledge-rules", true)).doClick(0);
                 return null;
@@ -1153,7 +1160,7 @@ public class HostToolsCheck {
             check(ruleText.contains("JS-UNDEFINED-READ") && ui(() -> reader.getText().contains("<h")),
                 "first fault rule Markdown headings are rendered");
             for (String theme : new String[]{"light", "dark", "light-large"}) {
-                ui(() -> {
+                themeUi(() -> {
                     laf.setCurrentUIThemeLookAndFeel(themes.get(theme.equals("dark")));
                     if (theme.equals("light-large")) {
                         settings.setOverrideLafFonts(true); settings.setFontSize2D(effectiveFont * 1.5f);
@@ -1202,7 +1209,7 @@ public class HostToolsCheck {
                 });
             }
         } finally {
-            ui(() -> {
+            themeUi(() -> {
                 var dialog = knowledgeWindow();
                 if (dialog != null) dialog.dispose();
                 settings.setOverrideLafFonts(originalOverride); settings.setFontSize2D(originalFont);
@@ -2480,7 +2487,7 @@ public class HostToolsCheck {
             int originalWidth = ui(() -> root().getWidth());
             try {
                 for (var theme : standardThemes(laf).entrySet()) {
-                    ui(() -> { laf.setCurrentUIThemeLookAndFeel(theme.getValue()); laf.updateUI(); return null; });
+                    themeUi(() -> { laf.setCurrentUIThemeLookAndFeel(theme.getValue()); laf.updateUI(); return null; });
                     awaitWorkbenchControl("quallens.build-first-diagnostic");
                     var widths = new ArrayList<Integer>();
                     for (int width : new int[]{340, 470, 820}) {
@@ -2492,7 +2499,7 @@ public class HostToolsCheck {
                     passed.add("first diagnostic action visible in " + (theme.getKey() ? "dark" : "light") + " at " + widths + " px");
                 }
             } finally {
-                ui(() -> { laf.setCurrentUIThemeLookAndFeel(originalTheme); laf.updateUI(); return null; });
+                themeUi(() -> { laf.setCurrentUIThemeLookAndFeel(originalTheme); laf.updateUI(); return null; });
                 resizeDocked(originalWidth, "restore diagnostic width");
             }
             long actionStarted = System.nanoTime();
@@ -3056,7 +3063,7 @@ public class HostToolsCheck {
         try {
             for (var item : themes.entrySet()) {
                 boolean dark = item.getKey();
-                ui(() -> {
+                themeUi(() -> {
                     laf.setCurrentUIThemeLookAndFeel(item.getValue());
                     laf.updateUI();
                     controller.getClass().getMethod("newTask").invoke(controller);
@@ -3071,7 +3078,7 @@ public class HostToolsCheck {
                 passed.add("docked " + (dark ? "dark" : "light") + " theme: both home actions fit at " + narrow + " / " + wide + " actual px");
             }
         } finally {
-            ui(() -> { laf.setCurrentUIThemeLookAndFeel(original); laf.updateUI(); return null; });
+            themeUi(() -> { laf.setCurrentUIThemeLookAndFeel(original); laf.updateUI(); return null; });
         }
     }
 
