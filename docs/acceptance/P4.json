@@ -1,13 +1,13 @@
 {
   "schemaVersion": "quallens.acceptance-remediation/1",
   "version": "0.8.9-rc.1",
-  "baselineCommit": "cb3c6c395a263c27e4e67d396cc2f5701cce375f",
-  "assessedAt": "2026-12-30T17:27:02.744Z",
+  "baselineCommit": "959af9078540186a937e5d55433606f5bea6b1a6",
+  "assessedAt": "2026-12-31T02:51:44.656Z",
   "productSource": {
-    "sha256": "116e58538d346db2a71da10a2adbefb3506da7dc5553de96de00330dd2d59ec9",
+    "sha256": "32082ef0c72f41b182776695c835d9948cfb643dd9125704a3215bdcf092b650",
     "files": 2667,
     "runtime": {
-      "sha256": "8d761c9c675eb1f00fdcdac09ada937947538cd1cfd0383d27f7a2d6013eaf64",
+      "sha256": "518ef10d2443c868a040429447b1825b3bbe94f37cd76755c4f3697f20aa4bb5",
       "files": 1575
     },
     "demo": {
@@ -19,7 +19,7 @@
       "files": 45
     },
     "packaging": {
-      "sha256": "1286c5bf3b1f198cd4174da6ef116f539ede878650467bd5e2d290433ef85d8d",
+      "sha256": "1adefbda9df3dbcb6be94a56bcb89991b05859f22e6b28c7a9941266b9be7a22",
       "files": 37
     }
   },
@@ -29,19 +29,19 @@
       "passEntries": 61,
       "skipEntries": 0,
       "failEntries": 0,
-      "tests": 1323,
-      "pass": 1316,
+      "tests": 1324,
+      "pass": 1317,
       "fail": 0,
       "skipped": 7,
-      "logPath": "build/qualification-follow-0.8.9-rc.1/full.log",
-      "logHash": "1ca43d6b3ff08006b63783483332ff5a67c7bbcfcebefca53e947a191d7e12a9"
+      "logPath": "build/qualification-reuse-0.8.9-rc.1/full.log",
+      "logHash": "9a38f8c320c7b0f318dcc4e215ce9eb4c80a7b1a2aa5f2a702decd96876d0a2c"
     },
     "portable": {
       "passEntries": 41,
       "skipEntries": 20,
       "failEntries": 0,
-      "logPath": "build/qualification-follow-0.8.9-rc.1/portable.log",
-      "logHash": "8429e35e76f330eb3b90b821734f17f7f91dd9064e13b2f8700fd4748f203fc5"
+      "logPath": "build/qualification-reuse-0.8.9-rc.1/portable.log",
+      "logHash": "259cf5677b8548b501f528b78674c03eb2ffc13a8f6938aa860fcc94dd2ba3a4"
     }
   },
   "docs": {
@@ -58,8 +58,8 @@
         "publicComponents": 12,
         "publicComponentsWithExample": 12
       },
-      "manifestPath": "build/qualification-follow-0.8.9-rc.1/unique-docs/component-docs.json",
-      "logPath": "build/qualification-follow-0.8.9-rc.1/unique-docs.log"
+      "manifestPath": "build/qualification-reuse-0.8.9-rc.1/unique-docs/component-docs.json",
+      "logPath": "build/qualification-reuse-0.8.9-rc.1/unique-docs.log"
     },
     "real": {
       "compilation": {
@@ -74,8 +74,8 @@
         "publicComponents": 109,
         "publicComponentsWithExample": 109
       },
-      "manifestPath": "build/qualification-follow-0.8.9-rc.1/real-docs/component-docs.json",
-      "logPath": "build/qualification-follow-0.8.9-rc.1/real-docs.log"
+      "manifestPath": "build/qualification-reuse-0.8.9-rc.1/real-docs/component-docs.json",
+      "logPath": "build/qualification-reuse-0.8.9-rc.1/real-docs.log"
     }
   },
   "faultLibrary": {
@@ -94,12 +94,12 @@
     "runtimeSha256": "e3f6b3896b54122c851336f328d5012ad45b300495a685cf6535812a4b5e9c30"
   },
   "realProjects": {
-    "summaryPath": "build/qualification-follow-0.8.9-rc.1/real-projects/summary.json",
+    "summaryPath": "build/qualification-reuse-0.8.9-rc.1/real-projects/summary.json",
     "productSource": {
-      "sha256": "116e58538d346db2a71da10a2adbefb3506da7dc5553de96de00330dd2d59ec9",
+      "sha256": "32082ef0c72f41b182776695c835d9948cfb643dd9125704a3215bdcf092b650",
       "files": 2667,
       "runtime": {
-        "sha256": "8d761c9c675eb1f00fdcdac09ada937947538cd1cfd0383d27f7a2d6013eaf64",
+        "sha256": "518ef10d2443c868a040429447b1825b3bbe94f37cd76755c4f3697f20aa4bb5",
         "files": 1575
       },
       "demo": {
@@ -111,7 +111,7 @@
         "files": 45
       },
       "packaging": {
-        "sha256": "1286c5bf3b1f198cd4174da6ef116f539ede878650467bd5e2d290433ef85d8d",
+        "sha256": "1adefbda9df3dbcb6be94a56bcb89991b05859f22e6b28c7a9941266b9be7a22",
         "files": 37
       }
     },
@@ -130,16 +130,16 @@
       "productSource": null
     },
     "api20": {
-      "reportPath": "build/qualification-follow-0.8.9-rc.1/switch-current/device-switch.json",
+      "reportPath": "build/qualification-reuse-0.8.9-rc.1/switch-current/device-switch.json",
       "status": "passed",
       "device": {
         "apiVersion": "20"
       },
       "productSource": {
-        "sha256": "116e58538d346db2a71da10a2adbefb3506da7dc5553de96de00330dd2d59ec9",
+        "sha256": "32082ef0c72f41b182776695c835d9948cfb643dd9125704a3215bdcf092b650",
         "files": 2667,
         "runtime": {
-          "sha256": "8d761c9c675eb1f00fdcdac09ada937947538cd1cfd0383d27f7a2d6013eaf64",
+          "sha256": "518ef10d2443c868a040429447b1825b3bbe94f37cd76755c4f3697f20aa4bb5",
           "files": 1575
         },
         "demo": {
@@ -151,12 +151,12 @@
           "files": 45
         },
         "packaging": {
-          "sha256": "1286c5bf3b1f198cd4174da6ef116f539ede878650467bd5e2d290433ef85d8d",
+          "sha256": "1adefbda9df3dbcb6be94a56bcb89991b05859f22e6b28c7a9941266b9be7a22",
           "files": 37
         }
       },
-      "hapPath": "build/rc089-follow-116e-device/entry-default-unsigned.hap",
-      "hapHash": "30c6debb872cf2c533d487f4c80bdc7fb5f053c18f056af44e4b0d74a954ec83"
+      "hapPath": "build/rc089-reuse-device/entry-default-unsigned.hap",
+      "hapHash": "2e99268d26e767c44f2e7e84963d7660ca6cf7031119935c8015d5db028423e0"
     }
   },
   "boundary": "Node/docs/real-project evidence re-executed on 0.8.9-rc.1; device runs: API26=not-run, API20=passed. Device evidence only covers the executed steps on the recorded device."
