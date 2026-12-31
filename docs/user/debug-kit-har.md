@@ -1,8 +1,8 @@
 # QualLens Debug Kit HAR 接入指南
 
-以下适用于 QualLens Debug Kit，声明最低兼容 API20，推荐使用 API26 工具链。候选产物和运行证据见[0.8.9-rc.1 验收](../acceptance/0.8.9-rc.1.md)。
+以下适用于 QualLens Debug Kit，声明最低兼容 API20，推荐使用 API26 工具链。候选产物和运行证据见[0.8.9 验收](../acceptance/0.8.9.md)。
 
-安装 0.8.9-rc.1 时将对应 HAR 放在消费模块的 `libs/`，将本地依赖设置为 `file:./libs/quallens-debug-kit-0.8.9-rc.1.har`，在该模块执行 `ohpm install` 并重建调试 HAP。
+安装 0.8.9 时将对应 HAR 放在消费模块的 `libs/`，将本地依赖设置为 `file:./libs/quallens-debug-kit-0.8.9.har`，在该模块执行 `ohpm install` 并重建调试 HAP。
 
 ## 目录
 
@@ -31,7 +31,7 @@
 
 ## 1. 产物说明
 
-`quallens-debug-kit-0.8.8.har` 是 HarmonyOS byteCodeHar，包含：
+`quallens-debug-kit-0.8.9.har` 是 HarmonyOS byteCodeHar，包含：
 
 - 应用内调试面板与悬浮入口；
 - 网络请求记录、Mock 规则和 HAR 导出；
@@ -52,12 +52,12 @@ Debug Kit 是应用内调试工具，不替代 DevEco Profiler、FaultLog 或系
 
 ## 3. 添加依赖
 
-需要离线安装或 OHPM 中心仓尚未显示 0.8.8 时，从[正式发行入口](README.md#获取发行文件)下载 HAR，或使用同版本本地构建包。校验 SHA-256 后放到工程内，例如 `entry/libs/quallens-debug-kit-0.8.8.har`，然后在消费模块的 `oh-package.json5` 中声明：
+需要离线安装或 OHPM 中心仓尚未显示 0.8.9 时，从[正式发行入口](README.md#获取发行文件)下载 HAR，或使用同版本本地构建包。校验 SHA-256 后放到工程内，例如 `entry/libs/quallens-debug-kit-0.8.9.har`，然后在消费模块的 `oh-package.json5` 中声明：
 
 ```json5
 {
   "dependencies": {
-    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.8.8.har"
+    "@quallens/debug-kit": "file:./libs/quallens-debug-kit-0.8.9.har"
   }
 }
 ```

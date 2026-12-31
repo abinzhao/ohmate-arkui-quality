@@ -4,7 +4,7 @@ QualLens 本地 HarmonyOS 质量工具，提供代码检查、故障分析、资
 
 ## 安装
 
-候选版 0.8.9-rc.1 使用本地附件：`npm install --global --ignore-scripts ./quallens-cli-0.8.9-rc.1.tgz`。运行 `quallens status --project .` 查看 Debug Kit 接入范围，完整用法见包内 `docs/cli.md`。
+候选版 0.8.9 使用本地附件：`npm install --global --ignore-scripts ./quallens-cli-0.8.9.tgz`。运行 `quallens status --project .` 查看 Debug Kit 接入范围，完整用法见包内 `docs/cli.md`。
 
 需要 Node.js 22 或更高版本。从 npm 安装正式版：
 

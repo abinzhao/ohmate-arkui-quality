@@ -1,0 +1,117 @@
+{
+  "schemaVersion": "quallens.release-performance/1",
+  "baseline": {
+    "version": "0.8.8",
+    "sourceSha256": "3825b726bf83d55ec7faa728919456c4a8a388af58427e87dfeda3afaea54408",
+    "artifacts": {
+      "plugin": {
+        "path": "../../build/refresh-perf-0.8.9/perf/subjects/baseline/quallens-deveco-plugin-0.8.8.zip",
+        "sha256": "e90571b603080b15bb299b45ceabc08b77815de638de6ffc6ae31e38d8d363a2"
+      },
+      "core": {
+        "path": "../../build/refresh-perf-0.8.9/perf/subjects/baseline/core.mjs",
+        "sha256": "1f550096102568a130ced1176ba2aa8ebd740351b3bfabc532e4609f0bb7f3fb"
+      },
+      "nodeBenchmark": {
+        "path": "../../build/refresh-perf-0.8.9/perf/subjects/baseline/node.mjs",
+        "sha256": "3251836af7e87ae10ca9f4a0565df90751e157018e04aaa20809f3253ca779db"
+      },
+      "knowledge": {
+        "path": "../../build/refresh-perf-0.8.9/perf/subjects/baseline/knowledge.json.gz",
+        "sha256": "4dbf903cb42d378d89c4581eaa1c47f5ee07abfb880763fb7d278ce6a7f6045c"
+      },
+      "hvigor": {
+        "path": "../../build/refresh-perf-0.8.9/perf/subjects/baseline/hvigor-plugin.cjs",
+        "sha256": "2e77e126f7d683408e931e6f37b1e531fe3a9a49685f28b71ea364d6e111eac6"
+      }
+    }
+  },
+  "candidate": {
+    "version": "0.8.9",
+    "sourceSha256": "9f861374f02d0da7aebd8e37be66d1b5af0ab9961381bbe62366cf0bfc4b082a",
+    "artifacts": {
+      "plugin": {
+        "path": "../../build/refresh-perf-0.8.9/perf/subjects/candidate/quallens-deveco-plugin-0.8.9.zip",
+        "sha256": "e134a5816f69c7a5fbb6ffa6b50c739f96c6e7c8cd1843e29a4e916ea5804039"
+      },
+      "core": {
+        "path": "../../build/refresh-perf-0.8.9/perf/subjects/candidate/core.mjs",
+        "sha256": "5c597850b21165ff96c0e3905d0fb81b3299e0be8c99164ff2b04d07fb37a543"
+      },
+      "nodeBenchmark": {
+        "path": "../../build/refresh-perf-0.8.9/perf/subjects/candidate/node.mjs",
+        "sha256": "ca5d47317b0abc2520a6d0dce80128bf1261591fa241ac721515713811f07ebf"
+      },
+      "knowledge": {
+        "path": "../../build/refresh-perf-0.8.9/perf/subjects/candidate/knowledge.json.gz",
+        "sha256": "4dbf903cb42d378d89c4581eaa1c47f5ee07abfb880763fb7d278ce6a7f6045c"
+      },
+      "hvigor": {
+        "path": "../../build/refresh-perf-0.8.9/perf/subjects/candidate/hvigor-plugin.cjs",
+        "sha256": "e6e010ebcd34d65fed5db12c9da201982fbb01d323aea6d7f1f03c05d8547aa0"
+      }
+    }
+  },
+  "machineSha256": "bb4a71a40ae0169ac94d63933e32cd07fc56c4c7ddddd4ad681b0bff438852ac",
+  "sdkSha256": "08e8eb5729a5def2f4823dba4354acff672e0e81f518b23cf7f734482055d73f",
+  "hostBuild": "261.23567.138.36.2601450",
+  "order": "forward",
+  "physicalOrder": [
+    "baseline",
+    "candidate"
+  ],
+  "reports": {
+    "startup": {
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/receipt-startup.json",
+      "sha256": "a20bb3b21c25a2985a137fd0cf8d43c77cfca4a5a66def2a0b44fb517c8d780b"
+    },
+    "scan-pressure": {
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/receipt-scan-pressure.json",
+      "sha256": "abfc0c480cafc1cc9c162b00eef5ef0c51b765b22debb6047c387cc077d81ac9"
+    },
+    "knowledge": {
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/receipt-knowledge.json",
+      "sha256": "72c39e9722bd5d37bc7c187e6e4abfc77bec2c93062ab96ab2a888afd0c26639"
+    },
+    "hostReport": {
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/receipt-hostReport.json",
+      "sha256": "70fa656c5906b20f2149b8874c28729c3152738611981cd7c1a0ccd92646d2be"
+    },
+    "singleCold": {
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/receipt-singleCold.json",
+      "sha256": "e9d1c221e3a78162e39c365ffdf7cafbb67ea79aca1df974b94fe197765473bc"
+    },
+    "singleWarm": {
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/receipt-singleWarm.json",
+      "sha256": "95da5467a8b2ee450056846a477c4f2665f905614c019efbde0cdb5d9502fea9"
+    },
+    "incremental": {
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/receipt-incremental.json",
+      "sha256": "b777ef4c9e45f15549c8fd1b249ad911c68b05ac00a5b05b58de130d12c9a6b7"
+    },
+    "fullCoverage": {
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/receipt-fullCoverage.json",
+      "sha256": "2f8a8237fae411bcf66fa33395a28950cd616a827573a0a7ad367ab4ec50f9e0"
+    },
+    "snapshot": {
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/receipt-snapshot.json",
+      "sha256": "4e66dd4a60d114b4b99420bc1c9a75e479b3ea62f14361bf2a6d3ec69c59dad9"
+    },
+    "sourceLimits": {
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/receipt-sourceLimits.json",
+      "sha256": "c8405055b29ac9c6744c953a7a6e8201e26be1c483737313ded84fd85d2e05c5"
+    },
+    "agent": {
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/receipt-agent.json",
+      "sha256": "f4c9c02ff0afc9ec81ec8c7330bb66c9041ee8dba01336ca70285fa9bab5e3ee"
+    },
+    "hvigor": {
+      "path": "../../build/refresh-perf-0.8.9/perf/canonical/receipt-hvigor.json",
+      "sha256": "259939e25a6b127a38f4185712e6a9b2933a8418f787e4d379fe1d48c683a27f"
+    }
+  },
+  "companionOrder": {
+    "path": "../../build/refresh-perf-0.8.9/perf/reverse/manifest.json",
+    "sha256": "258ff26ab98ad16614d1c1e7678720f7a8b30077e966f09c3c1829232f24800d"
+  }
+}

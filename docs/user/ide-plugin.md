@@ -1,8 +1,8 @@
 # QualLens IDE 插件使用指南
 
-以下适用于 QualLens 0.8.8 正式版。DevEco Studio 261.* / 262.* 已声明兼容，262 实机验证待补。
+以下适用于 QualLens 0.8.9 正式版。DevEco Studio 261.* / 262.* 已声明兼容，262 实机验证待补。
 
-安装 0.8.9-rc.1 时，在 **Settings → Plugins → Install Plugin from Disk** 选择 `quallens-deveco-plugin-0.8.9-rc.1.zip`，重启后从 QualLens 工作台打开工程扫描。旧故障对照缺少请求计数时显示“请求次数未知”。
+安装 0.8.9 时，在 **Settings → Plugins → Install Plugin from Disk** 选择 `quallens-deveco-plugin-0.8.9.zip`，重启后从 QualLens 工作台打开工程扫描。旧故障对照缺少请求计数时显示“请求次数未知”。
 
 ## 目录
 
@@ -23,13 +23,13 @@
 
 ## 1. 安装与升级
 
-0.8.8 已在 [JetBrains Marketplace Stable](https://plugins.jetbrains.com/plugin/36714-quallens-arkui-quality/versions/stable/1244236) 上架。在 DevEco **Settings → Plugins → Marketplace** 搜索 **QualLens** 并安装，然后重启 DevEco Studio；若宿主暂时搜索不到，请使用[正式发行 ZIP](README.md#获取发行文件)。
+在 DevEco **Settings → Plugins → Marketplace** 搜索 **QualLens** 并安装，然后重启 DevEco Studio；市场可能仍显示上一稳定版，若尚未提供 0.8.9，请使用[正式发行 ZIP](README.md#获取发行文件)。可在 [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/36714-quallens-arkui-quality) 查看渠道版本。
 
 也可以从本地发行 ZIP 安装：
 
 1. 打开 DevEco Studio。
 2. 进入 **Settings → Plugins → Install Plugin from Disk**。
-3. 选择 `quallens-deveco-plugin-0.8.8.zip`。
+3. 选择 `quallens-deveco-plugin-0.8.9.zip`。
 4. 重启 DevEco Studio。
 5. 打开一个 HarmonyOS 工程，在右侧或底部工具窗口中找到 **QualLens**。
 

@@ -1,26 +1,26 @@
 {
   "schemaVersion": "quallens.acceptance-remediation/1",
-  "version": "0.8.9-rc.1",
-  "baselineCommit": "da4449ad1ef06a4234358cfe02ca38e34e45bad0",
-  "assessedAt": "2026-12-31T10:03:09.561Z",
+  "version": "0.8.9",
+  "baselineCommit": "e7f5ea1867a10593016b33e91c927d9158d2d061",
+  "assessedAt": "2026-12-31T14:03:28.795Z",
   "productSource": {
-    "sha256": "d23f95822db4d5a361488069b51a25daced3e1487a32b7e444ea43fc4689386e",
+    "sha256": "9f861374f02d0da7aebd8e37be66d1b5af0ab9961381bbe62366cf0bfc4b082a",
     "files": 2667,
     "runtime": {
-      "sha256": "48bcfa254e40907dc3400714b00fcfac90c6c042f781d3f615e74d946b651817",
+      "sha256": "b78a3afe4437d1eff4b9374bddd0b5f49ba2c6b8d083cbf56cdbf08ba9bef4d0",
       "files": 1575
     },
     "demo": {
-      "sha256": "a3e42f33a2f25da8b6169b025cf4fe0d6e7c1e862cdaeb34d3952555695324d8",
+      "sha256": "aaa97afeb206f48b274a6679758b0f254d9a4e6e27db96913c5888504235f77f",
       "files": 1047
     },
     "build": {
-      "sha256": "691531aa3d17e2294a6351fb542d3cf7fa7a68c60c58017c8e1ebba1285a6c93",
+      "sha256": "e6c2b7404c0eefcc20a82ed8245261a20878f669abd624be1305f3a9dc9e3a1f",
       "files": 45
     },
     "packaging": {
-      "sha256": "5d6f04e055da15301bb2df8f389e517196615e1334284311d75a6ad6e8d12aa6",
-      "files": 37
+      "sha256": "9cc66cfb37ad3cf6ba730ffbb2ed054a315fd9de03c6a5b3ccd5270b1e73007a",
+      "files": 16
     }
   },
   "node": {
@@ -34,14 +34,14 @@
       "fail": 0,
       "skipped": 7,
       "logPath": "build/refresh-evidence-0.8.9/full.log",
-      "logHash": "fc3e0ee9546593797262f461d81cc755c88175a58517ede9a31fe38a365114ad"
+      "logHash": "4a1e2e69deb17eb560da91087e448650cdd114027cfc7c20c851f7c9539413cf"
     },
     "portable": {
       "passEntries": 41,
       "skipEntries": 20,
       "failEntries": 0,
       "logPath": "build/refresh-evidence-0.8.9/portable.log",
-      "logHash": "3b01efaa2b10870d64b1ecdfcbe4a6ce474e244ef54532fc359a0b8dfdb7515b"
+      "logHash": "12ef114d77d97b86acbe72b27ae42eee06196de75f66331a2e57fceaf3efbb0b"
     }
   },
   "docs": {
@@ -91,28 +91,28 @@
       "procedures": 31,
       "team": 0
     },
-    "runtimeSha256": "3da61cfffb103f005b865f3060bbf64700e5a78ffbaf91738c87326813745904"
+    "runtimeSha256": "c9c4f7bfc1e5916b825064ab89c235748857e8ea8477b1123c1909eb5e60e0f0"
   },
   "realProjects": {
     "summaryPath": "build/refresh-evidence-0.8.9/real-projects/summary.json",
     "productSource": {
-      "sha256": "d23f95822db4d5a361488069b51a25daced3e1487a32b7e444ea43fc4689386e",
+      "sha256": "9f861374f02d0da7aebd8e37be66d1b5af0ab9961381bbe62366cf0bfc4b082a",
       "files": 2667,
       "runtime": {
-        "sha256": "48bcfa254e40907dc3400714b00fcfac90c6c042f781d3f615e74d946b651817",
+        "sha256": "b78a3afe4437d1eff4b9374bddd0b5f49ba2c6b8d083cbf56cdbf08ba9bef4d0",
         "files": 1575
       },
       "demo": {
-        "sha256": "a3e42f33a2f25da8b6169b025cf4fe0d6e7c1e862cdaeb34d3952555695324d8",
+        "sha256": "aaa97afeb206f48b274a6679758b0f254d9a4e6e27db96913c5888504235f77f",
         "files": 1047
       },
       "build": {
-        "sha256": "691531aa3d17e2294a6351fb542d3cf7fa7a68c60c58017c8e1ebba1285a6c93",
+        "sha256": "e6c2b7404c0eefcc20a82ed8245261a20878f669abd624be1305f3a9dc9e3a1f",
         "files": 45
       },
       "packaging": {
-        "sha256": "5d6f04e055da15301bb2df8f389e517196615e1334284311d75a6ad6e8d12aa6",
-        "files": 37
+        "sha256": "9cc66cfb37ad3cf6ba730ffbb2ed054a315fd9de03c6a5b3ccd5270b1e73007a",
+        "files": 16
       }
     },
     "count": 2,
@@ -128,27 +128,28 @@
         "apiVersion": "26"
       },
       "productSource": {
-        "sha256": "d23f95822db4d5a361488069b51a25daced3e1487a32b7e444ea43fc4689386e",
+        "sha256": "9f861374f02d0da7aebd8e37be66d1b5af0ab9961381bbe62366cf0bfc4b082a",
         "files": 2667,
         "runtime": {
-          "sha256": "48bcfa254e40907dc3400714b00fcfac90c6c042f781d3f615e74d946b651817",
+          "sha256": "b78a3afe4437d1eff4b9374bddd0b5f49ba2c6b8d083cbf56cdbf08ba9bef4d0",
           "files": 1575
         },
         "demo": {
-          "sha256": "a3e42f33a2f25da8b6169b025cf4fe0d6e7c1e862cdaeb34d3952555695324d8",
+          "sha256": "aaa97afeb206f48b274a6679758b0f254d9a4e6e27db96913c5888504235f77f",
           "files": 1047
         },
         "build": {
-          "sha256": "691531aa3d17e2294a6351fb542d3cf7fa7a68c60c58017c8e1ebba1285a6c93",
+          "sha256": "e6c2b7404c0eefcc20a82ed8245261a20878f669abd624be1305f3a9dc9e3a1f",
           "files": 45
         },
         "packaging": {
-          "sha256": "5d6f04e055da15301bb2df8f389e517196615e1334284311d75a6ad6e8d12aa6",
-          "files": 37
+          "sha256": "9cc66cfb37ad3cf6ba730ffbb2ed054a315fd9de03c6a5b3ccd5270b1e73007a",
+          "files": 16
         }
       },
-      "hapPath": "build/rc1-final-20261231/entry-default-unsigned.hap",
-      "hapHash": "35f4a7346fb54daf4656675aef946cc43cde02fcc5b1b5669fe2b8df4765e1db"
+      "hapPath": "build/final-089/entry-default-unsigned.hap",
+      "hapHash": "300c58402f1766b691735a2434b20dccd44cea42e3839fe7fd135156968e7775",
+      "smokePath": "build/refresh-evidence-0.8.9/api26/device-smoke.json"
     },
     "api20": {
       "reportPath": "build/refresh-evidence-0.8.9/api20/device-switch.json",
@@ -157,28 +158,29 @@
         "apiVersion": "20"
       },
       "productSource": {
-        "sha256": "d23f95822db4d5a361488069b51a25daced3e1487a32b7e444ea43fc4689386e",
+        "sha256": "9f861374f02d0da7aebd8e37be66d1b5af0ab9961381bbe62366cf0bfc4b082a",
         "files": 2667,
         "runtime": {
-          "sha256": "48bcfa254e40907dc3400714b00fcfac90c6c042f781d3f615e74d946b651817",
+          "sha256": "b78a3afe4437d1eff4b9374bddd0b5f49ba2c6b8d083cbf56cdbf08ba9bef4d0",
           "files": 1575
         },
         "demo": {
-          "sha256": "a3e42f33a2f25da8b6169b025cf4fe0d6e7c1e862cdaeb34d3952555695324d8",
+          "sha256": "aaa97afeb206f48b274a6679758b0f254d9a4e6e27db96913c5888504235f77f",
           "files": 1047
         },
         "build": {
-          "sha256": "691531aa3d17e2294a6351fb542d3cf7fa7a68c60c58017c8e1ebba1285a6c93",
+          "sha256": "e6c2b7404c0eefcc20a82ed8245261a20878f669abd624be1305f3a9dc9e3a1f",
           "files": 45
         },
         "packaging": {
-          "sha256": "5d6f04e055da15301bb2df8f389e517196615e1334284311d75a6ad6e8d12aa6",
-          "files": 37
+          "sha256": "9cc66cfb37ad3cf6ba730ffbb2ed054a315fd9de03c6a5b3ccd5270b1e73007a",
+          "files": 16
         }
       },
-      "hapPath": "build/rc1-final-20261231/entry-default-unsigned.hap",
-      "hapHash": "35f4a7346fb54daf4656675aef946cc43cde02fcc5b1b5669fe2b8df4765e1db"
+      "hapPath": "build/final-089/entry-default-unsigned.hap",
+      "hapHash": "300c58402f1766b691735a2434b20dccd44cea42e3839fe7fd135156968e7775",
+      "smokePath": "build/refresh-evidence-0.8.9/api20/device-smoke.json"
     }
   },
-  "boundary": "Node/docs/real-project evidence re-executed on 0.8.9-rc.1; device runs: API26=passed, API20=passed. Device evidence only covers the executed steps on the recorded device."
+  "boundary": "Node/docs/real-project evidence re-executed on 0.8.9; device runs: API26=passed, API20=passed. Device evidence only covers the executed steps on the recorded device."
 }

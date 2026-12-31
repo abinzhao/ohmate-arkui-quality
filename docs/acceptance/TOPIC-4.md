@@ -6,11 +6,11 @@
 
 | 标准 | 核对内容 | 证据入口 |
 |---|---|---|
-| 1：质量问题发现率 ≥80% | 冻结样本真值全集、漏报与误报、逐例扫描报告；发现率为命中真值数/全部真值数 | [评测报告](../../packages/QualLensDebugKit/validation/acceptance/dataset/report.json)、[本版验收记录](0.8.9-rc.1.md)、[扫描实现](../../packages/core/src/scan.ts) |
+| 1：质量问题发现率 ≥80% | 冻结样本真值全集、漏报与误报、逐例扫描报告；发现率为命中真值数/全部真值数 | [评测报告](../../packages/QualLensDebugKit/validation/acceptance/dataset/report.json)、[本版验收记录](0.8.9.md)、[扫描实现](../../packages/core/src/scan.ts) |
 | 2：组件/方法文档与示例无编译问题 | 当前公共组件示例全覆盖；唯一验证工程和真实用户工程示例的实际编译记录、负向编译控制、源码与工具链身份 | [文档使用说明](../user/ide-plugin.md)、[示例编译验证入口](../../packages/QualLensDebugKit/validation/docs.mjs)、[当前能力矩阵](STATUS.md) |
-| 3：测试开关与 demo | Debug Kit 开关、环境、Mock、日志和问题包；实际设备业务用例与 demo 消费模块 | [Debug Kit](../user/debug-kit-har.md)、[本版验收记录](0.8.9-rc.1.md)、[唯一验证工程](../../packages/QualLensDebugKit/AGENTS.md) |
+| 3：测试开关与 demo | Debug Kit 开关、环境、Mock、日志和问题包；实际设备业务用例与 demo 消费模块 | [Debug Kit](../user/debug-kit-har.md)、[本版验收记录](0.8.9.md)、[唯一验证工程](../../packages/QualLensDebugKit/AGENTS.md) |
 | 4：故障模式 ≥50 条、根因正确率 ≥80% | 构建态故障库计数；真实 JS/Native/Freeze 日志及 Top1 评估 | [故障规则命令](../user/cli.md#56-资料与规则)、[条数回归](../../packages/QualLensDebugKit/validation/rules.mjs)、[P4 当前源码证明](P4.json)、[评测报告](../../packages/QualLensDebugKit/validation/acceptance/dataset/report.json) |
-| 5：HarmonyOS 6.0.0+ | compatible API20 配置及 API20 实际运行；API26 编译或解析矩阵不能替代 API20 运行 | [兼容性](../compatibility.md)、[本版设备验证](0.8.9-rc.1.md)、[设备验证入口](../../packages/QualLensDebugKit/validation/device.mjs)、[API20 解析边界](../../packages/QualLensDebugKit/validation/acceptance/api20/matrix.json) |
+| 5：HarmonyOS 6.0.0+ | compatible API20 配置及 API20 实际运行；API26 编译或解析矩阵不能替代 API20 运行 | [兼容性](../compatibility.md)、[本版设备验证](0.8.9.md)、[设备验证入口](../../packages/QualLensDebugKit/validation/device.mjs)、[API20 解析边界](../../packages/QualLensDebugKit/validation/acceptance/api20/matrix.json) |
 
 ## 可复算命令
 

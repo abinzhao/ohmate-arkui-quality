@@ -1,6 +1,6 @@
 # 当前验收出口
 
-当前候选版本见 [0.8.9-rc.1 验收记录](0.8.9-rc.1.md)。
+当前版本见 [0.8.9 验收记录](0.8.9.md)。
 
 [能力矩阵](STATUS.md) 和 [capabilities.json](capabilities.json) 按各自证据绑定的源码身份解释；[P4.json](P4.json) 保留对应版本的源码证明。[DISTRIBUTION.json](DISTRIBUTION.json) 记录当前源码构建的四件套。
 

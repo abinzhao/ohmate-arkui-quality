@@ -45,10 +45,10 @@ pnpm run test repair.mjs
 
 ## 4. CLI 快速体验
 
-通过 npm 安装当前正式版 0.8.8：
+通过 npm 安装当前正式版 0.8.9：
 
 ```sh
-npm install --global --ignore-scripts @quallens/cli@0.8.8
+npm install --global --ignore-scripts @quallens/cli@0.8.9
 quallens --version
 quallens doctor --project "/path/to/harmony-project"
 quallens project --project "/path/to/harmony-project"
@@ -56,7 +56,7 @@ quallens scan --project "/path/to/harmony-project" --file "<工程内 ArkTS 文�
 quallens report list --project "/path/to/harmony-project"
 ```
 
-离线时可从[正式发行入口](user/README.md#获取发行文件)下载并校验 `quallens-cli-0.8.8.tgz`，再安装该本地文件。详见 [CLI 安装与升级](user/cli.md#2-安装与升级)。
+离线时可从[正式发行入口](user/README.md#获取发行文件)下载并校验 `quallens-cli-0.8.9.tgz`，再安装该本地文件。详见 [CLI 安装与升级](user/cli.md#2-安装与升级)。
 
 `doctor` 先确认工具路径，`project` 确认打开的是包含 `build-profile.json5` 的应用工程根以及正确的产品和 API。Node 低于 22 时先切换 Node；缺 DevEco CLI 时按提示安装；找得到 CLI 但没有 SDK 时补齐 DevEco Studio/SDK 后重跑。完整静态检查不需要连接设备，也不需要选择 AI 模型。
 
@@ -125,8 +125,8 @@ node packages/QualLensDebugKit/validation/device-switch.mjs \
 
 ## 8. 已知未完成项
 
-- 本版验证范围见 [0.8.9-rc.1 验收记录](acceptance/0.8.9-rc.1.md)。
+- 本版验证范围见 [0.8.9 验收记录](acceptance/0.8.9.md)。
 - 完整设备走查和故障采集需要真实运行环境；`runtime-faults.mjs --live-device --output <唯一工程内空目录>` 只采开发者触发的真实日志，不计入准确率验收。
 - 可归因功耗读数、FD 申请栈、服务卡片系统渲染。
 
-这些项目不能由本快速路径替代；详见[验收报告](internals/acceptance-report.md)和[发行说明](releases/0.8.9-rc.1.md)。
+这些项目不能由本快速路径替代；详见[验收报告](internals/acceptance-report.md)和[发行说明](releases/0.8.9.md)。

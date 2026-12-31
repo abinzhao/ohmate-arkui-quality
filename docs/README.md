@@ -44,7 +44,7 @@
 | 文档 | 内容 |
 |---|---|
 | [当前验收出口](acceptance/README.md) | 验收出口、命令与真实工程观察 |
-| [0.8.9-rc.1 发行说明](releases/0.8.9-rc.1.md) · [验收记录](acceptance/0.8.9-rc.1.md) | 本版交付的功能、修复和对应的验证范围 |
+| [0.8.9 发行说明](releases/0.8.9.md) · [验收记录](acceptance/0.8.9.md) | 本版交付的功能、修复和对应的验证范围 |
 | [能力矩阵](acceptance/STATUS.md) | 每项能力的逻辑、宿主与设备状态 |
 | [课题 4 标准与证据](acceptance/TOPIC-4.md) | 五条验收标准、复算命令与证据边界 |
 | [通用回归与 API26 SDK 回归](ci.md) | AtomGit/GitHub 作业分线、跳过记录与发行物身份门禁 |

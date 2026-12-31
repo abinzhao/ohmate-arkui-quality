@@ -1,5 +1,5 @@
 # 当前验收报告
 
-当前候选验收范围见 [0.8.9-rc.1 验收记录](../acceptance/0.8.9-rc.1.md)。[能力矩阵](../acceptance/STATUS.md) 与 [P4 证据](../acceptance/P4.json) 只适用于其中绑定的源码和产物；通过条件见 [课题 4](../acceptance/TOPIC-4.md)。
+当前验收范围见 [0.8.9 验收记录](../acceptance/0.8.9.md)。[能力矩阵](../acceptance/STATUS.md) 与 [P4 证据](../acceptance/P4.json) 只适用于其中绑定的源码和产物；通过条件见 [课题 4](../acceptance/TOPIC-4.md)。
 
 发行一致性与准确率评估分别核验。普通回归、模拟器试验和已校验发行包不能替代真实样本真值与设备证据；独立复核与外部复核人不再作为发布门禁。

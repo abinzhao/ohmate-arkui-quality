@@ -12,9 +12,9 @@ QualLens 提供一个可选的 DeepSeek Harness（DSH）组合包，把确定性
 
 ## 产物
 
-- npm 正式版：[`@quallens/dsh-plugin@0.8.8`](https://www.npmjs.com/package/@quallens/dsh-plugin/v/0.8.8)
+- npm 正式版：[`@quallens/dsh-plugin@0.8.9`](https://www.npmjs.com/package/@quallens/dsh-plugin/v/0.8.9)
 - 已发布附件：见[正式发行入口](README.md#获取发行文件)
-- 本地构建包：`dist/dsh/quallens-dsh-plugin-0.8.8.tgz`；`dist/quallens-0.8.8/` 也包含同名文件
+- 本地构建包：`dist/dsh/quallens-dsh-plugin-0.8.9.tgz`；`dist/quallens-0.8.9/` 也包含同名文件
 - 市场索引：`docs/dsh-market-index.json`，每个发行目录也附带 `dsh-market-index.json`
 - `pnpm build:dist` 会与 IDE、CLI、Debug Kit 一起构建。
 
@@ -24,11 +24,11 @@ QualLens 提供一个可选的 DeepSeek Harness（DSH）组合包，把确定性
 pnpm build:dsh
 ```
 
-该命令先构建 `build/node` 的 CLI 运行资源，再生成 `dist/dsh/quallens-dsh-plugin-0.8.8.tgz`。插件包内置 `quallens.mjs`、知识索引和重型分析资源，不要求全局安装 `quallens`。
+该命令先构建 `build/node` 的 CLI 运行资源，再生成 `dist/dsh/quallens-dsh-plugin-0.8.9.tgz`。插件包内置 `quallens.mjs`、知识索引和重型分析资源，不要求全局安装 `quallens`。
 
 ## 安装
 
-在 DSH Desktop 的 **插件 → 添加插件** 中输入完整包名 `@quallens/dsh-plugin`，选择官方 npm 源，确认显示版本为 0.8.8 后安装。DSH 通过注册表检查该包是否声明了组合包；如镜像尚未同步，使用官方 npm 源或同版本发行附件。
+在 DSH Desktop 的 **插件 → 添加插件** 中输入完整包名 `@quallens/dsh-plugin`，选择官方 npm 源，确认显示版本为 0.8.9 后安装。DSH 通过注册表检查该包是否声明了组合包；如镜像尚未同步，使用官方 npm 源或同版本发行附件。
 
 需要按关键词浏览时，在 **插件 → 发现 → 索引源** 添加市场索引：
 
@@ -43,10 +43,10 @@ https://api.atomgit.com/api/v5/repos/qq_44924880/ohmate-arkui-quality/raw/docs/d
 离线安装时，使用同版本本地 TGZ 或[发行附件](README.md#获取发行文件)，在 DSH Desktop 的 **插件** 页面选择“从文件安装”。使用 DSH CLI 时，先打开一次桌面应用初始化 `desktop` 配置，再完全退出应用，然后在 TGZ 所在目录执行：
 
 ```sh
-dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.9-rc.1.tgz
+dsh plugin --profile desktop add ./quallens-dsh-plugin-0.8.9.tgz
 ```
 
-本地 0.8.9-rc.1 四件套位于 `dist/quallens-0.8.9-rc.1/`。使用公开稳定版时选择对应版本的 TGZ。
+本地 0.8.9 四件套位于 `dist/quallens-0.8.9/`。使用公开稳定版时选择对应版本的 TGZ。
 
 安装后重启或重载插件，在 **插件** 页面核对版本，再从侧栏打开 QualLens。插件注册了 `@quallens/dsh-plugin/service`、`/tools`、`/skill`，`quallens-client` 负责把 `./client` 提供给渲染器。DSH Desktop 0.4.0-rc.1 可从 CLI 安装本地 TGZ，但该版本的 Desktop 配置由应用管理，`dsh --profile desktop --dump-config` 会拒绝读取；用桌面界面核对是否加载。
 
